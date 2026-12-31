@@ -51,7 +51,9 @@ local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Able = require("lib.able")
+local Acme = require("lib.acme")
 local Complete = require("lib.complete")
+local Cons = require("lib.cons")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Codec = require("cosmic.codec")
@@ -159,6 +161,8 @@ local record Part
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
+  --- What was sent to the program of the window, if it reads the file `cons` (lib/acme.tl). `console` is then the output point.
+  mut cons?: Cons
   --- Whether the text belongs to the person, though a program made the window: it wrote `compose`. `link` is the last line after the bar that named a
   --- window which takes text.
   mut compose?: boolean
@@ -311,6 +315,11 @@ local record Going
   mut found: function(window: Part, words: string, how?: string)
   --- Stores the state.
   mut keep: function()
+  --- The windows as files (lib/acme.tl), and whether a program gives back an event, which then does what it does without that program.
+  mut files?: Acme.Served
+  mut returns: boolean
+  --- Tells the readers of the file `log` what happened to a window.
+  mut log: function(window: Part, op: string)
   --- The time when the person last ran a line.
   mut spoke?: integer
   --- The window that the last line of the shell started.
@@ -488,6 +497,7 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
+  returns = false, log = function(_: Part, _: string) end,
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
   end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
@@ -730,6 +740,8 @@ local function offer(window: Part)
   if is_free(window) then
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
+  elseif window.cons ~= nil and window.cons!.hold then
+    out[#out + 1] = "Send"
   end
   -- Where the person can type, `Undo`, `Redo` and `Put` are always there, so that the tag does not move at each key.
   -- During a drawing, `Undo` and `Redo` are about the marks.
@@ -786,7 +798,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil and window.compose ~= true and window.fixed == nil, console = window.console ~= nil, asks = window.asks, markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil and window.compose ~= true and window.fixed == nil, console = window.console ~= nil and not (window.cons ~= nil and window.cons!.hold), asks = window.asks, markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
 
 --- The collapsed sections of the windows (lib/sections.tl).
@@ -1072,14 +1084,19 @@ end
 
 --- Returns the start of the typed text of a console after its body changes to `body`.
 function Console.start(window: Part, body: string): integer
-  local start, its = assert(window.console), Updates.difference(window.body, body)
-  if its.at > start then return start end
-  return if its.at + #its.was - 1 < start then start + #its.now - #its.was else its.at - 1 end
+  local its = Updates.difference(window.body, body)
+  return Cons.after(assert(window.console), its.at, #its.was, #its.now)
 end
 
 --- Moves the start of the typed text of a console, before its body changes to `body`.
 function Console.moved(window: Part, body: string)
   if window.console == nil then return end
+  if window.cons ~= nil then
+    local its = Updates.difference(window.body, body)
+    window.console = Console.start(window, body)
+    window.cons!:moved(its.at, #its.was, #its.now)
+    return
+  end
   -- A line that ended was typed or printed before, also if `Undo` returns it.
   window.console = math.max(Console.start(window, body), #(body:match("^.*\n") or ""))
 end
@@ -1096,6 +1113,28 @@ local function set_body(window: Part, body: string, anew?: boolean)
   if its ~= nil and its.id == window.id and its.body and body:sub((window.console or #body) + 1) ~= its.tag then
     going.completed()
   end
+end
+
+--- Changes the text of a console: `now` replaces `was` at the byte `at`. `sent` is whether it is a text for the program, and not one from it. The page
+--- does not get the change yet.
+function Console.puts(window: Part, at: integer, was: string, now: string, sent?: boolean)
+  if was == now then return end
+  local its: Updates.Change = { at = at, was = was, now = now }
+  window.body = window.body:sub(1, at - 1) .. now .. window.body:sub(at + #was)
+  if sent ~= true then
+    window.console = assert(window.console) + #now - #was
+    if window.cons ~= nil then
+      for _, one in ipairs(window.cons!.sent) do
+        one.at = one.at + #now - #was
+      end
+    end
+  end
+  assert(window.updates):took(window.body, its)
+  if not (Updates.shifted(window.steps or {}, its, false) and Updates.shifted(window.undone or {}, its, true)) then
+    window.steps, window.undone = nil, nil
+    offer(window)
+  end
+  going.unkept = true
 end
 
 --- Adds output to a console, before the text that the person types.
@@ -1117,32 +1156,50 @@ function Console.adds(window: Part, said: string)
   end
   said = said:gsub("[^\n]*\r", "")
   if #said > MOST.body // 2 then said = String.as_utf8(said:sub(-MOST.body // 2)) end
-  local function change(at: integer, was: string, now: string)
-    if was == now then return end
-    local its: Updates.Change = { at = at, was = was, now = now }
-    window.body = window.body:sub(1, at - 1) .. now .. window.body:sub(at + #was)
-    window.console = assert(window.console) + #now - #was
-    updates:took(window.body, its)
-    if not (Updates.shifted(window.steps or {}, its, false) and Updates.shifted(window.undone or {}, its, true)) then
-      window.steps, window.undone = nil, nil
-      offer(window)
-    end
-  end
-  change(from, window.body:sub(from, from + count - 1), "")
+  Console.puts(window, from, window.body:sub(from, from + count - 1), "")
   start = assert(window.console)
   if start + #said > MOST.body then
     local kept = window.body:sub(1, start):sub(-MOST.body // 2):gsub("^[\x80-\xBF]+", "")
-    change(1, window.body:sub(1, start - #kept), "")
+    Console.puts(window, 1, window.body:sub(1, start - #kept), "")
     start = assert(window.console)
     count = 1
   end
-  change(start + 1, "", said)
-  going.unkept = true
+  Console.puts(window, start + 1, "", said)
   if count > 0 or assert(window.console) < #window.body then
     sent_body(window)
   elseif said ~= "" then
     sent_body(window, said)
   end
+end
+
+--- Returns what was sent to the program of a window. If `begins` is true and no program reads there yet, the window becomes a console, with the output
+--- point at the end of its text.
+function Console.of(window: Part, begins: boolean): Cons?
+  if window.cons == nil and begins then
+    window.cons, window.console = Cons.new(), #window.body
+    window.updates = window.updates or Updates.new()
+    window.old = nil
+  end
+  return window.cons
+end
+
+--- Ends the console of a program that reads `cons`, whose window is a plain text again.
+function Console.ends(window: Part)
+  local cons = window.cons
+  if cons == nil then return end
+  window.cons, window.console = nil, nil
+  cons:close()
+end
+
+--- Sends a text to the program that reads `cons`. It goes in before the draft of the person.
+function Console.sends(window: Part, text: string)
+  local cons, said = assert(window.cons), String.as_utf8(text):gsub("\r\n?", "\n")
+  -- The answer, and the next text, start on a line of their own.
+  if not String.ends_with(said, "\n") then said = said .. "\n" end
+  local at = cons:draft(assert(window.console))
+  Console.puts(window, at + 1, "", said, true)
+  cons:send(at + #said, cons.hold)
+  if at + #said == #window.body then sent_body(window, said) else sent_body(window) end
 end
 
 --- Sends the host the ranges of the texts that a program marked, and of the words with open comments, after a change of the text or of them.
@@ -1756,6 +1813,7 @@ local active = ""
 going.chooses = function(window: Part)
   if window.windows ~= nil then return end
   active = column_of(window).id
+  if going.recently ~= window.id then going.log(window, "focus") end
   going.recently, going.turns = window.id, going.turns + 1
   window.turn = going.turns
 end
@@ -1828,6 +1886,7 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   laid()
   told(window)
   offer(window)
+  going.log(window, "new")
   return window
 end
 
@@ -1869,6 +1928,7 @@ local function appear(window: Part)
     tell({ kind = "came", id = window.id })
   end
   window.goes = nil
+  going.log(window, "new")
 end
 
 --- Returns the folder of a window, which its name implies, as in Acme. Commands run in that folder, and relative names start there.
@@ -2007,6 +2067,7 @@ local function get(window: Part): (true) | (nil, Failure)
     tell({ kind = "top", id = window.id })
   end
   offer(window)
+  going.log(window, "get")
   return true
 end
 
@@ -2029,6 +2090,7 @@ local function put(window: Part): (true) | (nil, Failure)
   local marks = going.sheet(window).marks
   window.changed, window.blank, window.holds = false, nil, name
   stated(window)
+  going.log(window, "put")
   -- Under a new name, the text keeps its marks and comments, as with `cp`.
   local sheet = going.sheet(window)
   if #marks > 0 and #sheet.marks == 0 then return sheet:set(marks, false) end
@@ -2041,6 +2103,10 @@ local function stop(window: Part)
 end
 
 --- Returns the name of the window `part` relative to the folder of the window `asker`, or its id.
+going.log = function(window: Part, op: string)
+  if going.files ~= nil then going.files!.log(window.id, op, name_of(window)) end
+end
+
 local function called_by(part: Part, asker?: string): string
   local from = if asker ~= nil then parts[asker] else nil end
   if name_of(part) == "" then return part.id end
@@ -2084,8 +2150,10 @@ local function close(window: Part)
   local was = going.recently == window.id
   stop(window)
   happened(window, { kind = "ended" })
+  Console.ends(window)
   if window.waits == nil then take(assert(column_of(window).windows), window) end
   parts[window.id], sizes.windows[window.id] = nil, nil
+  going.log(window, "del")
   if window.away == true then listed() end
   for _, one in ipairs(window.followers) do
     one.queue:close()
@@ -2486,7 +2554,7 @@ end
 --- Returns the variables of a line of the shell in the folder `cwd`, for the window `id`.
 local function shell_env(cwd: string, id: string, from: string): mut {string: string}
   local env = Env.all()
-  env["PWD"], env["WINDOWID"], env["FROMID"], env["WINDOWS"], env["COMMANDS"] = cwd, id, from, tostring(going.port), Own.commands()
+  env["PWD"], env["WINDOWID"], env["winid"], env["FROMID"], env["WINDOWS"], env["COMMANDS"] = cwd, id, id, from, tostring(going.port), Own.commands()
   return env
 end
 
@@ -2626,6 +2694,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   local handle, why = Child.start(argv,
     { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
+  Console.ends(window)
   if window.ran ~= line then
     window.input, window.console, window.folder, window.compose, window.link, window.fixed = nil, nil, nil, nil, nil, nil
   end
@@ -2697,6 +2766,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     if window.running ~= handle then return end
     window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
+    Console.ends(window)
     if parts[window.id] == nil then return end
     if window.old == true then set_body(window, "") end
     -- The start of a report that did not come is output.
@@ -3320,6 +3390,10 @@ function Console.enters(window: Part, line: string, typed: boolean)
     -- A line above the last one runs again with its prompt.
     Past.add(window.entered!, String.trim(if typed then one else one:gsub("^[$>] ", "") end))
   end
+  if window.cons ~= nil then
+    if not typed then Console.sends(window, line) end
+    return
+  end
   if not happened(window, event) then wake(window, event) end
 end
 
@@ -3331,8 +3405,20 @@ function Console.typed(window: Part, body: string, lines?: integer)
   Console.moved(window, body)
   window.body = body
   local past = assert(window.console)
+  local cons = window.cons
+  if cons ~= nil then
+    start = cons:draft(past)
+    past = #(body:match("^.*\n") or "")
+    if cons.hold then return end
+  end
   if count == 0 or past <= start then return end
   local text = body:sub(start + 1, past - 1)
+  if cons ~= nil then
+    window.steps, window.undone = nil, nil
+    Console.enters(window, text, true)
+    cons:send(past, false)
+    return
+  end
   local _, breaks = text:gsub("\n", "")
   for _ = count, breaks do
     text = text:gsub("^[^\n]*\n", "")
@@ -3880,6 +3966,19 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     tell({ kind = "top", id = window.id })
     return true
   end,
+  -- `clean` and `dirty` say whether the text has unsaved changes.
+  clean = function(window: Part): (true) | (nil, Failure)
+    window.changed = false
+    stated(window)
+    offer(window)
+    return true
+  end,
+  dirty = function(window: Part): (true) | (nil, Failure)
+    window.changed = true
+    stated(window)
+    offer(window)
+    return true
+  end,
   -- Puts the cursor at the end of the tag, or of the text of a console, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
     if Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
@@ -3899,6 +3998,18 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   send = function(window: Part): (true) | (nil, Failure)
+    local cons = window.cons
+    if cons ~= nil and cons.hold then
+      local at = cons:draft(assert(window.console))
+      if String.trim(window.body:sub(at + 1)) == "" then return true end
+      if not String.ends_with(window.body, "\n") then
+        Console.puts(window, #window.body + 1, "", "\n", true)
+        sent_body(window, "\n")
+      end
+      window.steps, window.undone = nil, nil
+      cons:send(#window.body, true)
+      return true
+    end
     return send(window, false)
   end,
   now = function(window: Part): (true) | (nil, Failure)
@@ -4501,7 +4612,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if part.console == nil and (not ours or (input and not pressed)) then
+      if part.console == nil and going.returns ~= true and (not ours or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = happened(part, event)
@@ -4830,7 +4941,7 @@ end
 --- Enter in the text of a console. The line at the end goes to the program, wherever the cursor is in it. A line above goes there again, and does not
 --- change. The host puts the cursor at the end.
 going.enters = function(window: Part)
-  if window.console == nil then return end
+  if window.console == nil or (window.cons ~= nil and window.cons!.hold) then return end
   local body, at = window.body, dot_of(window).past
   local past = body:find("\n", at, true)
   if past ~= nil then
@@ -5954,6 +6065,213 @@ local function serve(conn: Net.Conn)
   end
 end
 
+--- Returns what the files of the windows need (lib/acme.tl).
+function Console.page(): Acme.Page
+  --- Calls `does` with the window `id`.
+  local function with(id: string, does: function(window: Part): (true) | (nil, Failure)): (true) | (nil, Failure)
+    local window = parts[id]
+    if window == nil or window.windows ~= nil then
+      return nil, Failure.new("the window " .. id .. " is closed")
+    end
+    by_person, going.asker = false, ""
+    local ok, why = does(window)
+    going.stir()
+    if ok == nil then return nil, why end
+    return true
+  end
+  --- Shows a window whose program had not printed anything yet.
+  local function comes(window: Part)
+    if window.away ~= true or window.quiet == true then appear(window) end
+  end
+  return {
+    columns = function(): {Acme.Column}
+      local out: mut {Acme.Column} = {}
+      for i, column in ipairs(columns) do
+        local ids: mut {string} = {}
+        local top: integer? = nil
+        for n, one in ipairs(column.windows or {}) do
+          ids[n] = one.id
+          if top == nil and going.view:shows(column.id, n) then top = n end
+        end
+        out[i] = { id = column.id, windows = ids, top = if going.view:has(i) then top or 1 else nil end }
+      end
+      return out
+    end,
+    hidden = function(): {string}
+      local out: mut {string} = {}
+      for id, one in pairs(parts) do
+        if one.waits ~= nil then out[#out + 1] = id end
+      end
+      table.sort(out)
+      return out
+    end,
+    window = function(id: string): Acme.Window?
+      local one = parts[id]
+      if one == nil or one.windows ~= nil then return nil end
+      local first = State.first(one.records or {})
+      return { id = id, tag = one.tag, body = one.body, dot = dot_of(one), changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, point = one.console, holds = one.cons ~= nil and one.cons!.hold }
+    end,
+    make = function(column?: string): string
+      local window = new_window(parts[column or ""] or active_column(), " | ")
+      going.stir()
+      return window.id
+    end,
+    control = function(id: string?, line: string): (true) | (nil, Failure)
+      by_person, going.asker = false, ""
+      local part: Part? = if id ~= nil then parts[id] else nil end
+      if id ~= nil and part == nil then
+        return nil, Failure.new("the window " .. id .. " is closed")
+      end
+      local ok, why = control(part, line)
+      going.stir()
+      if ok == nil then return nil, why end
+      return true
+    end,
+    tag = function(id: string, tag: string): (true) | (nil, Failure)
+      return with(id, function(_: Part): (true) | (nil, Failure)
+        return write(id .. "/tag", tag, false)
+      end)
+    end,
+    replace = function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        return write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false)
+      end)
+    end,
+    append = function(id: string, text: string): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        if window.cons ~= nil then
+          comes(window)
+          Console.sends(window, text)
+          return true
+        end
+        -- Until step 3, the program of an agent still takes lines from the port.
+        if window.input == true then return write(id .. "/say", String.trim(text), false) end
+        return write(id .. "/body", window.body .. text, false)
+      end)
+    end,
+    print = function(id: string, text: string): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        comes(window)
+        add_output(window, text)
+        return true
+      end)
+    end,
+    take = function(id: string, count: integer): (string, boolean) | (nil, Failure)
+      while true do
+        local window = parts[id]
+        local cons = if window ~= nil then window.cons else nil end
+        if window == nil or cons == nil then
+          return nil, Failure.new("the window " .. id .. " is closed, or its program has ended")
+        end
+        local point = assert(window.console)
+        local taken = cons:take(point, count, function(from: integer, last: integer): string
+          return window.body:sub(from, last)
+        end)
+        if taken ~= nil then
+          window.console, going.unkept = point + taken.bytes, true
+          if taken.bytes > 0 then
+            return window.body:sub(point + 1, point + taken.bytes), taken.ends
+          end
+          -- The person removed the text before the program read it.
+          continue
+        end
+        local ok, why = cons.news:wait()
+        if ok == nil then return nil, why end
+      end
+    end,
+    reads = function(id: string)
+      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
+        if window.cons ~= nil then return true end
+        local _ = Console.of(window, true)
+        window.rendered = false
+        stated(window)
+        offer(window)
+        return true
+      end)
+    end,
+    hold = function(id: string, holds: boolean)
+      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
+        assert(Console.of(window, true)).hold = holds
+        stated(window)
+        offer(window)
+        return true
+      end)
+    end,
+    point = function(id: string, bytes: integer)
+      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
+        local cons = assert(Console.of(window, true))
+        window.console = bytes
+        -- What is before the point is no text for the program any more.
+        while #cons.sent > 0 and cons.sent[1]!.at <= bytes do table.remove(cons.sent, 1) end
+        return true
+      end)
+    end,
+    errors = function(id: string, text: string)
+      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
+        trouble(window, text)
+        return true
+      end)
+    end,
+    report = function(id: string, now: string, says: string): (true) | (nil, Failure)
+      local percent, rest = says:match("^(%d+)%%%s*(.*)$")
+      local more: State.Told = { msg = rest or says, progress = math.tointeger(tonumber(percent or "")) }
+      return with(id, function(_: Part): (true) | (nil, Failure)
+        return write(id .. "/state", State.report(now, more), false)
+      end)
+    end,
+    status = function(id: string, text: string): (true) | (nil, Failure)
+      return with(id, function(_: Part): (true) | (nil, Failure)
+        return write(id .. "/status", text, false)
+      end)
+    end,
+    values = function(id: string): (string) | (nil, Failure) return read(id .. "/values") end,
+    follow = function(id: string): Acme.Events
+      local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
+      local window = parts[id]
+      if window == nil then
+        queue:close()
+      else
+        window.followers[#window.followers + 1] = { queue = queue, asker = id }
+      end
+      return { queue = queue, close = function()
+        queue:close()
+        if window == nil then return end
+        for i, one in ipairs(window.followers) do
+          if one.queue == queue then
+            table.remove(window.followers, i)
+            break
+          end
+        end
+      end }
+    end,
+    act = function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
+      local kind, text = Json.string_of(event["kind"]) or "", Json.string_of(event["text"]) or ""
+      -- The other events tell what has happened already.
+      if kind ~= "press" and kind ~= "line" then return true end
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        going.returns = true
+        local ok, why = control(window, (if kind == "press" then "press " else "run " end) .. text)
+        going.returns = false
+        if ok == nil then return nil, why end
+        return true
+      end)
+    end,
+    show = function(): Acme.Shown
+      return { columns = going.view.count, windows = going.view.rows }
+    end,
+    active = function(): string
+      return if parts[going.recently] ~= nil then going.recently else "" end
+    end,
+    bring = function(id: string)
+      going.bring(id)
+      going.stir()
+    end,
+    setting = function(name: string, n: integer): (true) | (nil, Failure)
+      return Settings.set("page", name, n)
+    end,
+  }
+end
+
 local function keep()
   local function places_out(): Json.Value
     local out: mut {string: Json.Value} = {}
@@ -5988,7 +6306,7 @@ local function keep()
         break
       end
     end
-    local record: {string: Json.Value} = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
+    local record: {string: Json.Value} = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = if part.cons ~= nil then Json.null else part.console or Json.null end, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, text = file or Json.null,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -6202,6 +6520,8 @@ Poll.run(function()
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
   local theme_faults = going.dress(themed)
+  local filed, unfiled = Acme.serve(Console.page())
+  going.files = filed
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -6219,6 +6539,7 @@ Poll.run(function()
     if ok == nil then trouble(column, tostring(why)) end
     if unread ~= "" then trouble(column, unread) end
   end
+  if filed == nil then trouble(in_view(#columns), Acme.AT .. ": " .. tostring(unfiled)) end
   changed({ kind = "tag", id = "page", text = page_tag })
   worded("page", page_tag)
   tell({ kind = "ready" })

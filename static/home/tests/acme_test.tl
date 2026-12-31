@@ -1,0 +1,183 @@
+--- The windows as files (lib/acme.tl): each line of the shell here is one that a program or an agent runs.
+
+local Desk = require("tests.desk")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+--- The number of the last line that a test ran.
+local ran = 0
+
+--- Runs lines of the shell in the folder /mnt/acme without a window, and returns what they printed.
+local function sh(desk: Desk, lines: string): string
+  ran = ran + 1
+  local name = "ran" .. tostring(ran)
+  desk:put(name .. ".sh", "cd /mnt/acme || exit\n" .. lines .. "\n")
+  desk:line("page", ("sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
+  return desk:wait("the end of: " .. lines, function(): string? return desk:file(name .. ".out") end)
+end
+
+local function is(got: string, want: string)
+  assert(got == want, "got " .. got .. "\nwant " .. want)
+end
+
+--- Waits until the text of a window is `text`.
+local function reads(desk: Desk, name: string, text: string)
+  desk:wait(name .. " with exactly: " .. text, function(): true?
+    local part = desk:has(name)
+    return if part ~= nil and part.body == text then true else nil end
+  end)
+end
+
+local function test_a_program_makes_a_window_and_changes_its_text()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    is(sh(desk, "ls -d new index log columns screens"), "columns\nindex\nlog\nnew\nscreens\n")
+    sh(desk, "echo hello > new/body")
+    local id = desk:wait("the new window", function(): string?
+      for _, one in ipairs(desk:ids()) do
+        if desk:window(one).body == "hello\n" then return one end
+      end
+      return nil
+    end)
+    assert(id:find("^%l%w%w%w%w%w%w%w$") ~= nil and id:find("%d") ~= nil, id)
+    -- `>` adds too, as in Acme.
+    is(sh(desk, ("echo two > %s/body; echo name notes.md > %s/ctl; cat %s/body"):format(id, id, id)), "hello\ntwo\n")
+    desk:window("notes.md")
+    local index = sh(desk, "cat index")
+    assert(index:find("\n" .. id .. " %d%l 10 changed %- notes.md ") ~= nil or index:find("^" .. id .. " %d%l 10 changed %- notes.md ") ~= nil, index)
+    assert(index:find(home .. " 1a", 1, true) ~= nil or index:find(home .. " 1b", 1, true) ~= nil, index)
+    is(sh(desk, ("cd %s; echo -n 2 > addr; cat addr; cat xdata; echo -n zwei > data; cat addr; cat body"):format(id)), "#6,#10\ntwo\n#10\nhello\nzwei")
+    -- One write of `edit` holds the place and the text.
+    is(sh(desk, ("cd %s; printf '/l+/\\nLL' > edit; printf '$\\n!\\n' > edit; cat body; printf '/nope/\\nx' > edit"):format(id)):match("^heLLo\nzwei!\n") or "", "heLLo\nzwei!\n")
+    sh(desk, ("echo clean > %s/ctl"):format(id))
+    is(sh(desk, ("cut -d ' ' -f 1,4 %s/ctl"):format(id)), id .. " clean\n")
+    -- The person can undo what a program changed.
+    desk:press(id, "Undo")
+    reads(desk, id, "heLLo\nzwei")
+    is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works Pushing\n")
+    sh(desk, ("echo del > %s/ctl"):format(id))
+    assert(desk:has(id) == nil, desk:picture())
+    assert(sh(desk, ("cat %s/body"):format(id)):find("No such file", 1, true) ~= nil)
+  end)
+end
+
+local function test_a_shell_reads_what_the_person_types_and_what_programs_append()
+  Desk.run(function(desk)
+    desk:line("home.md", "Cons")
+    reads(desk, "+Cons", "$ ")
+    local id = desk:window("+Cons").id
+    assert(desk:window("+Cons").state!.console, desk:picture())
+    desk:types("+Cons", "echo one\n")
+    reads(desk, "+Cons", "$ echo one\none\n$ ")
+    -- A text of another program runs before the draft, which stays.
+    desk:types("+Cons", "echo dra")
+    sh(desk, ("echo 'echo two' >> %s/body"):format(id))
+    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo dra")
+    is(sh(desk, ("cat %s/outpoint"):format(id)), "#32\n")
+    desk:types("+Cons", "ft\n")
+    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    -- Several lines at once run one after the other.
+    sh(desk, ("printf 'echo a\\necho b\\n' >> %s/body"):format(id))
+    desk:text("+Cons", "a\n$ b\n$ ")
+    desk:types("+Cons", "exit\n")
+    desk:over("+Cons")
+    assert(not desk:window("+Cons").state!.console, desk:picture())
+  end)
+end
+
+--- What an agent does: it reads one whole text, and answers.
+local ANSWERS <const> = [[
+cd /mnt/acme/$winid
+echo holdon > consctl
+echo ready > cons
+while text=$(cat cons); do
+  printf 'You said: %s\n' "$text" > cons
+done
+]]
+
+local function test_an_agent_reads_whole_texts_and_two_of_them_write_to_each_other()
+  Desk.run(function(desk)
+    desk:line("home.md", "sh answers.sh")
+    reads(desk, "+sh", "ready\n")
+    local id = desk:window("+sh").id
+    -- Enter only breaks the line.
+    desk:types("+sh", "first\n")
+    desk:types("+sh", "second")
+    desk:settle()
+    is(desk:window("+sh").body, "ready\nfirst\nsecond")
+    sh(desk, ("printf 'From +B (window b2):\\nWhat fails?\\n' >> %s/body"):format(id))
+    reads(desk, "+sh", "ready\nFrom +B (window b2):\nWhat fails?\nYou said: From +B (window b2):\nWhat fails?\nfirst\nsecond")
+    desk:press("+sh", "Send")
+    desk:text("+sh", "You said: first\nsecond\n")
+    -- Texts that come while the program is busy wait in their order.
+    sh(desk, ("echo a >> %s/body; echo b >> %s/body"):format(id, id))
+    desk:text("+sh", "You said: a\n")
+    desk:text("+sh", "You said: b\n")
+  end, { files = { ["answers.sh"] = ANSWERS } })
+end
+
+local function test_a_window_out_of_view_works_and_the_view_stays()
+  Desk.run(function(desk)
+    desk:ctl("page", "newcol")
+    desk:ctl("page", "newcol")
+    desk:ctl("page", "newcol")
+    local last = desk.column_ids[4]!
+    sh(desk, "echo column 1 > screens/main/ctl")
+    local view = sh(desk, "cat screens/main/view")
+    is(view:match("^[^\n]*\n[^\n]*\n") or "", "show 2 columns 3 windows\nfirst " .. desk.column_ids[1]! .. "\n")
+    sh(desk, ("for n in 1 2 3 4 5; do echo $n > columns/%s/new/body; done"):format(last))
+    assert(#desk.columns[4]! == 5, desk:picture())
+    is(sh(desk, "cat screens/main/view"), view)
+    is(sh(desk, "tail -n 1 columns/index"), last .. " - " .. table.concat(desk.columns[4]!, " ") .. "\n")
+    local id = desk.columns[4]![5]!
+    is(sh(desk, ("echo more >> %s/body; echo works > %s/status; tail -n 1 columns/%s/%s/body"):format(id, id, last, id)), "more\n")
+    is(sh(desk, "cut -d ' ' -f 2 columns/index | tail -n 1"), "works\n")
+    is(sh(desk, ("echo move 4 1 > %s/ctl; cat screens/main/view"):format(id)), view)
+    is(desk.columns[4]![1]!, id)
+    sh(desk, ("echo window %s > screens/main/ctl"):format(desk.columns[4]![5]!))
+    is(desk.seen, "3,4")
+    assert(sh(desk, "cat screens/main/view"):find("top " .. last .. " " .. desk.columns[4]![3]!, 1, true) ~= nil)
+    sh(desk, ("echo move %s 1 > columns/ctl"):format(last))
+    is(desk.column_ids[1]!, last)
+  end)
+end
+
+local function test_a_program_gets_the_acts_and_gives_them_back()
+  Desk.run(function(desk)
+    desk:put("a.txt", "a\n")
+    desk:line("home.md", "sh takes.sh")
+    desk:text("+sh", "ready")
+    local id = desk:window("+sh").id
+    desk:press(id, "Fetch")
+    desk:text("+sh", "Fetch\n")
+    -- It gives this one back, and the window closes.
+    desk:press(id, "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has(id) == nil then true else nil end
+    end)
+  end, { files = { ["takes.sh"] = [[
+cd /mnt/acme/$winid
+exec 3< event
+echo ready
+while read -r event <&3; do
+  case $event in
+    *Fetch*) echo Fetch ;;
+    *) echo "$event" > event ;;
+  esac
+done
+]] } })
+end
+
+local function test_the_log_tells_what_opens_and_closes()
+  Desk.run(function(desk)
+    desk:line("home.md", "sh logs.sh")
+    desk:text("+sh", "ready")
+    -- The first line is about this window itself.
+    desk:text("+sh", " new +sh\n")
+    local id = sh(desk, "cut -d ' ' -f 1 new/ctl"):gsub("\n", "")
+    desk:text("+sh", id .. " new ")
+    sh(desk, ("echo del > %s/ctl"):format(id))
+    desk:text("+sh", id .. " del ")
+  end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/log\necho ready\ncat <&3\n" } })
+end

@@ -4,6 +4,8 @@ A program or an agent can do what you do with a click. The command `win` reads a
 
 Each window has an id, such as `k3f9a2xq`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line. A program can also leave out this id: `win write body WORDS`.
 
+The folder [/mnt/acme](acme.md) has the same windows as files for every command. It is a trial.
+
 ## read
 
 - `win ls` lists the windows, each with its id, name and state.

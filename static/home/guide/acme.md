@@ -1,0 +1,55 @@
+# the folder /mnt/acme
+
+This folder is a trial. It shows the windows as files that every command of the shell can use: `cat`, `echo`, `sed`, or a program of your own. The names and their meaning are those of the editor Acme in Plan 9, in its page acme(4). Some files are ours. The command [win](win.md) still does the same and more.
+
+A window has an id, such as `k3f9a2xq`, and a folder of that name. The variable `winid` has the id of the program's own window.
+
+```sh
+cd /mnt/acme
+cat index                          # a line for each window
+echo hello > new/body              # makes a window with this text
+cat k3f9a2xq/body
+echo more >> k3f9a2xq/body
+printf '/helo/\nhello' > k3f9a2xq/edit
+echo 'move 3' > k3f9a2xq/ctl
+```
+
+## all windows
+
+- `index` has a line for each window: its id, its place such as `3b`, the number of characters in its text, `clean` or `changed`, the state of its program, and its tag.
+- `new/` makes a window. Each open of a file there makes another one, so write the text first and read `index` or `log` for its id. `cat new/ctl` makes an empty window and prints its line.
+- `log` prints a line when a window opens, closes, is saved or becomes the active one. A read waits for the next line.
+
+## one window
+
+- `body` is the text, with the changes that are not saved. What you write is added at the end, also with `>`.
+- `edit` changes one place in one step. Write an address, a line break, and the new text. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text.
+- `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit` is safer.
+- `tag` is the line at the top. What you write is added at its end.
+- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `show` (go to `addr`), `del`, `cleartag`, `move 3`, and all others of [win](win.md). A read gives the line of `index`.
+- `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
+- `errors` adds a text to the window `+Errors` of the same folder.
+- `status` shows a short text in the tag. `waits`, `works`, `done` or `failed` as the first word is the state of the program: `works 40% Pushing`.
+- `values` has the values of its forms, as JSON.
+
+## a program that reads what you type
+
+The window keeps an output point: the place between what the program has written and what you have typed for it.
+
+- `cons`: a write puts text in at the output point. A read waits for the next line that you type.
+- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this.
+- `outpoint` is the place itself, as an address.
+
+While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. Two agents write to each other in this way. The first line says who writes:
+
+```sh
+printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
+```
+
+`Cons` in a tag runs a shell on these files, and `Cons LINE` runs one line of it.
+
+## columns and what you see
+
+- `columns/index` has a line for each column, in their order: its name, its most urgent state, and the ids of its windows. `columns/NAME/new/body` makes a window in that column. `echo 'move NAME 1' > columns/ctl` moves the column. The number of a column works too.
+- `screens/main/view` says what you see: the first column in view, the first window in view of each of them, and the active window.
+- `screens/main/ctl` moves the view: `column NAME`, `window ID`, or `show 2 columns 3 windows`. No other file moves it, so a program can fill a column that nobody looks at.
