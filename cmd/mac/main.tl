@@ -4,6 +4,7 @@
 ---   stands in for Claude Code;
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It needs a Mac where this app
 ---   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the `cosmic machine --page` of the person;
+--- - `bin/cosmic cmd/mac/main.tl bundle` makes the same app and does not open it, for a Mac that has used it already. Quit the app first;
 --- - `bin/cosmic cmd/mac/main.tl upload` signs the app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 ---
@@ -313,12 +314,15 @@ return function(argv: {string}): integer
     Poll.run(check)
   elseif argv[1] == "sandbox" and #argv == 1 then
     sandbox()
+  elseif argv[1] == "bundle" and #argv == 1 then
+    bundle(SANDBOX .. "/cosmic.app", "1", "")
+    print(SANDBOX .. "/cosmic.app")
   elseif argv[1] == "upload" and #argv == 1 then
     local given = Testflight.given()
     if given == nil then return 2 end
     return if upload(given) then 0 else 1 end
   else
-    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl check | sandbox | upload\n")
+    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl check | sandbox | bundle | upload\n")
     return 2
   end
   return 0
