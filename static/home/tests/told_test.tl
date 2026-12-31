@@ -6,7 +6,7 @@ local function test_the_log_as_text()
   local told = Told.new()
   local function shows(lines: {string}, want: string)
     for _, line in ipairs(lines) do
-      assert(told:take(line), line)
+      told:take(line)
     end
     assert(told:text() == want, told:text())
   end
@@ -27,6 +27,17 @@ local function test_the_log_as_text()
   assert(not told.works and told.why == "stopped")
   shows({ '{"kind":"ask","text":"Again"}', '{"kind":"end"}' }, before .. "\n\n*stopped*\n\n> Again")
   assert(not told.works and told.why == nil)
-  -- The last line of a connection that broke can be a part.
-  assert(not told:take('{"kind":"re'))
+end
+
+--- The time of an answer is that of its first line, and does not change.
+local function test_the_times()
+  local told = Told.new()
+  told:take('{"at":"2026-12-31T19:29:37.123Z","kind":"ask","text":"foo"}')
+  told:take('{"at":"2026-12-31T19:29:38.001Z","kind":"reply","text":"You "}')
+  local early = told:text()
+  assert(early == "2026-12-31T19:29:37Z\n\n> foo\n\n2026-12-31T19:29:38Z\n\nYou", early)
+  told:take('{"at":"2026-12-31T19:29:39.001Z","kind":"reply","text":"said"}')
+  told:take('{"at":"2026-12-31T19:29:40.001Z","kind":"call","name":"run","id":"c1"}')
+  told:take('{"at":"2026-12-31T19:29:41.001Z","kind":"end"}')
+  assert(told:text() == early .. " said\n\n```steps\nran run \n```", told:text())
 end

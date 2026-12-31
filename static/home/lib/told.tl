@@ -1,5 +1,6 @@
 --- What the log of a conversation tells (`ID/follow` of /mnt/agent, [`cosmic.agent.files`]), as the text of a window. All that show one conversation read
---- the same lines, so they show the same.
+--- the same lines, so they show the same. The time is on a line of its own before each text for the agent and before each answer. The window shows it as
+--- `5m ago`.
 ---
 ---     local told = Told.new()
 ---     for line in lines do told:take(line) end
@@ -22,6 +23,8 @@ local class Told
   mut words: mut {string}
   mut steps: mut {string}
   mut questions: mut {Question}
+  --- Whether the next line of the agent begins its answer.
+  mut begins: boolean
   --- Whether the agent answers now, and why the last answer has no normal end: `stopped`, or a failure.
   mut works: boolean
   mut why?: string
@@ -50,15 +53,25 @@ local class Told
     end
   end
 
-  --- Takes the next line. Returns false if it is not a whole one.
-  function take(self, line: string): boolean
+  --- Takes the next line. One that is no object is left out.
+  function take(self, line: string)
     local one, _ = Json.decode_object(line)
-    if one == nil then return false end
+    if one == nil then return end
     local function field(name: string): string return Json.string_of(one[name]) or "" end
     local kind, text = field("kind"), field("text")
+    local function time()
+      local at = field("at"):match("^[%d-]+T[%d:]+")
+      if at ~= nil then self.parts[#self.parts + 1] = at .. "Z" end
+    end
+    if self.begins and (kind == "reply" or kind == "call") then
+      self.begins = false
+      time()
+    end
     if kind == "ask" then
       self:said()
       self:did()
+      self.begins = true
+      time()
       local quoted = "> " .. String.trim(text):gsub("\n", "\n> ")
       self.parts[#self.parts + 1] = quoted
       self.works, self.why = true, nil
@@ -98,7 +111,6 @@ local class Told
         self.parts[#self.parts + 1] = "**The turn failed:** " .. self.why!
       end
     end
-    return true
   end
 
   --- Returns the transcript as Markdown, with the calls that wait for a yes and their buttons at the end.
@@ -124,7 +136,7 @@ local record Module
 end
 
 function Module.new(): Told
-  return { parts = {}, words = {}, steps = {}, questions = {}, works = false, why = nil }
+  return { parts = {}, words = {}, steps = {}, questions = {}, begins = false, works = false, why = nil }
 end
 
 return Module

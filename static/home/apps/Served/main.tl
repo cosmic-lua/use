@@ -17,7 +17,6 @@ local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
-local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Told = require("lib.told")
@@ -58,8 +57,11 @@ Poll.run(function()
   --- What this window says itself, below the transcript.
   local note = ""
   local before, reported = assert(Win.read(own .. "/body")), ""
+  --- Whether `told` has all that the log had at the start.
+  local ready = false
   --- Shows what is new.
   local function show()
+    if not ready then return end
     local now = told:text()
     if now == "" then
       local ctl, _ = Fs.read(talk .. "/ctl")
@@ -87,24 +89,38 @@ Poll.run(function()
     before = now
   end
   Poll.spawn(function()
-    -- The lines that `told` has. `follow` has the same ones again after /mnt/agent was away.
-    local seen = 0
+    -- How much of the log `told` has, in bytes. An offset has the same bytes also after /mnt/agent was away.
+    local at = 0
+    local function takes(text: string)
+      local lines = text:match("^.*\n") or ""
+      for line in lines:gmatch("([^\n]*)\n") do
+        told:take(line)
+      end
+      at = at + #lines
+      ready = true
+      local _, _ = bell:try_send(true)
+    end
     while true do
-      local file, _ = Stream.open(talk .. "/follow")
-      if file ~= nil then
-        local number = 0
-        for line in Stream.lines(file, 64 << 20):each() do
-          number = number + 1
-          if number <= seen then continue end
-          if not told:take(line) then break end
-          seen = number
-          local _, _ = bell:try_send(true)
+      -- First all that is there already: the window does not show an old question or an old failure as if it came now.
+      local all, _ = Fs.read(talk .. "/log")
+      if all ~= nil then takes(all:sub(at + 1)) end
+      local fd, _ = sys.open(talk .. "/follow", sys.O_RDONLY)
+      if fd ~= nil then
+        local rest = ""
+        while true do
+          local more, _ = sys.pread(fd, 65536, at + #rest)
+          if more == nil or more == "" then break end
+          rest = rest .. more
+          if more:find("\n", 1, true) ~= nil then
+            takes(rest)
+            rest = rest:match("[^\n]*$") or ""
+          end
         end
-        local _, _ = file:close()
+        local _, _ = sys.close(fd)
       end
       if Fs.stat(AGENTS .. "/index") ~= nil and Fs.stat(talk .. "/ctl") == nil then
-        told.works, told.questions = false, {}
-        note = "**The conversation was deleted.**"
+        told.works, told.questions, ready = false, {}, true
+        note = "**/mnt/agent has this conversation no more.**"
         local _, _ = bell:try_send(true)
         return
       end
@@ -128,7 +144,9 @@ Poll.run(function()
   Poll.spawn(function()
     for event in events do
       if event["kind"] == "stop" then
-        if not told.works then Proc.exit(130) end
+        -- A text can wait that is not in the log yet.
+        local status, _ = Fs.read(talk .. "/status")
+        if status == nil or status:find('"state":"idle"', 1, true) ~= nil then Proc.exit(130) end
         local _, _ = Fs.write(talk .. "/ctl", "stop\n")
       elseif event["kind"] == "press" then
         takes(word(event, "text"), true)
