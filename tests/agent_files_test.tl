@@ -84,7 +84,7 @@ local function test_a_page_that_loads_again_has_the_whole_answer()
     -- The page goes, and the agent works on without it. The next page runs the program again.
     it:reload()
     assert(goes_on:send(true))
-    it:text("+cosmic", "> tell me\n\nbefore and after\nwhole.")
+    it:text("+cosmic", "before and after\nwhole.")
     service:close()
     talks.close()
     assert(computer:stop())
