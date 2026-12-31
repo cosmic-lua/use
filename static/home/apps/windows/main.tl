@@ -266,6 +266,8 @@ local record Part
   --- Whether the page has colors for the text, and whether new colors are being computed.
   mut colored?: boolean
   mut coloring?: boolean
+  --- The language and the text of the colors that the page has. A change of the page's text removes it, because the page then moves the colors.
+  mut tinted?: {string}
   --- The person's last position in the text: the selection and the visible part.
   mut where?: string
   --- The headings of the text, and which of their sections are collapsed. `outlined` is whether the page has any.
@@ -844,9 +846,12 @@ local function colored(window: Part)
     -- A larger text gets no colors.
     if language == nil or #text > MOST.colors then
       if window.colored == true then tell({ kind = "colors", id = window.id }) end
-      window.colored = nil
+      window.colored, window.tinted = nil, nil
       return
     end
+    -- The host keeps the colors while it shows the rendered text.
+    local tinted = window.tinted
+    if tinted ~= nil and tinted[1] == language and tinted[2] == text then return end
     local _ <close> = Speed.span("color")
     local at: mut {string: mut {integer}} = {}
     local last: mut {string: integer} = {}
@@ -870,7 +875,7 @@ local function colored(window: Part)
     for kind, all in pairs(at) do
       out[kind] = Json.array(all)
     end
-    window.colored = true
+    window.colored, window.tinted = true, { language, text }
     tell({ kind = "colors", id = window.id, colors = out, units = Lines.units(text, #text) })
   end)
 end
@@ -975,6 +980,7 @@ local function drawn(window: Part, reach?: integer)
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 local function caught_up(window: Part, later?: boolean)
+  if later == true then window.tinted = nil end
   if later ~= true then
     if window.stale == true then drawn(window) end
   elseif window.stale ~= true then
@@ -1067,7 +1073,7 @@ end
 --- Sends the page the body of a window, or only `more`, the text that is new at its end. `anew` says that it is the output of another run.
 local function sent_body(window: Part, more?: string, anew?: boolean)
   local updates = window.updates or Updates.new()
-  window.updates = updates
+  window.updates, window.tinted = updates, nil
   if more ~= nil then
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end

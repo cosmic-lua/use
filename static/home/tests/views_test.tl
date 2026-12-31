@@ -228,6 +228,35 @@ local function test_the_start_of_a_long_text_comes_first()
   end, { files = { ["long.md"] = table.concat(all, "\n\n") .. "\n", ["other.md"] = table.concat(all, "\n\n", 1, 1500) .. "\n" } })
 end
 
+--- The host keeps the colors of the source while the window shows the rendered text, so they come again only after a change.
+local function test_the_rendered_text_keeps_the_colors()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb g.md")
+    local id = desk:drawn("g.md", "one").id
+    local function colored(of: string, after?: integer)
+      desk:heard("colors", function(said): boolean return said.id == of end, after)
+    end
+    desk:press("g.md", "Edit")
+    colored(id)
+    desk:press("g.md", "View")
+    local before = #desk.said
+    desk:press("g.md", "Edit")
+    -- The colors of a window that opens later come after those of this one.
+    desk:line("home.md", "win plumb a.tl")
+    colored(desk:window("a.tl").id)
+    for i = before + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "colors" or desk.said[i]!.id ~= id, "the same colors came again")
+    end
+    before = #desk.said
+    desk:line("home.md", "printf '# two\\n' | win write g.md/body")
+    colored(id, before)
+    -- The page moves its colors with a change, so the first text needs them again.
+    before = #desk.said
+    desk:line("home.md", "printf '# one\\n' | win write g.md/body")
+    colored(id, before)
+  end, { files = { ["g.md"] = "# one\n", ["a.tl"] = "local a = 1\n" } })
+end
+
 --- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
 local function test_the_source_keeps_the_rendered_text()
   Desk.run(function(desk)
