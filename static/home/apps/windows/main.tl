@@ -955,7 +955,7 @@ local function drawn(window: Part, reach?: integer)
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
   -- A view gets no part of its block.
   if start ~= nil then
-    local _, fences = start:gsub("\n```", "")
+    local _, fences = ("\n" .. start):gsub("\n```", "")
     if fences % 2 == 1 then start = start:match("^(.*\n)```") end
   end
   if start ~= nil then whole = start end
