@@ -137,7 +137,7 @@ func has_(_ words: String) -> Bool { page.text("long.md")?.contains(words) == tr
 let sampler = Process(); sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample"); sampler.arguments = ["\(getpid())", "14", "1", "-mayDie", "-file", out.appendingPathComponent("sample.txt").path]; 
 for k in 1...2 {
   timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, [{ page.text("long.md")?.isEmpty == false }, { has_("Heading 1 of") }, { has_("very last words") }])
-  if k == 1 { timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }]); try! sampler.run() }
+  if k == 1 { timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }]) }
   else { timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }]) }
   for _ in 1...3 {
     timed("View", { page.press("View", in: "long.md") }, [{ page.offers("Edit", in: "long.md") == true }])
@@ -145,8 +145,13 @@ for k in 1...2 {
   }
   page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
 }
+try! sampler.run(); settle(2)
+for k in 3...8 {
+  timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, [{ page.text("long.md")?.isEmpty == false }, { has_("very last words") }])
+  page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
+}
 sampler.waitUntilExit()
-print(try! String(contentsOf: out.appendingPathComponent("sample.txt"), encoding: .utf8).split(separator: "\n").prefix(700).map { $0.prefix(210) }.joined(separator: "\n"))
+print(try! String(contentsOf: out.appendingPathComponent("sample.txt"), encoding: .utf8).split(separator: "\n").prefix(4000).map { $0.prefix(210) }.joined(separator: "\n"))
 exit(0)
 let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
 expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
