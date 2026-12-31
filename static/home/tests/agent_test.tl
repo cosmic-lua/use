@@ -10,6 +10,7 @@ local Json = require("cosmic.json")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -97,7 +98,14 @@ local function test_agents_without_their_database()
   Model.run(function(said) return "I heard " .. said end, function(desk, _)
     desk:line("+OpenRouter", "one")
     desk:text("+OpenRouter", "I heard one")
-    assert(desk:file(file .. ".old") == "no database")
+    local folder <const> = desk.home .. "/" .. Fs.dirname(file)
+    local olds: mut {string} = {}
+    for _, name in ipairs(assert(Fs.list(folder))) do
+      if String.starts_with(name, "sessions.db.old-") then
+        olds[#olds + 1] = assert(Fs.read(folder .. "/" .. name))
+      end
+    end
+    assert(#olds == 1 and olds[1] == "no database", table.concat(olds, "|"))
   end, { files = { [file] = "no database" } })
 end
 
@@ -636,6 +644,48 @@ local function test_a_word_that_names_nothing_is_refused()
   end, { agents = true })
 end
 
+--- The place of the text that changes counts characters, not bytes.
+local function test_a_change_below_other_letters()
+  Model.run(function() return "Ein schöner Öltank " .. ("✓"):rep(300) .. "\nline two" end, function(desk, _)
+    desk:line("+OpenRouter", "go")
+    desk:text("+OpenRouter", "line two")
+    desk:status("+OpenRouter", "done")
+    desk:press("+OpenRouter", "Effort")
+    desk:text("+OpenRouter", "Which effort?")
+    desk:press("+OpenRouter", "Model")
+    desk:text("+OpenRouter", "Which model?")
+    local body = desk:window("+OpenRouter").body
+    assert(body:find("✓\nline two\n\n**Which model?**", 1, true) ~= nil and body:find("Which effort", 1, true) == nil, body)
+  end)
+end
+
+local function test_words_wait_if_the_key_is_gone()
+  Model.run(function(said) return "I heard " .. said end, function(desk, _)
+    desk:line("+OpenRouter", "hello")
+    desk:text("+OpenRouter", "I heard hello")
+    local keys = assert(desk:file("keys.json"))
+    desk:put("keys.json", "{}")
+    desk:line("+OpenRouter", "precious")
+    desk:text("+OpenRouter", "Your words wait.")
+    desk:put("keys.json", keys)
+    desk:line("+OpenRouter", "more")
+    desk:text("+OpenRouter", "I heard precious")
+    desk:text("+OpenRouter", "I heard more")
+  end)
+end
+
+local function test_the_steps_show_while_the_program_runs()
+  Model.run(function(_, role)
+    if role == "tool" then return "ok" end
+    return Model.runs('Window.todo("[~] Alpha") Window.sh("while [ ! -e over ]; do sleep 0.1; done")')
+  end, function(desk, _)
+    desk:line("+OpenRouter", "go")
+    desk:text("+OpenRouter", "[~] Alpha")
+    desk:line("home.md", "echo > over")
+    desk:status("+OpenRouter", "done")
+  end)
+end
+
 --- An agent asks with a form and a button. Each press sends the words of the button and what the form has then.
 local function test_a_press_sends_an_agent_the_values_of_its_form()
   Model.run(function(said)
@@ -652,6 +702,10 @@ local function test_a_press_sends_an_agent_the_values_of_its_form()
     assert(model.told[2] == "Answer\n\n- db: Postgres\n- fast: [ ]", model.told[2])
     -- The person changes the same form and presses again.
     desk:ctl("+OpenRouter", 'change {"block":1,"from":5,"was":"(x) Postgres ( ) SQLite","now":"( ) Postgres (x) SQLite","name":"db"}')
+    -- The choice stays while the text below it changes.
+    desk:press("+OpenRouter", "Effort")
+    desk:text("+OpenRouter", "Which effort?")
+    assert(desk:window("+OpenRouter").body:find("(x) SQLite", 1, true) ~= nil, desk:window("+OpenRouter").body)
     desk:follow("+OpenRouter", "Answer")
     desk:text("+OpenRouter", "It is SQLite.")
     assert(model.told[3] == "Answer\n\n- db: SQLite\n- fast: [ ]", model.told[3])

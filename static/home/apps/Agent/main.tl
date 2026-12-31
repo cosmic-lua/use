@@ -144,40 +144,56 @@ local function words_in_tag()
   assert(Win.write(own .. "/ctl", "tag " .. out .. " " .. (right or "")))
 end
 
---- Returns how many bytes of `before` stay the same in `now`: all of it, or up to the end of a line.
-local function same(before: string, now: string): integer
-  if String.starts_with(now, before) then return #before end
+--- Returns how many bytes `one` and `other` have in common at their start.
+local function common(one: string, other: string): integer
+  if String.starts_with(other, one) then return #one end
   local at = 0
-  while before:sub(at + 1, at + 4096) == now:sub(at + 1, at + 4096) do
+  while one:sub(at + 1, at + 4096) == other:sub(at + 1, at + 4096) do
     at = at + 4096
   end
-  while before:byte(at + 1) == now:byte(at + 1) do
+  while one:byte(at + 1) == other:byte(at + 1) do
     at = at + 1
-  end
-  while at > 0 and now:byte(at) ~= 10 do
-    at = at - 1
   end
   return at
 end
 
---- Shows `now` in the place of `before`, the text that this window had. Writes only what differs, because an answer comes in many small pieces.
-local function put(before: string, now: string)
-  local there = assert(Win.read(own .. "/body"))
-  -- The window keeps only the end of a long text.
-  local cut = #before - #there
-  if there ~= before and not (#there > 262144 and String.ends_with(before, there)) then
-    before, cut = "", 0
-  elseif now == before then
-    return
+--- Returns the end of the last whole line in the first `at` bytes of `text`.
+local function line_end(text: string, at: integer): integer
+  local out = at
+  while out > 0 and text:byte(out) ~= 10 do
+    out = out - 1
   end
-  local stays = same(before, now)
-  if stays == #before and stays > 0 then
+  return out
+end
+
+--- Shows `now` in the place of `before`, the text that this window had. Writes only from the first line that differs, because an answer comes in many small
+--- pieces, and because the person can have made choices in a form above.
+local function put(before: string, now: string)
+  if now == before then return end
+  local there = assert(Win.read(own .. "/body"))
+  local stays = common(before, now)
+  if stays < #before then stays = line_end(now, stays) end
+  -- Where that is in `there`. It differs from `before` if the person changed something, or if the window kept only the end of a long text.
+  local at = stays
+  if there ~= before then
+    local alike = common(before, there)
+    if alike < stays then
+      local after = #before - stays
+      if after <= #there and there:sub(#there - after + 1) == before:sub(stays + 1) then
+        at = #there - after
+      else
+        stays = line_end(now, alike)
+        at = stays
+      end
+    end
+  end
+  if at > 0 and at == #there then
     assert(Win.write(own .. "/cons", now:sub(stays + 1)))
     return
   end
-  if stays <= cut then stays, cut = 0, 0 end
-  -- A write to `body` would be a message for this program.
-  assert(Win.write(own .. "/addr", if stays > 0 then "#" .. tostring(stays - cut) .. ",$" else "," end))
+  -- An address counts characters. A write to `body` would be a message for this program.
+  local characters = assert(utf8.len(there, 1, at))
+  assert(Win.write(own .. "/addr", if at > 0 then "#" .. tostring(characters) .. ",$" else "," end))
   assert(Win.write(own .. "/data", now:sub(stays + 1)))
 end
 
@@ -258,7 +274,6 @@ Poll.run(function()
     steps = shown.text
     local kept_it, why = Fs.write(talk() .. "/files/todo", steps)
     if kept_it == nil then note = "**" .. tostring(why) .. "**" end
-    before = ""
   end
 
   --- Tells the state of the conversation, for the person and for other agents. A report wakes this program again, as an event.
@@ -375,13 +390,6 @@ Poll.run(function()
     asks = ""
   end
 
-  --- Gives `text` to the agent.
-  local function send(text: string)
-    local sent, why = Fs.write(talk() .. "/cons", text)
-    if sent == nil then note = "**The agent does not have your words:** " .. tostring(why) end
-    look()
-  end
-
   --- Asks for the model or its key if one is missing. Otherwise begins the conversation, if there is none yet, and gives it the texts that waited.
   --- Returns whether an agent can answer.
   local function settle(): boolean
@@ -422,25 +430,25 @@ Poll.run(function()
       end
     end
     while #held > 0 do
-      send(table.remove(held, 1)!)
+      local sent, why = Fs.write(talk() .. "/cons", held[1]!)
+      if sent == nil then
+        return missing("needs its agent", "question", "**The agent does not take your words:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
+      end
+      table.remove(held, 1)
     end
+    look()
     return true
   end
 
   --- Gives `text` to the agent, or keeps it until one can answer.
   local function asked(text: string)
-    if needs ~= nil then
-      held[#held + 1] = text
-      if not settle() then note = note .. "\n\n*Your words wait.*" end
-    else
-      note = ""
-      send(text)
-    end
+    held[#held + 1] = text
+    if not settle() then note = note .. "\n\n*Your words wait.*" end
   end
 
   --- Changes the setting `name` of the conversation, and of the next `Agent`.
   local function change(name: string, value: string)
-    if id ~= "" then
+    if id ~= "" and value ~= (if name == "model" then model else effort end) then
       local changed, why = Fs.write(talk() .. "/ctl", name .. " " .. value .. "\n")
       if changed == nil then
         note = "**" .. tostring(why) .. "**"
@@ -560,6 +568,14 @@ Poll.run(function()
     assert(Fs.write(KEPT, id .. " " .. words))
     Poll.spawn(follow)
   end
+  -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
+  Poll.spawn(function()
+    while Clock.sleep(Clock.seconds(1)) ~= nil do
+      local was = steps
+      if told.works then look() end
+      if steps ~= was then ring() end
+    end
+  end)
   local _ = settle()
   --- Has the texts and the presses take their turns, so that none passes one that waits.
   local turns = Poll.lock("the window takes a text outside of a task")

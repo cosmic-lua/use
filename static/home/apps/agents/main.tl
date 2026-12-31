@@ -52,7 +52,7 @@ local function author(context: Tools.Context): string
   return if window ~= nil then Fs.basename(window.name) else "+Agent" end
 end
 
---- The list of steps that each agent wrote last, by the id of its conversation.
+--- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
 local lists: mut {string: string} = {}
 
 --- What the programs of the agent call by lib/window.tl.
@@ -133,15 +133,24 @@ local function database(): Sqlite.Handle
   local path = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
   local db, why = Sessions.open(path)
   if db ~= nil then return db end
-  assert(Fs.stderr:write("agents: " .. tostring(why) .. ". The file is now " .. path .. ".old\n"))
-  assert(Fs.rename(path, path .. ".old"))
+  -- Any other failure, such as a full disk, is not one of the file.
+  local said = tostring(why)
+  local unread = false
+  for _, words in ipairs({ "an older cosmic made", "a newer one, made it", "not a database" }) do
+    unread = unread or said:find(words, 1, true) ~= nil
+  end
+  assert(unread, said)
+  local old = path .. ".old-" .. tostring(Clock.now_ns() // Clock.seconds(1))
+  assert(Fs.stderr:write("agents: " .. said .. ". The file is now " .. old .. "\n"))
+  assert(Fs.rename(path, old))
   for _, part in ipairs({ "-wal", "-shm" }) do
-    local _, _ = Fs.rename(path .. part, path .. ".old" .. part)
+    local _, _ = Fs.rename(path .. part, old .. part)
   end
   return assert(Sessions.open(path))
 end
 
---- The instructions of each conversation, by its id: agent.md as it was at its first text. If they changed, the cache of the model would miss.
+--- The instructions of each conversation, by its id: agent.md as it was at the first text since this program started. If they changed, the cache of the model
+--- would miss.
 local systems: mut {string: string} = {}
 
 Poll.run(function()
