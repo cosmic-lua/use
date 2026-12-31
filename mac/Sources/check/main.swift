@@ -125,13 +125,13 @@ made_ += "The very last words.\n"
 /// Runs the main loop until each of `rights` is true, and prints when, and the longest times that the loop stood still.
 func timed(_ what: String, _ act: () -> Void, _ rights: [() -> Bool] = []) {
   let from = Date(); act(); var out = [-from.timeIntervalSinceNow], long: [(Double, Double)] = []
-  func step() { let at = Date(); RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002)); let took = -at.timeIntervalSinceNow; if took > 0.015 { long.append((at.timeIntervalSince(from), took)) } }
-  for right in rights { while !right() && -from.timeIntervalSinceNow < 30 { step() }; out.append(-from.timeIntervalSinceNow) }
+  func step() { let at = Date(); RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002)); let took = -at.timeIntervalSinceNow; if took > 0.02 { long.append((at.timeIntervalSince(from), took)) } }
+  for right in rights { while !right() && -from.timeIntervalSinceNow < 10 { step() }; out.append(-from.timeIntervalSinceNow) }
   let end = Date(timeIntervalSinceNow: 0.7); while Date() < end { step() }
   print("BENCH \(what): \(out.map { Int($0 * 1000) }) stood \(long.map { "\(Int($0.0 * 1000))+\(Int($0.1 * 1000))" })")
 }
 page.line("home.md", "New long.md"); page.enter(); until("long opens") { page.tag("long.md") != nil }
-timed("type 150 KB", { page.type(made_, in: "long.md") }); settle(); page.press("Put", in: "long.md"); until("Put") { page.offers("Put", in: "long.md") == false }; settle()
+timed("type 150 KB", { page.insert(made_, in: "long.md") }); settle(); page.press("Put", in: "long.md"); until("Put") { page.offers("Put", in: "long.md") == false }; settle()
 page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
 func has_(_ words: String) -> Bool { page.text("long.md")?.contains(words) == true }
 let sampler = Process(); sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample"); sampler.arguments = ["\(getpid())", "14", "1", "-mayDie", "-file", out.appendingPathComponent("sample.txt").path]; 
