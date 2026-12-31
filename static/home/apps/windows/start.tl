@@ -17,6 +17,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -88,7 +89,7 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
   if there.is_dir then return Folder.text(path .. "/", order) end
-  if Acme.waits(path) then
+  if Acme.waits(path) or Snarf.waits(path) then
     return nil, Failure.new(name .. ": a window cannot show this file. Read it with a command, such as cat")
   end
   local data, unread = Fs.read(path)
@@ -611,7 +612,7 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
 end
 
 --- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
---- in base64, and the id of the `window`.
+--- in base64, the id of the `window`, and of a pasted file its `type`. The history of the clipboard keeps a pasted image.
 function Start.dropped(text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
@@ -637,6 +638,8 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     end
     local ok, unwritten = Fs.write(path, data)
     if ok == nil then return nil, unwritten end
+    local type_name = Json.string_of(what["type"]) or ""
+    if String.starts_with(type_name, "image/") then Snarf.keep("paste", { [type_name] = data }) end
     return path
   end
   local path, unstored = stored()

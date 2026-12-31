@@ -1,5 +1,6 @@
 import AppKit
 import Host
+import UniformTypeIdentifiers
 
 /// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
 public protocol Keys: AnyObject {
@@ -272,6 +273,7 @@ public final class Page: NSView, Owner {
     // The key of this app is in the Secure Enclave, so there is no passkey to make.
     case .lock: if it.name == "new" { write("page/status", "This app locks with this Mac and uses no passkey. Type Lock") } else { lock() }
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    case .snarf: write("page/snarf", Snarf.answer(it))
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
     case .talk: speak(one)
@@ -726,17 +728,23 @@ public final class Page: NSView, Owner {
   /// Opens the files or the image of the clipboard. If it also has text, such as cells of a table, returns false.
   func pasted(_ beside: WindowView?) -> Bool {
     let board = NSPasteboard.general, files = board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-    return !files && board.string(forType: .string) != nil ? false : bring(board, beside: beside)
+    if !files, board.string(forType: .string) != nil { kept("paste"); return false }
+    if bring(board, beside: beside, pasted: true) { return true }
+    // A rich text can come without a plain one.
+    kept("paste"); return false
   }
+  /// Tells the program what the person copied or pasted now, for the history of the clipboard.
+  func kept(_ how: String) { if let its = Snarf.kept(how) { write("page/copied", its) } }
   /// Stores files from outside, and opens each in a new window beside `one`. Returns false if there are none.
-  func bring(_ board: NSPasteboard, beside one: WindowView?) -> Bool {
-    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one); return true }
+  func bring(_ board: NSPasteboard, beside one: WindowView?, pasted: Bool = false) -> Bool {
+    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one, pasted: pasted); return true }
     guard let image = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) else { return false }
-    send("image.png", beside: one) { image }; return true
+    send("image.png", beside: one, pasted: pasted) { image }; return true
   }
-  func bring(_ files: [URL], beside one: WindowView?) { for file in files { send(file.lastPathComponent, beside: one) { try Data(contentsOf: file) } } }
-  private func send(_ name: String, beside one: WindowView?, _ read: () throws -> Data) {
+  func bring(_ files: [URL], beside one: WindowView?, pasted: Bool = false) { for file in files { send(file.lastPathComponent, beside: one, pasted: pasted) { try Data(contentsOf: file) } } }
+  private func send(_ name: String, beside one: WindowView?, pasted: Bool, _ read: () throws -> Data) {
     var its: [String: Any] = ["name": name]; its["window"] = one?.id ?? current?.id
+    if pasted { its["type"] = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType }
     do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
     write("page/drop", json(its))
   }
