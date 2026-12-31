@@ -206,6 +206,8 @@ local record Part
   mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
+  --- The number of the person's acts (`going.acts`) at the line in a tag that opened this window.
+  mut led?: integer
   --- When the person last did something here, as a number that grows.
   mut turn?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -315,6 +317,11 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
+  --- Shows the window of a line that the person ran.
+  mut arrives: function(window: Part)
+  --- The number of things that the person has done, and that number when they last ran a line in a tag.
+  mut acts: integer
+  mut asked: integer
   --- The lines that ran from the bar of the page's tag.
   mut past: Past.Lines
   --- Changes the tag of a part, or of the page.
@@ -478,7 +485,9 @@ local going: Going = {
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
-  begun = "", past = Past.new(), typing = function(_: Part?): Line.Line return Line.new("") end, mode = function(_: Part?, _: boolean)
+  begun = "", acts = 0, asked = -1, past = Past.new(), typing = function(_: Part?): Line.Line
+    return Line.new("")
+  end, mode = function(_: Part?, _: boolean)
   end, asks = function(_: Part, _: boolean, _?: string) end,
   unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
   end, seeks = function(_: Part, _: string)
@@ -542,6 +551,7 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
+  arrives = function(_: Part) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end, fixes = function(_: Part): boolean
     return false
   end,
@@ -1831,6 +1841,11 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
+--- Shows the window of a line that the person ran. The cursor goes there if they typed the line in a tag and have done nothing since.
+going.arrives = function(window: Part)
+  tell({ kind = if window.led == going.acts then "focus" else "came" end, id = window.id })
+end
+
 --- Puts a hidden window on the page.
 local function appear(window: Part)
   if window.waits == nil or parts[window.id] ~= window then return end
@@ -1866,7 +1881,7 @@ local function appear(window: Part)
   told_status(window)
   offer(window)
   if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
-    tell({ kind = "came", id = window.id })
+    going.arrives(window)
   end
   window.goes = nil
 end
@@ -2595,7 +2610,8 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if by_person then going.spoke = Clock.monotonic_ns() end
   if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
-    if window.waits == nil then tell({ kind = "came", id = window.id }) end
+    window.led = if going.asker == "" and going.asked == going.acts then going.acts else nil end
+    if window.waits == nil then going.arrives(window) end
   end
   -- A line that starts again keeps the window where the person ran it.
   window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
@@ -4233,6 +4249,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   end
   done()
   if chosen == "" then used() end
+  going.asked = going.acts
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
 end
 
@@ -5698,6 +5715,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
   if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
     if part.windows ~= nil then active = part.id else going.chooses(part) end
+  end
+  if person and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
+    going.acts = going.acts + 1
   end
   if file == "ctl" then
     going.shown = on
