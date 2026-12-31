@@ -146,7 +146,7 @@ if page.tag("+echo2") != nil { settle(); page.press("Del", in: "+echo2"); until(
 page.line("home.md", "echo hello from the mac"); page.enter(); until("the first line runs again") { page.text("+echo")?.contains("hello from the mac") == true }; settle()
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
-page.line(nil, "New trial.tl"); page.enter()
+page.line("home.md", "New trial.tl"); page.enter()
 until("a new file opens", page.names) { page.tag("trial.tl") != nil }
 page.type(source, in: "trial.tl")
 until("its text gets colors", page.text("trial.tl") ?? "") { page.kind("local", in: "trial.tl") == "keyword" && page.kind("-- a", in: "trial.tl") == "comment" }
