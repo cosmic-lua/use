@@ -6,11 +6,10 @@
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
---- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. Claude Code
----   can answer at a socket of its own, `claude` or the path in the setting `claude_socket`. Otherwise the machine starts the program at its socket
----   `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
+--- - `claude/opus`: Claude Code on the person's computer, with its own sign-in. It can answer at a socket of its own, `claude` or the path in the
+---   setting `claude_socket`. Otherwise the machine starts the program at its socket `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
 ---
---- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter`, `claude` or `antigravity`. The apps Claude, Antigravity, Gemini, GPT and OpenRouter
+--- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter` or `claude`. The apps Claude, Gemini, GPT and OpenRouter
 --- pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
@@ -58,9 +57,9 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
 
---- The company of this agent, or "any".
-local COMPANY <const> = arg[1] or "any"
-local CALLED <const>: {string: string} = { anthropic = "Anthropic", antigravity = "Antigravity", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+local CALLED <const>: {string: string} = { anthropic = "Anthropic", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+--- The company of this agent, or "any", also if there is no such company.
+local COMPANY <const> = if CALLED[arg[1] or ""] ~= nil then arg[1]! else "any" end
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -87,7 +86,10 @@ local function reachable(company: string): boolean
 end
 
 --- Returns the company of the model `name`, or nil if no company has it.
-local function company_of(name: string): string? return Choice.provider(name) end
+local function company_of(name: string): string?
+  local company = Choice.provider(name)
+  return if company ~= nil and CALLED[company] ~= nil then company else nil end
+end
 
 --- Returns the backend for `model`. Returns nil and why if it cannot answer, and whether only its key is missing.
 local function backend(): (Choice.Backend) | (nil, Failure, boolean)
@@ -435,6 +437,8 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort = word(kept, "model"), word(kept, "effort")
+  -- This version may not know the company of the stored model.
+  if company_of(model) == nil then model = "" end
   listed, list_name, owed, turned = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed"), word(kept, "turned")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -556,7 +560,6 @@ end
 local MENU <const>: {string: string} = {
   anthropic = "Claude, with a key of Anthropic: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
   claude = "Claude Code of this computer: " .. buttons(Complete.MODELS["claude"]!, "model"),
-  antigravity = "Antigravity of this computer: " .. buttons(Complete.MODELS["antigravity"]!, "model"),
   gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
   openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. Models.FIRST["openrouter"]! .. "`",
@@ -568,7 +571,7 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  for _, company in ipairs({ "claude", "antigravity", "anthropic", "gemini", "openai", "openrouter" }) do
+  for _, company in ipairs({ "claude", "anthropic", "gemini", "openai", "openrouter" }) do
     -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
     if COMPANY == company or (COMPANY == "any" and (not outside(company) or reachable(company))) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")

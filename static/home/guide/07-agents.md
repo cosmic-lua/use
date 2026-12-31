@@ -19,7 +19,7 @@ The key is stored outside the reach of programs. An agent can use the key, but i
 
 ## use Claude Code
 
-If your computer has Claude Code, it can be the agent. Then you need no key here, because it uses its own sign-in. Type `Claude`, or `Claude opus high`. `Antigravity` does the same with the Antigravity of your computer.
+If your computer has Claude Code, it can be the agent. Then you need no key here, because it uses its own sign-in. Type `Claude`, or `Claude opus high`.
 
 For this, run `cosmic machine --page 8100` in a terminal on your own computer. It works on the page whose address it prints, and in the app for the Mac: `Claude` says there how to sign in. Another program can give the page only Claude Code, at the socket `/run/claude.sock`. If it answers at another path, write that path as `claude_socket` in [settings.tl](~/settings.tl). Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
 
@@ -53,7 +53,7 @@ The box with the letter, at the left of the tag, shows the state. Its lower edge
 
 ## find it again
 
-The machine stores the conversation of each window as a session in the database of `cosmic agent`, also after you close the window. The id of the session is the id of the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code and Antigravity. Type these lines after the bar of the tag of `plan.md`:
+The machine stores the conversation of each window as a session in the database of `cosmic agent`, also after you close the window. The id of the session is the id of the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
 
 - `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a`.
 - `cosmic agent show --session k3x9a --full` shows session `k3x9a`.

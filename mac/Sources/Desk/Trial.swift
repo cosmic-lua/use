@@ -62,6 +62,13 @@ extension Page {
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
+  /// The number of the column whose tag has the cursor at its end, and whether the pointer is there too.
+  public func ends(_ pointer: Still) -> (column: Int, pointed: Bool)? {
+    guard let n = strip.columns.firstIndex(where: { columns[$0.id]?.tag_.isFocused == true }), let tag = columns[strip.columns[n].id]?.tag_, tag.selectedRange().location == tag.content.length else { return nil }
+    return (n + 1, tag.convert(tag.bounds, to: nil).contains(window!.convertPoint(fromScreen: pointer.at)))
+  }
+  /// Types `words` at the cursor.
+  public func types(_ words: String) { (window?.firstResponder as? NSTextView)?.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) }
   /// Moves the cursor from the tag of a window to its text.
   public func leaves(_ name: String) { if let one = named(name) { window?.makeFirstResponder(one.view) } }
   /// Returns the place of the first letter of a text in its window, and the lowest point of the tag.
