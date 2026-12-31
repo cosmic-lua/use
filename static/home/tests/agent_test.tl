@@ -51,7 +51,7 @@ local function test_an_agent_keeps_its_session()
     assert(model.tools == tools, tools .. "\nand then\n" .. model.tools)
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
-    assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
+    assert(select(2, listed:gsub("\n%l%w%w%w%w%w%w%w  %d", "")) == 1, listed)
     again:close()
   end)
 end
@@ -175,7 +175,7 @@ local function test_an_agent_works_through_three_others()
   Model.run(function(said, role)
     if role == "tool" then
       local ids: mut {string} = {}
-      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w)%f[\n\0]") do
+      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w%w%w%w)%f[\n\0]") do
         ids[#ids + 1] = id
       end
       if #ids == 3 then

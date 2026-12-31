@@ -1,8 +1,8 @@
 --- The messages between the program that holds the windows (apps/windows/main.tl) and its host, which draws them: the page, a native app or a test.
 --- Each message is one line of JSON. [`Host.Message`] goes to the host, and [`Host.Call`] comes from it.
 ---
----     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
----     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
+---     {"kind":"show","id":"k3f9a2xq","from":120,"to":140,"jump":true}
+---     {"n":7,"path":"k3f9a2xq/ctl","data":"press Put"}
 ---
 --- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
 --- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`

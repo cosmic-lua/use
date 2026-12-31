@@ -31,7 +31,7 @@ end
 local function test_a_window_has_an_id_for_programs()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    assert(id:match("^%l[%l%d][%l%d][%l%d][%l%d]$") ~= nil and id:find("%d") ~= nil, id)
+    assert(id:match("^%l[%l%d]+$") ~= nil and #id == 8 and id:find("%d") ~= nil, id)
     desk:line("home.md", "win write " .. id .. "/status '*hi*'; win cat " .. id .. "/status")
     desk:text("+win", "*hi*")
     assert(desk:window("home.md").status:find("<em>hi</em>", 1, true) ~= nil, desk:picture())

@@ -2,7 +2,7 @@
 --- same calls. The page sends the actions of the person as lines of JSON on the standard streams. A program calls `win`, which connects to a port of
 --- the loopback.
 ---
---- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Claude`, relative to the folder of the program
+--- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a2xq`, or its name, such as `+Claude`, relative to the folder of the program
 --- that asks:
 --- - `page/tag`, `page/ctl`, `page/status` and `page/event` are the tag, the commands, the status and the events of the whole page. `page/layout`
 ---   lists the columns, their windows and the share of each. The number of a column is its place in that list. A program that writes back what it read
@@ -1324,11 +1324,11 @@ going.bring = function(id: string)
   end
 end
 
---- Returns a new id: a letter, then four letters or digits. It contains at least one digit, so that it cannot be a word.
+--- Returns a new id: a letter, then seven letters or digits. It contains at least one digit, so that it cannot be a word.
 local function new_id(): string
   while true do
     local out: mut {string} = {}
-    for i = 1, 5 do
+    for i = 1, 8 do
       local n = assert(assert(Rand.entropy(1)):byte()) % (if i == 1 then 26 else 36 end)
       out[i] = ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(n + 1, n + 1)
     end
