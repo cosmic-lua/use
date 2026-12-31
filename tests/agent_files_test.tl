@@ -1,3 +1,4 @@
+--- In the trial branch, the page itself has /mnt/agent, so this test serves its files at /mnt/talks.
 --- The conversations of the machine as files (cosmic.agent.files), in a page that loads again in the middle of an answer. The agent is a service at a
 --- socket of the computer. Without a page, cosmic/agent/files_test.tl has the rest.
 
@@ -15,7 +16,7 @@ local Test = require("cosmic.test")
 
 Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "COSMIC_TOOL", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
 
---- The program in the page that has the conversations at /mnt/agent. It begins one, if there is none yet, and prints each piece of the answer and then
+--- The program in the page that has the conversations at /mnt/talks. It begins one, if there is none yet, and prints each piece of the answer and then
 --- the transcript.
 local AGENTS <const> = [=[
 local Clock = require("cosmic.clock")
@@ -30,24 +31,24 @@ local sys = require("cosmic.sys")
 Poll.run(function()
   local mount <close> = assert(Directory.mount("/n/echo", Net.unix("/run/agent.sock")))
   local agents <close> = assert(Files.open({ db = assert(Sessions.open("/home/agents.db")), cwd = "/home", service = function(name: string): string return "/n/" .. name end }))
-  local served <close> = assert(Directory.serve("/mnt/agent", agents.at))
+  local served <close> = assert(Directory.serve("/mnt/talks", agents.at))
   assert(not mount.closed and not served.closed)
-  local id = assert(Fs.read("/mnt/agent/index")):match('"id":"(%w+)"')
+  local id = assert(Fs.read("/mnt/talks/index")):match('"id":"(%w+)"')
   if id == nil then
-    local ctl = assert(sys.open("/mnt/agent/new/ctl", sys.O_RDWR))
+    local ctl = assert(sys.open("/mnt/talks/new/ctl", sys.O_RDWR))
     assert(sys.write(ctl, "model echo\n"))
     id = assert(assert(sys.read(ctl, 100)):match("^id (%w+)"))
     assert(sys.close(ctl))
-    assert(Fs.write("/mnt/agent/" .. id .. "/cons", "tell me"))
+    assert(Fs.write("/mnt/talks/" .. id .. "/cons", "tell me"))
   end
-  local cons <close> = assert(Fs.open_read("/mnt/agent/" .. id .. "/cons"))
+  local cons <close> = assert(Fs.open_read("/mnt/talks/" .. id .. "/cons"))
   while true do
     local piece, _ = cons:read(100)
     if not (piece is string) then break end
     print("got " .. piece)
     assert(Fs.stdout:sync())
   end
-  print(assert(Fs.read("/mnt/agent/" .. id .. "/body")) .. "whole.")
+  print(assert(Fs.read("/mnt/talks/" .. id .. "/body")) .. "whole.")
 end)
 ]=]
 
