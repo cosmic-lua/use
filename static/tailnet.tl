@@ -1,19 +1,21 @@
 --- The node of this page on a tailnet: the page is then one of its machines. It runs beside the machine of the page and not in it, so the keys of the
 --- node are out of reach of every program there, and all programs use the one node. tailnet.js starts it and leads connections to it.
 ---
---- It listens at two ports, which only tailnet.js reaches:
+--- It listens at three ports, which only tailnet.js reaches:
 ---
 --- - `WAYS` takes a connection of a program. The first line names where it goes: `ID tcp HOST PORT`, or `ID tls HOST PORT` for one whose TLS is this
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
---- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`, and
----   those of the app Tailnet, under `/page`.
+--- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.files`]), with which programs read and change the state.
+--- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
 --- /kept.json holds the state of an earlier page. A line of JSON on the standard output tells the page the state to keep (`keep`) and whether the page
 --- is on a tailnet (`on`), or that the connection ID came to its end and was not cut (`whole`).
 
 local Clock = require("cosmic.clock")
+local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
+local Files = require("cosmic.tailscale.files")
 local Fs = require("cosmic.fs")
 local HostName = require("cosmic.net.host_name")
 local Json = require("cosmic.json")
@@ -32,12 +34,10 @@ local Url = require("cosmic.url")
 
 local type Object = {string: Json.Value}
 
-local WAYS <const>, ASKS <const> = 1, 2
+local WAYS <const>, ASKS <const>, FILES <const> = 1, 2, 3
 local CONTROL <const> = "https://controlplane.tailscale.com"
 --- The time that a connection waits for the node to start, and then for the other machine.
 local WAIT <const> = Clock.seconds(20)
---- The time that a request for a change of the state waits at most.
-local HOLD <const> = Clock.seconds(25)
 --- The time between two tries to join, at first and at most.
 local RETRY <const>, RETRY_MOST <const> = Clock.seconds(1), Clock.seconds(60)
 
@@ -291,16 +291,26 @@ local function described(one: TsNode.Peer): Json.Value
     RxBytes = one.rx_bytes or Json.null, TxBytes = one.tx_bytes or Json.null }
 end
 
---- Returns the status as tailscaled gives it.
+--- Returns the state of the page on its tailnet, also while no node has joined.
+local function present(): TsNode.Status
+  local up, on = node, kept:chosen("on") == "yes"
+  local now: TsNode.Status? = nil
+  if up ~= nil then now = assert(up:status()) end
+  if now ~= nil and joined then return now end
+  -- `self` has the name that the person chose, which the next join asks for again.
+  local name = kept:chosen("name")
+  local me: TsNode.Peer? = if name ~= "" then { id = "", host_name = name, dns_name = "", os = "", user_id = 0, addresses = {}, tags = {}, online = false,
+    active = false, exit_node = false, exit_node_option = false, relay = "", direct = "" } else nil end
+  return { version = if now ~= nil then now.version else "" end, backend_state = if login ~= "" then "NeedsLogin" elseif on then "Starting" else "Stopped" end,
+    auth_url = if login ~= "" then login else nil end, self = me, addresses = {}, tailnet = "", magic_dns_suffix = "", magic_dns = false, cert_domains = {}, peers = {}, users = {},
+    health = if not on then { "this page is not on a tailnet: run Tailnet" } elseif trouble ~= "" then { "the last try to join failed: " .. trouble } else {} end }
+end
+
+--- Returns the state as tailscaled gives it.
 local function status(peers: boolean): Object
+  local now = present()
   local all: mut {string: Json.Value} = {}
   local users: mut {string: Json.Value} = {}
-  local up = node
-  if up == nil then
-    return { Version = "", BackendState = "Stopped", AuthURL = "", TailscaleIPs = strings({}), Self = Json.null, Health = strings({ "this page is not on a tailnet: run Tailnet" }),
-      MagicDNSSuffix = "", CurrentTailnet = { Name = "", MagicDNSSuffix = "", MagicDNSEnabled = false }, CertDomains = strings({}), Peer = all, User = users }
-  end
-  local now = assert(up:status())
   if peers then
     for i, one in ipairs(now.peers) do
       -- In tailscaled this name is the public key of the machine, which the client does not read.
@@ -318,10 +328,10 @@ local function status(peers: boolean): Object
 end
 
 --- Returns the names of the Services of the tailnet. A Service has a name in the DNS of the tailnet, and is no machine.
-local function services(from: Tailnet.Node): {Json.Value}
+local function services(from: Tailnet.Node): {Files.Service}
   local map = from:netmap()
   local dns = if map ~= nil then map.dns else nil end
-  local out: mut {Json.Value} = {}
+  local out: mut {Files.Service} = {}
   local seen: mut {string: boolean} = {}
   for _, one in ipairs((if dns ~= nil then Json.array_of(dns["ExtraRecords"]) else nil end) or {}) do
     local name = (Json.string_of((Json.object_of(one) or {})["Name"]) or ""):lower():gsub("%.$", "")
@@ -333,36 +343,13 @@ local function services(from: Tailnet.Node): {Json.Value}
   return out
 end
 
---- Returns the state that the app Tailnet shows.
-local function shown(): Object
-  local out: mut {string: Json.Value} = { on = kept:chosen("on") == "yes", joined = joined, login = login, trouble = trouble, name = kept:chosen("name"),
-    control = kept:chosen("control"), exit = kept:chosen("exit"), address = "", health = strings({}), machines = Json.array({}), services = Json.array({}) }
-  local up = node
-  if up == nil or not joined then return out end
-  local now = assert(up:status())
-  local me = now.self
-  if me ~= nil then out["name"] = me.dns_name:gsub("%.$", "") end
-  out["address"] = now.addresses[1] or ""
-  out["login"] = now.auth_url or ""
-  out["health"] = strings(now.health)
-  local machines: mut {Json.Value} = {}
-  for i, one in ipairs(now.peers) do
-    local user = now.users[one.user_id]
-    machines[i] = { name = one.dns_name:match("^[^.]+") or one.host_name, address = one.addresses[1] or "", os = one.os, online = one.online,
-      exit = one.exit_node_option, user = if user ~= nil then user.login_name else "" end }
-  end
-  out["machines"] = Json.array(machines)
-  out["services"] = Json.array(services(up))
-  return out
-end
-
 --- Sets the machine that carries all that is not in the tailnet, or none for "".
 local function use_exit(name: string): (true) | (nil, Failure)
   local up = node
   local address = ""
   if name ~= "" then
     if up == nil or not joined then
-      return nil, Failure.new("this page is not on a tailnet: run Tailnet join")
+      return nil, Failure.new("this page is not on a tailnet: run Tailnet")
     end
     local ok, why = up:use_exit_node(name)
     if ok == nil then return nil, why end
@@ -379,40 +366,65 @@ local function use_exit(name: string): (true) | (nil, Failure)
   return true
 end
 
-local PAGE <const>: {string: function(ask: Object): (true) | (nil, Failure)} = {
-  --- Joins a tailnet. What the request leaves out stays as it was.
-  join = function(ask: Object): (true) | (nil, Failure)
+--- What the files of /net/tailnet control.
+local class Page is Files.Control
+  function status(self): (TsNode.Status) | (nil, Failure)
+    return present()
+  end
+
+  --- Joins a tailnet. What `how` leaves out stays as it was.
+  function up(self, how: Files.Up): (true) | (nil, Failure)
     local before = kept:chosen("control")
-    local control = Json.string_of(ask["control"]) or (if before ~= "" then before else CONTROL end)
+    local control = how.server or (if before ~= "" then before else CONTROL end)
     if before ~= "" and control ~= before and kept.values["node"] ~= nil then
-      return nil, Failure.new("this page is a machine of " .. before .. ": run `Tailnet forget` first")
+      return nil, Failure.new("this page is a machine of " .. before .. ": run `Tailnet logout` first")
     end
-    local name = Json.string_of(ask["name"]) or kept:chosen("name")
-    local key = Json.string_of(ask["control_key"]) or (if control == before then kept:chosen("control_key") else "" end)
+    local name = how.name or kept:chosen("name")
+    local key = how.serverkey or (if control == before then kept:chosen("control_key") else "" end)
     if key ~= "" then
       local fine, why = TailKey.parse_public("machine", key)
       if fine == nil then return nil, why end
     end
     kept:choose({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end })
-    return join(Json.string_of(ask["auth_key"]) or "")
-  end,
+    local begun, why = join(how.authkey or "")
+    if begun == nil then return nil, why end
+    -- Another command can end this join.
+    local mine = lent
+    while not mine.over and not joined and login == "" and trouble == "" do
+      local slept, cancelled = Clock.sleep(Clock.ms(50))
+      if slept == nil then return nil, cancelled end
+    end
+    if mine.over then return nil, Failure.new("another command ended this join") end
+    if trouble ~= "" then
+      return nil, Failure.new("the first try to join failed, and the page tries again: " .. trouble)
+    end
+    return true
+  end
+
   --- Leaves the tailnet. The next join is the same machine again.
-  leave = function(_: Object): (true) | (nil, Failure)
+  function down(self): (true) | (nil, Failure)
     stop()
     kept:choose({ on = "" })
     return true
-  end,
+  end
+
   --- Leaves the tailnet and deletes the keys of this machine.
-  forget = function(_: Object): (true) | (nil, Failure)
+  function logout(self): (true) | (nil, Failure)
     stop()
     kept.values = {}
     kept:tell()
     return true
-  end,
-  exit = function(ask: Object): (true) | (nil, Failure)
-    return use_exit(Json.string_of(ask["name"]) or "")
-  end,
-}
+  end
+
+  function exit(self, name: string): (true) | (nil, Failure)
+    return use_exit(name)
+  end
+
+  function services(self): {Files.Service}
+    local up = node
+    return if up ~= nil and joined then services(up) else {} end
+  end
+end
 
 local function text(code: integer, words: string): Server.Reply
   return { status = code, headers = { ["Content-Type"] = "text/plain; charset=utf-8" }, body = words }
@@ -422,49 +434,11 @@ local function json(value: Json.Value): Server.Reply
   return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = assert(Json.encode(value)) }
 end
 
---- Returns the state as text. If it is `seen`, waits for another one.
-local function look(seen: string): string
-  local deadline = Clock.monotonic_ns() + HOLD
-  while true do
-    -- The order of the names in the text is always the same.
-    local now = assert(Json.canonical(assert(Json.encode(shown()))))
-    if now ~= seen or Clock.monotonic_ns() >= deadline or Clock.sleep(Clock.ms(500)) == nil then
-      return now
-    end
-  end
-end
-
---- The answer of [`look`]. The headers go before it waits, because `Measure` counts the time until they arrive, and the wait says nothing about speed.
-local class Look is Stream.Reader
-  seen: string
-  mut text?: Stream.Reader
-
-  function read(self, max_bytes?: integer): (string | false) | (nil, Failure)
-    local answer = self.text or Stream.from_string(look(self.seen))
-    self.text = answer
-    return answer:read(max_bytes)
-  end
-
-  function close(self): (true) | (nil, Failure)
-    return true
-  end
-end
-
 local function answer(asked: Server.Request): Server.Reply
   local what = asked.method .. " " .. asked.path
   local query, unread = Url.decode_query(asked.query)
   if query == nil then return text(400, unread.message) end
-  if what == "POST /page/look" then
-    local state: Look = { seen = assert(Stream.read_all(asked.body)), text = nil, skip = nil }
-    return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = state }
-  end
-  local does = PAGE[what:match("^POST /page/(%l+)$") or ""]
-  if does ~= nil then
-    local ask, bad = Json.decode_object(assert(Stream.read_all(asked.body)))
-    if ask == nil then return text(400, bad.message) end
-    local ok, why = does(ask)
-    return if ok ~= nil then json(shown()) else text(409, why.message) end
-  elseif what == "GET /localapi/v0/status" then
+  if what == "GET /localapi/v0/status" then
     return json(status(Url.query_first(query, "peers") ~= "false"))
   end
   local up = node
@@ -492,6 +466,8 @@ local function begin()
       Poll.spawn(function() serve(conn) end)
     end
   end)
+  local page: Page = {}
+  local _ = assert(Directory.listen(Net.tcp("127.0.0.1", FILES), Files.tree(page)))
   assert(Fs.stdout:write('{"ready":true}\n'))
 end
 
