@@ -179,14 +179,15 @@ if given == nil then
   -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
   assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
   assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
-  -- It goes on after this program became the one of the windows. The page reads the output of this one, so a service has none.
-  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { stdout = "null", timeout_ns = Child.FOREVER }))
   -- The same for the marks on texts (services/marks.tl).
   assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
-  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { stdout = "null", timeout_ns = Child.FOREVER }))
   -- cmd/try serves the commands of the computer at its socket `cmd`.
   local commands = Machine.sockets()["cmd"]
   if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
+  -- Both start after the mounts, so that they and the tools of an agent have them all. They go on after this program became the one of the windows. The page
+  -- reads the output of this one, so a service has none.
+  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { stdout = "null", timeout_ns = Child.FOREVER }))
+  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { stdout = "null", timeout_ns = Child.FOREVER }))
 end
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)

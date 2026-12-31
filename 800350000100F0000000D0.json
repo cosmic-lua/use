@@ -1,0 +1,1 @@
+["run teal local W = require(\"lib.window\"); W.write(\"made.md\", \"# Made by Claude\\n\\nteh end\\n\"); print(W.change(\"made.md\", \"teh\", \"the\"))","run echo run Counter > /mnt/acme/new/ctl","run cat /n/laptop/date; ls /mnt/marks","run date"]
