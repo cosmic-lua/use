@@ -96,6 +96,12 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     is(sh(desk, ("cat %s/outpoint"):format(id)), "#32\n")
     desk:types("+Cons", "ft\n")
     reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    -- A change of the text on both sides of the output point keeps its place.
+    desk:types("+Cons", "echo two")
+    sh(desk, ("echo ',s/two/2/g' > %s/edit"):format(id))
+    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
+    desk:types("+Cons", "\n")
+    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
     -- Several lines at once run one after the other.
     sh(desk, ("printf 'echo a\\necho b\\n' >> %s/body"):format(id))
     -- The second line can come in before or after the answer to the first, as in a terminal.
@@ -211,6 +217,9 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     -- The port sends to the same program.
     sh(desk, ("win write %s/say hello"):format(id))
     desk:text("+sh", "hello\nYou said: ")
+    -- What was refused leaves no empty window.
+    local before = #desk:ids()
+    assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil and #desk:ids() == before, desk:picture())
     -- A message that the program cannot get any more fails at the end of the writer.
     assert(sh(desk, ("exec 3>> %s/body; echo x >&3; echo del > %s/ctl; exec 3>&-; echo $?"):format(id, id)):find("is closed\n1\n", 1, true) ~= nil)
     -- A character is not cut where a long text is.

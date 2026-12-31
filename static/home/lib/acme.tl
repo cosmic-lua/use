@@ -349,7 +349,8 @@ local class Files
     end
     local ok, why = self:rest(id, word, line)
     if ok == nil then
-      return nil, if word == "get" or word == "put" then Failure.new(window.name .. ": " .. why.message) else why end
+      -- What the system says has no name in it.
+      return nil, if why.errno ~= 0 and (word == "get" or word == "put") then Failure.new(window.name .. ": " .. why.message) else why end
     end
     return true
   end
@@ -408,13 +409,19 @@ local class Files
         return self.page.replace(id, 1, #window.body + 1, all)
       end
       if all == "" then return true end
+      if self.page.window(id) == nil then return nil, no_window(id) end
+      if name == "body" and not self.page.hears(id) then
+        return nil, Failure.new("the program of the window " .. id .. " does not read any more, so it did not get this")
+      end
       return puts(all)
     end }
   end
 
-  --- Runs each line of `data`, a command such as `,s/old/new/g`, on the text of a window. The person can undo them in one step.
+  --- Runs each line of `data`, a command such as `,s/old/new/g`, on the text of a window. The person can undo them in one step, but for a window
+  --- that a program reads: there each change is a step, which keeps the output point in its place.
   function commands(self, window: Acme.Window, data: string): (true) | (nil, Failure)
-    local text, at = window.body, self:place(window)
+    local text, at: string, Edit.Range = window.body, { from = 1, past = 1 }
+    local all: mut {Edit.Change} = {}
     for line in String.lines(data) do
       if String.trim(line) == "" then continue end
       local found, why = Edit.run(text, line, at)
@@ -426,9 +433,18 @@ local class Files
         return nil, Failure.new(line .. ": this file runs no commands of the shell")
       end
       text = Edit.apply(text, found.changes)
-      at = { from = 1, past = 1 }
+      for i = #found.changes, 1, -1 do
+        all[#all + 1] = found.changes[i]!
+      end
     end
     if text == window.body then return true end
+    if self.page.hears(window.id) then
+      for _, one in ipairs(all) do
+        local ok, why = self.page.replace(window.id, one.from, one.past, one.text)
+        if ok == nil then return nil, why end
+      end
+      return true
+    end
     return self.page.replace(window.id, 1, #window.body + 1, text)
   end
 
@@ -654,7 +670,7 @@ local class Files
     if not known then return nil end
     return { open = function(how: Directory.How): Directory.Open
       local its: Directory.Open? = nil
-      local says = ""
+      local says, made = "", ""
       return {
         read = if not how.reads then nil else function(_: integer, _: integer): string
           local text = says
@@ -673,13 +689,19 @@ local class Files
             local _, _ = self.page.control(id, "del")
             return nil, refused
           end
-          its, says = open, id .. "\n"
+          its, says, made = open, id .. "\n", id
           return true
         end end,
         close = function(keeps: boolean): (true) | (nil, Failure)
           local open = its
           if open == nil or open.close == nil then return true end
-          return open.close!(keeps)
+          local ok, why = open.close!(keeps)
+          if ok ~= nil then return true end
+          local window = self.page.window(made)
+          if window ~= nil and window.body == "" then
+            local _, _ = self.page.control(made, "del")
+          end
+          return nil, why
         end,
       }
     end }

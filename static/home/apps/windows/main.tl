@@ -6185,7 +6185,11 @@ function Console.page(): Acme.Page
         return write(id .. "/tag", tag, false)
       end)
     end,
-    short = function(path: string): string return short(place(path)) end,
+    short = function(path: string): string
+      local name = short(place(path))
+      -- A word of the tags is no name.
+      return if WORDS[name] == true then "~/" .. name else name end
+    end,
     replace = function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
         return write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false)
