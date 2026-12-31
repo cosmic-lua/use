@@ -5297,7 +5297,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   -- A second quick Tab can come before the page shows the answer to the first one.
   local late = seen ~= tag
-  if late and was == nil then return true end
+  if late and (was == nil or was.failed ~= nil) then return true end
   if was ~= nil and (was.failed ~= nil or (not late and cursor ~= was.cursor)) then
     going.completed()
   elseif was ~= nil then
@@ -5386,6 +5386,10 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   going.completing = now
   if now.failed ~= nil then
     list(now)
+    -- It has no link that a person can press, so it goes by itself.
+    Poll.spawn(function()
+      if Clock.sleep(Clock.seconds(5)) ~= nil and going.completing == now then going.completed() end
+    end)
     return true
   end
   local shared = Complete.shared(all_matches)

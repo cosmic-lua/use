@@ -93,7 +93,7 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
   end, { files = FILES })
 end
 
---- A folder that cannot be listed says why until the tag changes, and each Tab asks again.
+--- A folder that cannot be listed says why for some seconds, and each Tab asks again.
 local function test_tab_says_why_a_folder_cannot_be_listed()
   Desk.run(function(desk)
     local link = desk.home .. "/sub/round"
@@ -102,6 +102,10 @@ local function test_tab_says_why_a_folder_cannot_be_listed()
     local id = desk:window("sub/zeta.txt").id
     tab(desk, id, "sub/zeta.txt Del | cat round/^", "sub/zeta.txt Del | cat round/^ []")
     assert(desk:window(id).status == "Symbolic link loop", desk:window(id).status)
+    desk:wait("the status to go", function(): true?
+      return if desk:window(id).status == "" then true else nil end
+    end)
+    tab(desk, id, "sub/zeta.txt Del | cat round/^", "sub/zeta.txt Del | cat round/^ []")
     assert(Fs.remove(link))
     assert(Fs.symlink("deep", link))
     local got = key(desk, id, "next", 29)
