@@ -425,7 +425,7 @@ local class Files
   --- Runs each line of `data`, a command such as `,s/old/new/g`, on the text of a window, in one step. It does not use the address that the programs share.
   function commands(self, window: Acme.Window, data: string): (true) | (nil, Failure)
     local text = window.body
-    local all: mut {Edit.Change} = {}
+    local all: mut {Updates.Change} = {}
     for line in String.lines(data) do
       if String.trim(line) == "" then continue end
       local found, why = Edit.run(text, line, START)
@@ -436,16 +436,20 @@ local class Files
       elseif found.line ~= nil then
         return nil, Failure.new(line .. ": this file runs no commands of the shell")
       end
-      text = Edit.apply(text, found.changes)
       for i = #found.changes, 1, -1 do
-        all[#all + 1] = found.changes[i]!
+        local one = found.changes[i]!
+        local its = Updates.difference(text:sub(one.from, one.past - 1), one.text)
+        its.at = its.at + one.from - 1
+        all[#all + 1] = its
       end
+      text = Edit.apply(text, found.changes)
     end
     if text == window.body then return true end
     return self.page.replace(window.id, 1, #window.body + 1, text, function(place: integer): integer
       local now = place
       for _, one in ipairs(all) do
-        now = Cons.after(now, one.from, one.past - one.from, #one.text)
+        -- What replaces the last bytes before the place is before it too.
+        now = if #one.was > 0 and one.at + #one.was - 1 == now then now + #one.now - #one.was else Cons.after(now, one.at, #one.was, #one.now) end
       end
       return now
     end)
