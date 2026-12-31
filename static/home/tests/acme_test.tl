@@ -153,7 +153,9 @@ local function test_a_window_out_of_view_works_and_the_view_stays()
     local view = sh(desk, "cat screens/main/view")
     is(view:match("^.-,\"top\"") or "", '{"show":{"columns":2,"windows":3},"first":"' .. desk.column_ids[1]! .. '","top"')
     sh(desk, ("for n in 1 2 3 4 5; do echo $n > columns/%s/new/body; done"):format(last))
-    assert(#desk.columns[4]! == 5, desk:picture())
+    desk:wait("the five windows", function(): true?
+      return if #desk.columns[4]! == 5 then true else nil end
+    end)
     is(sh(desk, "cat screens/main/view"), view)
     is(sh(desk, "tail -n 1 columns/index"), '{"name":"' .. last .. '","windows":["' .. table.concat(desk.columns[4]!, '","') .. '"]}\n')
     local id = desk.columns[4]![5]!
@@ -263,7 +265,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nrawoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")

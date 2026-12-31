@@ -37,8 +37,6 @@ The folder [/mnt/acme](acme.md) has the same windows as files for every command.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
   - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
-  - `compose` leaves the text of the window to the person, who writes there and sends it, as in [Say](~/apps/Say/main.tl).
-  - `fixed 3` keeps the window three lines high, and the text scrolls.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
@@ -48,20 +46,13 @@ The folder [/mnt/acme](acme.md) has the same windows as files for every command.
 - `win run LINE` runs a line in its own window and does not wait. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3. The id of a column works too.
 - The window of a program stays hidden until the program prints something, or until someone writes to the window. Its id works before that, so a script does not have to wait for the window.
 - `win say +Claude WORDS` sends words to the program of a window, such as an agent.
-- `win ask +Claude WORDS` also waits for the answer and prints it.
 - `win wait +Claude` waits until the program does not work any more, and prints its state.
 
 In the window of an agent, `ctl run` sends the line to the model. To start a program, use `win run`. A program that you start with `&` ends when its line ends.
 
-## link a window to another one
+## send a text to another window
 
-A window for a text that goes to another window names that window after the bar of its tag: `+Say Del Send Now Comments | +Claude`. This is so for each window with `Send` in its tag, and a program needs no code for it:
-
-- The name can also be an id. Tab completes both in a window with `compose`.
-- `Send` and `Now` send the text there. The right side of the tag shows the receiver, or that the name takes no text.
-- Enter behind the name goes back to the text.
-
-A program gets such a window when it writes `compose` to its `ctl`. It writes the first name with `line +Claude`. Then it only handles the other words of its tag, such as `Comments`, which come as events `press`. [Say](~/apps/Say/main.tl) is an example.
+A text without a file, such as `+Plan`, can go to an agent or another program. Its tag has `Send`. Write the name or the id of the other window after the bar: `+Plan Del Send | +Claude`. `Send` sends the text there, and `Undo` brings it back. The right side of the tag shows the receiver, or that the name takes no text.
 
 ## report a state
 

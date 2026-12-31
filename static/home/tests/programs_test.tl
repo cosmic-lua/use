@@ -11,24 +11,21 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 --- An app that repeats what it hears, and answers.
 local ECHO <const> = [[
 local Clock = require("cosmic.clock")
-local Json = require("cosmic.json")
-local Link = require("lib.link")
 local State = require("lib.state")
-local own = Link.own
-local events = assert(Link.follow(own))
-assert(Link.write(own .. "/ctl", "input"))
+local String = require("cosmic.string")
+local Win = require("lib.win")
+assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/ctl", "view"))
 State.idle()
-for event in events do
-  if event["kind"] == "line" then
-    State.working()
-    local text = Json.string_of(event["text"]) or ""
-    assert(Clock.sleep(Clock.ms(100)))
-    if text == "die" then require("cosmic.proc").exit(3) end
-    assert(Link.write(own .. "/add", (Json.string_of(event["name"]) or "you") .. ": " .. text .. "\n"))
-    local ask = Json.string_of(event["ask"])
-    if ask ~= nil then assert(Link.answer(ask, "you said " .. text)) end
-    State.idle()
-  end
+for said in Win.texts() do
+  State.working()
+  local name, id, rest = Win.sender(said)
+  local text = String.trim(rest or said)
+  assert(Clock.sleep(Clock.ms(100)))
+  if text == "die" then require("cosmic.proc").exit(3) end
+  print((name or "you") .. ": " .. text)
+  if id ~= nil and text == "ask" then assert(Win.say(id, "what?")) end
+  State.idle()
 end
 ]]
 
@@ -56,7 +53,7 @@ local function test_an_app_finds_its_modules_from_the_home_folder()
   } })
 end
 
-local function test_programs_ask_and_answer_one_another()
+local function test_programs_write_to_one_another()
   Desk.run(function(desk)
     -- The first one compiles the program. A second one that starts at the same time can wait for that, and says so in its window.
     desk:line("home.md", "win run -i Echo")
@@ -69,16 +66,26 @@ local function test_programs_ask_and_answer_one_another()
     end)
     local list = said(desk, "win ls | cut -c7-")
     assert(list:find("+Echo idle\n", 1, true) ~= nil and list:find("+Echo2 idle\n", 1, true) ~= nil, list)
-    assert(said(desk, "win ask +Echo hello there") == "you said hello there\n", desk:picture())
-    assert(desk:window("+Echo").body == "+win: hello there\n", desk:picture())
     assert(said(desk, "win say +Echo2 hi; sleep 0.05; win wait +Echo2; win cat +Echo2/body") == "idle\n+win: hi\n", desk:picture())
-    local both = said(desk, "win ask +Echo a & win ask +Echo2 b & wait")
-    assert(both == "you said a\nyou said b\n" or both == "you said b\nyou said a\n", both)
     desk:line("+Echo2", "mine")
-    desk:text("+Echo2", "+win: hi\n+win: b\nyou: mine\n")
-    assert(said(desk, "win ask +Echo die") == "win: +Echo: the program ended without an answer\nexit 1\n", desk:picture())
-    assert(said(desk, "win ask +Echo back") == "you said back\n", desk:picture())
-    assert(said(desk, "win say home.md x") == "win: home.md/say: the program of that window does not take lines\nexit 1\n", desk:picture())
+    desk:text("+Echo2", "+win: hi\nyou: mine\n")
+    -- An answer goes to the text of the window that sent the message.
+    desk:line("home.md", "win say +Echo2 ask; sleep 100")
+    desk:text("+win", "From +Echo2 (window " .. desk:id_of("+Echo2") .. "):\nwhat?\n")
+    -- That window keeps the answer, so the next lines get another one.
+    desk:press("+win", "Stop")
+    desk:text("+win", "exit 130")
+    desk:press("+win", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("+win") == nil then true else nil end
+    end)
+    -- A program that has failed starts again for the next text.
+    desk:line("home.md", "win say +Echo die")
+    desk:text("+Echo", "exit 3")
+    desk:line("home.md", "win say +Echo back")
+    desk:text("+Echo", "+win: back")
+    desk:line("home.md", "win say home.md x")
+    desk:text("+win", "win: home.md/say: the program of that window does not take lines\nexit 1\n")
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
 end
 
@@ -148,9 +155,9 @@ end
 --- An app with words of its own in its tag, which shows its events.
 local TWO <const> = [[
 local Json = require("cosmic.json")
-local Link = require("lib.link")
-local events = assert(Link.follow(Link.own))
-assert(Link.write(Link.own .. "/tag", "+two Stop Start Del Reset |"))
+local Win = require("lib.win")
+local events = Win.events()
+assert(Win.write(Win.own .. "/ctl", "tag +two Stop Start Del Reset |"))
 for event in events do
   print(assert(Json.encode(event)))
 end
@@ -228,18 +235,18 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     end)
     local id = desk:ids()[2]!
     desk:line(id, "Stop")
-    desk:text(id, '"Stop"')
+    desk:text(id, "Stop\n")
     desk:press(id, "Stop")
     desk:over(id)
     desk:line(id, "second")
-    local part = desk:text(id, '"second"')
-    assert(part.body:find('"Stop"', 1, true) ~= nil, part.body)
+    local part = desk:text(id, "second\n")
+    assert(part.body:find("Stop\n", 1, true) ~= nil, part.body)
     -- What is typed over a selection is a comment, and does not go to the program.
-    desk:select(id, '"second"')
+    desk:select(id, "second")
     desk:comment(id, "about this")
     desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
-  end, { files = { ["in.sh"] = "win write ctl input\nwin follow\n" } })
+  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho rawon > consctl\nwhile cat cons; do :; done\n" } })
 end
 
 local function test_a_program_that_only_looks_takes_no_line()

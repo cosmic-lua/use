@@ -2,20 +2,15 @@
 
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
-local Json = require("cosmic.json")
-local Link = require("lib.link")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Win = require("lib.win")
 
-local own = Link.own
-
---- The answer so far.
-local said = ""
+local own = Win.own
 
 local function say(text: string)
-  said = said .. text
-  assert(Link.write(own .. "/add", text))
+  assert(Win.write(own .. "/cons", text))
 end
 local function rest(ms: integer) assert(Clock.sleep(Clock.ms(ms))) end
 
@@ -55,7 +50,6 @@ end
 
 local function answer(words: string)
   say("---\n\n> " .. words .. "\n\n")
-  said = ""
   rest(300)
   local where = if words == "Comments" then "" else words:match("^Comments%s+(%S+)%s*$") end
   if where ~= nil then
@@ -67,21 +61,16 @@ end
 
 --- Answers lines in this window until the program is stopped.
 local function serve()
-  local events = assert(Link.follow(own))
-  if assert(Link.read(own .. "/body")) == "" then
+  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/ctl", "view"))
+  if assert(Win.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")
   end
-  assert(Link.write(own .. "/ctl", "input\nview\nline"))
-  for event in events do
-    if event["kind"] == "line" then
-      assert(Link.write(own .. "/ctl", "line"))
-      State.working()
-      answer(Json.string_of(event["text"]) or "")
-      -- A program that asked with [`Link.ask`] waits for this.
-      local ask = Json.string_of(event["ask"])
-      if ask ~= nil then assert(Link.answer(ask, String.trim(said))) end
-      State.done()
-    end
+  for text in Win.texts() do
+    State.working()
+    local _, _, message = Win.sender(text)
+    answer(String.trim(message or text))
+    State.done()
   end
 end
 

@@ -12,7 +12,6 @@
 ---     win run -i LINE           does the same and prints the id of the window
 ---     win run --column 3 LINE   does the same, and the window appears in column 3, a number or an id; also with -i
 ---     win say NAME WORDS        sends words to the program of a window, such as an agent
----     win ask NAME WORDS        does the same, waits for the answer and prints it
 ---     win wait NAME             waits until the program ends or does not work any more, and prints its state
 ---     win state STATE [N%] [WORDS]   reports the state of this program, such as `win state working 40% Pushing image`
 ---     win todo STEP...          shows a list of steps in this window, such as `win todo '[x] Read' '[~] Write' '[ ] Test'`, in the place of the last one
@@ -81,15 +80,9 @@ elseif verb == "run" and path ~= "" then
   elseif says then
     assert(Fs.stdout:write(id .. "\n"))
   end
-elseif (verb == "say" or verb == "ask") and path ~= "" then
-  local words = if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end
-  if verb == "say" then
-    local ok, why = Link.say(path, words)
-    if ok == nil then fail(tostring(why)) end
-  else
-    local text, why = Link.ask(path, words)
-    if text == nil then fail(tostring(why)) else assert(Fs.stdout:write(text .. "\n")) end
-  end
+elseif verb == "say" and path ~= "" then
+  local ok, why = Link.say(path, if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end)
+  if ok == nil then fail(tostring(why)) end
 elseif verb == "wait" and path ~= "" then
   local status, why = Link.wait(path)
   if status == nil then fail(tostring(why)) else assert(Fs.stdout:write(status .. "\n")) end
@@ -129,5 +122,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write [-i] PATH [WORDS], win type [--slowly] NAME WORDS, win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write [-i] PATH [WORDS], win type [--slowly] NAME WORDS, win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
 end

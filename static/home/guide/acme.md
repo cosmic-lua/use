@@ -38,7 +38,7 @@ echo 'move 3' > k3f9a2xq/ctl
 The window keeps an output point: the place between what the program has written and what you have typed for it.
 
 - `cons` is for the program of the window itself: a write is its output, and a read waits for the next line that you type. To send the program something, add it to `body`.
-- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this.
+- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this. After `rawon`, the program shows the texts itself, as an agent does: a read gives each text that a person or another program sends, and the window does not add it to `body`. `rawoff` ends this.
 - `outpoint` is the place itself, as an address.
 
 While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. All that one `>>` writes is one message. Two agents write to each other in this way. The first line says who writes:
@@ -47,7 +47,7 @@ While a program reads `cons`, a text that another program adds to `body` is a me
 printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
 ```
 
-The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. `Shell` and the agents still take their lines from [win](win.md), so they have no `cons`. What you add to their `body` reaches them.
+The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. `Shell` still takes its lines from [win](win.md), so it has no `cons`. What you add to its `body` reaches it.
 
 `Cons` in a tag runs a shell on these files, and `Cons LINE` runs one line of it.
 

@@ -36,10 +36,6 @@ local record Link
   type: function(name: string, words: string, slowly?: boolean): (true) | (nil, Failure)
   --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
   say: function(name: string, words: string): (true) | (nil, Failure)
-  --- Sends `words` to the program of the window `name` and returns its answer.
-  ask: function(name: string, words: string): (string) | (nil, Failure)
-  --- Answers the request `ask`, which came with a line for this window.
-  answer: function(ask: string, words: string): (true) | (nil, Failure)
   --- Returns what the program of the window `name` reported last (lib/state.tl). The state is "" if it reported nothing.
   state: function(name: string): ({state: string, msg: string}) | (nil, Failure)
   --- Waits until the program of the window `name` ends or reports another state than `working`. Returns the state, such as `idle` or
@@ -148,13 +144,6 @@ function Link.say(name: string, words: string): (true) | (nil, Failure)
   return true
 end
 
-function Link.answer(ask: string, words: string): (true) | (nil, Failure)
-  local done, conn = call({ write = Link.own .. "/answer", data = words, ask = ask })
-  if done == nil then return nil, conn end
-  local _, _ = conn:close()
-  return true
-end
-
 function Link.follow(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
   local done, why, lines = call({ follow = id })
   if done == nil then return nil, why end
@@ -165,27 +154,6 @@ function Link.follow(id: string): (function(): {string: Json.Value}?) | (nil, Fa
     local event, _ = Json.decode_object(line)
     return event or {}
   end
-end
-
-function Link.ask(name: string, words: string): (string) | (nil, Failure)
-  local ask <const> = Link.own .. "-" .. tostring(Clock.now_ns())
-  -- Follow the window before the question is sent, so that the answer cannot be missed.
-  local followed, conn, lines = call({ follow = name })
-  if followed == nil then return nil, conn end
-  local done, other = call({ write = name .. "/say", data = words, ask = ask })
-  if done == nil then return nil, other end
-  local _, _ = other:close()
-  for line in lines:each() do
-    local event = object(line)
-    if event["kind"] == "answer" and event["ask"] == ask then
-      local _, _ = conn:close()
-      return Json.string_of(event["text"]) or ""
-    elseif event["kind"] == "ended" then
-      break
-    end
-  end
-  local _, _ = conn:close()
-  return nil, Failure.new(name .. ": the program ended without an answer")
 end
 
 function Link.state(name: string): ({state: string, msg: string}) | (nil, Failure)

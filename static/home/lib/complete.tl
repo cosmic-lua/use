@@ -40,9 +40,6 @@ local record Complete
     --- The commands of this tag, and the names of the windows, as this window can write them.
     commands: {string}
     windows: {string}
-    --- If the line after the bar names the window that receives a text, the names and the ids of such windows.
-    links?: {string}
-    link_ids?: {string}
     --- The number of columns.
     columns: integer
     --- Returns the path of a name in the folder of this window. The `first` word of a tag names a file from the home folder instead.
@@ -183,11 +180,6 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   local word = last_word(line)
   local lead = line:sub(1, #line - #word)
   local first = lead:find("%S") == nil
-  if bar ~= nil and first and asked.links ~= nil then
-    local there = begin_with(asked.links!, word)
-    if #there == 0 and word ~= "" then there = begin_with(asked.link_ids or {}, word) end
-    if #there > 0 or word == "" then return { word = word, matches = plain(there) } end
-  end
   -- `+` starts the name of a window, also after a folder.
   if Fs.basename(word):sub(1, 1) == "+" then
     local there = plain(begin_with(asked.windows, word))

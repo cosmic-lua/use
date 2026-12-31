@@ -163,20 +163,13 @@ function Window.comment(name: string, on: string, words: string)
   local _ = Host.use("comment", { name = name, on = on, words = words })
 end
 
---- Sends a message to another agent, or to any program that reads its window, and does not wait. The agent gets no answer, unless the other one sends a
---- message.
+--- Sends a message to another agent, or to any program that reads its window, and does not wait. An answer comes later, as a message of the other one.
 function Window.say(name: string, words: string)
   local its = Win.find(name)
   if its == nil then error(name .. ": there is no such window", 2) end
   local ok, why = Win.say(its.id, words)
   if ok == nil then error(tostring(why), 2) end
   step("said to " .. linked(name) .. ": " .. words)
-end
-
---- Sends a message to another agent, or to any program that takes lines, and returns its answer, which is the last text of its turn. If a message for
---- this agent comes first, or the time of the program ends, returns a text that says so, and the agent gets the answer later as a message.
-function Window.ask(name: string, words: string): string
-  return Host.use("ask", { name = name, words = words })
 end
 
 --- Shows the person the steps of the task as a list in the transcript. Each line is a step after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is
