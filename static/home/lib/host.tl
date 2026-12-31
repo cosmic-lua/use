@@ -178,7 +178,7 @@ local record Host
     "browse"
     --- Start the program again.
     "restart"
-    --- Lock the machine.
+    --- Lock the machine. With the `name` "new", only make a passkey for that, where the host has passkeys.
     "lock"
     --- Open the environment `name`, or the first one with an empty name, and make it if it is new. It has a disk, keys and a lock of its own. The machine of
     --- this one is saved before, if the host can do that. The name has only small letters, digits, `_`, `-` and `.`.
