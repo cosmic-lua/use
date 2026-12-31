@@ -6,9 +6,8 @@
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
---- - `claude/opus`: Claude Code on the person's computer, with its own sign-in. It
----   can answer at a socket of its own, `claude` or the path in the setting `claude_socket`. Otherwise the machine starts the program at its socket
----   `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
+--- - `claude/opus`: Claude Code on the person's computer, with its own sign-in. It can answer at a socket of its own, `claude` or the path in the
+---   setting `claude_socket`. Otherwise the machine starts the program at its socket `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
 ---
 --- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter` or `claude`. The apps Claude, Gemini, GPT and OpenRouter
 --- pass theirs.
@@ -58,9 +57,9 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
 
---- The company of this agent, or "any".
-local COMPANY <const> = arg[1] or "any"
 local CALLED <const>: {string: string} = { anthropic = "Anthropic", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+--- The company of this agent, or "any", also if there is no such company.
+local COMPANY <const> = if CALLED[arg[1] or ""] ~= nil then arg[1]! else "any" end
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -436,7 +435,7 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort = word(kept, "model"), word(kept, "effort")
-  -- The company of the model can be gone since then.
+  -- This version may not know the company of the stored model.
   if company_of(model) == nil then model = "" end
   listed, list_name, owed, turned = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed"), word(kept, "turned")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
