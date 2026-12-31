@@ -947,6 +947,7 @@ end
 local function drawn(window: Part, reach?: integer)
   window.stale, window.reach = nil, nil
   if not window.rendered then
+    window.awaits = false
     going.remarked(window)
     colored(window)
     return
@@ -973,6 +974,11 @@ local function drawn(window: Part, reach?: integer)
   local first = State.first(window.records or {})
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
+  -- A view gets no part of its block.
+  if start ~= nil then
+    local _, fences = start:gsub("\n```", "")
+    if fences % 2 == 1 then start = start:match("^(.*\n)```") end
+  end
   if start ~= nil then whole = start end
   local its = Shown.page(whole, { views = views, view = function(name: string, text: string): string
     at = at + 1
@@ -1000,7 +1006,8 @@ local function drawn(window: Part, reach?: integer)
   Outline.sent(window)
   if start == nil or reach == nil then return going.paged(window, its) end
   going.paged(window, its, true)
-  window.stale, window.reach = true, reach
+  -- What reads the values of the forms waits for the whole text.
+  window.stale, window.reach, window.awaits = true, reach, true
   Poll.spawn(function()
     -- The page shows this part first.
     if Clock.sleep(Clock.ms(1)) ~= nil and window.reach == reach then drawn(window, reach * 4) end
@@ -1808,6 +1815,15 @@ end
 local places: mut {string: string} = {}
 local trail: mut {integer: {string: Json.Value}} = {}
 
+--- Returns how much of a text that opens is rendered first: all of it, if the page then goes to an earlier position in it.
+local function begins_with(window: Part): integer?
+  local where = window.where or places[name_of(window)]
+  local at = if where ~= nil then Json.decode_object(where) else nil end
+  if at == nil then return MOST.first end
+  local top = Json.number_of(at["top"]) or 0
+  return if top == 0 and Json.object_of(at["held"]) == nil and #(Json.array_of(at["closed"]) or {}) == 0 then MOST.first else nil end
+end
+
 --- Sends the page the full state of a new part.
 local function told(part: Part)
   local where = part.where or places[name_of(part)]
@@ -2117,7 +2133,7 @@ local function get(window: Part): (true) | (nil, Failure)
     stated(window)
   end
   if data ~= window.body then
-    set_body(window, data, nil, if other or window.body == "" then MOST.first else nil end)
+    set_body(window, data, nil, if other or window.body == "" then begins_with(window) else nil end)
   elseif is_picture(window) then
     drawn(window)
   end
@@ -2530,7 +2546,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   -- The file does not exist until the first `Put`.
   window.changed, window.holds = begins, called
   stated(window)
-  set_body(window, data or "", nil, MOST.first)
+  set_body(window, data or "", nil, begins_with(window))
   show(window, lines, fragment)
   going.begun = window.id
   return true
