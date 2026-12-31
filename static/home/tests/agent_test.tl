@@ -677,6 +677,13 @@ local function test_an_agent_asks_for_a_model_and_a_key()
   end)
 end
 
+local function test_a_company_that_is_not_there_gives_the_question()
+  Desk.run(function(desk)
+    desk:line("home.md", "Agent acme")
+    desk:text("+Agent", "Which model?")
+  end)
+end
+
 local function test_say_in_the_tag_of_an_agent_opens_a_window_for_it()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
     desk:line("+OpenRouter", "Say")

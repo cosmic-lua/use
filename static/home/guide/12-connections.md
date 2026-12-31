@@ -36,7 +36,7 @@ Type `Lock` in the tag at the top and press Enter. The first time, this only cre
 - If this browser already uses a passkey for the page, `Lock` uses the same one. If that passkey is gone and the files are not locked, `Lock new` creates another one.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
-- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey, so the first `Lock` locks the files at once. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code and Antigravity also keep their own copies of your conversations with them in the home folder of the Mac. Your keys stay in the keychain of the Mac.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey, so the first `Lock` locks the files at once. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of the Mac. Your keys stay in the keychain of the Mac.
 
 ## speed
 
