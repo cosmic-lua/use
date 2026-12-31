@@ -141,6 +141,11 @@ local function test_a_whole_word_is_not_found_in_a_longer_one()
   local body = "Look at the cupboard. A cup was here"
   assert(assert(Quote.find(body, assert(Quote.at("Look at the cup now", 12)))).from == 25)
   assert(assert(Quote.find("my—cup, new", assert(Quote.at("tea cup here", 4)))).from == 6)
+  -- With the same words on both sides, it is the same place.
+  local plural = "Please bring one cups to the big table. Then buy a cup"
+  assert(assert(Quote.find(plural, assert(Quote.at("Please bring one cup to the big table. Then buy a cup", 18)))).from == 18)
+  local ruled = "Kitchen\n" .. ("-"):rep(80) .. "\ncup is here now ok yes. Garden cup was lost"
+  assert(assert(Quote.find((ruled:gsub("is here", "stands there")), assert(Quote.at(ruled, 90)))).from == 90)
   -- A part of a word that was selected is found in that word.
   assert(assert(Quote.find("One cup. The cupboards", assert(Quote.at("The cupboards", 4, 8)))).from == 14)
 end

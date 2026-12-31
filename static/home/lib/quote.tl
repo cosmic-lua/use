@@ -154,7 +154,8 @@ end
 local function common(text: string, at: integer, letters: string, back: boolean): integer
   local count, step = 0, if back then -1 else 1 end
   local from = if back then #letters else 1 end
-  for _ = 1, #letters + GAP do
+  -- The words beside a quote are from so many bytes.
+  for _ = 1, NEAR do
     local byte = text:byte(at)
     if byte == nil or at < 1 then break end
     if LETTERS[byte] == true then
@@ -175,8 +176,8 @@ local function is_apart(text: string, from: integer, past: integer): boolean
 end
 
 --- Returns the first byte of the place with `quote` that is most like the one between `before` and `after`, from the byte `first` of `body` on. A whole word
---- is better than a part of one, unless `glued` says that the quote was a part of one. The second result is true if the words beside it say that it is the
---- same place. The third one is the number of places where the quote is not a part of a word.
+--- is better than a part of one, unless the words on both sides are the same, or `glued` says that the quote was a part of one. The second result is true
+--- if the words beside it say that it is the same place. The third one is the number of places where the quote is not a part of a word.
 local function most_like(body: string, quote: string, before: string, after: string, offset: integer, first: integer, glued: boolean): (integer?, boolean, integer)
   local near = math.min(offset, #body) + 1
   local best: integer? = nil
@@ -204,11 +205,22 @@ local function most_like(body: string, quote: string, before: string, after: str
   local at = body:find(quote, first, true)
   while at ~= nil do
     local past = at + #quote
-    local left, right = common(text, at - 1, left_letters, true), common(text, past, right_letters, false)
-    local same = if math.max(left, right) >= enough then left + right else 0 end
+    -- If the quote is now a part of a longer word, the words beside that one count.
+    local start, ends = at, past
+    if not glued then
+      if LETTERS[text:byte(at) or 0] == true then
+        while start > 1 and LETTERS[text:byte(start - 1) or 0] == true do start = start - 1 end
+      end
+      if LETTERS[text:byte(past - 1) or 0] == true then
+        while LETTERS[text:byte(ends) or 0] == true do ends = ends + 1 end
+      end
+    end
+    local left, right = common(text, start - 1, left_letters, true), common(text, ends, right_letters, false)
     local apart, far = is_apart(text, at, past), distance(near, at, past)
     if apart then count = count + 1 end
-    local good = apart or glued
+    -- With the same words on both sides, it is the place, also if `cup` became `cups`.
+    local good = apart or glued or (#left_letters > 0 and #right_letters > 0 and left >= math.min(SAME, #left_letters) and right >= math.min(SAME, #right_letters))
+    local same = if good and math.max(left, right) >= enough then left + right else 0 end
     if best == nil or (good and not best_whole) or (good == best_whole and (same > most or (same == most and far < least))) then
       best, most, best_whole, least = at, same, good, far
     end
