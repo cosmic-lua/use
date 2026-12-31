@@ -186,3 +186,14 @@ local function test_back_goes_to_where_the_person_was()
     assert(places == 1 and backs == 1, tostring(places) .. " " .. tostring(backs))
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end
+
+--- A window can close before the plumber answers its press. The file then opens in the active column.
+local function test_a_window_closes_before_the_plumber_answers()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.md")
+    local id = desk:drawn("a.md", "one").id
+    desk:ctl(id, "plumb b.md")
+    desk:press(id, "Del")
+    desk:drawn("b.md", "two")
+  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["apps/plumb/main.tl"] = 'local Clock = require("cosmic.clock")\nlocal Json = require("cosmic.json")\nlocal Stream = require("cosmic.stream")\nfor line in Stream.lines(Stream.from_fd(0)):each() do\n  local what = Json.string_of((Json.decode_object(line) or {})["text"]) or ""\n  if what == "b.md" then assert(Clock.sleep(Clock.ms(500))) end\n  print("open " .. what)\nend\n' } })
+end
