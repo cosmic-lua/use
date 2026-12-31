@@ -125,3 +125,22 @@ local function test_a_few_equal_letters_are_not_the_same_place()
   assert(Quote.find("Buyers beware of this", assert(Quote.at("Buy milk", 4))) == nil)
   assert(assert(Quote.find("Buy ", assert(Quote.at("Buy milk", 4)))).from == 4)
 end
+
+local function test_the_words_around_a_quote_can_be_written_as_a_person_says_them()
+  local body = "a cup and the cup of tea"
+  assert(spotted(body, { quote = "cup", before = "and the" }) == 14)
+  assert(spotted(body, { quote = "cup", after = "of tea" }) == 14)
+  assert(spotted("the cupboard, the cup", { quote = "cup", before = "the " }) == 18)
+  assert(spotted("a cupboard—“cup”", { quote = "cup" }) == 16)
+  assert(spotted("x\ncup y\nx\ncup y", { quote = "cup", line = 2, before = "x\n" }) == 2)
+  assert(spotted(body, { quote = "cup", offset = math.maxinteger }) == 14)
+end
+
+local function test_a_whole_word_is_not_found_in_a_longer_one()
+  assert(Quote.find("Others say “nobody came”", assert(Quote.at("He said “no” then", 11))) == nil)
+  local body = "Look at the cupboard. A cup was here"
+  assert(assert(Quote.find(body, assert(Quote.at("Look at the cup now", 12)))).from == 25)
+  assert(assert(Quote.find("my—cup, new", assert(Quote.at("tea cup here", 4)))).from == 6)
+  -- A part of a word that was selected is found in that word.
+  assert(assert(Quote.find("One cup. The cupboards", assert(Quote.at("The cupboards", 4, 8)))).from == 14)
+end

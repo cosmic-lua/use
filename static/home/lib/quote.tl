@@ -143,55 +143,74 @@ function Quote.at(body: string, offset: integer, past?: integer): Quote.Point?
   return made(body, at, first!, last!)
 end
 
---- Returns the number of letters that `body` has in common with `words`, going back from the byte `at` and from the end of `words`, or going on from
---- `at` and from their start.
-local function common(body: string, at: integer, words: string, back: boolean): integer
+--- The bytes of [`words_of`] that belong to a word.
+local LETTERS <const>: mut {integer: boolean} = {}
+for byte = 0, 255 do
+  LETTERS[byte] = string.char(byte):find(LETTER) ~= nil
+end
+
+--- Returns the number of letters that `text` has in common with `letters`, going back from the byte `at` and from the end of `letters`, or going on from
+--- `at` and from their start. The spaces and signs between them do not count.
+local function common(text: string, at: integer, letters: string, back: boolean): integer
   local count, step = 0, if back then -1 else 1 end
-  local from = if back then #words else 1 end
-  for i = 0, #words - 1 do
-    local byte = words:byte(from + i * step)
-    if byte ~= body:byte(at + i * step) then break end
-    if words:find("^" .. LETTER, from + i * step) ~= nil then count = count + 1 end
+  local from = if back then #letters else 1 end
+  for _ = 1, #letters + GAP do
+    local byte = text:byte(at)
+    if byte == nil or at < 1 then break end
+    if LETTERS[byte] == true then
+      if byte ~= letters:byte(from + count * step) then break end
+      count = count + 1
+    end
+    at = at + step
   end
   return count
 end
 
---- Returns whether the bytes `from` to before `past` do not begin or end in the middle of a word of `body`.
-local function is_apart(body: string, from: integer, past: integer): boolean
-  local function letter(at: integer): boolean return body:find("^" .. LETTER, at) ~= nil end
-  return not (from > 1 and letter(from) and letter(from - 1)) and not (letter(past - 1) and letter(past))
+--- Returns whether the bytes `from` to before `past` do not begin or end in the middle of a word of `text`, which is one of [`words_of`].
+local function is_apart(text: string, from: integer, past: integer): boolean
+  local function letter(at: integer): boolean
+    return at > 0 and LETTERS[text:byte(at) or 0] == true
+  end
+  return not (letter(from) and letter(from - 1)) and not (letter(past - 1) and letter(past))
 end
 
---- Returns the first byte of the place with `quote` that is most like the one between `before` and `after`, from the byte `first` of `body` on. The second
---- result is true if the words beside it say that it is the same place. The third one is the number of places where the quote is not a part of a word.
-local function most_like(body: string, quote: string, before: string, after: string, offset: integer, first: integer): (integer?, boolean, integer)
-  -- In most texts nothing has changed there, and this is fast.
-  local all = before .. quote .. after
+--- Returns the first byte of the place with `quote` that is most like the one between `before` and `after`, from the byte `first` of `body` on. A whole word
+--- is better than a part of one, unless `glued` says that the quote was a part of one. The second result is true if the words beside it say that it is the
+--- same place. The third one is the number of places where the quote is not a part of a word.
+local function most_like(body: string, quote: string, before: string, after: string, offset: integer, first: integer, glued: boolean): (integer?, boolean, integer)
+  local near = math.min(offset, #body) + 1
   local best: integer? = nil
   local least = math.huge
-  local at = body:find(all, first, true)
-  if before .. after == "" then at = nil end
-  while at ~= nil do
-    local from = at + #before
-    local far = distance(offset + 1, from, from + #quote)
-    if far < least then best, least = from, far end
-    if from > offset + 1 then break end
-    at = body:find(all, at + 1, true)
+  -- In most texts nothing has changed there, and this is fast.
+  if before .. after ~= "" then
+    local all = before .. quote .. after
+    local at = body:find(all, math.max(1, first - #before), true)
+    while at ~= nil do
+      local from = at + #before
+      local start = math.max(1, from - 3)
+      local far = distance(near, from, from + #quote)
+      if from >= first and far < least and (glued or is_apart(words_of(body:sub(start, from + #quote + 2)), from - start + 1, from - start + 1 + #quote)) then
+        best, least = from, far
+      end
+      if from > near and best ~= nil then break end
+      at = body:find(all, at + 1, true)
+    end
+    if best ~= nil then return best, true, 1 end
   end
-  if best ~= nil then return best, true, 1 end
-  local _, left_letters = before:gsub(LETTER, "")
-  local _, right_letters = after:gsub(LETTER, "")
-  local enough = math.max(1, math.min(SAME, math.max(left_letters, right_letters)))
-  local most, best_apart, count = -1, false, 0
-  at = body:find(quote, first, true)
+  local text = words_of(body)
+  local left_letters, right_letters = words_of(before):gsub("[^%w\128-\255]", ""), words_of(after):gsub("[^%w\128-\255]", "")
+  local enough = math.max(1, math.min(SAME, math.max(#left_letters, #right_letters)))
+  local most, best_whole, count = -1, false, 0
+  local at = body:find(quote, first, true)
   while at ~= nil do
     local past = at + #quote
-    local left, right = common(body, at - 1, before, true), common(body, past, after, false)
+    local left, right = common(text, at - 1, left_letters, true), common(text, past, right_letters, false)
     local same = if math.max(left, right) >= enough then left + right else 0 end
-    local apart, far = is_apart(body, at, past), distance(offset + 1, at, past)
+    local apart, far = is_apart(text, at, past), distance(near, at, past)
     if apart then count = count + 1 end
-    if same > most or (same == most and ((apart and not best_apart) or (apart == best_apart and far < least))) then
-      best, most, best_apart, least = at, same, apart, far
+    local good = apart or glued
+    if best == nil or (good and not best_whole) or (good == best_whole and (same > most or (same == most and far < least))) then
+      best, most, best_whole, least = at, same, good, far
     end
     at = body:find(quote, at + 1, true)
   end
@@ -208,7 +227,7 @@ local function between(body: string, point: Quote.Point): Quote.Found?
   local function take(at: integer)
     local split = at > 1 and body:find("^" .. LETTER, at - 1) ~= nil and body:find("^" .. LETTER, at) ~= nil
     if split and (before ~= point.before or after ~= point.after) then return end
-    local far = distance(point.offset + 1, at, at)
+    local far = distance(math.min(point.offset, #body) + 1, at, at)
     if far < least then best, least = at, far end
   end
   local from = 1
@@ -233,9 +252,11 @@ end
 function Quote.find(body: string, point: Quote.Point): Quote.Found?
   local quote = point.quote
   if quote == "" then return nil end
-  local best, sure, count = most_like(body, quote, point.before, point.after, point.offset, 1)
+  local all = words_of(point.before .. quote .. point.after)
+  local glued = not is_apart(all, #point.before + 1, #point.before + #quote + 1)
+  local best, sure, count = most_like(body, quote, point.before, point.after, point.offset, 1, glued)
   local alone = point.before:find(LETTER) == nil and point.after:find(LETTER) == nil
-  if best ~= nil and (sure or (is_apart(body, best, best + #quote) and (count == 1 or alone))) then
+  if best ~= nil and (sure or (is_apart(words_of(body), best, best + #quote) and (count == 1 or alone))) then
     return { from = best, past = best + #quote }
   end
   return between(body, point)
@@ -254,10 +275,10 @@ function Quote.from(body: string, spot: Quote.Spot): Quote.Point?
   local before, after = spot.before or "", spot.after or ""
   local best: integer? = nil
   if offset == nil and first > 1 then
-    best = most_like(body, quote, before, after, first - 1, first)
+    best = most_like(body, quote, before, after, first - 1, first, false)
   end
   if best == nil then
-    best = most_like(body, quote, before, after, offset or (first - 1), 1)
+    best = most_like(body, quote, before, after, offset or (first - 1), 1, false)
   end
   if best == nil then return nil end
   return made(body, best, best, best + #quote)
