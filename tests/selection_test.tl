@@ -230,7 +230,7 @@ local function test_the_source_of_a_selection()
         for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('two'); if (at < 0 || ++k < n) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + 3); getSelection().removeAllRanges(); getSelection().addRange(range); return; } }]], n)
       it:is("the words", "its.held('a.md')", "two")
       it:command("a.md", "Edit")
-      it:is("their place " .. tostring(n), "(it => it && it.offsetHeight > 0 && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
+      it:is("their place " .. tostring(n), "(it => it && it.checkVisibility({visibilityProperty: true}) && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
       it:command("a.md", "View")
       it:is("the rendered text again", "its.window('a.md').querySelector('.body').hidden", false)
     end

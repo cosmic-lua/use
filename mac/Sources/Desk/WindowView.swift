@@ -109,11 +109,14 @@ final class WindowView: Plain, Owner {
   private var left_ = false
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
+  /// The height that the text would take in a window. More than that of the page makes no difference. A window that
+  /// follows output lays all of it out, because it must know where the end is.
+  var takes: CGFloat { prints ? textHeight : view.textHeight(to: max(page?.area.frame.height ?? 0, 1000)) + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text, and one of which only the tag shows is not higher
   /// than that.
   var most: CGFloat {
     let high = tag_.isFocused ? oneRow : barHeight
-    return how == "tag" ? high : state.fits && !sized && how != "all" ? high + max(textHeight, 76) + 1 : .infinity
+    return how == "tag" ? high : state.fits && !sized && how != "all" ? high + max(takes, 76) + 1 : .infinity
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
@@ -398,8 +401,8 @@ final class WindowView: Plain, Owner {
   var top: Double {
     get { Double(scroll.contentView.bounds.minY) }
     set {
-      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them.
-      _ = view.textHeight
+      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them. The start needs only what is in sight.
+      _ = newValue > 0 ? view.textHeight : view.textHeight(to: scroll.contentSize.height + 1)
       scroll.quietly {
         view.settles(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most))))

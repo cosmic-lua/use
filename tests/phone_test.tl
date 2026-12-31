@@ -194,7 +194,7 @@ local function test_taps_select_larger_units()
     -- The same in the source.
     it:js("document.activeElement.blur()")
     it:command("home.md", "Edit")
-    it:is("the source", "its.field('home.md').checkVisibility()", true)
+    it:is("the source", "its.field('home.md').checkVisibility({visibilityProperty: true})", true)
     it:js("() => { its.field('home.md').scrollTop = 0; document.activeElement.blur(); }")
     local field = it:at("() => { const {left, top} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: top + 70}; }")
     assert(it.page:tap(field))
