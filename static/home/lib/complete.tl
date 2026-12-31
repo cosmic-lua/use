@@ -79,8 +79,7 @@ local function names_of(provider: string, before: string): {string}
   return out
 end
 
-Complete.MODELS = { anthropic = names_of("anthropic", ""), claude = names_of("anthropic", "claude/"), gemini = names_of("gemini", ""), openai = names_of("openai", ""),
-  antigravity = { "antigravity/helium", "antigravity/neon", "antigravity/carbon", "antigravity/hydrogen", "antigravity/opus", "antigravity/sonnet" } }
+Complete.MODELS = { anthropic = names_of("anthropic", ""), claude = names_of("anthropic", "claude/"), gemini = names_of("gemini", ""), openai = names_of("openai", "") }
 Complete.EFFORTS = { "low", "medium", "high", "xhigh", "max" }
 
 --- The commands of the shell, which do not change.
@@ -205,7 +204,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
     values = Complete.EFFORTS
   elseif command == "Model" then
     local all: mut {string} = {}
-    for _, company in ipairs({ "anthropic", "gemini", "openai", "claude", "antigravity" }) do
+    for _, company in ipairs({ "anthropic", "gemini", "openai", "claude" }) do
       for _, name in ipairs(Complete.MODELS[company]!) do
         all[#all + 1] = name
       end
