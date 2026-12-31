@@ -56,6 +56,8 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     desk:press(id, "Undo")
     reads(desk, id, "heLLo\nzwei")
     is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works Pushing\n")
+    -- No text for `data` deletes what is there.
+    is(sh(desk, ("cd %s; echo '#5' > addr; echo -n , > data; echo '#5,#6' > addr; : > data; cat body"):format(id)), "heLLo\nzwei")
     sh(desk, ("echo del > %s/ctl"):format(id))
     assert(desk:has(id) == nil, desk:picture())
     assert(sh(desk, ("cat %s/body"):format(id)):find("No such file", 1, true) ~= nil)
@@ -178,8 +180,8 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     desk:types("+Shell", "echo dra")
     sh(desk, ("echo 'echo two' >> %s/body"):format(shell))
     reads(desk, "+Shell", "$ echo two\ntwo\n$ echo dra")
-    -- Another program that reads `cons` for a moment takes nothing from it later.
-    sh(desk, ("timeout 0.3 cat %s/cons"):format(shell))
+    -- Another program cannot take its lines.
+    assert(sh(desk, ("cat %s/cons; echo holdoff > %s/consctl"):format(shell, shell)):find("Append a line to body", 1, true) ~= nil)
     desk:types("+Shell", "ft\n")
     reads(desk, "+Shell", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     desk:line("home.md", "sh answers.sh")
@@ -203,7 +205,10 @@ end
 local function test_a_file_window_is_a_file_again_after_the_last_read()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    sh(desk, ("timeout 0.3 cat %s/cons"):format(id))
+    sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
+    assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
+    -- In hold mode, a program can read text after text.
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/log")

@@ -1177,7 +1177,7 @@ end
 function Console.of(window: Part): Cons
   if window.cons == nil then
     local file = window.running == nil and Fs.basename(window.holds or "+"):sub(1, 1) ~= "+"
-    window.cons, window.console = Cons.new(window.console ~= nil or file), window.console or #window.body
+    window.cons, window.console = Cons.new(file, window.rendered), #window.body
     window.updates = window.updates or Updates.new()
     window.old, window.rendered = nil, false
     stated(window)
@@ -1186,15 +1186,20 @@ function Console.of(window: Part): Cons
   return window.cons!
 end
 
---- Ends one read of `cons`. A window that was something else before is that again after the last one.
-function Console.leaves(window: Part, cons: Cons)
-  cons.readers = cons.readers - 1
-  if cons.readers > 0 or not cons.guest or window.cons ~= cons then return end
-  local start = cons:draft(assert(window.console))
-  window.cons, window.console = nil, if window.running ~= nil then start else nil end
+--- Makes a window that shows a file that again, if no program uses its console now.
+function Console.rests(window: Part, cons: Cons)
+  if cons.readers > 0 or cons.hold or not cons.guest or window.cons ~= cons then return end
+  window.cons, window.console, window.rendered = nil, nil, cons.rendered
   cons:close()
   stated(window)
   offer(window)
+  sent_body(window)
+end
+
+--- Returns why a window has no file `cons`: its program reads its lines from the port, until step 3.
+function Console.taken(window: Part): Failure?
+  if window.console == nil or window.cons ~= nil then return nil end
+  return Failure.new("the program of this window does not read cons. Append a line to body, and the program gets it")
 end
 
 --- Ends the console of a program that reads `cons`, whose window is a plain text again.
@@ -6218,15 +6223,18 @@ function Console.page(): Acme.Page
         if ok == nil then return nil, why end
       end
     end,
-    reads = function(id: string): function()
+    reads = function(id: string): (function()) | (nil, Failure)
       local window = parts[id]
-      if window == nil then return function() end end
+      if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
+      local taken = Console.taken(window)
+      if taken ~= nil then return nil, taken end
       local cons = Console.of(window)
       cons.readers = cons.readers + 1
       comes(window)
       going.stir()
       return function()
-        Console.leaves(window, cons)
+        cons.readers = cons.readers - 1
+        Console.rests(window, cons)
         going.stir()
       end
     end,
@@ -6234,16 +6242,26 @@ function Console.page(): Acme.Page
       local window = parts[id]
       return window ~= nil and (window.console ~= nil or window.input == true)
     end,
-    hold = function(id: string, holds: boolean)
-      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
-        Console.of(window).hold = holds
+    hold = function(id: string, holds: boolean): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        if window.cons == nil and not holds then return true end
+        local taken = Console.taken(window)
+        if taken ~= nil then return nil, taken end
+        local cons = Console.of(window)
+        cons.hold = holds
         stated(window)
         offer(window)
+        Console.rests(window, cons)
         return true
       end)
     end,
-    point = function(id: string, bytes: integer)
-      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
+    point = function(id: string, bytes: integer): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        local taken = Console.taken(window)
+        if taken ~= nil then return nil, taken end
+        if window.cons == nil and window.running == nil then
+          return nil, Failure.new("this window has no output point: no program reads its cons")
+        end
         local cons = Console.of(window)
         window.console = bytes
         -- What is before the point is no text for the program any more.

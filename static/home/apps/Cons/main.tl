@@ -17,6 +17,7 @@ Poll.run(function()
   local line = table.concat(arg, " ")
   -- The person can type ahead from now on.
   local typed = assert(Fs.open_read(cons))
+  local says = assert(Fs.open_write(cons))
   local child = assert(Child.start(if line == "" then { assert(Proc.executable()), "sh", "-i" } else { assert(Proc.executable()), "sh", "-c", line } end, { env = env, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER }))
   local reads = Poll.spawn(function()
     while true do
@@ -31,7 +32,7 @@ Poll.run(function()
   while true do
     local out = assert(child.stdout_stream):read(65536)
     if out == nil or out == false then break end
-    local ok, _ = Fs.append(cons, out)
+    local ok, _ = says:write(out)
     if ok == nil then break end
   end
   reads:cancel()

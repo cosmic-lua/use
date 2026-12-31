@@ -84,12 +84,12 @@ local record Acme
     --- Fails if the window is closed.
     take: function(id: string, count: integer): (string, boolean) | (nil, Failure)
     --- Makes the window one whose program reads `cons`. The program calls what this returns when it reads no more.
-    reads: function(id: string): function()
+    reads: function(id: string): (function()) | (nil, Failure)
     --- Whether a text that is added to the window is a message to its program.
     hears: function(id: string): boolean
-    hold: function(id: string, holds: boolean)
+    hold: function(id: string, holds: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
-    point: function(id: string, bytes: integer)
+    point: function(id: string, bytes: integer): (true) | (nil, Failure)
     --- Prints a text in the window `+Errors` of the folder of the window.
     errors: function(id: string, text: string)
     report: function(id: string, state: string, says: string): (true) | (nil, Failure)
@@ -358,7 +358,8 @@ local class Files
     return true
   end
 
-  --- Returns `file` of the window `id` as one program has it open. All its writes to a program that reads the window are one message.
+  --- Returns `file` of the window `id` as one program has it open. All its writes to a program that reads the window are one message, and so are those
+  --- to `data` and `errors`.
   function opened(self, id: string, name: string, file: Directory.File, how: Directory.How): (Directory.Open) | (nil, Failure)
     if file.open ~= nil then return file.open!(how) end
     local text: string? = nil
@@ -374,7 +375,7 @@ local class Files
     if puts == nil or not how.writes then return { read = reads } end
     local message: mut {string} = {}
     local write, ends = whole(function(data: string): (true) | (nil, Failure)
-      if name == "body" and (#message > 0 or self.page.hears(id)) then
+      if name == "data" or name == "errors" or (name == "body" and (#message > 0 or self.page.hears(id))) then
         message[#message + 1] = data
         return true
       end
@@ -389,9 +390,7 @@ local class Files
   --- Returns the file `name` of a window.
   function file(self, id: string, name: string): Directory.File?
     local its = self:made(id, name)
-    if its == nil or its.open ~= nil or its.append == nil or not (name == "body" or name == "data" or name == "xdata" or name == "errors") then
-      return its
-    end
+    if its == nil or its.open ~= nil or name ~= "body" then return its end
     -- A long text comes in several writes.
     return { open = function(how: Directory.How): (Directory.Open) | (nil, Failure)
       if self.page.window(id) == nil then return nil, no_window(id) end
@@ -515,8 +514,7 @@ local class Files
         append = writes(function(window: Acme.Window, data: string): (true) | (nil, Failure)
           local at, why = self:address(window, data)
           if at == nil then return nil, why end
-          page.point(id, at.from - 1)
-          return true
+          return page.point(id, at.from - 1)
         end),
       }
     elseif name == "consctl" then
@@ -531,15 +529,19 @@ local class Files
             if word ~= "holdon" and word ~= "holdoff" then
               return nil, Failure.new(word .. ": write holdon or holdoff")
             end
-            page.hold(id, word == "holdon")
-            return true
+            return page.hold(id, word == "holdon")
           end)
         end),
       }
     elseif name == "cons" then
       return { open = function(how: Directory.How): (Directory.Open) | (nil, Failure)
         if page.window(id) == nil then return nil, no_window(id) end
-        local leaves = if how.reads then page.reads(id) else nil end
+        local leaves: function()? = nil
+        if how.reads then
+          local ends_read, why = page.reads(id)
+          if ends_read == nil then return nil, why end
+          leaves = ends_read
+        end
         local write, ends = whole(function(data: string): (true) | (nil, Failure)
           return page.print(id, data)
         end)

@@ -46,7 +46,7 @@ While a program reads `cons`, a text that another program adds to `body` is a me
 printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
 ```
 
-The window stays a window for a program until its own program ends. A window that shows a file is a plain text again when nobody reads `cons`.
+The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. `Shell` and the agents still take their lines from [win](win.md), so they have no `cons`. What you add to their `body` reaches them.
 
 `Cons` in a tag runs a shell on these files, and `Cons LINE` runs one line of it.
 
