@@ -29,7 +29,7 @@ Each window has an id, such as `k3f9a2xq`. You can use its name in place of the 
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
-  - `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "c1", "words": "apples", "closed": true}` answers the comment `c1` and closes it. The program [Comments](06-comments.md) does this for files too.
+  - `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "k3x9a7bq", "words": "apples", "closed": true}` answers the comment `k3x9a7bq` and closes it. The program [Comments](06-comments.md) does this for files too.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
@@ -38,7 +38,7 @@ Each window has an id, such as `k3f9a2xq`. You can use its name in place of the 
   - `compose` leaves the text of the window to the person, who writes there and sends it, as in [Say](~/apps/Say/main.tl).
   - `fixed 3` keeps the window three lines high, and the text scrolls.
   - `talk` starts to listen, and `hush` stops.
-  - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
+  - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
 
 ## run programs and talk to them

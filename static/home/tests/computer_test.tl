@@ -211,7 +211,7 @@ local function claude_at(path: string, home: string, told: mut {string}): (Net.L
   end)
 end
 
---- Claude Code answers at a socket of its own, and this machine has no socket `computer`. So Agent offers it, and not Antigravity.
+--- Claude Code answers at a socket of its own, and this machine has no socket `computer`.
 local function test_claude_code_at_its_own_socket()
   Poll.run(function()
     local home <const>, sockets <const> = assert(Fs.mkdtemp("computer-")), assert(Fs.mkdtemp("sockets-"))
@@ -220,16 +220,26 @@ local function test_claude_code_at_its_own_socket()
     Desk.within(function(desk)
       desk:line("home.md", "Agent")
       desk:text("+Agent", "Claude Code of this computer")
-      assert(times(desk, "+Agent", "Antigravity of this computer") == 0, desk:picture())
       desk:line("home.md", "Claude opus high")
       desk:text("+Claude", "claude/opus answers here by Claude Code")
       say(desk, "+Claude", "who are you", "opus with high, told agent.md.")
       say(desk, "+Claude", "run echo $((6 * 7))", "It printed 42.")
       assert(#told == 1 and told[1]!:find('"--model=opus"', 1, true) ~= nil, table.concat(told, "\n"))
-      desk:line("home.md", "Antigravity")
-      desk:text("+Antigravity", "The host of this page does not offer Antigravity")
     end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
     serving:cancel()
+    assert(listener:close())
+  end)
+end
+
+--- The host of the page gives another socket, but no way to Claude Code.
+local function test_a_host_without_claude_code()
+  Poll.run(function()
+    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+    local listener = assert(Net.listen(Net.unix(sockets .. "/build.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "Claude")
+      desk:text("+Claude", "The host of this page does not offer Claude Code")
+    end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
     assert(listener:close())
   end)
 end

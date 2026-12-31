@@ -331,6 +331,8 @@ public final class Page: NSView, Owner {
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
+      // The map keeps the keys.
+      else if let column { if map == nil { lead(to: column) } }
       else { its?.focus() }
     case .place:
       guard let one, !(it.how == "lost" && seen < chose), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
@@ -411,6 +413,11 @@ public final class Page: NSView, Owner {
     let new = hand.new.contains(one.id)
     if map == nil && (new || hand.command == nil) { layoutSubtreeIfNeeded(); hand.follow(to: screen(one.spot), opens: new ? one.id : nil) }
   }
+  /// Puts the cursor and the pointer at the end of the tag of a new column.
+  private func lead(to one: ColumnView) {
+    layoutSubtreeIfNeeded(); one.tag_.focus()
+    if let end = one.tag_.boxes(NSRange(location: 0, length: one.tag_.content.length)).last { hand.follow(to: screen(one.tag_.convert(NSPoint(x: end.maxX, y: end.midY), to: nil))) }
+  }
   /// Keeps the pointer on the handle of a window or a column that has moved.
   private func hold(_ id: String) {
     layoutSubtreeIfNeeded()
@@ -422,7 +429,8 @@ public final class Page: NSView, Owner {
     layoutSubtreeIfNeeded()
     if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
   }
-  private func screen(_ point: NSPoint) -> NSPoint { window?.convertPoint(toScreen: point) ?? point }
+  /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
+  private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
   private func dress() {
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
