@@ -1467,7 +1467,8 @@ class Window {
   get height() {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
-    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + parseFloat(getComputedStyle(body).paddingBottom) + parseFloat(getComputedStyle(last).marginBottom) : 14; }
+    // Whole pixels, as in `scrollHeight`.
+    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? Math.round(last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + parseFloat(getComputedStyle(body).paddingBottom) + parseFloat(getComputedStyle(last).marginBottom)) : 14; }
     this.mirror();
     // Without a height of its own, the layer reports the height of its text, including empty lines at the end.
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
@@ -1736,7 +1737,9 @@ class Window {
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
-    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign(); this.drawing.later();
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); const under = this.under.textContent, {last} = this;
+    if (this.colored) { this.mirror(); if (under !== this.visible.text && last?.text === text) this.color(last.at, last.units); }
+    this.found(); this.sign(); this.drawing.later();
   }
   /** Moves the selection and the marks with their words after a change of the text from `old` to `text`. The program sends the marks again if they are other ones. */
   slide(old, text) {
