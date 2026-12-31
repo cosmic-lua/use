@@ -15,8 +15,5 @@ jobs:
           bin/cosmic cmd/site make
       - env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0"}
         run: |
-          mkdir -p logs
-          for i in $(seq 1 14); do
-            timeout 300 bin/cosmic test --all --jobs 3 tests/start_test.tl:test_addresses tests/computer_test.tl:test_the_page_of_a_computer tests/start_test.tl:test_a_reload_keeps_what_runs > logs/$i 2>&1 || { echo "== run $i failed"; grep -A14 "test: FAIL" logs/$i | cut -c1-400; find / -name '*.dmp' 2>/dev/null; sudo dmesg | tail -3; }
-            grep -E "^test: [0-9]+ (tests passed|of)" logs/$i
-          done
+          bin/cosmic test --all --show-output --jobs 5 tests/probe_test.tl 2>&1 | grep -E "LOADS|FAIL|error|wanted" | cut -c1-300
+          find /tmp -name '*.dmp' 2>/dev/null | wc -l
