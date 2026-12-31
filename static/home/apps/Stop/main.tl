@@ -1,5 +1,5 @@
 --- Stops the program of the window: `Stop`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Stop")
+Win.word("Stop")

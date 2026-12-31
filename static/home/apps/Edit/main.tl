@@ -1,5 +1,5 @@
 --- Shows the text of the window for editing: `Edit`. With a command such as `,s/old/new/`, changes the text.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Edit")
+Win.word("Edit")

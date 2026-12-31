@@ -12,9 +12,8 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Host = require("cosmic.agent.host")
-local Json = require("cosmic.json")
-local Link = require("lib.link")
 local String = require("cosmic.string")
+local Win = require("lib.win")
 
 local record Window
 end
@@ -38,12 +37,17 @@ local function linked(name: string): string return "[" .. name .. "](<" .. name 
 --- Returns the text of `name`, and whether it comes from a window. If `opens` is true, a file is first opened in a window, because a change can be
 --- undone there.
 local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
-  if opens == true and Link.read(name .. "/ctl") == nil and Fs.read(path(name)) ~= nil then
-    local ok, why = Link.write(Link.own .. "/ctl", "open " .. name)
-    if ok == nil then return nil, why end
+  local its = Win.find(name)
+  if opens == true and its == nil and Fs.read(path(name)) ~= nil then
+    local id, why = Win.open(name)
+    if id == nil then return nil, why end
+    its = Win.find(id)
   end
-  local body, _ = Link.read(name .. "/body")
-  if body ~= nil then return body, true end
+  if its ~= nil then
+    local body, why = Win.read(its.id .. "/body")
+    if body == nil then return nil, why end
+    return body, true
+  end
   local data, why = Fs.read(path(name))
   if data == nil then return nil, why end
   return data, false
@@ -56,16 +60,12 @@ local function set_text(name: string, text: string, shown: boolean): (true) | (n
     if made == nil then return nil, why end
     return Fs.write(path(name), text)
   end
-  local state, unread = Link.read(name .. "/ctl")
-  if state == nil then return nil, unread end
-  local ok, why = Link.write(name .. "/body", text)
+  local its = Win.find(name)
+  if its == nil then return nil, Failure.new(name .. ": the window is closed") end
+  local ok, why = Win.write(its.id .. "/body", text)
   if ok == nil then return nil, why end
-  if assert(Json.decode_object(state))["changed"] == true or Fs.basename(name):sub(1, 1) == "+" then
-    return true
-  end
-  local stored, unstored = Link.write(name .. "/ctl", "put")
-  if stored == nil then return nil, unstored end
-  return true
+  if its.changed or Fs.basename(its.name):sub(1, 1) == "+" then return true end
+  return Win.write(its.id .. "/ctl", "put\n")
 end
 
 --- Returns the line numbers of the bytes `from` to `to` of `text`, in the form of an address.
@@ -132,7 +132,7 @@ function Window.write(name: string, text: string)
   local ok, why = set_text(name, text, was ~= nil and shown == true)
   if ok == nil then error(tostring(why), 2) end
   if was == nil then
-    local opened, unopened = Link.write(Link.own .. "/ctl", "open " .. name)
+    local opened, unopened = Win.write(Win.own .. "/ctl", "open " .. name .. "\n")
     if opened == nil then error(tostring(unopened), 2) end
   end
   step("wrote " .. linked(name) .. ", " .. String.counted(#String.split(String.trim(text), "\n"), "line"), name)
@@ -140,8 +140,10 @@ end
 
 --- Shows an address to the person, such as plan.md or plan.md:5,7. Opens a window for it if there is none.
 function Window.show(address: string)
-  local ok, why = Link.write(Link.own .. "/ctl", "open " .. address)
-  if ok == nil then error(tostring(why), 2) end
+  local id, why = Win.open(address)
+  if id == nil then error(tostring(why), 2) end
+  local ok, unseen = Win.write(Win.SCREEN .. "/ctl", "window " .. id)
+  if ok == nil then error(tostring(unseen), 2) end
   step("showed " .. (if address:match(":%d+[%d,]*$") ~= nil then address else linked(address) end))
 end
 
@@ -161,10 +163,12 @@ function Window.comment(name: string, on: string, words: string)
   local _ = Host.use("comment", { name = name, on = on, words = words })
 end
 
---- Sends a message to another agent, or to any program that takes lines, and does not wait. The agent gets no answer, unless the other one sends a
+--- Sends a message to another agent, or to any program that reads its window, and does not wait. The agent gets no answer, unless the other one sends a
 --- message.
 function Window.say(name: string, words: string)
-  local ok, why = Link.say(name, words)
+  local its = Win.find(name)
+  if its == nil then error(name .. ": there is no such window", 2) end
+  local ok, why = Win.say(its.id, words)
   if ok == nil then error(tostring(why), 2) end
   step("said to " .. linked(name) .. ": " .. words)
 end

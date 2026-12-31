@@ -1,5 +1,5 @@
 --- Goes to a column: `Column 3`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Column")
+Win.word("Column")

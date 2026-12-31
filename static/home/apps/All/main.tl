@@ -1,5 +1,5 @@
 --- Selects the whole text: `All`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("All")
+Win.word("All")

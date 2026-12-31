@@ -1,5 +1,5 @@
 --- Shows the text of the window as a page: `View`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("View")
+Win.word("View")

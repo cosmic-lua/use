@@ -323,7 +323,9 @@ local record Going
   mut files?: Acme.Served
   mut returns: boolean
   --- Tells the readers of the file `log` what happened to a window.
-  mut log: function(window: Part, op: string)
+  mut log: function(window: Part?, op: string, more?: {{Json.Value}})
+  mut opens: function(line: string): boolean
+  mut notes: function(window: Part, event: {string: Json.Value})
   --- The time when the person last ran a line.
   mut spoke?: integer
   --- The window that the last line of the shell started.
@@ -508,7 +510,9 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  returns = false, log = function(_: Part, _: string) end,
+  returns = false, opens = function(_: string): boolean return true end, notes = function(_: Part, _: {string: Json.Value})
+  end, log = function(_: Part?, _: string, _?: {{Json.Value}})
+  end,
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
   end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
@@ -1351,6 +1355,7 @@ local function listed()
   for _, one in ipairs(watchers) do
     local _, _ = one.queue:try_send('{"kind":"windows"}')
   end
+  going.log(nil, "move")
 end
 
 going.shows = function(id?: string, stays?: boolean)
@@ -2137,8 +2142,31 @@ local function stop(window: Part)
   if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
 end
 
-going.log = function(window: Part, op: string)
-  if going.files ~= nil then going.files!.log(window.id, op, name_of(window)) end
+going.log = function(window: Part?, op: string, more?: {{Json.Value}})
+  if going.files == nil then return end
+  going.files!.log(if window ~= nil then window.id else "" end, op, if window ~= nil then name_of(window) else "" end, more)
+end
+
+--- Returns whether a line of `ctl` needs its window on the page.
+going.opens = function(line: string): boolean
+  local word = line:match("^%S+") or ""
+  return word ~= "plumb" and word ~= "open" and word:find("^start") == nil and word ~= "hide" and word ~= "leaves" and word ~= "del"
+end
+
+--- Tells the readers of the file `event` of all windows what others can need of an event of one window.
+going.notes = function(window: Part, event: {string: Json.Value})
+  local kind, how = event["kind"], Json.string_of(event["how"])
+  if kind == "ended" then
+    if parts[window.id] == window then going.log(window, "state") end
+  elseif kind == "body" and (how == "undo" or how == "redo") then
+    going.log(window, how, { { "was", event["was"]! }, { "now", event["now"]! } })
+  end
+  if kind == "comment" or kind == "drawing" then
+    going.log(window, "comment")
+  elseif kind == "body" and window.sheet ~= nil and #window.sheet!.marks > 0 then
+    -- The place of a comment can have changed.
+    going.log(window, "comment")
+  end
 end
 
 --- Returns the name of the window `part` relative to the folder of the window `asker`, or its id.
@@ -2151,6 +2179,7 @@ end
 --- Sends an event of a window to its followers. Returns true if the program of that window is one of them. A follower of all windows also receives
 --- the id as `window`, and the `name`.
 local function happened(window: Part, event: {string: Json.Value}): boolean
+  going.notes(window, event)
   local line = assert(Json.encode(event))
   local own = false
   for _, one in ipairs(window.followers) do
@@ -2455,7 +2484,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   local shown = window_of(name, name_of(from))
   if shown ~= nil and not (shown.blank == true and String.ends_with(name, "/")) then
     appear(shown)
-    if (not by_person or going.asker ~= "") and not prints(shown) and not shown.changed then
+    if (begin == true or not by_person or going.asker ~= "") and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
       -- `new` also shows the window of a file that is gone.
       if ok == nil and begin ~= true then return nil, unread end
@@ -2620,6 +2649,7 @@ going.stated = function(window: Part)
   local first = State.first(window.records or {})
   told_status(window)
   clocked(window)
+  going.log(window, "state")
   happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
 end
 
@@ -2756,6 +2786,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.rest = nil
   stated(window)
   listed()
+  going.log(window, "state")
   Poll.spawn(function()
     if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
       window.begins = nil
@@ -3924,7 +3955,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
-    if State.seen(window.records or {}, window.running ~= nil) then going.stated(window) end
+    if State.seen(window.records or {}, window.running ~= nil) then
+      going.stated(window)
+      going.log(window, "state")
+    end
     return true
   end,
   hide = function(window: Part): (true) | (nil, Failure)
@@ -4513,7 +4547,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   end
   -- `start-in N LINE` does the same, and the window appears in the column with the number or the id N. The number after the last column makes a new one.
   if word == "start-in" and part ~= nil then
-    local wanted, what = rest:match("^(%w+)%s+(.+)$")
+    local wanted, what = rest:match("^(%S+)%s+(.+)$")
     local at = math.tointeger(tonumber(wanted or ""))
     if wanted == nil or what == nil or (going.column(wanted) == nil and (at == nil or at < 1)) then
       return nil, Failure.new("--column needs the number or the id of a column, and a line, such as win run --column 3 Claude")
@@ -4921,7 +4955,7 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
     return nil, Failure.new("there is no comment " .. id! .. " on " .. sheet.name)
   end
   local asker = parts[going.asker]
-  local by = if asker ~= nil and asker.input == true and asker.console == nil then Fs.basename(name_of(asker)) else nil end
+  local by = if asker ~= nil and asker.input == true and asker.console == nil then Fs.basename(name_of(asker)) else Json.string_of(what["by"]) end
   local said: Drawing.Said? = if words ~= "" then { at = Time.format_rfc3339((Clock.now_ns() // 1000000000) * 1000000000), by = by, text = words } else nil end
   if id ~= nil then
     local typed = by_person and going.asker == "" and window ~= nil
@@ -4968,6 +5002,7 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
     for _, one in ipairs(watchers) do
       local _, _ = one.queue:try_send(assert(Json.encode({ kind = "comment", id = id!, window = "", name = short(path) })))
     end
+    going.log(nil, "comment", { { "name", short(path) } })
   end
   return true
 end
@@ -5850,7 +5885,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data ~= "leaves" and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "marks" and file ~= "drawing" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     appear(part)
     if asker == part.id then going.leads(part) end
   end
@@ -5898,6 +5933,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       tell({ kind = "status", id = "page", html = Shown.line(data) })
     else
       told_status(part)
+      going.log(part, "state")
       happened(part, { kind = "status", text = data })
     end
     return true
@@ -6176,7 +6212,7 @@ function Console.page(): Acme.Page
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
       local first = State.first(one.records or {})
-      return { id = id, tag = one.tag, name = name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold }
+      return { id = id, tag = one.tag, name = name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold }
     end,
     dot = function(id: string): (Edit.Range) | (nil, Failure)
       -- This asks the host, which knows the selection of this moment.
@@ -6199,6 +6235,9 @@ function Console.page(): Acme.Page
       local part: Part? = if id ~= nil then parts[id] else nil end
       if id ~= nil and part == nil then
         return nil, Failure.new("the window " .. id .. " is closed")
+      end
+      if part ~= nil and part.windows == nil and going.opens(line) and (part.away ~= true or part.quiet == true) then
+        appear(part)
       end
       -- The view stays where it is, also if a column or a window comes or moves.
       local view = going.view
@@ -6228,7 +6267,8 @@ function Console.page(): Acme.Page
     end,
     replace = function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
-        return write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false)
+        -- A running program that draws its own window needs no `Undo`.
+        return write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false, if prints(window) and window.running ~= nil and window.console == nil then id else nil end)
       end)
     end,
     append = function(id: string, text: string): (true) | (nil, Failure)
@@ -6362,7 +6402,36 @@ function Console.page(): Acme.Page
         end
       end }
     end,
-    act = function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
+    start = function(line: string, from?: string, column?: string): (string) | (nil, Failure)
+      by_person, going.asker = false, ""
+      local part = if from ~= nil then parts[from] else active_column() end
+      if part == nil then return nil, Failure.new("from: there is no window " .. from!) end
+      going.begun = ""
+      local ok, why = control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end)
+      going.stir()
+      if ok == nil then return nil, why end
+      return going.begun
+    end,
+    act = function(id: string?, line: string): (true) | (nil, Failure)
+      by_person, going.asker = true, ""
+      local part: Part? = if id ~= nil then parts[id] else nil end
+      if id ~= nil and part == nil then
+        return nil, Failure.new("the window " .. id .. " is closed")
+      end
+      if part ~= nil and part.windows == nil and going.opens(line) then appear(part) end
+      local ok, why = control(part, line)
+      going.stir()
+      if ok == nil then return nil, why end
+      return true
+    end,
+    get = function(path: string): (string) | (nil, Failure) return read(path) end,
+    set = function(path: string, text: string): (true) | (nil, Failure)
+      local ok, why = write(path, text, false)
+      going.stir()
+      if ok == nil then return nil, why end
+      return true
+    end,
+    returns = function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
       local kind, text = Json.string_of(event["kind"]) or "", Json.string_of(event["text"]) or ""
       -- The other events tell what has happened already.
       if kind ~= "press" and kind ~= "line" then return true end
@@ -6886,6 +6955,8 @@ Poll.run(function()
     end
   end
   serving:cancel()
+  -- What a program does as it ends changes nothing that is stored.
+  if going.files ~= nil then going.files!.close() end
   pipes:cancel()
   drawing:cancel()
   keeping:cancel()

@@ -82,7 +82,7 @@ local part: Tour.Part = {
         Tour.plan()
         Tour.close({ DATE, LS })
         Tour.look(PLAN)
-        Tour.write(PLAN, "tag", (side(false):gsub("%f[%w]date%f[%W]%s*", ""):gsub("%f[%w]ls%f[%W]%s*", "")) .. "ls | ")
+        Tour.write(PLAN, "ctl", "tag " .. (side(false):gsub("%f[%w]date%f[%W]%s*", ""):gsub("%f[%w]ls%f[%W]%s*", "")) .. "ls | ")
         Tour.pause()
         Tour.press(PLAN, "ls")
       end,

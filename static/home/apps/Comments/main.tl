@@ -15,13 +15,13 @@ local Comments = require("lib.comments")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Win = require("lib.win")
 
-local own <const> = Link.own
+local own <const> = Win.own
 local folder <const> = assert(sys.getcwd())
 
 local function fails(why: Failure | string): never
@@ -83,26 +83,26 @@ local function show(where: string)
     local text = page(where, found, unread, all)
     if text == written then return end
     written = text
-    assert(Link.write(own .. "/body", text))
+    assert(Win.write(own .. "/body", text))
   end
-  -- The events of all windows, as a change of a text can move its comments. Many come in a row.
-  local events = assert(Link.follow("page"))
+  -- A change of a text can move its comments too. Many such events come in a row.
+  local events = Win.every()
   Poll.spawn(function()
     for event in events do
-      local kind = event["kind"]
-      if event["window"] ~= own and (kind == "comment" or kind == "body" or kind == "ended" or kind == "drawing") and due == nil then
+      local op = event["op"]
+      if event["id"] ~= own and (op == "comment" or op == "del" or op == "new") and due == nil then
         due = Clock.monotonic_ns()
         Poll.spawn(function()
-          assert(Clock.sleep(Clock.ms(if kind == "comment" then 20 else 400 end)))
+          assert(Clock.sleep(Clock.ms(50)))
           due = nil
           draw()
         end)
       end
     end
   end)
-  local presses = assert(Link.follow(own))
+  local presses = Win.events()
   draw()
-  Link.does(own, "view\ntop")
+  Win.does(own, "view\ntop\n")
   for event in presses do
     if event["kind"] ~= "press" then continue end
     local word, id = (Json.string_of(event["text"]) or ""):match("^(%a+) ?(.*)$")

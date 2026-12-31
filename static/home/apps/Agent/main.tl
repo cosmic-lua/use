@@ -261,6 +261,8 @@ end
 local function own_kind(): string
   return (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end)
 end
+-- The comments of this program are those of an agent too (lib/comments.tl).
+assert(Env.set("AGENT", own_kind()))
 
 local function good(text: string): Tools.Result return { text = text, is_error = false } end
 local function bad(why: Failure | string): Tools.Result

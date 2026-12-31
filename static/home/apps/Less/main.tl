@@ -1,5 +1,5 @@
 --- Selects a smaller part of the text: `Less`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Less")
+Win.word("Less")
