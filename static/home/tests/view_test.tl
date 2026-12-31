@@ -258,6 +258,36 @@ local function test_the_program_holds_the_view()
   end, { width = 1000 })
 end
 
+local function test_a_new_column_takes_the_cursor_to_its_tag()
+  Desk.run(function(desk)
+    --- Returns the id of the part whose tag the program gave the cursor after the first `from` lines, or "".
+    local function cursor(from: integer): string
+      for i = from + 1, #desk.said do
+        local one = desk.said[i]!
+        if one.kind == "cursor" and one.to == nil then return one.id or "" end
+      end
+      return ""
+    end
+    for _, does in ipairs({ function() desk:press("page", "Newcol") end, function()
+      desk:line("home.md", "Newcol")
+    end }) do
+      local from = #desk.said
+      does()
+      desk:settle()
+      local id = cursor(from)
+      assert(id ~= "" and id == desk.column_ids[#desk.column_ids], id .. "\n" .. desk:picture())
+    end
+    -- A program that makes a column does not take the cursor of the person.
+    local from, before = #desk.said, #desk.columns
+    desk:line("home.md", "win write page/ctl newcol")
+    desk:wait("another column", function(): true?
+      return if #desk.columns > before then true else nil end
+    end)
+    desk:settle()
+    assert(cursor(from) == "", cursor(from))
+  end)
+end
+
 local function test_the_column_of_the_person_stays_when_the_page_gets_narrow()
   Desk.run(function(desk)
     desk:press("page", "Newcol")

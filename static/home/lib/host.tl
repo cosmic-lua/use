@@ -147,7 +147,8 @@ local record Host
     --- Scroll to the start of the window `id`.
     "top"
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
-    --- has the cursor already. With `body` too, that is a position of the text.
+    --- has the cursor already. With `body` too, that is a position of the text. On a touch screen, the tag of a new column does not take the cursor, because
+    --- the keyboard would cover the column.
     "cursor"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
