@@ -268,7 +268,9 @@ local function test_a_new_column_takes_the_cursor_to_its_tag()
       end
       return ""
     end
-    for _, does in ipairs({ function() desk:press("page", "Newcol") end, function() desk:line("home.md", "Newcol") end }) do
+    for _, does in ipairs({ function() desk:press("page", "Newcol") end, function()
+      desk:line("home.md", "Newcol")
+    end }) do
       local from = #desk.said
       does()
       desk:settle()
