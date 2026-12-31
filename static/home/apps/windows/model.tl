@@ -781,11 +781,15 @@ local function outline_shows(window: Part): boolean
   return window.windows == nil and (Model.kind_of(Model.name_of(window)) == "markdown" or Model.is_free(window) or (window.rendered and Model.prints(window)))
 end
 
---- Sends the page the headings of a window.
-function Model.outline_sent(window: Part)
+--- Sends the page the headings of a window. `page` is its rendered text, if that is new.
+function Model.outline_sent(window: Part, page?: Shown.Page)
   local shows = outline_shows(window)
   local all: {Host.Section} = {}
-  if shows and #window.body <= MOST.colors then all = Model.outline_of(window):for_page() end
+  if shows and #window.body <= MOST.colors then
+    local its = Model.outline_of(window)
+    if page ~= nil then its.near = page.read.document end
+    all = its:for_page()
+  end
   if #all == 0 and window.outlined ~= true then return end
   window.outlined = #all > 0
   Model.tell({ kind = "sections", id = window.id, sections = Json.array(all), units = Lines.units(window.body, #window.body) })
@@ -945,8 +949,11 @@ function Model.drawn(window: Part, reach?: integer)
   if missing then return end
   window.blocks = blocks
   window.times = its.times
-  Model.outline_sent(window)
-  if start == nil or reach == nil then return going.paged(window, its) end
+  if start == nil or reach == nil then
+    Model.outline_sent(window, its)
+    return going.paged(window, its)
+  end
+  -- The headings need the whole text, so they come with its end.
   going.paged(window, its, true)
   -- What reads the values of the forms waits for the whole text.
   window.stale, window.reach, window.awaits = true, reach, true
