@@ -329,6 +329,7 @@ local record Going
   mut begun: string
   --- Moves the cursor to a window that has its first output.
   mut leads: function(window: Part)
+  mut printed: function(window: Part, text: string)
   --- The number of things that the person has done, and that number when they last ran a line in a tag.
   mut acts: integer
   mut asked: integer
@@ -557,7 +558,7 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
-  leads = function(_: Part) end,
+  leads = function(_: Part) end, printed = function(_: Part, _: string) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   linked = function(_: Part): (string, Part?) return "", nil end,
   says = function(_: Part, _: boolean): (true) | (nil, Failure) return true end,
@@ -1987,7 +1988,7 @@ local function trouble(from: Part, text: string)
 end
 
 --- Adds what the program of `window` printed, or why it ended.
-local function printed(window: Part, text: string)
+going.printed = function(window: Part, text: string)
   add_output(window, text)
   going.leads(window)
 end
@@ -2747,7 +2748,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   if handle == nil then
     appear(window)
-    printed(window, tostring(why) .. "\n")
+    going.printed(window, tostring(why) .. "\n")
     return
   end
   going.children[handle.pid] = true
@@ -2794,7 +2795,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
           if first then rename() end
           first = false
           if window.away ~= true or window.quiet == true then appear(window) end
-          printed(window, parsed.text)
+          going.printed(window, parsed.text)
         end
         going.reported(window, parsed.reports)
       end
@@ -2812,7 +2813,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
       appear(window)
-      printed(window, window.rest!)
+      going.printed(window, window.rest!)
     end
     if window.records ~= nil then State.ended(window.records!) end
     -- A result stays until the person has seen it, so its window stays too.
@@ -2825,7 +2826,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     happened(window, { kind = "ended" })
     if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
       appear(window)
-      printed(window, "exit " .. tostring(status) .. "\n")
+      going.printed(window, "exit " .. tostring(status) .. "\n")
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.

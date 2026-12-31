@@ -13,14 +13,14 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Win = require("lib.win")
 
-local own <const> = Link.own
+local own <const> = Win.own
 local AGENTS <const> = "/mnt/agent"
 --- The conversation of this window, for a program that starts again.
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.served-" .. own
@@ -77,16 +77,17 @@ end
 
 Poll.run(function()
   local bell: Channel.Queue<boolean> = Channel.new({ capacity = 1, overflow = "drop_newest" })
-  local events = assert(Link.follow(own))
+  local events = Win.events()
   local id = Fs.read(KEPT) or ""
   if id == "" then
     id = if Fs.stat(AGENTS .. "/" .. arg[1]! .. "/ctl") ~= nil then arg[1]! else begun() end
     assert(Fs.write(KEPT, id))
   end
   local talk <const> = AGENTS .. "/" .. id
-  assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
+  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   --- What the window shows of the transcript, the calls that wait for a yes, and what this window says itself.
-  local before = assert(Link.read(own .. "/body"))
+  local before = assert(Win.read(own .. "/body"))
   local calls: mut {string: string} = {}
   local note = ""
   --- Shows what is new. Returns whether the agent works.
@@ -116,10 +117,12 @@ Poll.run(function()
     if note ~= "" then now = now .. "\n\n" .. note end
     now = now .. (if state == "busy" then "" else "\n\n" end)
     if now ~= before then
-      if before ~= "" and String.starts_with(now, before) then
-        assert(Link.write(own .. "/add", now:sub(#before + 1)))
+      if String.starts_with(now, before) then
+        assert(Win.write(own .. "/cons", now:sub(#before + 1)))
       else
-        assert(Link.write(own .. "/body", now))
+        -- A write to `body` would be a message for this program.
+        assert(Win.write(own .. "/addr", ","))
+        assert(Win.write(own .. "/data", now))
       end
       before = now
     end
@@ -148,11 +151,11 @@ Poll.run(function()
     end
   end)
   --- Asks the agent, or does what a button says. A refusal is shown.
-  local function takes(event: {string: Json.Value})
-    local text = String.trim(word(event, "text"))
+  local function takes(given: string, pressed: boolean)
+    local text = String.trim(given)
     note = ""
     local verdict, call = text:match("^(%l+) (%S+)$")
-    if event["kind"] == "press" and (verdict == "allow" or verdict == "deny") and call ~= nil then
+    if pressed and (verdict == "allow" or verdict == "deny") and call ~= nil then
       calls[call] = nil
       local done, why = Fs.write(AGENTS .. "/confirm", verdict .. " " .. id .. " " .. call .. "\n")
       if done == nil then note = "**" .. tostring(why) .. "**" end
@@ -166,9 +169,8 @@ Poll.run(function()
       if event["kind"] == "stop" then
         if not show() then Proc.exit(130) end
         local _, _ = Fs.write(talk .. "/ctl", "stop\n")
-      elseif event["kind"] == "press" or event["kind"] == "line" then
-        if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then assert(Link.write(own .. "/ctl", "line")) end
-        takes(event)
+      elseif event["kind"] == "press" then
+        takes(word(event, "text"), true)
       else
         -- Such as the state that this program reports itself.
         continue
@@ -176,6 +178,12 @@ Poll.run(function()
       local _, _ = bell:try_send(true)
     end
     bell:close()
+  end)
+  Poll.spawn(function()
+    for text in Win.texts() do
+      takes(text, false)
+      local _, _ = bell:try_send(true)
+    end
   end)
   while true do
     -- `body` has no way to wait for more, so this asks again while the agent works.
