@@ -3,17 +3,28 @@ on: {workflow_dispatch: {}}
 permissions: {contents: "read"}
 jobs:
   probe:
-    strategy: {fail-fast: false, matrix: {how: ["as-is", "ends"], n: [1, 2, 3, 4, 5]}}
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}}
     runs-on: "ubuntu-24.04"
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
         with: {persist-credentials: false}
-      - run: |
-          google-chrome --version
-          if [ "${{ matrix.how }}" = ends ]; then sed -i 's|^  while (!Atomics.load(flag, 0) \&\& performance.now() < until);$|&\n  machine.terminate();|' static/app.js; git diff --stat; fi
-          bin/cosmic cmd/site make
-      - env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0"}
+      - env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", N: "${{ matrix.n }}"}
         run: |
-          bin/cosmic test --all --show-output --jobs 5 tests/probe_test.tl 2>&1 | grep -E "LOADS|FAIL|error|wanted" | cut -c1-300
-          find /tmp -name '*.dmp' 2>/dev/null | wc -l
+          grep -m1 'model name' /proc/cpuinfo; nproc
+          cp static/app.js /tmp/as-is.js
+          sed 's|^  while (!Atomics.load(flag, 0) \&\& performance.now() < until);$|&\n  machine.terminate();|' static/app.js > /tmp/ends.js
+          cmp /tmp/as-is.js /tmp/ends.js && exit 1
+          mkdir -p /tmp/kept
+          (while sleep 0.3; do find /tmp /home/runner -path /tmp/kept -prune -o -name '*.dmp' -exec cp -n {} /tmp/kept/ \; 2>/dev/null; done) &
+          if [ $((N % 2)) = 0 ]; then order="as-is ends as-is ends as-is ends"; else order="ends as-is ends as-is ends as-is"; fi
+          for arm in warm $order; do
+            [ $arm = warm ] && cp /tmp/as-is.js static/app.js || cp /tmp/$arm.js static/app.js
+            bin/cosmic cmd/site make > /dev/null
+            before=$(ls /tmp/kept | wc -l)
+            echo "ARM $arm starts, load $(cut -d' ' -f1 /proc/loadavg)"
+            bin/cosmic test --all --show-output --jobs 5 tests/probe_test.tl > /tmp/out.txt 2>&1 || true
+            sleep 1
+            grep -E "LOADS|FAIL" /tmp/out.txt | cut -c1-900 | sed "s/^/$arm /"
+            echo "DUMPS $arm $(( $(ls /tmp/kept | wc -l) - before ))"
+          done
