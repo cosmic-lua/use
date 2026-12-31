@@ -21,7 +21,7 @@ local function test_type_for_a_program_that_reads_cons()
     reads(it, "+Cons", "$ echo hi\nhi\n$ ")
     -- The draft of the person stays below what another program sends.
     it:type("echo dra")
-    it:line("home.md", "echo 'echo sent' >> /mnt/acme/$(grep '+Cons' /mnt/acme/index | cut -d '\"' -f 4)/body")
+    it:line("home.md", "echo 'echo sent' >> /mnt/acme/$(grep 'name[^a-z]*Cons' /mnt/acme/index | cut -d '\"' -f 4)/body")
     reads(it, "+Cons", "$ echo hi\nhi\n$ echo sent\nsent\n$ echo dra")
     it:click(it:part("+Cons", "textarea"))
     it:press("Control+End")

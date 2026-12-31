@@ -174,6 +174,8 @@ end
 files()
 -- The app agents serves these files to all programs, at the port that 9P has. Only the page: at another host this would be a port of the computer.
 if given == nil then
+  -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
+  assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
   assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
   -- It goes on after this program became the one of the windows.
   assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { timeout_ns = Child.FOREVER }))

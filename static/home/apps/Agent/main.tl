@@ -17,6 +17,7 @@
 --- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
+local App = require("lib.app")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Comments = require("lib.comments")
@@ -46,6 +47,11 @@ local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
 local Worker = require("cosmic.agent.worker")
 local sys = require("cosmic.sys")
+
+-- In the trial branch, an agent service at a socket of the computer answers by /mnt/agent, such as `Agent echo`, or `Claude` with its service.
+if (arg[1] or "") ~= "" and arg[1] ~= "computer" and Fs.stat("/mnt/agent/index") ~= nil and Machine.sockets()[arg[1]!] ~= nil then
+  App.become("Served", { table.unpack(arg) })
+end
 
 local own = Link.own
 local cwd <const> = assert(sys.getcwd())
