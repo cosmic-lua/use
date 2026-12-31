@@ -19,7 +19,7 @@ async function derived(key) {
 /** Signs in with the passkey `id`, whose key is `key`. */
 async function enter({id, key}) {
   const got = await fetch('/sign-in', {method: 'POST', body: JSON.stringify({key: await derived(key), code})});
-  if (!got.ok) throw new Error(code ? 'this code is not valid any more. Start `cosmic machine --page` again, and open the address that it prints' : 'your computer does not know this passkey. For a new one, open the address that `cosmic machine --page` printed for it');
+  if (!got.ok) throw new Error(code ? 'this code is not valid any more. Open the address for a new passkey that `cosmic machine --page` printed last' : 'your computer does not know this passkey. For a new one, open the address that `cosmic machine --page` printed for it');
   remember(id);
   location.replace('/');
 }

@@ -17,8 +17,8 @@ local class Computer
   site: string
   mut process?: Child.Handle
 
-  --- Starts it, and returns the first address that it prints.
-  function start(self): string
+  --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
+  function start(self, anew?: boolean): string
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/bin/cosmic"
     local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock" }, {
@@ -28,7 +28,9 @@ local class Computer
     }))
     self.process = process
     for line in Stream.lines(assert(process.stdout_stream)):each() do
-      return line
+      if not (anew == true) then return line end
+      local address = line:match("^For a new passkey: (.*)$")
+      if address ~= nil then return address end
     end
     error("cosmic machine --page ended")
   end
@@ -141,7 +143,7 @@ local function test_a_passkey_that_is_stored_late()
     it:is("with the one passkey", "[localStorage.asks, localStorage.passkey]", { "create get get ", made })
     assert(computer.process!:stop())
     assert(computer.process!:wait())
-    -- With a new code, the person makes another one.
+    -- Without a code, the person can only choose another one.
     local again = computer:start()
     assert(it.page:go(again))
     it:is("without a code, no new one", BUTTONS, { "Sign in with a passkey", "Choose another passkey" })
@@ -149,6 +151,17 @@ local function test_a_passkey_that_is_stored_late()
     it:click("#other")
     it:is("one that the person chose", "location.pathname", "/")
     it:is("it named none", "localStorage.asks", "choose ")
+    assert(computer.process!:stop())
+    assert(computer.process!:wait())
+    -- With a code, the person makes another one.
+    assert(it.page:go(computer:start(true)))
+    it:is("with a code, a new one", BUTTONS, { "Sign in with a passkey", "Create another passkey" })
+    it:js("() => { delete localStorage.asks; localStorage.first = localStorage.passkey; }")
+    it:click("#other")
+    it:is("created", "/passkey is created/.test(document.body.innerText)", true)
+    it:is("another passkey", "[localStorage.asks, localStorage.passkey !== localStorage.first]", { "create ", true })
+    it:click("#sign-in")
+    it:is("signed in with it", "location.pathname", "/")
     assert(computer.process!:stop())
   end, true)
 end

@@ -115,6 +115,8 @@ local function test_lock()
     -- The lock that was cut short has made the passkey.
     it:is("it asked for the same passkey and did not load again", "[localStorage.asks, globalThis.same]", { "get ", true })
     it:is("only the locked store", NAMES, { "keys.json", "locked", "locked.json" })
+    it:line("page", "Lock new")
+    it:is("no other passkey for locked files", "[/locked already/.test(document.body.innerText), localStorage.asks]", { true, "get " })
     assert(it:sh("sha256sum big kept") == sum)
     -- Two tabs must not use one store.
     it:js("() => { globalThis.second = open(location.href, 'second'); }")

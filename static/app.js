@@ -2215,14 +2215,14 @@ async function unlock(id) {
 async function lock_up(anew) {
   if (NEW) return write('page/status', 'Nothing to lock');
   // A page that starts asks for the passkey, and no program continues.
-  if (locked) return write('page/ctl', 'restart');
+  if (locked) return anew ? write('page/status', 'The files are locked already, and only their passkey opens them') : write('page/ctl', 'restart');
   if (locking) return;
   locking = true;
   try {
     if (anew || !known()) { await create(); locking = false; return write('page/status', 'The passkey is created. Once it is saved, type `Lock` again to lock with it'); }
     const lock = await ask_known();
     columns.element.replaceChildren(); tell('Locking', true); fresh = lock.key; measures.flush(); machine.postMessage({lock});
-  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}${known() ? ' Try again, or make another passkey with `Lock new`' : ''}`); }
+  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}${/[.!?]$/.test(error.message) ? '' : '.'}${known() ? ' Try again, or make another passkey with `Lock new`' : ''}`); }
 }
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
