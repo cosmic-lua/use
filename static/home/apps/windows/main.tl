@@ -923,7 +923,6 @@ end
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
-    window.page, window.page_of, window.told = nil, nil, nil
     going.remarked(window)
     colored(window)
     return
