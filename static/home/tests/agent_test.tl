@@ -687,3 +687,25 @@ local function test_say_in_the_tag_of_an_agent_opens_a_window_for_it()
     assert(#model.told == 1, table.concat(model.told, "\n"))
   end)
 end
+
+--- An agent asks with a form and a button. Each press sends the words of the button and what the form has then.
+local function test_a_press_sends_an_agent_the_values_of_its_form()
+  Model.run(function(said)
+    if said:find("ask me", 1, true) ~= nil then
+      return "Which one?\n\n```form\ndb: (x) Postgres ( ) SQLite\nfast: [ ]\n```\n\n[Answer](<!Answer>)"
+    end
+    return "It is " .. (if said:find("SQLite", 1, true) ~= nil then "SQLite" else "Postgres" end) .. "."
+  end, function(desk, model)
+    desk:line("+OpenRouter", "ask me")
+    desk:text("+OpenRouter", "<!Answer>")
+    desk:drawn("+OpenRouter", "<input")
+    desk:follow("+OpenRouter", "Answer")
+    desk:text("+OpenRouter", "It is Postgres.")
+    assert(model.told[2] == "Answer\n\n- db: Postgres\n- fast: [ ]", model.told[2])
+    -- The person changes the same form and presses again.
+    desk:ctl("+OpenRouter", 'change {"block":1,"from":5,"was":"(x) Postgres ( ) SQLite","now":"( ) Postgres (x) SQLite","name":"db"}')
+    desk:follow("+OpenRouter", "Answer")
+    desk:text("+OpenRouter", "It is SQLite.")
+    assert(model.told[3] == "Answer\n\n- db: SQLite\n- fast: [ ]", model.told[3])
+  end)
+end
