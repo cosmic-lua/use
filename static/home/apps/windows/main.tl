@@ -2659,7 +2659,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if by_person then going.spoke = Clock.monotonic_ns() end
   if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
-    window.led = if going.asker == "" and going.asked == going.acts then going.acts else nil end
+    window.led = if going.asked == going.acts then going.acts else nil end
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
@@ -5743,7 +5743,7 @@ local function write(path: string, data: string, person: boolean, own?: boolean,
   if part == nil then return nil, file end
   if part ~= false and file ~= "status" and file ~= "marks" and file ~= "drawing" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     appear(part)
-    if asker == part.id then going.leads(part) end
+    if own == true then going.leads(part) end
   end
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
   if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then

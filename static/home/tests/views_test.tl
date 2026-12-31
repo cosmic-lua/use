@@ -203,7 +203,7 @@ local function test_the_start_of_a_long_text_comes_first()
     all[n] = "Paragraph " .. tostring(n) .. " of a long text."
   end
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb long.md")
+    desk:line("home.md", "plumb long.md")
     local id = desk:drawn("long.md", "Paragraph 3000 of").id
     local sizes: mut {integer} = {}
     for _, said in ipairs(desk.said) do
@@ -217,7 +217,7 @@ local function test_the_start_of_a_long_text_comes_first()
       sum = sum + size
     end
     assert(sum == 3000, "the blocks came more than once: " .. tostring(sum))
-    desk:line("home.md", "win plumb other.md:2990")
+    desk:line("home.md", "plumb other.md:2990")
     local other = desk:window("other.md").id
     desk:heard("show", function(said): boolean return said.id == other end)
     local had = 0
@@ -250,15 +250,16 @@ local function test_the_rest_of_a_long_text()
   local text = table.concat(all, "\n\n")
   local start = text:sub(1, 16280):match("^.*\n\n") or ""
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb long.md; win cat long.md/values")
-    desk:text("+win", "hello")
+    desk:line("home.md", "plumb long.md")
     local id = desk:window("long.md").id
+    desk:line("home.md", "cat /mnt/acme/" .. id .. "/values")
+    desk:text("+cat", "hello")
     desk:write(id .. "/where", '{"top":9000}')
     desk:line("long.md", "Del")
-    desk:line("home.md", "win plumb long.md")
+    desk:line("home.md", "plumb long.md")
     id = desk:drawn("long.md", 'value="hello"').id
     assert(#parts_of(desk, id) == 1, "the place is not in the first part")
-    desk:line("home.md", "win plumb view.md")
+    desk:line("home.md", "plumb view.md")
     id = desk:drawn("view.md", "Paragraph 3000 of").id
     local seen = 0
     for _, blocks in ipairs(parts_of(desk, id)) do
@@ -280,7 +281,7 @@ end
 --- The host keeps the colors of the source while the window shows the rendered text, so they come again only after a change.
 local function test_the_rendered_text_keeps_the_colors()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb g.md")
+    desk:line("home.md", "plumb g.md")
     local id = desk:drawn("g.md", "one").id
     local function colored(of: string, after?: integer)
       desk:heard("colors", function(said): boolean return said.id == of end, after)
@@ -291,17 +292,17 @@ local function test_the_rendered_text_keeps_the_colors()
     local before = #desk.said
     desk:press("g.md", "Edit")
     -- The colors of a window that opens later come after those of this one.
-    desk:line("home.md", "win plumb a.tl")
+    desk:line("home.md", "plumb a.tl")
     colored(desk:window("a.tl").id)
     for i = before + 1, #desk.said do
       assert(desk.said[i]!.kind ~= "colors" or desk.said[i]!.id ~= id, "the same colors came again")
     end
     before = #desk.said
-    desk:line("home.md", "printf '# two\\n' | win write g.md/body")
+    desk:line("home.md", "printf '# two\\n' > /mnt/acme/" .. id .. "/body")
     colored(id, before)
     -- The page moves its colors with a change, so the first text needs them again.
     before = #desk.said
-    desk:line("home.md", "printf '# one\\n' | win write g.md/body")
+    desk:line("home.md", "printf '# one\\n' > /mnt/acme/" .. id .. "/body")
     colored(id, before)
     -- The person cuts the text and puts it back, faster than the program colors it.
     before = #desk.said

@@ -198,7 +198,7 @@ local function test_the_cursor_goes_to_the_window_that_a_line_opens()
     -- The words of a text, a click and a program leave the cursor where it is.
     desk.focused = ""
     desk:select("a.txt", "")
-    desk:line("home.md", "win run seq 3")
+    desk:line("home.md", "echo run seq 3 > /mnt/acme/new/ctl")
     desk:text("+seq", "3")
     desk:press("page", "List")
     desk:drawn("+List", "<table")
