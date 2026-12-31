@@ -134,44 +134,39 @@ local function test_an_agent_without_its_session()
   end)
 end
 
-local function test_two_agents_ask_one_another()
+--- Returns the call of an agent that sends `words` to the window with the name or the id `to`.
+local function says(to: string, words: string): Model.Call
+  return Model.runs(("Window.say(%q, %q)"):format(to, words))
+end
+
+local function test_two_agents_write_to_one_another()
   Model.run(function(said, role)
-    if role == "tool" then
-      return if said:find("^No answer yet") ~= nil then "It asks me first." else "It says: " .. said end
-    end
-    if said:find("answers your message", 1, true) ~= nil then
-      return "Late: " .. (said:match("\n\n(.*)$") or "")
-    end
-    if said:find("^From the program") ~= nil then
-      if said:find("secret", 1, true) ~= nil then return "heron" end
-      if said:find("crossed", 1, true) ~= nil then
-        return Model.runs('print(Window.ask("+OpenRouter", "who are you?"))')
-      end
-      return "I am the first."
+    if role == "tool" then return "Sent." end
+    local from, words = said:match("^From %S+ %(window (%w+)%):\n([^\n]*)")
+    if from ~= nil and words ~= nil then
+      if words:find("secret", 1, true) ~= nil then return says(from, "It is heron.") end
+      return "It says: " .. words
     end
     if said:find("ask it", 1, true) ~= nil then
-      return Model.runs('print(Window.ask("+OpenRouter2", "What is the secret word?"))')
-    end
-    if said:find("cross", 1, true) ~= nil then
-      return Model.runs('print(Window.ask("+OpenRouter2", "crossed"))')
+      return says("+OpenRouter2", "What is the secret word?")
     end
     return "ok"
   end, function(desk, _)
     desk:line("home.md", "win run OpenRouter maker/played")
     desk:status("+OpenRouter2", "idle")
     desk:line("+OpenRouter", "ask it")
-    desk:text("+OpenRouter", "It says: heron")
-    desk:text("+OpenRouter", "asked [+OpenRouter2]")
+    desk:text("+OpenRouter", "It says: It is heron.")
+    desk:text("+OpenRouter", "said to [+OpenRouter2]")
+    desk:text("+OpenRouter", "> [+OpenRouter2](<~/+OpenRouter2>): It is heron.")
     desk:text("+OpenRouter2", "What is the secret word?")
-    -- Each asks the other: nothing hangs, and the answer comes later.
-    desk:line("+OpenRouter", "cross")
-    desk:text("+OpenRouter", "Late: It says: I am the first.")
-    desk:status("+OpenRouter", "done")
+    -- The person asked for neither turn.
+    desk:status("+OpenRouter", "idle")
     desk:status("+OpenRouter2", "idle")
   end)
 end
 
 local function test_an_agent_works_through_three_others()
+  local results: mut {string} = {}
   Model.run(function(said, role)
     if role == "tool" then
       local ids: mut {string} = {}
@@ -179,20 +174,28 @@ local function test_an_agent_works_through_three_others()
         ids[#ids + 1] = id
       end
       if #ids == 3 then
-        return Model.runs('local said: mut {integer: string} = {}\nPoll.run(function() for n, id in ipairs({ "' .. table.concat(ids, '", "') .. '" }) do Poll.spawn(function() said[n] = Window.ask(id, "Subtask " .. tostring(n)) end) end end)\nfor n = 1, 3 do print(said[n]) end')
+        return Model.runs('for n, id in ipairs({ "' .. table.concat(ids, '", "') .. '" }) do Window.say(id, "Subtask " .. tostring(n)) end')
       end
-      return "Summary: " .. said
+      return "Sent."
     end
-    local n = said:match("Subtask (%d)")
-    if n ~= nil then return "Result " .. n end
+    local from, words = said:match("^From %S+ %(window (%w+)%):\n([^\n]*)")
+    if from ~= nil and words ~= nil then
+      local n = words:match("Subtask (%d)")
+      if n ~= nil then return says(from, "Result " .. n) end
+      -- Results that come together go into one turn.
+      for result in said:gmatch("Result %d") do
+        results[#results + 1] = result
+      end
+      table.sort(results)
+      return "So far: " .. table.concat(results, ", ")
+    end
     if said:find("three agents", 1, true) ~= nil then
       return Model.sh("for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null")
     end
     return "Understood."
   end, function(desk, _)
     desk:line("+OpenRouter", "Use three agents for this.")
-    desk:text("+OpenRouter", "Summary: Result 1\nResult 2\nResult 3")
-    desk:status("+OpenRouter", "done")
+    desk:text("+OpenRouter", "So far: Result 1, Result 2, Result 3")
     for _, name in ipairs({ "+OpenRouter2", "+OpenRouter3", "+OpenRouter4" }) do
       desk:status(name, "idle")
     end
@@ -231,7 +234,7 @@ local function test_a_text_is_sent_to_an_agent()
     desk:select("+Plan", "two")
     desk:ctl("+Plan", 'key Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
-      return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end
+      return if model.told[#model.told]!:sub(-3) == "two" then true else nil end
     end)
     desk:text("+Plan", "one  three")
   end)
@@ -587,33 +590,19 @@ local function test_an_agent_hears_of_an_undo()
 end
 
 --- One question fails, and the program with it. The line of the other task ends with the program, and the answer of the other agent still comes.
-local function test_a_program_that_fails_leaves_no_line_and_loses_no_answer()
-  local goes = false
+local function test_a_program_that_fails_leaves_no_line()
   Model.run(function(said, role)
-    if said:find("Wait for it", 1, true) ~= nil and said:find("^From the program") ~= nil then
-      while not goes do
-        assert(Clock.sleep(Clock.ms(5)))
-      end
-      return "a heron"
-    end
-    if role == "user" and said:find("ask both", 1, true) ~= nil then
+    if role == "user" then
       return Model.runs([[Poll.run(function()
-  Poll.spawn(function() print(Window.ask("+OpenRouter2", "Wait for it")) end)
   Poll.spawn(function() print(Window.sh("echo begun > line.txt; sleep 3; echo over > line.txt")) end)
   while Window.sh("cat line.txt 2>&1") ~= "begun\n" do assert(Clock.sleep(Clock.ms(50))) end
-  print(Window.ask("+Nobody", "hello"))
+  Window.say("+Nobody", "hello")
 end)]])
     end
-    return if role == "tool" then "It failed." else "Heard: " .. said end
+    return if said:find("+Nobody: there is no such window", 1, true) ~= nil then "It failed." else said end
   end, function(desk, _)
-    desk:line("home.md", "OpenRouter")
-    desk:line("home.md", "OpenRouter")
-    desk:status("+OpenRouter2", "idle")
-    desk:line("+OpenRouter", "ask both")
+    desk:line("+OpenRouter", "say it")
     desk:text("+OpenRouter", "It failed.")
-    desk:status("+OpenRouter2", "working")
-    goes = true
-    desk:text("+OpenRouter", "a heron")
     assert(Clock.sleep(Clock.seconds(3)))
     assert(desk:file("line.txt") == "begun\n", desk:file("line.txt"))
   end)
@@ -681,17 +670,6 @@ local function test_a_company_that_is_not_there_gives_the_question()
   Desk.run(function(desk)
     desk:line("home.md", "Agent acme")
     desk:text("+Agent", "Which model?")
-  end)
-end
-
-local function test_say_in_the_tag_of_an_agent_opens_a_window_for_it()
-  Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("+OpenRouter", "Say")
-    desk:status("+Say", "to +OpenRouter")
-    desk:type("+Say", "one\ntwo")
-    desk:press("+Say", "Send")
-    desk:text("+OpenRouter", "I heard The person sent you this from the window +Say:\n\none\ntwo")
-    assert(#model.told == 1, table.concat(model.told, "\n"))
   end)
 end
 

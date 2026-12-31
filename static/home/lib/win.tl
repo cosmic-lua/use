@@ -82,6 +82,12 @@ local record Win
   --- Returns the events of the window of this program: `press`, with the word and the values of the forms, and what else happens there. A program that
   --- wants the lines that the person types in the tag too sets `lines`. Otherwise they do what they do in any window.
   events: function(lines?: boolean): function(): Event?
+  --- Returns the texts that the person and other programs send to the program of this window. The program first writes `rawon` to `consctl`.
+  texts: function(): function(): string?
+  --- Returns the name and the id of the window that sent `text`, and the text after that line. Returns nil if the person sent it.
+  sender: function(text: string): (string, string, string) | (nil)
+  --- Returns the full path of `name` in `folder`, or in the present folder.
+  path: function(name: string, folder?: string): string
   --- Returns the events of all windows: `new`, `del`, `put`, `focus`, `state`, `move`, `comment`, `undo` and `redo` as `op`.
   every: function(): function(): Event?
 end
@@ -272,7 +278,7 @@ function Win.say(id: string, words: string): (true) | (nil, Failure)
   local own, _ = Win.read(Win.own .. "/ctl")
   local name = text(object(own or ""), "name")
   local from = if Win.own == "" then "" else "From " .. (if name ~= "" then name else "a window" end) .. " (window " .. Win.own .. "):\n" end
-  return Win.add(id .. "/body", from .. words)
+  return Win.add(id .. "/body", from .. words .. (if String.ends_with(words, "\n") then "" else "\n" end))
 end
 
 --- Returns the lines of JSON of the file `path`, each as an object, until it ends.
@@ -298,6 +304,35 @@ function Win.events(lines?: boolean): function(): Win.Event?
       local _, _ = Win.write(Win.own .. "/event", assert(Json.encode(event)) .. "\n")
     end
   end
+end
+
+function Win.texts(): function(): string?
+  local file = assert(Fs.open_read(Win.AT .. "/" .. Win.own .. "/cons"))
+  return function(): string?
+    local parts: mut {string} = {}
+    while true do
+      local data = file:read(65536)
+      if data == nil then
+        local _, _ = file:close()
+        return nil
+      end
+      if data ~= false then
+        parts[#parts + 1] = data
+      elseif #parts > 0 then
+        return table.concat(parts)
+      end
+    end
+  end
+end
+
+function Win.sender(said: string): (string, string, string) | (nil)
+  local name, id, rest = said:match("^From (%S+) %(window (%w+)%):\n(.*)$")
+  if name == nil or id == nil or rest == nil then return nil end
+  return name, id, rest
+end
+
+function Win.path(name: string, folder?: string): string
+  return path_of(name, folder or assert(sys.getcwd()))
 end
 
 function Win.every(): function(): Win.Event? return follow("event") end

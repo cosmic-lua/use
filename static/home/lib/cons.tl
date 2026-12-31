@@ -21,10 +21,14 @@ local record Taken
   ends: boolean
 end
 
+--- In raw mode the text is no part of the body: the program gets it as it is, and shows it itself if it wants to.
 local class Cons
   sent: mut {Sent}
   --- Whether Enter only breaks the line, and `Send` sends the whole draft (hold mode).
   mut hold: boolean
+  --- Whether the console is in raw mode, and the texts that the program has not read there.
+  raw: boolean
+  texts: mut {string}
   --- The number of programs that read.
   mut readers: integer
   --- Whether the window shows a file, and whether as a page. It does that again when nobody reads and Enter does not only break the line.
@@ -65,6 +69,24 @@ local class Cons
     return { bytes = bytes, ends = ends and first.whole }
   end
 
+  --- Adds a text in raw mode.
+  function put(self, text: string)
+    self.texts[#self.texts + 1] = text
+    self.news:notify_all()
+  end
+
+  --- Takes at most `count` bytes of the first text in raw mode, and whether it ends there. Returns nil if there is none.
+  function next(self, count: integer): (string, boolean) | (nil)
+    local first = self.texts[1]
+    if first == nil then return nil end
+    if #first <= count then
+      table.remove(self.texts, 1)
+      return first, true
+    end
+    self.texts[1] = first:sub(count + 1)
+    return first:sub(1, count), false
+  end
+
   --- Ends each read that waits, and each later one.
   function close(self)
     self.closed = true
@@ -72,8 +94,10 @@ local class Cons
   end
 end
 
-function Cons.new(guest: boolean, rendered: boolean): Cons
-  return { sent = {}, hold = false, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
+--- Returns the console of a window. `guest` and `rendered` are the fields of that name. `texts` are those of a console in raw mode, which this one is then
+--- too.
+function Cons.new(guest: boolean, rendered: boolean, texts?: mut {string}): Cons
+  return { sent = {}, hold = false, raw = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
 end
 
 --- Returns the place `place`, a number of bytes before it, after a change of the text. A text that comes in at the place itself goes behind it.
