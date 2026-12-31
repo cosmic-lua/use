@@ -114,6 +114,40 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
+
+var made_ = "", n_ = 0
+while made_.utf8.count < 150_000 {
+  n_ += 1
+  made_ += n_ % 12 == 1 ? "## Heading \(n_) of the text" : n_ % 12 == 5 ? "- one item with `code`\n- another *item* of the list\n- and a [link](https://example.com/\(n_))" : n_ % 12 == 8 ? "```lua\nlocal a = \(n_)\nfor i = 1, a do\n  print(\"number\", i)\nend\n```" : n_ % 24 == 10 ? "| a | b |\n|---|---|\n| one | \(n_) |\n| two | **three** |" : "Paragraph \(n_) has some *words* and `code`, a **strong** claim, and then goes on for a while so that it fills more than one line of a window of the usual size."
+  made_ += "\n\n"
+}
+made_ += "The very last words.\n"
+/// Runs the main loop until each of `rights` is true, and prints when, and the longest times that the loop stood still.
+func timed(_ what: String, _ act: () -> Void, _ rights: (() -> Bool)...) {
+  let from = Date(); act(); var out = [-from.timeIntervalSinceNow], long: [(Double, Double)] = []
+  func step() { let at = Date(); RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002)); let took = -at.timeIntervalSinceNow; if took > 0.015 { long.append((at.timeIntervalSince(from), took)) } }
+  for right in rights { while !right() && -from.timeIntervalSinceNow < 30 { step() }; out.append(-from.timeIntervalSinceNow) }
+  let end = Date(timeIntervalSinceNow: 0.7); while Date() < end { step() }
+  print("BENCH \(what): \(out.map { Int($0 * 1000) }) stood \(long.map { "\(Int($0.0 * 1000))+\(Int($0.1 * 1000))" })")
+}
+page.line("home.md", "New long.md"); page.enter(); until("long opens") { page.tag("long.md") != nil }
+timed("type 150 KB", { page.type(made_, in: "long.md") }); settle(); page.press("Put", in: "long.md"); until("Put") { page.offers("Put", in: "long.md") == false }; settle()
+page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
+func has(_ words: String) -> Bool { page.place(words, in: "long.md") != nil }
+let sampler = Process(); sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample"); sampler.arguments = ["\(getpid())", "14", "1", "-mayDie", "-file", out.appendingPathComponent("sample.txt").path]; 
+for k in 1...2 {
+  timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, { page.text("long.md")?.isEmpty == false }, { has("Heading 1 of") }, { has("very last words") })
+  if k == 1 { timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true }); try! sampler.run() }
+  else { timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true }) }
+  for _ in 1...3 {
+    timed("View", { page.press("View", in: "long.md") }, { page.offers("Edit", in: "long.md") == true })
+    timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true })
+  }
+  page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
+}
+sampler.waitUntilExit()
+print(try! String(contentsOf: out.appendingPathComponent("sample.txt"), encoding: .utf8).split(separator: "\n").prefix(700).map { $0.prefix(210) }.joined(separator: "\n"))
+exit(0)
 let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
 expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
 picture("1-start")
