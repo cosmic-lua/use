@@ -4110,7 +4110,8 @@ end
 local type Does = function(Part?, string): (true) | (nil, Failure)
 
 --- `enter WHAT` handles Enter in a tag. WHAT is JSON:
---- - `from` and `to`: the selection in the tag
+--- - `tag`: the text of the tag as the host shows it
+--- - `from` and `to`: the selection in that text
 --- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
@@ -4122,10 +4123,17 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     if part ~= nil then going.enters(part) end
     return true
   end
-  local tag = if part ~= nil then part.tag else page_tag end
+  -- The positions are those in `tag`, which the host shows. The program can have added a word such as `Stop` since then, and at the place of the cursor there
+  -- can be another command now. So a place before the bar is one in that tag, and a place after it moves with the bar.
+  local now = if part ~= nil then part.tag else page_tag end
   local is_window = part ~= nil and part.windows == nil
+  local tag = Json.string_of(what["tag"]) or now
   local from, to = Lines.byte(tag, Json.integer_of(what["from"]) or 0), Lines.byte(tag, Json.integer_of(what["to"]) or 0)
   local bar = tag:find("|", 1, true) or (#tag + 1)
+  if from >= bar then
+    local moved = (now:find("|", 1, true) or (#now + 1)) - bar
+    tag, from, to, bar = now, from + moved, to + moved, bar + moved
+  end
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
     unheard(part)
@@ -4147,7 +4155,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     going.ran(part, line)
     -- After a command, the name of the receiver comes back.
     if fresh_line then
-      going.retag(part, String.trim((halves(tag))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
+      going.retag(part, String.trim((halves(now))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
     end
   end
   --- The words were not for the text, or have gone to the program.
@@ -4161,7 +4169,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     local window = assert(part)
     if line == "" or (not asking and not fresh_line) then
       going.asks(window, true)
-      going.retag(window, String.trim((halves(tag))) .. " | ")
+      going.retag(window, String.trim((halves(now))) .. " | ")
       going.mode(window, true)
       return true
     end
