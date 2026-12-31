@@ -73,6 +73,7 @@ local Units = require("lib.units")
 local Updates = require("lib.updates")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Ids = require("lib.ids")
 local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
 local Line = require("lib.line")
@@ -90,7 +91,6 @@ local View = require("lib.view")
 local Words = require("lib.words")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
-local Rand = require("cosmic.rand")
 local Sections = require("lib.sections")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -1402,19 +1402,6 @@ going.bring = function(id: string)
   end
 end
 
---- Returns a new id: a letter, then seven letters or digits. It contains at least one digit, so that it cannot be a word.
-local function new_id(): string
-  while true do
-    local out: mut {string} = {}
-    for i = 1, 8 do
-      local n = assert(assert(Rand.entropy(1)):byte()) % (if i == 1 then 26 else 36 end)
-      out[i] = ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(n + 1, n + 1)
-    end
-    local id = table.concat(out)
-    if id:find("%d") ~= nil and parts[id] == nil then return id end
-  end
-end
-
 local function tag_height(window: Part): number
   local room = sizes.windows[window.id]
   return if room ~= nil then math.max(room.tag, MOST.tag) else MOST.tag end
@@ -1817,7 +1804,7 @@ end
 
 --- Makes a column. If `apart` is true, the caller puts it on the page.
 local function new_column(apart?: boolean): Part
-  local column: Part = { id = new_id(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  local column: Part = { id = Ids.new(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
   if apart == true then return column end
   columns[#columns + 1] = column
@@ -1899,7 +1886,7 @@ local function output_column(from?: Part): Part
 end
 
 local function made_window(tag: string): Part
-  local window: Part = { id = new_id(), tag = tag, size = 1, offered = "", body = "", rendered = false, changed = false, followers = {} }
+  local window: Part = { id = Ids.new(), tag = tag, size = 1, offered = "", body = "", rendered = false, changed = false, followers = {} }
   parts[window.id] = window
   return window
 end
