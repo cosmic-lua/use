@@ -54,7 +54,7 @@ local function test_a_comment_and_its_answers(tmp: string)
   served(tmp, function(at: string, plan: string)
     id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
     local all = " " .. names(at) .. " "
-    for _, name in ipairs({ "event", "index", "new", id }) do
+    for _, name in ipairs({ "archive", "event", "index", "new", id }) do
       assert(all:find(" " .. name .. " ", 1, true) ~= nil, all)
     end
     assert(names(at .. "/" .. id) == "as ctl mark said")
@@ -78,11 +78,13 @@ local function test_a_comment_and_its_answers(tmp: string)
   end)
 end
 
-local function test_a_closed_mark_stays_in_the_index(tmp: string)
+local function test_a_closed_mark_is_in_the_archive(tmp: string)
   served(tmp, function(at: string, plan: string)
     local id = made(at, { path = plan, on = { offset = 20 }, text = "why?", by = "+Claude" })
     assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\n"))
-    assert(first(at .. "/index")["state"] == "closed" and names(at):find(id, 1, true) ~= nil)
+    assert(Fs.read(at .. "/index") == "" and names(at) == "archive event index new", names(at))
+    assert(first(at .. "/archive/index")["id"] == id and names(at .. "/archive"):find(id, 1, true) ~= nil)
+    assert(Fs.read(at .. "/archive/" .. id .. "/ctl") == "state closed\n")
     assert(Fs.read(at .. "/" .. id .. "/ctl") == "state closed\n")
     -- An answer opens it again, and `event` says both.
     local fd = assert(sys.open(at .. "/event", sys.O_RDONLY))
@@ -90,6 +92,7 @@ local function test_a_closed_mark_stays_in_the_index(tmp: string)
     assert(assert(sys.read(fd, 1000)):find('"op":"open"', 1, true) ~= nil and assert(sys.read(fd, 1000)):find('"op":"said"', 1, true) ~= nil)
     assert(sys.close(fd))
     assert(first(at .. "/index")["state"] == "open")
+    assert(names(at .. "/archive") == "index" and Fs.read(at .. "/archive/index") == "" and Fs.stat(at .. "/archive/" .. id) == nil)
     refused(at .. "/" .. id .. "/ctl", "closed\n", "state closed")
     assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
     assert(Fs.stat(at .. "/" .. id) == nil and Fs.read(at .. "/index") == "")
