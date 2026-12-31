@@ -94,7 +94,7 @@ export class Comments {
   }
   /** Returns the element of the rendered text after which the group of a comment stands, or undefined if its words are not visible. */
   block(on) {
-    const {body} = this.one, image = this.drawing.image(on), range = image ? undefined : this.one.places().find({start: on.from, end: on.to}), node = image ?? range?.endContainer;
+    const {body} = this.one, image = this.drawing.image(on), range = image ? undefined : this.one.places().shows(on.from, on.to), node = image ?? range?.endContainer;
     let it = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node ?? (on.to <= on.from ? body.querySelector(':scope > :not(.groups, [hidden])') : undefined); if (!it || !it.getClientRects().length) return undefined;
     const near = it.closest('p, li, h1, h2, h3, h4, h5, h6'); if (near && near !== body && body.contains(near) && !near.closest('table, pre, details, .block')) return near;
     while (it.parentElement !== body) it = it.parentElement;

@@ -308,3 +308,29 @@ local function test_a_group_covers_no_text_with_carriage_returns()
     it:is("folded", GROUPS, "")
   end)
 end
+
+--- A mark comes back after a program changed the text on both sides of it, and the view between two other changes stays one.
+local function test_blocks_and_marks_after_changes()
+  Page.run({}, function(it: Page)
+    local MARKED <const> = "[...CSS.highlights.get('marked')].map(String).join()"
+    local SHOWN <const> = "its.all('.body > :not(.groups)').filter(one => its.window('s.md').contains(one)).map(one => one.innerText.trim().replace(/\\s+/g, ' ')).join('|')"
+    local function write(name: string, text: string)
+      it:line("home.md", "printf '" .. text:gsub("\n", "\\n") .. "' | win write " .. name .. "/body")
+    end
+    it:put("s.md", "a1 cups four\n\n```todo\n[ ] x\n```\n\nc1\n\nend\n")
+    it:put("s.txt", "two cups four")
+    it:line("home.md", "win plumb s.md")
+    it:line("home.md", "win plumb s.txt")
+    it:text("s.md", "end")
+    it:line("home.md", "echo cups | win write s.md/marks; echo cups | win write s.txt/marks")
+    it:is("both are marked", MARKED, "cups,cups")
+    write("s.md", "a2 cups five\n\n```todo\n[ ] x\n```\n\nc2\n\nend\n")
+    write("s.txt", "one cups five")
+    it:is("the new text", SHOWN, "a2 cups five|x|c2|end")
+    it:is("both are still marked", MARKED, "cups,cups")
+    write("s.md", "a2 cups five\n\n```todo\n[ ] yy\n[ ] zz\n```\n\nc2\n\nend\n")
+    it:is("the new view", SHOWN, "a2 cups five|yy zz|c2|end")
+    write("s.md", "a3\n\n```todo\n[ ] yy\n[ ] zz\n```\n\nc2\n\nend\n")
+    it:is("one view", SHOWN, "a3|yy zz|c2|end")
+  end)
+end

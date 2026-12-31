@@ -39,7 +39,7 @@ final class Groups {
     let sheet = owner.sheet; var at: Int?
     if one.on.picture == true, let box = one.on.to > one.on.from ? owner.pictures.first(where: { $0.range.location == one.on.from })?.box : owner.picture { at = view.letter(at: NSPoint(x: box.midX, y: box.midY)) }
     else if one.on.to <= one.on.from { return sheet.firstPart.map { .part($0, -1) } }
-    else { at = sheet.letters.find(one.on.range).map { NSMaxRange($0) - 1 } }
+    else { at = sheet.letters.shows(one.on.range).map { NSMaxRange($0) - 1 } }
     return at.flatMap(sheet.paragraph).map { .part($0.part, $0.line) }
   }
 
@@ -159,7 +159,7 @@ final class Group: Plain {
     if other || dress {
       texts.forEach { $0.removeFromSuperview() }
       texts = one.says.map { said in
-        let text = Said(look: look); text.owner = groups?.home; text.draw(Rendered(said.html), source: said.text); addSubview(text); return text
+        let text = Said(look: look); text.owner = groups?.home; text.draw(Rendered(said.html)); addSubview(text); return text
       }
     }
     if other || dress || noted || wide != self.wide { self.wide = wide; lay() }

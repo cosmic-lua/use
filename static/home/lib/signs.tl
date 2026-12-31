@@ -1,4 +1,4 @@
---- What the number of a column and the letter of a window show, and the list of the texts that a program marked in a window.
+--- What the number of a column and the letter of a window show.
 
 local Host = require("lib.host")
 local Lines = require("lib.lines")
@@ -36,17 +36,6 @@ function Signs.of(columns: {Signs.Column}): {string: Host.Sign}
       if first == nil and has[state] == true then first = state end
     end
     out[column.id] = { state = first, about = tostring(i) .. ": " .. (if #all > 0 then table.concat(all, ", ") else "empty" end) }
-  end
-  return out
-end
-
---- Reads the texts that a program marked: `ID/marks` has them with an empty line between them. A text can have its place in the source before it:
---- `#120,#140 the text`.
-function Signs.marked(text: string): {Host.Marked}
-  local out: mut {Host.Marked} = {}
-  for one in (text:gsub("\n\n+", "\0")):gmatch("%Z+") do
-    local from, to, words = one:match("^#(%d+),#(%d+) (.*)$")
-    out[#out + 1] = if words ~= nil then { from = math.tointeger(tonumber(from)), to = math.tointeger(tonumber(to)), text = words } else { text = one } end
   end
   return out
 end

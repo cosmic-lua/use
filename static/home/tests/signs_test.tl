@@ -1,8 +1,7 @@
---- The fields that every app shows as they are: signs of columns and windows, marked texts, what a link does, and the field for a key.
+--- The fields that every app shows as they are: signs of columns and windows, what a link does, and the field for a key.
 
 local Desk = require("tests.desk")
 local Host = require("lib.host")
-local Json = require("cosmic.json")
 local Shown = require("lib.shown")
 local Signs = require("lib.signs")
 local Test = require("cosmic.test")
@@ -29,15 +28,6 @@ local function test_a_column_has_the_most_urgent_sign_of_its_windows()
   same(sign("c2"), "2: a window without a name []")
   same(sign("w4"), "a: a window without a name []")
   same(sign("c3"), "3: empty []")
-end
-
-local function test_marked_texts_have_their_places()
-  local function read(text: string): string
-    return assert(Json.encode_any(Json.array(Signs.marked(text))))
-  end
-  same(read(""), "[]")
-  same(read("\n\n"), "[]")
-  same(read("one\n\n\n#3,#9 two\nlines\n\n# head"), '[{"text":"one"},{"from":3,"text":"two\\nlines","to":9},{"text":"# head"}]')
 end
 
 local function test_a_link_says_what_a_click_does()

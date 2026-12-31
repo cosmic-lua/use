@@ -866,8 +866,6 @@ function signed(heading, {clientX: x, clientY: y}) {
 function spot(node, at) { const range = new Range(); range.setStart(node, at); range.setEnd(node, Math.min(at + 1, node.length)); return range.getBoundingClientRect(); }
 /** Returns the number of the last one of `all` whose `key` is not more than `value`, or -1. The values rise. */
 function last_of(all, key, value) { let low = 0, high = all.length; while (low < high) { const middle = (low + high) >> 1; if (all[middle][key] <= value) low = middle + 1; else high = middle; } return low - 1; }
-/** Returns the letters and digits of `text`. */
-const letters = text => text.replace(/[^\p{L}\p{N}]+/gu, '');
 /**
  * The places of the shown words in their source, so that an address has the same meaning in a rendered and a plain window. The program sends them
  * (`Host.Places` in home/lib/host.tl).
@@ -934,23 +932,6 @@ class Places {
   }
   /** Returns the visible range of each part of the source, with the part in `part`. */
   each(parts) { return parts.flatMap(part => { const range = this.shows(part.start, part.end); return range ? [Object.assign(range, {part})] : []; }); }
-  /** Returns the range that shows `start` to `end` of the source. If it does not have the words of `text`, returns the nearest one that has them. */
-  find({text = '', start, end}) {
-    const range = end === undefined ? undefined : this.shows(start, end), wanted = letters(text);
-    // Signs do not count, because `text` can be from the source or from a rendered text. The source of a link also has its address.
-    if (range && (!wanted || letters(range.toString()) === wanted || letters(this.of.slice(start, end)) === wanted)) return range;
-    if (!wanted) return undefined;
-    const {at, all} = this.known ??= this.search();
-    let best = -1; const far = n => Math.abs(at[n][1] - (start ?? 0));
-    for (let n = all.indexOf(wanted); n >= 0; n = all.indexOf(wanted, n + 1)) if (best < 0 || far(n) < far(best)) best = n;
-    return best < 0 ? undefined : this.range(at[best][0], at[best + wanted.length - 1][0] + 1);
-  }
-  /** Returns the letters and digits of all runs, and the places of each in `shown` and in the source. */
-  search() {
-    const at = []; let all = '';
-    for (const run of this.runs) if (!run.whole) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
-    return {at, all};
-  }
   /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
   box(at) {
     for (const {at: here, of, long, whole} of this.runs) {
@@ -1008,7 +989,7 @@ function picked() {
 function lit() {
   picked();
   const all = [...parts.values()].filter(one => one.kind === 'window' && one.marked);
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marked.map(({from: start, to: end, text}) => one.find({start, end, text}))).filter(Boolean)));
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marked.map(({from: start, to: end}) => one.find({start, end}))).filter(Boolean)));
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
@@ -1384,7 +1365,7 @@ class Window {
   take({start, end}) {
     const away = document.activeElement === this.tag.element; this.reveal(start);
     if (start === end) { if (!this.rendered) this.point(start, end); else if (!away) getSelection().removeAllRanges(); this.held = null; lit(); return; }
-    const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
+    const range = this.find({start, end});
     if (!range) return;
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
     else if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
@@ -1458,7 +1439,7 @@ class Window {
   /** Marks the words that were spoken so far, and moves the cursor behind them. */
   spoken(body, start, end) {
     const node = this.tag.element.firstChild; let range;
-    if (body) range = this.find({start, end, ...(this.rendered ? {} : {text: this.text.slice(start, end)})});
+    if (body) range = this.find({start, end});
     else if (node && end <= node.length) { range = new Range(); range.setStart(node, start); range.setEnd(node, end); }
     CSS.highlights?.set('spoken', new Highlight(...range ? [range] : []));
     if (!range || end === this.ended) return;
@@ -1504,7 +1485,9 @@ class Window {
     if (follows === false) this.follows = false;
     if (cursor) { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
-    this.held = held; this.box.scrollTop = top; lit();
+    // If the text has changed since, the selection is gone.
+    const now = held && this.find(held); this.held = now && (this.rendered ? now.toString() : this.text.slice(held.start, held.end)) === held.text ? held : null;
+    this.box.scrollTop = top; lit();
   }
   /** Makes the window active again where it stands, because the active one was closed. The person can have scrolled it since the last jump. */
   again() { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
@@ -1558,17 +1541,12 @@ class Window {
     const {rendered, visible: {text}} = this;
     return this.mapped ??= rendered ? new Places(this.blocks, this.ahead, this.text) : new Places([{element: this.under, places: [0, 0, text.length, 0], size: text.length}], 0, text);
   }
-  /** Returns the visible range for a part of the text. */
-  find(part) {
-    const {start, end, text} = part;
-    if (this.rendered || start === undefined) return this.places().find(part);
-    if (!text || this.text.slice(start, end) !== text) return this.places().find({...part, start: this.visible.out(start), end: this.visible.out(end)});
-    return this.range(start, end);
-  }
+  /** Returns the visible range for a part of the source, or undefined if nothing of it is shown. */
+  find({start, end}) { return start === undefined ? undefined : this.rendered ? this.places().shows(start, end) : this.range(start, end); }
   /** Returns the visible range of the source from `start` to `end`. */
   range(start, end) {
     this.mirror();
-    const {under: {firstChild: node}, visible: shown} = this, range = new Range(); range.setStart(node, shown.out(start)); range.setEnd(node, shown.out(end));
+    const {under: {firstChild: node}, visible: shown} = this, range = new Range(); range.setStart(node, Math.min(shown.out(start), node.length)); range.setEnd(node, Math.min(shown.out(end), node.length));
     return range;
   }
   /** The start and the end of the selection in the source. */
@@ -1618,7 +1596,7 @@ class Window {
     const others = visible.others.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
     const at = others ? from + text.length : typed.selectionEnd, closed = sections.some(one => one.closed);
     if (!composing) this.base = this.picked = undefined;
-    this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
+    this.held = this.lighted = null; this.slide(old, all); this.text = this.latest = all; this.mapped = null;
     this.sections = old.includes('\r') ? [] : moved(sections, edit); this.look_at(all);
     if (this.visible.text !== typed.value && !composing) { typed.value = this.visible.text; this.point(at, at); }
     else if (!composing && this.visible.gap(typed.selectionEnd)) this.point(at, at);
@@ -1699,7 +1677,7 @@ class Window {
   /** Selects a part of the text and scrolls to it. */
   show(start, end) {
     this.reveal(start);
-    const text = this.text.slice(start, end), at = this.find({start, end, ...(this.rendered ? {} : {text})});
+    const text = this.text.slice(start, end), at = this.find({start, end});
     if (!at) return;
     this.held = {start, end, text: this.rendered ? at.toString() : text, jumped: true};
     if (!this.rendered) this.point(start, end);
@@ -1728,14 +1706,14 @@ class Window {
       while (start > 0 && /\S/.test(text[start - 1]) && /\S/.test(text[start])) start--;
       while (end < text.length && /\S/.test(text[end]) && /\S/.test(text[end - 1])) end++;
     }
-    const its = this.lighted = {start, end, ...(this.rendered ? {} : {text: text.slice(start, end)})}, range = start < end && this.find(its);
+    const its = this.lighted = {start, end}, range = start < end && this.find(its);
     lit();
     if (range) this.sight(range);
     else {
       this.lighted = null;
       // Use the nearest visible letter before that position, or else the first one after it.
       const before = text.slice(0, start).search(/\w\W*$/), after = start + Math.max(text.slice(start).search(/\w/), 0), at = before < 0 ? after : before;
-      const near = this.find({start: at, end: at + 1, ...(this.rendered ? {} : {text: text.slice(at, at + 1)})});
+      const near = this.find({start: at, end: at + 1});
       if (near) {
         this.sight(near);
         const letter = near.getBoundingClientRect(), {left, width} = box.getBoundingClientRect(), whole = start === 0 || text[start - 1] === '\n', line = made('gone');
@@ -1752,14 +1730,20 @@ class Window {
   set(text) {
     const {coming, latest, sections} = this;
     if (text !== latest && (sections.length || coming)) { this.sections = coming?.units === text.length ? coming.sections : moved(sections, change(latest, text)); this.coming = null; }
-    // The selection stays on its words while the person types a comment on them.
-    if (this.asking && this.held?.start !== undefined && text !== latest) { const its = change(latest, text), {start: at} = this.held, start = at >= its.past ? at + its.text.length - (its.past - its.from) : shifted(at, its), end = Math.max(start, shifted(this.held.end, its)); this.held = text.slice(start, end).trim() ? {...this.held, start, end, text: this.rendered ? this.held.text : text.slice(start, end), range: undefined} : null; }
+    this.slide(latest, text);
     this.latest = text;
     if (this.rendered) return;
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
     this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign(); this.drawing.later();
+  }
+  /** Moves the selection and the marks with their words after a change of the text from `old` to `text`. The program sends the marks again if they are other ones. */
+  slide(old, text) {
+    const {held, marked} = this; if (old === text || held?.start === undefined && !marked?.length) return;
+    const its = change(old, text), to = (from, end) => { const start = from >= its.past ? from + its.text.length - (its.past - its.from) : shifted(from, its); return [start, Math.max(start, shifted(end, its))]; };
+    if (held?.start !== undefined) { const [start, end] = to(held.start, held.end); this.held = text.slice(start, end).trim() ? {...held, start, end, text: this.rendered ? held.text : text.slice(start, end), range: undefined} : null; }
+    if (marked) this.marked = marked.flatMap(one => { const [from, end] = to(one.from, one.to); return from < end ? [{from, to: end}] : []; });
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -2333,7 +2317,7 @@ const heard = {
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html(change, one) { one?.draw(change); },
   drawing({marks, comments, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, comments, tool); Tag.mark(); } },
-  marks({marked}, one) { one?.mark(marked); },
+  marks({marked, units}, one) { if (one?.latest.length === units) one.mark(marked); },
   colors({colors, units}, one) { one?.color(colors, units); },
   sections({sections, units}, one) { one?.outline(sections, units); },
   choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },

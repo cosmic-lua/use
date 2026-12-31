@@ -173,7 +173,7 @@ final class WindowView: Plain, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ it: Message) { writes { sheet.draw(it, source: text, body.sections); if rendered { first(); followEnd() } } }
+  func draw(_ it: Message) { writes { sheet.draw(it, body.sections); if rendered { first(); followEnd() } } }
   /// Does a change that the program makes to the text.
   private func writes(_ change: () -> Void) { let was = writing; writing = true; scroll.quietly(change); writing = was }
   /// Changes a text without a change of what the person selected.
@@ -229,17 +229,7 @@ final class WindowView: Plain, Owner {
     if units == body.content.length { body.colors = Colors(colors) }
   }
   /// Shows the marked texts.
-  func mark(_ marked: [Message.Marked]) { marking = marked; view.marks = marked.compactMap { find($0.text, $0.from, $0.to) }.sorted { $0.location < $1.location } }
-  /// Returns the range in the view that shows `start` to `end` of the source if it has `text`, or else the nearest one that does.
-  private func find(_ text: String, _ start: Int?, _ end: Int?) -> NSRange? {
-    if rendered { return sheet.letters.find(start.flatMap { from in end.flatMap { range(from, $0) } }, text) }
-    let all = body.content, near = min(start ?? 0, all.length)
-    if let start, let end, start <= end, end <= all.length, all.substring(with: NSRange(location: start, length: end - start)) == text { return NSRange(location: start, length: end - start) }
-    guard !text.isEmpty else { return nil }
-    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: near))
-    if after.location == NSNotFound || before.location == NSNotFound { let one = after.location == NSNotFound ? before : after; return one.location == NSNotFound ? nil : one }
-    return near - before.location < after.location - near ? before : after
-  }
+  func mark(_ marked: [Message.Marked]) { marking = marked; let all = marked.compactMap { range($0.from, $0.to) }; view.marks = (rendered ? all.compactMap { sheet.letters.shows($0) } : all).sorted { $0.location < $1.location } }
   func found(_ ranges: [[Int]]) { matches = ranges; let all = ranges.compactMap { range($0[0], $0[1]) }; view.finds = rendered ? all.compactMap { sheet.letters.shows($0) } : all }
   /// Returns the part of the text from `start` to `end`, if the text has it.
   private func range(_ start: Int, _ end: Int) -> NSRange? { start >= 0 && start <= end && end <= body.content.length ? NSRange(location: start, length: end - start) : nil }
@@ -262,7 +252,7 @@ final class WindowView: Plain, Owner {
   func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }
     if rendered {
-      guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.setSelectedRange(NSRange(location: NSMaxRange(sheet.selectedRange()), length: 0)) }; return }
+      guard range.length > 0, let its = sheet.letters.shows(range) else { if range.length == 0 { held = nil; sheet.setSelectedRange(NSRange(location: NSMaxRange(sheet.selectedRange()), length: 0)) }; return }
       sheet.setSelectedRange(its); held = Held(text: sheet.letters.words(its), start: range.location, end: NSMaxRange(range), jumped: jumped); return
     }
     body.setSelectedRange(range)
