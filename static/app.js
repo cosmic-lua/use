@@ -2410,12 +2410,14 @@ const heard = {
 };
 /** Whether the next page resumes this machine. */
 let goes_on = crossOriginIsolated && !NEW;
-/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits. */
+/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits.
+ * That takes 0.5 s for 90 MB, and 6 s on a very busy computer. A program that computes adds 2 s. Without a saved machine, the next page loses what its
+ * programs did, and new windows. A worker that does not begin with it in 3 s did not load, or hangs. */
 addEventListener('pagehide', () => {
   if (goes_on) {
-    const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
+    const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
     machine.postMessage({leaves: flag});
-    while (!Atomics.load(flag, 0) && performance.now() < until);
+    while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
   }
   // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
   goes_on = false; machine.terminate();
