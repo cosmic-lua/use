@@ -2359,7 +2359,8 @@ const heard = {
     if (body) { if (one?.placed && document.activeElement === one.typed) { one.held = null; one.point(to, to); lit(); } return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
-    if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+    // The map shows no cursor.
+    if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   answer({how, text}, one) { one?.drawing.comments.open(how, text); },

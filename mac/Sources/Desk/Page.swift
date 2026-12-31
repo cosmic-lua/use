@@ -331,6 +331,8 @@ public final class Page: NSView, Owner {
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
+      // The map keeps the keys.
+      else if let column { if map == nil { lead(to: column) } }
       else { its?.focus() }
     case .place:
       guard let one, !(it.how == "lost" && seen < chose), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
@@ -410,6 +412,11 @@ public final class Page: NSView, Owner {
   private func lead(to one: WindowView) {
     let new = hand.new.contains(one.id)
     if map == nil && (new || hand.command == nil) { layoutSubtreeIfNeeded(); hand.follow(to: screen(one.spot), opens: new ? one.id : nil) }
+  }
+  /// Puts the cursor and the pointer at the end of the tag of a new column.
+  private func lead(to one: ColumnView) {
+    layoutSubtreeIfNeeded(); one.tag_.focus()
+    if let end = one.tag_.boxes(NSRange(location: 0, length: one.tag_.content.length)).last { hand.follow(to: screen(one.tag_.convert(NSPoint(x: end.maxX, y: end.midY), to: nil))) }
   }
   /// Keeps the pointer on the handle of a window or a column that has moved.
   private func hold(_ id: String) {

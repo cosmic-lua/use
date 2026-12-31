@@ -4654,6 +4654,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local column = new_column()
     going.begun = column.id
     tell({ kind = "came", id = column.id })
+    -- The person can type a line there at once, such as `New plan.md`.
+    if by_person then tell({ kind = "cursor", id = column.id }) end
     return true
   end
   if part.windows == nil and word == "comment" then

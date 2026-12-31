@@ -37,6 +37,22 @@ local function number(it: Page, n: integer): Browser.Point
   return it:at("n => its.middle(document.querySelector(`.numbers > [data-n=\"${n}\"]`))", n)
 end
 
+--- The cursor is in the tag of a new column, and a line there opens a file in it.
+local function test_type_in_a_new_column()
+  Page.run({}, function(it: Page)
+    more(it, 1)
+    it:is("the cursor", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+    it:type("New a.txt")
+    it:press("Enter")
+    it:window("a.txt")
+    it:is("its column", "its.order()", "home.md/a.txt")
+    -- A third column brings its place into view, and the cursor does not scroll the page.
+    more(it, 1)
+    seen(it, "the new column", "2,3")
+    it:is("the cursor again", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+  end)
+end
+
 --- Columns change places by a drag, also those that were out of view.
 local function test_drag_a_column()
   Page.run({}, function(it: Page)
