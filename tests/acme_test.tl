@@ -50,3 +50,12 @@ local function test_start_within_the_files()
     reads(it, "/mnt/acme/+ls", "main/\n")
   end)
 end
+
+--- The service of the conversations with agents starts after the page, and has its files at /mnt/agent.
+local function test_the_conversations_are_files()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.2; done")
+    it:text("+until", "confirm\nindex\nnew")
+    it:is("no service ended", "!!its.window('+Errors')", false)
+  end)
+end
