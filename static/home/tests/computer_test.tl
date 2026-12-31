@@ -200,6 +200,48 @@ local function test_an_agent_of_a_socket_runs_its_own_tools()
   end })
 end
 
+--- An agent of a socket asks with a form and a button. The press sends the words of the button and the form's values.
+local function test_a_press_sends_an_agent_the_values_of_its_form()
+  local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+  local requests: mut {{string: Json.Value}} = {}
+  local function reply_of(text: string): string
+    local events: {{string: Json.Value}} = { { type = "message_start", message = { role = "assistant" } },
+      { type = "content_block_start", index = 0, content_block = { type = "text", text = "" } },
+      { type = "content_block_delta", index = 0, delta = { type = "text_delta", text = text } },
+      { type = "content_block_stop", index = 0 }, { type = "message_delta", delta = { stop_reason = "end_turn" } }, { type = "message_stop" } }
+    local out: mut {string} = {}
+    for _, event in ipairs(events) do
+      out[#out + 1] = "data: " .. assert(Json.encode(event)) .. "\n\n"
+    end
+    return table.concat(out)
+  end
+  local ASK <const> = "Which one?\n\n```form\ndb: (x) Postgres ( ) SQLite\nfast: [ ]\n```\n\n[Answer](<!Answer>)"
+  assert(Server.serve{ listeners = { Net.unix(sockets .. "/agent-far.sock") }, handle = function(request: Server.Request): Server.Reply
+    if request.method == "GET" and request.path == "/v1/models" then
+      local list: {string: Json.Value} = { data = { { type = "model", id = "default" } } }
+      return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = assert(Json.encode(list)) }
+    end
+    local one = assert(Json.decode_object(assert(Stream.read_all(request.body))))
+    requests[#requests + 1] = one
+    return { status = 200, headers = { ["Content-Type"] = "text/event-stream" }, body = reply_of(if #requests == 1 then ASK else "Postgres it is." end) }
+  end, on_ready = function(_: {Net.Address}, server: Net.Server)
+    Poll.spawn(function()
+      Desk.within(function(desk)
+        desk:line("home.md", "Agent")
+        desk:follow("+Agent", "far/default")
+        desk:text("+Agent", "default answers here by the socket agent-far")
+        say(desk, "+Agent", "choose", "Which one?")
+        desk:drawn("+Agent", "<input")
+        desk:follow("+Agent", "Answer")
+        desk:text("+Agent", "Postgres it is.")
+        local sent = assert(Json.encode(assert(requests[2])["messages"]!))
+        assert(sent:find("Answer\\n\\n```form\\ndb: Postgres\\nfast: [ ]\\n```", 1, true) ~= nil, sent)
+      end, { env = { COSMIC_SOCKETS = sockets } })
+      server:stop()
+    end)
+  end })
+end
+
 --- Without a way to the computer, the window says how to get one, and the words wait.
 local function test_a_computer_that_comes_later()
   Poll.run(function()

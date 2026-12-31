@@ -465,6 +465,26 @@ local function quoted(text: string)
   flush()
 end
 
+--- Returns the values of the forms of the transcript that a press sends with its words: a block `form` after them, a
+--- line `name: value` for each, with `[x]` or `[ ]` for a checkbox. Returns "" for an event without values.
+local function pressed_values(event: {string: Json.Value}): string
+  local values = if event["kind"] == "press" then Json.object_of(event["values"]) else nil end
+  if values == nil then return "" end
+  local names: mut {string} = {}
+  for name in pairs(values) do
+    names[#names + 1] = name
+  end
+  if #names == 0 then return "" end
+  table.sort(names)
+  local lines: mut {string} = {}
+  for i, name in ipairs(names) do
+    local on = Json.boolean_of(values[name])
+    local value = if on ~= nil then (if on then "[x]" else "[ ]" end) else (Json.string_of(values[name]) or "") end
+    lines[i] = name .. ": " .. value:gsub("\n", " ")
+  end
+  return "\n\n```form\n" .. table.concat(lines, "\n") .. "\n```"
+end
+
 --- Returns the text that the model receives for an event, or "" if there is none. Also adds the event to the transcript.
 local function heard(event: {string: Json.Value}): string
   flush()
@@ -510,6 +530,7 @@ local function heard(event: {string: Json.Value}): string
     if #open == 0 then return "" end
     return "The person asks you to work on these comments:\n\n" .. Comments.listed(found, unread)
   end
+  words = words .. pressed_values(event)
   quoted(words)
   return words
 end
@@ -576,7 +597,8 @@ local function menu()
   for _, company in ipairs(agents()) do
     if COMPANY == company or COMPANY == "any" then
       -- What listens there lists its models; one that lists none has its default.
-      local names = Choice.models(company) or { company .. "/default" }
+      local models, _ = Choice.models(company)
+      local names = models or { company .. "/default" }
       out[#out + 1] = "- " .. company .. ", which runs its own tools: " .. buttons(names, "model")
     end
   end
