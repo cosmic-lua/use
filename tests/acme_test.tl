@@ -1,0 +1,44 @@
+--- A program that reads what the person types from the files of its window (static/home/lib/acme.tl), in the page.
+
+local Page = require("tests.page")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+
+--- Waits until the text of the window `name` is `text`.
+local function reads(it: Page, name: string, text: string)
+  it:is("the text of " .. name, "its.field('" .. name .. "').value", text)
+end
+
+local function test_type_for_a_program_that_reads_cons()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "Cons")
+    reads(it, "+Cons", "$ ")
+    it:click(it:part("+Cons", "textarea"))
+    it:press("Control+End")
+    it:type("echo hi")
+    it:press("Enter")
+    reads(it, "+Cons", "$ echo hi\nhi\n$ ")
+    -- The draft of the person stays below what another program sends.
+    it:type("echo dra")
+    it:line("home.md", "echo 'echo sent' >> /mnt/acme/$(grep +Cons /mnt/acme/index | cut -d ' ' -f 1)/body")
+    reads(it, "+Cons", "$ echo hi\nhi\n$ echo sent\nsent\n$ echo dra")
+    it:click(it:part("+Cons", "textarea"))
+    it:press("Control+End")
+    it:type("ft")
+    it:press("Enter")
+    reads(it, "+Cons", "$ echo hi\nhi\n$ echo sent\nsent\n$ echo draft\ndraft\n$ ")
+    -- In hold mode, Enter only breaks the line, and `Send` sends the whole text.
+    it:put("answers.sh", 'cd /mnt/acme/$winid; echo holdon > consctl; echo ready > cons\nwhile text=$(cat cons); do printf "(%s)\\n" "$text" > cons; done\n')
+    it:line("home.md", "sh answers.sh")
+    reads(it, "+sh", "ready\n")
+    it:click(it:part("+sh", "textarea"))
+    it:press("Control+End")
+    it:type("one")
+    it:press("Enter")
+    it:type("two")
+    reads(it, "+sh", "ready\none\ntwo")
+    it:command("+sh", "Send")
+    reads(it, "+sh", "ready\none\ntwo\n(one\ntwo)\n")
+  end)
+end
