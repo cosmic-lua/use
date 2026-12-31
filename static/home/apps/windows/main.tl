@@ -6061,6 +6061,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     part.old = nil
     if part.body == body then return true end
+    part.tinted = nil
     -- A program that draws its own window does not need this.
     local its = Updates.difference(part.body, body)
     local at, now = its.at, its.now
