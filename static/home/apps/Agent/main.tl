@@ -459,6 +459,21 @@ local function quoted(text: string)
   flush()
 end
 
+--- Returns the values of the forms in the transcript as a Markdown list, with a blank line before it. Returns "" if `event` has none. A block `form`
+--- here would be a new form in the transcript, and the next press would send its old values.
+local function pressed_values(event: {string: Json.Value}): string
+  local values = Json.object_of(event["values"]) or {}
+  local lines: mut {string} = {}
+  for name, value in pairs(values) do
+    local on = Json.boolean_of(value)
+    local shown = if on ~= nil then (if on then "[x]" else "[ ]" end) else Json.string_of(value) or "" end
+    lines[#lines + 1] = "- " .. name .. ": " .. shown
+  end
+  if #lines == 0 then return "" end
+  table.sort(lines)
+  return "\n\n" .. table.concat(lines, "\n")
+end
+
 --- Returns the text that the model receives for an event, or "" if there is none. Also adds the event to the transcript.
 local function heard(event: {string: Json.Value}): string
   flush()
@@ -504,6 +519,7 @@ local function heard(event: {string: Json.Value}): string
     if #open == 0 then return "" end
     return "The person asks you to work on these comments:\n\n" .. Comments.listed(found, unread)
   end
+  words = words .. pressed_values(event)
   quoted(words)
   return words
 end
