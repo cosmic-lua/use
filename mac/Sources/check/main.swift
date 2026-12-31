@@ -49,6 +49,8 @@ expect("a rich text is HTML too", form("text/html").map { String(decoding: $0, a
 board.clearContents(); expect("an empty clipboard adds nothing to the history", Snarf.kept("paste", board) == nil)
 board.setString("wren", forType: .string)
 expect("the history keeps what is pasted", Snarf.kept("paste", board) == #"{"forms":{"text/plain":"d3Jlbg=="},"how":"paste"}"#, Snarf.kept("paste", board) ?? "")
+board.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+expect("the history leaves out a password", Snarf.kept("paste", board) == nil)
 board.releaseGlobally()
 
 // The marks.

@@ -34,7 +34,7 @@ cp ~/shot.png image/png            # copies an image
 
 ## the history
 
-The folder also has the history of this machine: what you copied, cut or pasted in its windows, and what its programs copied. What you copied in another program is only there if you pasted it here. Nothing is deleted by itself. What you copy in a window is kept as plain text. A form of more than 44 MiB is not kept, and the apps for the Mac and the iPhone leave out the fields of one line, such as those of a form.
+The folder also has the history of this machine: what you copied, cut or pasted in its windows, and what its programs copied. What you copied in another program is only there if you pasted it here. What you only pasted here is deleted after one day, because it can be a password. All other copies stay until you delete them. The app for the Mac also leaves out what a password manager marked as secret, but not all of them do that. A page in a browser cannot see this mark. What you copy in a window is kept as plain text. A form of more than 44 MiB is not kept, and the apps for the Mac and the iPhone leave out the fields of one line, such as those of a form.
 
 ```sh
 cd /mnt/snarf

@@ -3,6 +3,7 @@
 local Codec = require("cosmic.codec")
 local Desk = require("tests.desk")
 local Json = require("cosmic.json")
+local Sqlite = require("cosmic.sqlite")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -169,5 +170,31 @@ local function test_a_broken_history_does_not_stop_a_copy()
     desk:wait("the reason", function(): true?
       return if desk:picture():find("the history of the clipboard cannot keep this copy", 1, true) ~= nil then true else nil end
     end)
+  end)
+end
+
+local function test_a_paste_stays_for_a_day()
+  Desk.run(function(desk)
+    person(desk, "copy", { ["text/plain"] = "mine" })
+    person(desk, "paste", { ["text/plain"] = "password" })
+    -- What the person copied here stays a copy, also if it is pasted later.
+    person(desk, "paste", { ["text/plain"] = "mine" })
+    person(desk, "paste", { ["text/plain"] = "both" })
+    person(desk, "copy", { ["text/plain"] = "both" })
+    person(desk, "paste", { ["text/plain"] = "new" })
+    local function texts(): string
+      local out: mut {string} = {}
+      for _, one in ipairs(log(desk)) do
+        out[#out + 1] = tostring(one["how"]) .. " " .. tostring(one["text"])
+      end
+      return table.concat(out, ", ")
+    end
+    is(texts(), "paste password, copy mine, copy both, paste new")
+    local path <const> = ".local/share/cosmic/snarf.db"
+    local db = assert(Sqlite.open(desk.home .. "/" .. path, { writable = true, create = false }))
+    assert(db:run("UPDATE copy SET at = at - ?1 WHERE digest <> (SELECT digest FROM copy ORDER BY n DESC LIMIT 1)", { 24 * 60 * 60 }))
+    assert(db:close())
+    is(texts(), "copy mine, copy both, paste new")
+    assert(assert(desk:file(path)):find("password", 1, true) == nil, "the password is still in the file")
   end)
 end

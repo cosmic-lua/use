@@ -10,6 +10,7 @@
 --- A question is the message `snarf` of lib/host.tl. The host writes the answer to `page/snarf`.
 
 local Channel = require("cosmic.channel")
+local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
@@ -353,6 +354,17 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
     text:close()
     return nil, unformed
   end
+  -- A paste also leaves the disk when nobody looks at the history.
+  local pruning = Poll.spawn(function()
+    local told = false
+    while Clock.sleep(Clock.seconds(60)) ~= nil do
+      local ok, why = Snarfs.prune()
+      if ok == nil and not told then
+        trouble("the history of the clipboard cannot delete old pastes: " .. tostring(why))
+      end
+      told = ok == nil
+    end
+  end)
   return {
     answers = function(line: string)
       local answer, _ = Json.decode_object(line)
@@ -365,6 +377,7 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
     close = function()
       text:close()
       forms:close()
+      pruning:cancel()
       Snarfs.close()
     end,
   }

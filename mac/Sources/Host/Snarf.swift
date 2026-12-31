@@ -36,8 +36,10 @@ public enum Snarf {
 
   /// The most bytes in one answer. The machine reads it as one line, of at most 64 MiB in base64.
   private static let most = 44 << 20
-  /// Returns what the clipboard has now for the history of static/home/lib/snarf.tl, in JSON, or nil if it has no text. `how` is `copy` or `paste`.
+  /// Returns what the clipboard has now for the history of static/home/lib/snarf.tl, in JSON, or nil if it has no text or is marked as
+  /// secret. `how` is `copy` or `paste`.
   public static func kept(_ how: String, _ board: Board = .general) -> String? {
+    if names(board).contains(secret) { return nil }
     var forms: [String: String] = [:], size = 0
     for type in ["text/plain", "text/html"] where types(board).contains(type) {
       guard let data = data(type, board) else { continue }
@@ -48,6 +50,8 @@ public enum Snarf {
   }
 
   private static let text = "public.utf8-plain-text", html = "public.html", png = "public.png", rtf = "public.rtf"
+  /// The mark of password managers and browsers on a password (nspasteboard.org).
+  private static let secret = "org.nspasteboard.ConcealedType"
   /// The kinds of image that some programs copy without a PNG.
   private static let images = ["public.tiff", "public.jpeg", "public.heic"]
   /// Tells a program that reads the HTML that it is in UTF-8. Without this, some take it for Latin-1.
