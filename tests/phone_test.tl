@@ -273,7 +273,7 @@ local function test_the_height_of_an_output()
     for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- last\\n" }) do
       it:line("home.md", "printf '" .. text .. "'")
       -- The window has the text of the first line until the second one runs.
-      it:text("+printf", text:match("%a+\\n$"):sub(1, -3))
+      it:text("+printf", if text:find("last", 1, true) ~= nil then "last" else "two" end)
       it:line("home.md", "echo view > " .. it:files("+printf") .. "/ctl")
       it:pause()
       it:is("all of it shows", SHOWN, true)
