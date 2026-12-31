@@ -110,11 +110,13 @@ local record Most
   steps_bytes: integer
   --- The matches of a search that the page highlights.
   matches: integer
+  --- The part of a long text that is rendered first.
+  first: integer
   --- The height in pixels of a line of text, and of a tag of one line.
   line: number
   tag: number
 end
-local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000 }
+local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 
 --- A connection that receives the events of one window or of all windows, and the window that its program runs in.
 local record Watcher
@@ -241,6 +243,8 @@ local record Part
   mut anchor?: Anchor
   --- Whether the page needs the rendered text again, and the times in the text that the page has.
   mut stale?: boolean
+  --- How many bytes of a long text that has just opened are rendered. The rest comes a moment later.
+  mut reach?: integer
   mut times?: {string}
   --- The last result for each block, and whether some results are not ready yet.
   mut blocks?: {Drawn}
@@ -397,7 +401,7 @@ local record Going
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
   mut shows: function(id?: string, stays?: boolean)
-  mut paged: function(window: Part, its: Shown.Page)
+  mut paged: function(window: Part, its: Shown.Page, more?: boolean)
   mut remarked: function(window: Part, again?: boolean)
   --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
   mut chooses: function(window: Part)
@@ -493,7 +497,7 @@ local record Going
 end
 local going: Going = {
   remarked = function(_: Part, _?: boolean)
-  end, paged = function(_: Part, _: Shown.Page)
+  end, paged = function(_: Part, _: Shown.Page, _?: boolean)
   end,
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
@@ -923,19 +927,20 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
---- Sends the host what changed in the rendered text of the window since the last time.
-going.paged = function(window: Part, its: Shown.Page)
+--- Sends the host what changed in the rendered text of the window since the last time. With `more`, the rest of the text comes later.
+going.paged = function(window: Part, its: Shown.Page, more?: boolean)
   local change = Shown.change(its, if window.told == true then window.page else nil end)
-  window.page, window.page_of, window.told = its, window.body, true
+  window.page, window.page_of, window.told = its, if more ~= true then window.body else nil end, true
   if change ~= nil then
     tell({ kind = "html", id = window.id, from = change.from, gone = change.gone, ahead = change.ahead, blocks = change.blocks })
   end
   going.remarked(window)
 end
 
---- Sends the page the rendered text, or the syntax colors of a source text.
-local function drawn(window: Part)
-  window.stale = nil
+--- Sends the page the rendered text, or the syntax colors of a source text. With `reach`, sends only about that many bytes of the text now, and the
+--- rest in larger steps, so that the start of a long text shows at once.
+local function drawn(window: Part, reach?: integer)
+  window.stale, window.reach = nil, nil
   if not window.rendered then
     going.remarked(window)
     colored(window)
@@ -962,6 +967,8 @@ local function drawn(window: Part)
   local at, missing = 0, false
   local first = State.first(window.records or {})
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
+  local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
+  if start ~= nil then whole = start end
   local its = Shown.page(whole, { views = views, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
@@ -986,7 +993,13 @@ local function drawn(window: Part)
   window.blocks = blocks
   window.times = its.times
   Outline.sent(window)
-  going.paged(window, its)
+  if start == nil or reach == nil then return going.paged(window, its) end
+  going.paged(window, its, true)
+  window.stale, window.reach = true, reach
+  Poll.spawn(function()
+    -- The page shows this part first.
+    if Clock.sleep(Clock.ms(1)) ~= nil and window.reach == reach then drawn(window, reach * 4) end
+  end)
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 local function caught_up(window: Part, later?: boolean)
@@ -1043,7 +1056,7 @@ end
 --- Tells the page the state of a window if that state changed.
 local function stated(window: Part)
   changed({ kind = "state", id = window.id, state = state(window) })
-  drawn(window)
+  drawn(window, window.reach)
   offer(window)
 end
 
@@ -1116,13 +1129,13 @@ function Console.moved(window: Part, body: string)
   window.console = math.max(Console.start(window, body), #(body:match("^.*\n") or ""))
 end
 
-local function set_body(window: Part, body: string, anew?: boolean)
+local function set_body(window: Part, body: string, anew?: boolean, reach?: integer)
   -- The field of the page has no other line breaks, and its text must be that of the console.
   if window.console ~= nil then body = body:gsub("\r\n?", "\n") end
   Console.moved(window, body)
   window.body, window.old, going.unkept = body, nil, true
   sent_body(window, nil, anew)
-  drawn(window)
+  drawn(window, reach)
   -- As in a tag, a completion ends when something else changes the line.
   local its = going.completing
   if its ~= nil and its.id == window.id and its.body and body:sub((window.console or #body) + 1) ~= its.tag then
@@ -2098,7 +2111,7 @@ local function get(window: Part): (true) | (nil, Failure)
     stated(window)
   end
   if data ~= window.body then
-    set_body(window, data)
+    set_body(window, data, nil, if other or window.body == "" then MOST.first else nil end)
   elseif is_picture(window) then
     drawn(window)
   end
@@ -2511,7 +2524,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   -- The file does not exist until the first `Put`.
   window.changed, window.holds = begins, called
   stated(window)
-  set_body(window, data or "")
+  set_body(window, data or "", nil, MOST.first)
   show(window, lines, fragment)
   going.begun = window.id
   return true
