@@ -29,6 +29,8 @@ local record Acme
     --- What its program reports (lib/state.tl), or "", and the words about it.
     state: string
     says: string
+    --- The line that made the text, or "".
+    ran: string
     --- The number of bytes of the body before the output point, if the window has one.
     point?: integer
     --- Whether Enter only breaks the line.
@@ -37,6 +39,8 @@ local record Acme
 
   record Column
     id: string
+    --- Its name, or its id if it has none.
+    name: string
     windows: {string}
     --- The place of the first window in view, or nil if the column is out of view.
     top?: integer
@@ -130,7 +134,7 @@ local function state_word(state: string): string
   for word, its in pairs(STATES) do
     if its == state then return word end
   end
-  return "-"
+  return ""
 end
 
 --- Returns the number of characters in the first `bytes` bytes.
@@ -163,6 +167,16 @@ local function whole(puts: function(data: string): (true) | (nil, Failure)): fun
   end
 end
 
+--- Returns fields as a line of JSON in this order. The id comes first, so `cut -d '"' -f 4` prints it. A field with false or an empty text is left out.
+local function row(fields: {{Json.Value}}): string
+  local out: mut {string} = {}
+  for _, one in ipairs(fields) do
+    if one[2] == "" or one[2] == false then continue end
+    out[#out + 1] = assert(Json.encode(one[1]!)) .. ":" .. assert(Json.encode(one[2]!))
+  end
+  return "{" .. table.concat(out, ",") .. "}\n"
+end
+
 local function no_window(id: string): Failure
   return Failure.new("the window " .. id .. " is closed")
 end
@@ -184,7 +198,7 @@ local class Files
   function log(self, id: string, op: string, name: string)
     if op == "del" then self.places[id] = nil end
     for _, one in ipairs(self.logs) do
-      local _, _ = one:try_send(id .. " " .. op .. " " .. name .. "\n")
+      local _, _ = one:try_send(row({ { "id", id }, { "op", op }, { "name", name } }))
     end
   end
 
@@ -218,13 +232,13 @@ local class Files
   end
 
   function line(self, window: Acme.Window): string
-    local where = "-"
+    local where = ""
     for i, column in ipairs(self.page.columns()) do
       for n, id in ipairs(column.windows) do
         if id == window.id then where = tostring(i) .. Lines.letter(n) end
       end
     end
-    return table.concat({ window.id, where, tostring(utf8.len(window.body) or #window.body), if window.changed then "changed" else "clean" end, state_word(window.state), window.tag }, " ") .. "\n"
+    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", state_word(window.state) }, { "says", window.says }, { "ran", window.ran }, { "tag", window.tag } })
   end
 
   function index(self): string
@@ -253,33 +267,29 @@ local class Files
         local window = self.page.window(id)
         if window ~= nil then has[state_word(window.state)] = true end
       end
-      local first = "-"
+      local first = ""
       for n = #URGENT, 1, -1 do
         if has[URGENT[n]!] == true then first = URGENT[n]! end
       end
-      out[i] = column.id .. " " .. first .. (if #column.windows > 0 then " " .. table.concat(column.windows, " ") else "" end) .. "\n"
+      out[i] = row({ { "name", column.name }, { "state", first }, { "windows", Json.array(column.windows) } })
     end
     return table.concat(out)
   end
 
-  --- What the screen shows.
+  --- What the screen shows: how many columns and windows the person wants to see, the first column in view, the first window in view of each such
+  --- column, and the active window.
   function view(self): string
     local shown = self.page.show()
-    local out: mut {string} = { ("show %d columns %d windows\n"):format(shown.columns, shown.windows) }
-    local tops: mut {string} = {}
+    local first = ""
+    local tops: mut {string: Json.Value} = {}
     for _, column in ipairs(self.page.columns()) do
       local top = column.top
       if top == nil then continue end
-      if #out == 1 then out[#out + 1] = "first " .. column.id .. "\n" end
-      local first = column.windows[top]
-      if first ~= nil then tops[#tops + 1] = "top " .. column.id .. " " .. first .. "\n" end
+      if first == "" then first = column.name end
+      local window = column.windows[top]
+      if window ~= nil then tops[column.name] = window end
     end
-    for _, one in ipairs(tops) do
-      out[#out + 1] = one
-    end
-    local active = self.page.active()
-    if active ~= "" then out[#out + 1] = "active " .. active .. "\n" end
-    return table.concat(out)
+    return row({ { "show", { columns = shown.columns, windows = shown.windows } }, { "first", first }, { "top", tops }, { "active", self.page.active() } })
   end
 
   --- Returns the column with a name or a number.
@@ -288,9 +298,66 @@ local class Files
     local n = math.tointeger(tonumber(name))
     if n ~= nil and all[n] ~= nil then return all[n] end
     for _, one in ipairs(all) do
-      if one.id == name then return one end
+      if one.name == name or one.id == name then return one end
     end
     return nil
+  end
+
+  --- Refuses a name that could not be told from another file or from a number.
+  function names(self, name: string): (true) | (nil, Failure)
+    if name:find("^%a[%w_.-]*$") == nil or name == "ctl" or name == "index" then
+      return nil, Failure.new(name .. ": the name of a column has letters, digits and `_.-`, begins with a letter, and is not ctl or index")
+    end
+    return true
+  end
+
+  --- `columns` as a directory: `mkdir` makes a column, `mv` gives it another name, and `rmdir` removes it, as `Delcol` does.
+  function all_columns(self): Directory.File
+    local page = self.page
+    return {
+      names = function(): {string}
+        local names: mut {string} = { "ctl", "index" }
+        for _, column in ipairs(page.columns()) do
+          names[#names + 1] = column.name
+        end
+        return names
+      end,
+      make = function(name: string): (true) | (nil, Failure)
+        local ok, why = self:names(name)
+        if ok == nil then return nil, why end
+        return page.control(nil, "newcol " .. name)
+      end,
+      remove = function(name: string): (true) | (nil, Failure)
+        local column = self:column(name)
+        if column == nil then return nil, Failure.new(name .. ": this is no column") end
+        return page.control(column.id, "delcol")
+      end,
+      move = function(from: string, name: string): (true) | (nil, Failure)
+        local old = from:match("^columns/([^/]+)$")
+        local column = if old ~= nil then self:column(old) else nil end
+        if column == nil then return nil, Failure.new(from .. ": this is no column") end
+        local ok, why = self:names(name)
+        if ok == nil then return nil, why end
+        return page.control(column.id, "name " .. name)
+      end,
+    }
+  end
+
+  --- A column as a directory: `mv` puts a window below its others.
+  function one_column(self, column: Acme.Column): Directory.File
+    return {
+      names = function(): {string} return { "new", table.unpack(column.windows) } end,
+      move = function(from: string, name: string): (true) | (nil, Failure)
+        local id = from:match("[^/]+$") or ""
+        if self.page.window(id) == nil then
+          return nil, Failure.new(from .. ": this is no window")
+        end
+        if name ~= id then
+          return nil, Failure.new(name .. ": a window keeps its id. Write name " .. name .. " to its ctl")
+        end
+        return self.page.control(id, "move " .. column.id .. " " .. tostring(#column.windows + 1))
+      end,
+    }
   end
 
   --- `ctl` of a screen: only a write here moves the view.
@@ -751,13 +818,7 @@ local class Files
         }
       end }
     elseif path == "columns" then
-      return { names = function(): {string}
-        local names: mut {string} = { "ctl", "index" }
-        for _, column in ipairs(page.columns()) do
-          names[#names + 1] = column.id
-        end
-        return names
-      end }
+      return self:all_columns()
     elseif path == "columns/index" then
       return { read = function(): string return self:columns() end }
     elseif path == "columns/ctl" then
@@ -791,7 +852,7 @@ local class Files
     if name ~= nil and below ~= nil then
       local column = self:column(name)
       if column == nil then return nil end
-      if below == "" then return folder({ "new", table.unpack(column.windows) }) end
+      if below == "" then return self:one_column(column) end
       local first, rest = below:match("^([^/]+)/?(.*)$")
       if first == nil or rest == nil then return nil end
       if first == "new" then return self:new(rest, column.id) end

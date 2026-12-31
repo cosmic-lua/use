@@ -141,6 +141,8 @@ end
 --- A column, or a window in a column.
 local record Part
   id: string
+  --- The name of a column, which a program gave it.
+  mut name?: string
   mut tag: string
   --- The share of the space.
   mut size: number
@@ -1310,7 +1312,7 @@ going.layout = function(): {Host.Column}
     for n, window in ipairs(column.windows or {}) do
       windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), letter = Lines.letter(n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
     end
-    out[#out + 1] = { id = column.id, size = going.view:width_of(i), windows = Json.array(windows), seen = going.view:has(i) }
+    out[#out + 1] = { id = column.id, name = column.name, size = going.view:width_of(i), windows = Json.array(windows), seen = going.view:has(i) }
   end
   return Json.array(out)
 end
@@ -1776,6 +1778,9 @@ end
 going.column = function(word: string): Part?
   local n, known = math.tointeger(tonumber(word)), parts[word]
   if n ~= nil then return columns[n] end
+  for _, one in ipairs(columns) do
+    if one.name == word then return one end
+  end
   return if known ~= nil and known.windows ~= nil then known else nil end
 end
 
@@ -4128,6 +4133,11 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     laid(column.id, true)
     return true
   end,
+  -- `name NAME` gives the column a name, which the files of the windows use (lib/acme.tl).
+  name = function(column: Part, rest: string): (true) | (nil, Failure)
+    column.name, going.unkept = rest, true
+    return true
+  end,
   -- `divide SIZE` gives the column at the left SIZE points of the width of both.
   divide = function(column: Part, rest: string): (true) | (nil, Failure)
     return going.divided(column, tonumber(rest) or 0)
@@ -4787,7 +4797,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     local column = new_column()
     going.begun = column.id
-    tell({ kind = "came", id = column.id })
+    -- A column with a name is one that a program made, and it does not move the view.
+    if rest ~= "" then column.name = rest else tell({ kind = "came", id = column.id }) end
     return true
   end
   if part.windows == nil and word == "comment" then
@@ -5502,6 +5513,8 @@ end
 local record Row
   --- Nil for a column that is gone.
   part?: Part
+  --- The name of a column that is gone.
+  name?: string
   --- Whether the page showed the column.
   seen?: boolean
   size: number
@@ -5544,7 +5557,7 @@ local function lay(text: string): (true) | (nil, Failure)
     if column ~= false then
       all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true }
     elseif #windows > 0 then
-      all[#all + 1] = { size = size, windows = windows, seen = its["seen"] == true }
+      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true }
     end
   end
   --- The windows that the layout does not name, and their columns.
@@ -5566,6 +5579,8 @@ local function lay(text: string): (true) | (nil, Failure)
     local column = one.part
     if column == nil then
       column = new_column(true)
+      -- Another column can have the name by now.
+      if one.name ~= nil and going.column(one.name!) == nil then column.name = one.name end
       back[#back + 1] = column
     end
     columns[#columns + 1] = column
@@ -6124,7 +6139,7 @@ function Console.page(): Acme.Page
           ids[n] = one.id
           if top == nil and going.view:shows(column.id, n) then top = n end
         end
-        out[i] = { id = column.id, windows = ids, top = if going.view:has(i) then top or 1 else nil end }
+        out[i] = { id = column.id, name = column.name or column.id, windows = ids, top = if going.view:has(i) then top or 1 else nil end }
       end
       return out
     end,
@@ -6140,7 +6155,7 @@ function Console.page(): Acme.Page
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
       local first = State.first(one.records or {})
-      return { id = id, tag = one.tag, name = name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, point = one.console, holds = one.cons ~= nil and one.cons!.hold }
+      return { id = id, tag = one.tag, name = name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold }
     end,
     dot = function(id: string): (Edit.Range) | (nil, Failure)
       -- This asks the host, which knows the selection of this moment.
@@ -6388,7 +6403,7 @@ local function keep()
         break
       end
     end
-    local record: {string: Json.Value} = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = if part.cons ~= nil then Json.null else part.console or Json.null end, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
+    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = if part.cons ~= nil then Json.null else part.console or Json.null end, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, text = file or Json.null,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -6492,6 +6507,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.name = Json.string_of(one["name"])
     part.compose, part.link, part.fixed = if one["compose"] == true then true else nil end, Json.string_of(one["link"]), Json.number_of(one["fixed"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     -- The program can have been stopped between the text and its record. What counts in the text then does not fit.
