@@ -13,6 +13,9 @@ local BETWEEN <const> = "((name, above, below) => { const it = its.window(name),
 local CURSOR <const> = "(() => { const {value, selectionStart: at} = its.field('s.md'); return value.slice(value.lastIndexOf('\\n', at - 1) + 1, at) + '|' + value.slice(at).split('\\n')[0]; })()"
 local TEXT <const> = "# Soup\n\nBuy **two** cups of beans.\n\nCook the beans.\n"
 
+--- The id of the first comment on the page.
+local ID <const> = "document.querySelector('.group').dataset.id"
+
 --- The group stands below the paragraph of its words, folds to its sign, and takes an answer. static/home/tests/comments_test.tl tests all that the
 --- program does with comments.
 local function test_a_comment_is_a_group_below_its_paragraph()
@@ -50,7 +53,8 @@ local function test_a_comment_is_a_group_below_its_paragraph()
     it:is("the number", SIGN .. "('s.md')", "▾2")
     -- An agent or a script answers while the person types, and the typed words stay.
     it:type("half")
-    it:line("home.md", "Comments answer s.md#c1 yes")
+    local id = tostring(it:get(ID))
+    it:line("home.md", "Comments answer s.md#" .. id .. " yes")
     it:is("the other answer", GROUPS, "you: enough?; you: for four\npeople; you: yes")
     it:is("the words stay", "document.querySelector('.answer').value", "half")
     it:is("the room fits", BETWEEN .. "('s.md', 'cups', 'Cook')", true)
@@ -60,7 +64,7 @@ local function test_a_comment_is_a_group_below_its_paragraph()
     it:click(it:part("s.md", ".does button", "Close"))
     it:is("it is closed", "document.querySelectorAll('.remark, .group, .groups').length", 0)
     -- The list shows it, and opens it at its place.
-    it:line("home.md", "Comments open s.md#c1")
+    it:line("home.md", "Comments open s.md#" .. id)
     it:is("the sign is back", SIGN .. "('s.md')", "▾4")
     it:click(it:part("s.md", ".remark"))
     it:is("folded again", SIGN .. "('s.md')", "▸4")
@@ -187,7 +191,8 @@ local function test_an_answer_is_not_lost()
     it:is("the group", GROUPS, "you: enough?")
     it:click(it:part("s.md", ".answer"))
     it:type("half")
-    it:line("home.md", "Comments close s.md#c1")
+    local id = tostring(it:get(ID))
+    it:line("home.md", "Comments close s.md#" .. id)
     it:is("it is closed, and the words stay", "[document.querySelector('.group').className, document.querySelector('.answer').value]", { "group closed", "half" })
     it:line("home.md", "printf '# Soup\\n\\nNew words.\\n\\nBuy **two** cups of beans.\\n\\nCook the beans.\\n' | win write s.md/body")
     it:text("s.md", "New words")

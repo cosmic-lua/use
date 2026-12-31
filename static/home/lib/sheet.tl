@@ -269,12 +269,7 @@ local class Sheet
 
   --- Adds a comment on the bytes of the text from `from` to before `past`. Returns its id.
   function comment(self, body: string, from: integer, past: integer, said: Drawing.Said): (string) | (nil, Failure)
-    -- A comment that is gone but has unsent words keeps its id.
-    local all: mut {Drawing.Mark} = { table.unpack(self.marks) }
-    for _, one in ipairs(self.sent) do
-      if self.drafts[one.id] ~= nil then all[#all + 1] = one end
-    end
-    local mark = Drawing.comment(all, body, from, past, said)
+    local mark = Drawing.comment(body, from, past, said)
     local ok, why = self:set(Drawing.put(self.marks, mark), false)
     if ok == nil then return nil, why end
     return mark.id

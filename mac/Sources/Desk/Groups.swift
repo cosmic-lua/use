@@ -113,7 +113,7 @@ final class Groups {
 /// The texts of a comment, a field for an answer, and the words `Answer` and `Close`.
 final class Group: Plain {
   private weak var groups: Groups?
-  private let id: String
+  let id: String
   let sign = Press(), answer: Answer
   private let send = Press(), shut = Press(), note = NSTextField(labelWithString: "closed meanwhile")
   private var its: Remark, look: Look, texts: [Said] = []
