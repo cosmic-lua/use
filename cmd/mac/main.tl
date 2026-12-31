@@ -4,6 +4,8 @@
 ---   stands in for Claude Code;
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It needs a Mac where this app
 ---   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the `cosmic machine --page` of the person;
+--- - `bin/cosmic cmd/mac/main.tl trial` makes o/mac/trial/cosmic trial.app and opens it. This is for the trial branch alone. The app has its own id, so its
+---   disk and keys are not those of the app from TestFlight, and it uses the computer of `cmd/try`;
 --- - `bin/cosmic cmd/mac/main.tl upload` signs the app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 ---
@@ -46,6 +48,8 @@ local INFO <const> = [[
 --- The id is that of the iPhone app, because both are one app at Apple.
 local ID <const> = "as.cosmic.app"
 local SANDBOX <const> = OUT .. "/sandbox"
+--- The app of the trial branch: its id, its folder, and the address of the host that cmd/try starts.
+local TRIAL <const> = { id = "as.cosmic.trial", app = OUT .. "/trial/cosmic trial.app", host = "http://localhost:8102" }
 --- What the sandbox allows: connections to the network, the microphone for Talk, and files that the person drops on a window.
 local ENTITLEMENTS <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
@@ -127,7 +131,7 @@ local function said(words: {string}): string
 end
 
 --- Writes the app to `app`, with a signature that names nobody. `rights` are more lines of what it can do.
-local function bundle(app: string, number: string, rights: string)
+local function bundle(app: string, number: string, rights: string, id?: string)
   local xcode, its = said({ "/usr/bin/xcodebuild", "-version" }):match("^Xcode (%S+)\nBuild version (%S+)")
   local sdk, its_sdk = said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version" }), said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-build-version" })
   local major, minor = assert(xcode, "Xcode is not selected"):match("^(%d+)%.?(%d*)")
@@ -149,7 +153,10 @@ local function bundle(app: string, number: string, rights: string)
   local commit = Commit.now()
   -- The app `Info` shows it (mac/Sources/Host/Facts.swift).
   if commit ~= nil then more = more .. "\n<key>Commit</key><string>" .. commit .. "</string>" end
-  assert(Fs.write(app .. "/Contents/Info.plist", (INFO:gsub("%f[%w]ID%f[%W]", ID):gsub("%f[%w]BUILD%f[%W]", number):gsub("%f[%w]MORE%f[%W]", more))))
+  if id == TRIAL.id then
+    more = more .. "\n<key>CFBundleDisplayName</key><string>cosmic trial</string>\n<key>Trial</key><string>" .. TRIAL.host .. "</string>"
+  end
+  assert(Fs.write(app .. "/Contents/Info.plist", (INFO:gsub("%f[%w]ID%f[%W]", id or ID):gsub("%f[%w]BUILD%f[%W]", number):gsub("%f[%w]MORE%f[%W]", more))))
   local allows = OUT .. "/sandbox.entitlements"
   assert(Fs.mkdirs(OUT))
   assert(Fs.write(allows, (ENTITLEMENTS:gsub("MORE", rights))))
@@ -159,20 +166,23 @@ end
 
 --- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
 --- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
-local function computer(): (Child.Handle, string)
+local function computer(): (Child.Handle, Child.Handle, string)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   local port = tostring(assert(free.address.port))
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
-  assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
+  local sockets = out .. "/person/.local/state/cosmic/srv"
+  assert(Fs.mkdirs(sockets))
+  local options: Child.Options = {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-  }))
+  }
+  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person", "--socket", sockets }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
-    return process, line
+    return process, claude, line
   end
   error("cosmic machine --page ended")
 end
@@ -182,7 +192,7 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  local process, address = computer()
+  local process, claude, address = computer()
   -- A server that answers what it gets.
   local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
   local serving = Poll.spawn(function()
@@ -199,6 +209,7 @@ local function check()
   serving:cancel()
   assert(echo:close())
   assert(process:stop())
+  local _, _ = claude:stop()
 end
 
 --- Quits the app and waits until it has ended. It needs no permission of the person, which AppleScript would.
@@ -272,6 +283,13 @@ local function sandbox()
   print(app)
 end
 
+--- Makes the app of the trial branch, and opens it. If it is open already, the person quits it first.
+local function trial()
+  bundle(TRIAL.app, "1", "", TRIAL.id)
+  run({ "/usr/bin/open", TRIAL.app }, 1)
+  print(TRIAL.app)
+end
+
 local function upload(given: {string: string}): boolean
   local work = assert(Fs.mkdtemp("mac-"))
   local archive = work .. "/cosmic.xcarchive"
@@ -287,12 +305,14 @@ return function(argv: {string}): integer
     Poll.run(check)
   elseif argv[1] == "sandbox" and #argv == 1 then
     sandbox()
+  elseif argv[1] == "trial" and #argv == 1 then
+    trial()
   elseif argv[1] == "upload" and #argv == 1 then
     local given = Testflight.given()
     if given == nil then return 2 end
     return if upload(given) then 0 else 1 end
   else
-    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl check | sandbox | upload\n")
+    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl check | sandbox | trial | upload\n")
     return 2
   end
   return 0

@@ -22,6 +22,7 @@ local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
 local Complete = require("lib.complete")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -120,8 +121,12 @@ end
 
 --- Says how the agent service `name` of the computer gets into this page.
 local function unreached(name: string): string
-  return "This page has no way to the agent service **" .. name .. "**. Run these lines in two terminals of your computer, and open the address that the second one prints:\n\n```\n" ..
-    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_service\").run()'" else "# start " .. name end) .. "\ncosmic machine --page 8100 --socket ~/.local/state/cosmic/srv\n```\n\n"
+  -- An app has its own sign-in to the computer, at this address.
+  local host = Env.get("COMPUTER")
+  local port = if host ~= nil then host:match(":(%d+)$") or "8100" else "8100" end
+  return "This page has no way to the agent service **" .. name .. "**. Run these lines in two terminals of your computer, and " ..
+    (if host ~= nil then "[Sign in](" .. host .. "/sign-in) with the code that the second one prints" else "open the address that the second one prints" end) .. ":\n\n```\n" ..
+    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_service\").run()'" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --socket ~/.local/state/cosmic/srv\n```\n\n"
 end
 
 --- Returns the values of the forms in the transcript as a Markdown list, with a blank line before it, or "" if `event` has none. A block `form` here would be a

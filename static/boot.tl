@@ -174,15 +174,16 @@ if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, 
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
--- The app agents serves these files to all programs. This is only in the page, until the other hosts have the windows as files too.
-if given == nil then
+-- The app agents serves these files to all programs.
+do
   -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
   assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
   assert(Directory.mount("/mnt/agent", Net.unix(assert(Service.socket("agent")))))
   -- The same for the marks on texts (services/marks.tl).
   assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
   -- cmd/try serves the commands of the computer at its socket `cmd`.
-  local commands = Machine.sockets()["cmd"]
+  -- An app signs in to the computer only after this, so it has the name before there is a socket.
+  local commands = Machine.sockets()["cmd"] or (if given ~= nil then "/run/cmd.sock" else nil end)
   if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
   -- Both start after the mounts, so that they and the tools of an agent have them all. They go on after this program became the one of the windows. The page
   -- reads the output of this one, so a service has none.
@@ -199,7 +200,5 @@ local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
-if given == nil then
-  env["ACME_SOCKET"], env["SNARF_SOCKET"], env["SNARF_TEXT_SOCKET"] = assert(Service.socket("acme")), assert(Service.socket("snarf")), assert(Service.socket("snarf-text"))
-end
+env["ACME_SOCKET"], env["SNARF_SOCKET"], env["SNARF_TEXT_SOCKET"] = assert(Service.socket("acme")), assert(Service.socket("snarf")), assert(Service.socket("snarf-text"))
 error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))
