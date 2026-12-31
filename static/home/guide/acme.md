@@ -17,9 +17,9 @@ echo 'move 3' > k3f9a2xq/ctl
 
 ## all windows
 
-- `index` has a line for each window: its id, its place such as `3b`, the number of characters in its text, `clean` or `changed`, the state of its program, and its tag.
+- `index` has a line of JSON for each window: `id`, `name`, `place` such as `3b`, `characters` (the length of its text), `changed` if it has changes that are not saved, `state` and `says` of its program, `ran` (the line that made it) and `tag`. A field with nothing to say is not there. The id comes first, so `grep '"name":"plan.md"' index | cut -d '"' -f 4` prints the id of `plan.md`.
 - `new/` makes a window at your first write to a file there. To list, open or read a file makes nothing. This opens a file: `printf 'name /home/plan.md\nget\n' > new/ctl`. If you keep the file open, a read then gives the id: `exec 3<> new/body; echo hello >&3; read id <&3`.
-- `event` prints a line when a window opens, closes, is saved or becomes the active one. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
+- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
 
 ## one window
 
@@ -53,6 +53,8 @@ The window stays one for a program until its own program ends, or until it close
 
 ## columns and what you see
 
-- `columns/index` has a line for each column, in their order: its name, its most urgent state, and the ids of its windows. `columns/NAME/new/body` makes a window in that column. `echo 'move NAME 1' > columns/ctl` moves the column. The number of a column works too.
-- `screens/main/view` says what you see: the first column in view, the first window in view of each of them, and the active window.
+- `mkdir columns/work` makes a column with the name `work`, at the end. `mv columns/work columns/play` gives it another name, and `rmdir columns/play` removes it, as `Delcol` does. A column that you made with `Newcol` has an id in place of a name. The number of a column, such as `columns/3`, works too.
+- `columns/index` has a line of JSON for each column, in their order: `name`, `state` (the most urgent one of its programs) and `windows` (their ids).
+- `echo hello > columns/work/new/body` makes a window in that column. `mv columns/3/k3f9a2xq columns/work/` moves one there, below the others. `echo 'move work 1' > columns/ctl` moves the column to the first place.
+- `screens/main/view` says what you see, as JSON: `show` (how many columns and windows you want to see), `first` (the first column in view), `top` (the first window in view of each such column) and `active` (the window where you are).
 - `screens/main/ctl` moves the view: `column NAME`, `window ID`, or `show 2 columns 3 windows`. No other file moves it, so a program can fill a column that nobody looks at.

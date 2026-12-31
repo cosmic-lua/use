@@ -50,8 +50,8 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     is(sh(desk, ("echo two >> %s/body; echo name notes.md > %s/ctl; cat %s/body"):format(id, id, id)), "hello\ntwo\n")
     desk:window("notes.md")
     local index = sh(desk, "cat index")
-    assert(index:find("\n" .. id .. " %d%l 10 changed %- notes.md ") ~= nil or index:find("^" .. id .. " %d%l 10 changed %- notes.md ") ~= nil, index)
-    assert(index:find(home .. " 1a", 1, true) ~= nil or index:find(home .. " 1b", 1, true) ~= nil, index)
+    assert(index:find('{"id":"' .. id .. '","name":"notes.md","place":"%d%l","characters":10,"changed":true,"tag":"notes.md ') ~= nil, index)
+    assert(index:find('{"id":"' .. home .. '","name":"home.md","place":"1[ab]"') ~= nil, index)
     is(sh(desk, ("cd %s; echo -n 2 > addr; cat addr; cat xdata; echo -n zwei > data; cat addr; cat body"):format(id)), "#6,#10\ntwo\n#10\nhello\nzwei")
     -- One write of `edit` holds the place and the text.
     is(sh(desk, ("cd %s; printf '/l+/\\nLL' > edit; printf '$\\n!\\n' > edit; cat body; printf '/nope/\\nx' > edit"):format(id)):match("^heLLo\nzwei!\n") or "", "heLLo\nzwei!\n")
@@ -62,7 +62,7 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     assert(sh(desk, "cat index"):find("/home.md", 1, true) == nil)
     sh(desk, "echo list.md > new/tag")
     desk:window("list.md")
-    is(sh(desk, ("cut -d ' ' -f 1,4 %s/ctl"):format(id)), id .. " clean\n")
+    is(sh(desk, ("cut -d '\"' -f 4 %s/ctl; grep -c changed %s/ctl"):format(id, id)), id .. "\n0\n")
     -- The person can undo what a program changed.
     desk:press(id, "Undo")
     reads(desk, id, "heLLo\nzwei")
@@ -151,21 +151,47 @@ local function test_a_window_out_of_view_works_and_the_view_stays()
     local last = desk.column_ids[4]!
     sh(desk, "echo column 1 > screens/main/ctl")
     local view = sh(desk, "cat screens/main/view")
-    is(view:match("^[^\n]*\n[^\n]*\n") or "", "show 2 columns 3 windows\nfirst " .. desk.column_ids[1]! .. "\n")
+    is(view:match("^.-,\"top\"") or "", '{"show":{"columns":2,"windows":3},"first":"' .. desk.column_ids[1]! .. '","top"')
     sh(desk, ("for n in 1 2 3 4 5; do echo $n > columns/%s/new/body; done"):format(last))
     assert(#desk.columns[4]! == 5, desk:picture())
     is(sh(desk, "cat screens/main/view"), view)
-    is(sh(desk, "tail -n 1 columns/index"), last .. " - " .. table.concat(desk.columns[4]!, " ") .. "\n")
+    is(sh(desk, "tail -n 1 columns/index"), '{"name":"' .. last .. '","windows":["' .. table.concat(desk.columns[4]!, '","') .. '"]}\n')
     local id = desk.columns[4]![5]!
     is(sh(desk, ("echo more >> %s/body; echo works > %s/status; tail -n 1 columns/%s/%s/body"):format(id, id, last, id)), "more\n")
-    is(sh(desk, "cut -d ' ' -f 2 columns/index | tail -n 1"), "works\n")
+    is(sh(desk, "cut -d '\"' -f 8 columns/index | tail -n 1"), "works\n")
     is(sh(desk, ("echo move 4 1 > %s/ctl; cat screens/main/view"):format(id)), view)
     is(desk.columns[4]![1]!, id)
     sh(desk, ("echo window %s > screens/main/ctl"):format(desk.columns[4]![5]!))
     is(desk.seen, "3,4")
-    assert(sh(desk, "cat screens/main/view"):find("top " .. last .. " " .. desk.columns[4]![3]!, 1, true) ~= nil)
+    assert(sh(desk, "cat screens/main/view"):find('"' .. last .. '":"' .. desk.columns[4]![3]! .. '"', 1, true) ~= nil)
     sh(desk, ("echo move %s 1 > columns/ctl"):format(last))
     is(desk.column_ids[1]!, last)
+  end)
+end
+
+local function test_columns_are_directories_with_names()
+  Desk.run(function(desk)
+    local view = sh(desk, "cat screens/main/view")
+    sh(desk, "mkdir columns/work; echo one > columns/work/new/body; echo two > columns/work/new/body")
+    local n = #desk.columns
+    local work = desk.columns[n]!
+    assert(#work == 2, desk:picture())
+    is(sh(desk, "tail -n 1 columns/index"), '{"name":"work","windows":["' .. table.concat(work, '","') .. '"]}\n')
+    -- The person still sees the same column first.
+    is(assert(sh(desk, "cat screens/main/view"):match('"first":"%w+"')), assert(view:match('"first":"%w+"')))
+    -- A window moves with `mv`, and keeps its id.
+    local home = desk:window("home.md").id
+    assert(sh(desk, ("mv columns/1/%s columns/work/; ls columns/work"):format(home)):find(home, 1, true) ~= nil)
+    is(desk.columns[n]![3]!, home)
+    local moved = sh(desk, ("mv columns/1/%s columns/work/; ls columns/work; cat columns/index"):format(home))
+    assert(moved:find(home, 1, true) ~= nil and #desk.columns[n]! == 3, moved)
+    is(sh(desk, "mv columns/work columns/play; ls -d columns/play; echo 'move play 1' > columns/ctl; head -n 1 columns/index | cut -d '\"' -f 4"), "columns/play\nplay\n")
+    -- A name that is a number or a file here would mean something else.
+    assert(sh(desk, "mkdir columns/7"):find("begins with a letter", 1, true) ~= nil)
+    assert(sh(desk, "mkdir columns/play"):find("exists", 1, true) ~= nil)
+    -- As with `Delcol`, the windows go to the column beside it.
+    is(sh(desk, "rmdir columns/play; ls columns | grep play; ls columns/1 | wc -l"), "4\n")
+    assert(desk:has(home) ~= nil and #desk.columns == n - 1, desk:picture())
   end)
 end
 
@@ -227,7 +253,7 @@ local function test_a_text_reaches_each_kind_of_window_whole()
 head -c 50000 /dev/zero | tr '\0' x | sed 's/x/€/g' > ~/long.txt
 wc -c < ~/long.txt
 cat ~/long.txt > new/body
-for id in $(cut -d ' ' -f 1 index); do cat $id/body | cmp -s - ~/long.txt && echo same; done]]), "150000\nsame\n")
+for id in $(cut -d '"' -f 4 index); do cat $id/body | cmp -s - ~/long.txt && echo same; done]]), "150000\nsame\n")
   end, { files = { ["answers.sh"] = ANSWERS } })
 end
 
@@ -242,7 +268,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")
     is(sh(desk, "echo on"), "on\n")
-    is(sh(desk, "echo name x.md > new/ctl; cut -d ' ' -f 6- index | grep x.md"), "x.md Get Del Undo Redo Put | \n")
+    is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
     is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
   end)
@@ -274,10 +300,10 @@ local function test_the_event_file_tells_what_opens_and_closes()
     desk:line("home.md", "sh logs.sh")
     desk:text("+sh", "ready")
     -- The first line is about this window itself.
-    desk:text("+sh", " new +sh\n")
+    desk:text("+sh", '"op":"new","name":"+sh"}\n')
     local id = sh(desk, "exec 3<> new/ctl; echo name x.md >&3; cat <&3"):gsub("\n", "")
-    desk:text("+sh", id .. " new ")
+    desk:text("+sh", '{"id":"' .. id .. '","op":"new"')
     sh(desk, ("echo del > %s/ctl"):format(id))
-    desk:text("+sh", id .. " del ")
+    desk:text("+sh", '{"id":"' .. id .. '","op":"del","name":"x.md"}')
   end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
 end

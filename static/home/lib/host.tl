@@ -203,6 +203,8 @@ local record Host
   end
   record Column
     id: string
+    --- The name that a program gave it (lib/acme.tl).
+    name?: string
     --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
