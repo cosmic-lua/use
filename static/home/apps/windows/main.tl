@@ -343,7 +343,7 @@ local record Going
   mut dropped: function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
   --- Gives the window before `window`, or the column before a column, the size `size`. Both keep their space.
   mut divided: function(part: Part, size: number): (true) | (nil, Failure)
-  mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
+  mut swaps: function(column: Part, name: string): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
@@ -367,7 +367,7 @@ local record Going
   mut signs: function()
   mut signed: string
   --- Moves the view by `by` columns.
-  mut turn: function(by: integer): (true) | (nil, Failure)
+  mut turn: function(words: string): (true) | (nil, Failure)
   --- Brings a column, or the column of a window, into view.
   mut bring: function(id: string)
   --- The speech in progress.
@@ -461,7 +461,7 @@ local going: Going = {
   end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
-  end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
+  end, turn = function(_: string): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
   end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}
     return {}
@@ -476,7 +476,7 @@ local going: Going = {
   dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure)
     return true
   end,
-  swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
+  swaps = function(_: Part, _: string): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
   end, strip = function() end, reported = function(_: Part, _: {string})
@@ -1333,11 +1333,6 @@ going.last_in = function(column: Part): Part?
   return last
 end
 
-going.turn = function(by: integer): (true) | (nil, Failure)
-  if going.view:turn(by) then going.shows() end
-  return true
-end
-
 going.bring = function(id: string)
   for i, column in ipairs(columns) do
     local its, moved = column.id == id, false
@@ -1360,6 +1355,17 @@ local function index_of_part(all: {Part}, part: Part): integer
     if one == part then return i end
   end
   return 0
+end
+
+going.turn = function(words: string): (true) | (nil, Failure)
+  local by, id = words:match("^(%-?%d+)%s*(%w*)$")
+  if by == nil or id == nil then
+    return nil, Failure.new("turn: write how many columns, such as turn 1 or turn -1")
+  end
+  local from = parts[id]
+  local seen = if from ~= nil and from.windows ~= nil then index_of_part(columns, from) - going.view:at() else 0 end
+  if going.view:turn(seen + (math.tointeger(tonumber(by)) or 0)) then going.shows() end
+  return true
 end
 
 --- Returns the windows of `column` that are in view. The others are only letters in a bar.
@@ -1477,14 +1483,15 @@ going.puts = function(all: mut {Part}, at: integer, one: Part)
 end
 
 --- Exchanges `column` and the column with the number `n`.
-going.swaps = function(column: Part, n?: integer): (true) | (nil, Failure)
-  local other = if n ~= nil then columns[n] else nil end
-  if n == nil or other == nil then
+going.swaps = function(column: Part, name: string): (true) | (nil, Failure)
+  local other = going.column(name)
+  if other == nil then
     return nil, Failure.new("Swap: write the number of a column that is there, such as Swap 1")
   end
   local here = index_of_part(columns, column)
+  local there = index_of_part(columns, other)
   going.puts(columns, here, other)
-  going.puts(columns, n, column)
+  going.puts(columns, there, column)
   laid()
   return true
 end
@@ -3860,7 +3867,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local spot = Lines.spot(rest)
     local n, at = spot.column, spot.at
     local from = column_of(window)
-    if n ~= nil and at == nil then return going.swaps(from, n) end
+    if at == nil and (n ~= nil or going.column(rest) ~= nil) then return going.swaps(from, rest) end
     local to = if n ~= nil then columns[n] else from end
     local other = if to ~= nil and at ~= nil then to.windows![at] else nil end
     if other == nil then
@@ -4034,8 +4041,7 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     return open(column, rest)
   end,
   swap = function(column: Part, rest: string): (true) | (nil, Failure)
-    local spot = Lines.spot(rest)
-    return going.swaps(column, if spot.at == nil then spot.column else nil end)
+    return going.swaps(column, rest)
   end,
   sort = function(column: Part): (true) | (nil, Failure)
     table.sort(assert(column.windows), function(a: Part, b: Part): boolean
@@ -4588,21 +4594,27 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "go" then return going.steps(math.tointeger(tonumber(rest)) or 0) end
     if word == "new" then return begin(active_column(), rest) end
     if word == "left" or word == "right" then
-      return going.turn(if word == "left" then -1 else 1 end)
+      return going.turn(if word == "left" then "-1" else "1" end)
     end
-    if word == "turn" then return going.turn(math.tointeger(tonumber(rest)) or 0) end
+    -- `turn 1 ID` goes to the column after the one with this id, which a person saw as the first one: a program can have moved the view since then.
+    if word == "turn" then return going.turn(rest) end
     if word == "back" then
       if trail[going.step] ~= nil then tell({ kind = "back" }) end
       return going.steps(-1)
     end
     if word == "column" or word == "columns" or word == "windows" then
-      local n = math.tointeger(tonumber(rest))
-      if n == nil or n < 1 or (word == "column" and n > #columns) then
-        return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as " .. word .. " 3" end))
+      if word ~= "column" then
+        local n = math.tointeger(tonumber(rest))
+        if n == nil or n < 1 then
+          return nil, Failure.new(word .. ": write a number, such as " .. word .. " 3")
+        end
+        return Settings.set("page", word, n)
       end
-      if word ~= "column" then return Settings.set("page", word, n) end
       -- The person goes to the window where they were last in that column.
-      local column = columns[n]!
+      local column = going.column(rest)
+      if column == nil then
+        return nil, Failure.new("column: write a number from 1 to " .. tostring(#columns) .. ", or the name of a column")
+      end
       local last = going.last_in(column)
       if last ~= nil then
         tell({ kind = "focus", id = last.id })

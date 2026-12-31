@@ -213,6 +213,43 @@ local function sees(desk: Desk, numbers: string)
   end)
 end
 
+--- An act of the person names the column that they saw, so it is right also if a program has moved the columns or the view in the meantime.
+local function test_an_act_names_its_column()
+  Desk.run(function(desk)
+    for n = 2, 5 do
+      desk:line("home.md", "New " .. tostring(n) .. ".txt")
+      desk:window(tostring(n) .. ".txt")
+      desk:line(tostring(n) .. ".txt", "Move " .. tostring(n))
+    end
+    desk:write("page/ctl", "column 1")
+    sees(desk, "1,2")
+    local ids: mut {string} = {}
+    for _, id in ipairs(desk.column_ids) do
+      ids[#ids + 1] = id
+    end
+    -- The person sees the columns 1 and 2. A program brings 3 and 4 into view, and then a swipe to the next column arrives.
+    desk:line("home.md", "echo column 4 > /mnt/acme/screens/main/ctl")
+    sees(desk, "3,4")
+    desk:write("page/ctl", "turn 1 " .. ids[1]!)
+    sees(desk, "2,3")
+    -- A program moves the last column to the front. The number that the person presses is that of the column 3 before.
+    desk:line("home.md", "echo move 5 1 > /mnt/acme/columns/ctl")
+    desk:wait("the column at the front", function(): true?
+      return if desk.column_ids[1] == ids[5] then true else nil end
+    end)
+    desk:write("page/ctl", "column " .. ids[4]!)
+    sees(desk, "4,5")
+    desk:ctl("2.txt", "move " .. ids[3]!)
+    desk:wait("the window in the third column", function(): true?
+      return if table.concat(desk.columns[4]!, " ") == desk:id_of("3.txt") .. " " .. desk:id_of("2.txt") then true else nil end
+    end)
+    desk:write(ids[3]! .. "/ctl", "swap " .. ids[1]!)
+    desk:wait("the two columns with their places changed", function(): true?
+      return if desk.column_ids[2] == ids[3] and desk.column_ids[4] == ids[1] then true else nil end
+    end)
+  end)
+end
+
 local function test_the_program_holds_the_view()
   Desk.run(function(desk)
     for _, name in ipairs({ "a.txt", "b.txt" }) do

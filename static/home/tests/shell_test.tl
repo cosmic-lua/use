@@ -420,7 +420,7 @@ local function test_the_words_that_need_the_page_are_apps_too()
     desk:heard("focus", function(said): boolean return said.id == desk:window("home.md").id end)
     desk:heard("talk", function(said): boolean return said.id == id end)
     desk:types("+win", "Column 9 || echo no\n")
-    desk:text("+win", "write a number from 1 to 2\nno\n")
+    desk:text("+win", "write a number from 1 to 2, or the name of a column\nno\n")
     -- A person's own version comes first. The page knows it, so its key and a press on it come to the program too.
     desk:line("home.md", [[mkdir -p apps/Next; printf 'print("my own next")\n' > apps/Next/main.tl]])
     desk:heard("shortcuts", function(said): boolean
