@@ -599,7 +599,9 @@ function Files.acme_page(): Acme.Page
     append = function(id: string, text: string): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
         if window.input == true then
-          if String.trim(text) ~= "" then Edits.console_gives(window, (text:gsub("\n+$", ""))) end
+          if String.trim(text) ~= "" then
+            Edits.console_gives(window, (text:gsub("\n+$", "")), nil, false)
+          end
           return true
         end
         if window.cons ~= nil then
@@ -751,6 +753,7 @@ function Files.acme_page(): Acme.Page
         for i, one in ipairs(window.followers) do
           if one == queue then
             table.remove(window.followers, i)
+            window.deaf = math.min(window.deaf or 0, #window.followers)
             break
           end
         end

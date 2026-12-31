@@ -103,7 +103,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `line WORDS` shows words after the bar. They do not run.
 - `hide` takes the window of a running program off the page, and `show` returns it.
 - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
-- `stops` tells the page that the program handles `Stop` itself, as an event.
+- `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
 - `hidden HOST BEGINS WORDS` shows [a field for a key](12-connections.md).
 - `talk` starts to listen, and `hush` stops. `level 0.2 0.7` moves the sound wave in the tag: a level is between 0 and 1, and four levels make a dot.
 - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.

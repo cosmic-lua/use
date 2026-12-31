@@ -291,7 +291,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
+    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
   end)
 end
 

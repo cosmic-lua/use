@@ -8,7 +8,6 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
-local Json = require("cosmic.json")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -115,9 +114,10 @@ function Shell.run(line: string): integer
     local guard = assert(Signal.guard())
     -- The next line that the person types starts the shell again if it has ended.
     if asks then assert(Win.write(own .. "/consctl", "keepon")) end
-    assert(Win.write(own .. "/ctl", "stops\ncursor"))
     -- The person can type ahead from now on.
     local typed, events = assert(Fs.open_read(Win.AT .. "/" .. own .. "/cons")), Win.events()
+    -- A press does what it does without a program: it can be a line for this shell.
+    assert(Win.write(own .. "/ctl", "stops only\ncursor"))
     local argv = if asks then { assert(Proc.executable()), "sh", "-i" } else { assert(Proc.executable()), "sh", "-c", (env["COMMANDS"] or "") .. line } end
     local shell = assert(Child.start(argv, { env = env, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER }))
     local input, output = assert(shell.stdin_stream), assert(shell.stdout_stream)
@@ -152,9 +152,6 @@ function Shell.run(line: string): integer
       for event in events do
         if event["kind"] == "stop" then
           stops()
-        elseif event["kind"] == "press" then
-          -- The window does what a press does without a program: it can be a line for this shell.
-          local _, _ = Win.write(own .. "/event", assert(Json.encode(event)) .. "\n")
         end
       end
       ends()

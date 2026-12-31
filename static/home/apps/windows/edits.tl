@@ -21,7 +21,6 @@ local Proc = require("cosmic.proc")
 local Shown = require("lib.shown")
 local Start = require("apps.windows.start")
 local Stream = require("cosmic.stream")
-local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
 local Updates = require("lib.updates")
@@ -607,19 +606,12 @@ function Edits.wake(window: Part, event: {string: Json.Value})
   if window.running == nil then Start.shell(window, window.ran or "", nil, nil, nil, true) end
 end
 
---- Tells the program of a window to stop its work for the text that comes next. One that does not work gets only the text: it could take that first, and
---- would then stop the work on it.
-local function interrupts(window: Part)
-  local first = State.first(window.records or {})
-  if window.running ~= nil and first ~= nil and first.state == "working" then
-    local _ = Start.happened(window, { kind = "now" })
-  end
-end
-
 --- Gives a text to a program that reads `cons` in raw mode, and starts it again if it has ended. The first line of a text from the window `from` says so.
-function Edits.console_gives(window: Part, text: string, from?: Part)
+--- If `now` is true, the program stops its work for the text. The event has the text too, because the program can have taken that first, and must then go on.
+function Edits.console_gives(window: Part, text: string, from: Part?, now: boolean)
   local head = if from ~= nil and from ~= window then ("From %s (window %s):\n"):format(Start.called_by(from, window.id), from.id) else "" end
   local said = head .. String.as_utf8(text)
+  if now then Start.happened(window, { kind = "now", text = said }) end
   Model.console_raw(window):put(if String.ends_with(said, "\n") then said else said .. "\n" end)
   Model.console_wakes(window)
 end
@@ -886,10 +878,9 @@ going.says = function(window: Part, now: boolean): (true) | (nil, Failure)
   local text = String.trim(window.draft or "")
   if window.input ~= true or text == "" then return true end
   window.draft = nil
-  if now then interrupts(window) end
   Edits.spoken = window.id
   going.spoke = Clock.monotonic_ns()
-  Edits.console_gives(window, text)
+  Edits.console_gives(window, text, nil, now)
   Model.changed({ kind = "draft", id = window.id, text = "" })
   Model.tell({ kind = "latest", id = window.id })
   return true
@@ -935,10 +926,8 @@ function Edits.send(from: Part, now: boolean): (true) | (nil, Failure)
     from.selected = nil
     Model.tell({ kind = "select", id = from.id, from = Lines.units(from.body, at - 1), to = Lines.units(from.body, at - 1) })
   end
-  -- The program first stops what it does.
-  if now then interrupts(to) end
   if takes then Edits.set_line(from, "") end
-  Edits.console_gives(to, text)
+  Edits.console_gives(to, text, nil, now)
   Model.tell({ kind = "latest", id = to.id })
   return true
 end

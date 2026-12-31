@@ -382,8 +382,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     Start.happened(window, { kind = "typed", text = rest })
     return true
   end,
-  stops = function(window: Part): (true) | (nil, Failure)
+  stops = function(window: Part, rest: string): (true) | (nil, Failure)
+    if rest ~= "" and rest ~= "only" then
+      return nil, Failure.new("stops: write `stops`, or `stops only` if the program handles no presses")
+    end
     window.stops = true
+    if rest == "only" then window.deaf = math.min((window.deaf or 0) + 1, #window.followers) end
     return true
   end,
   -- `say` sends the program what is in the field of the window, and `say now` interrupts it for that.
@@ -935,12 +939,12 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       if pressed and Model.by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if (part.console == nil or #part.followers > 0) and going.returns ~= true and (not ours or (input and not pressed)) then
+      if (part.console == nil or #part.followers > (part.deaf or 0)) and going.returns ~= true and (not ours or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = false
         if input and not pressed then
-          Edits.console_gives(part, rest)
+          Edits.console_gives(part, rest, nil, false)
           heard = true
         else
           heard = Start.happened(part, event)

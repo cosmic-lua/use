@@ -165,6 +165,8 @@ local bell: Channel.Queue<boolean>? = nil
 local for_person = false
 --- Whether the model is working.
 local works = false
+--- The last text that the model received, and when.
+local taken, taken_at = "", 0
 
 --- Adds an event for the agent.
 local function put(event: Event, kind: Inbox.Kind)
@@ -442,6 +444,7 @@ end
 local function heard(event: {string: Json.Value}): string
   flush()
   local words = word(event, "text")
+  taken, taken_at = words, Clock.monotonic_ns()
   local name, _, message = Win.sender(words)
   if name ~= nil then
     quoted("[" .. name .. "](<" .. (if name:sub(1, 1) == "+" then "~/" .. name else name end) .. ">): " .. message)
@@ -749,8 +752,9 @@ local function serve()
         if not works then Proc.exit(130) end
         inbox:stop()
       elseif event["kind"] == "now" then
-        -- The text that the person sent with `Now` comes after this, or came just before it.
-        if works then inbox:stop() end
+        -- The text of `Now` comes by another file. If the model has just received it, it already works on it.
+        local has = taken == word(event, "text") and Clock.monotonic_ns() - taken_at < Clock.seconds(2)
+        if works and not has then inbox:stop() end
       elseif event["kind"] == "press" or event["kind"] == "typed" then
         enters(event)
       end

@@ -187,6 +187,8 @@ local record Part
   mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
+  --- How many of the followers handle only `Stop`, and no presses.
+  mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.
   mut colored?: boolean
   mut coloring?: boolean
