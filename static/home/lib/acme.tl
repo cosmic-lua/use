@@ -368,6 +368,10 @@ local class Files
         if column == nil then return nil, Failure.new(from .. ": this is no column") end
         local ok, why = self:names(name)
         if ok == nil then return nil, why end
+        local other = self:column(name)
+        if other ~= nil and other.id ~= column.id then
+          return nil, Failure.new(name .. ": there is a column with this name")
+        end
         return page.control(column.id, "name " .. name)
       end,
     }
@@ -401,7 +405,7 @@ local class Files
       if id == nil or act == nil then
         return nil, Failure.new("do: write the id of a window or page, and a line of ctl, such as do page newcol")
       end
-      local column = self:column(id)
+      local column = if id ~= "page" then self:column(id) else nil end
       return self.page.act(if column ~= nil then column.id elseif id ~= "page" then id else nil end, act)
     end
     if word == "column" then

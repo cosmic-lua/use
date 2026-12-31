@@ -35,7 +35,9 @@ function Builds.make(ui: string, to: string, more?: {string})
   local words: mut {string} = { assert(Proc.executable()), "compile", "--pack", assert(Fs.absolute(Fs.dirname(to))) .. "/" .. Fs.basename(to), work .. "/boot/main.tl", work .. "/home/main.tl" }
   for _, app in ipairs(APPS) do
     local home = work .. "/home/apps/" .. app
-    copied(ui .. "/home/apps/" .. app .. "/main.tl", home .. "/main.tl")
+    for _, name in ipairs((assert(Fs.list(ui .. "/home/apps/" .. app)))) do
+      copied(ui .. "/home/apps/" .. app .. "/" .. name, home .. "/" .. name)
+    end
     words[#words + 1] = home .. "/main.tl"
   end
   for _, path in ipairs(more or {}) do

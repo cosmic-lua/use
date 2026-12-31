@@ -250,10 +250,9 @@ local function test_the_rest_of_a_long_text()
   local text = table.concat(all, "\n\n")
   local start = text:sub(1, 16280):match("^.*\n\n") or ""
   Desk.run(function(desk)
-    desk:line("home.md", "plumb long.md")
+    desk:line("home.md", "plumb long.md; cat /mnt/acme/$(grep 'name\":\"long.md' /mnt/acme/index | sed 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/')/values")
+    desk:text("+plumb", "hello")
     local id = desk:window("long.md").id
-    desk:line("home.md", "cat /mnt/acme/" .. id .. "/values")
-    desk:text("+cat", "hello")
     desk:write(id .. "/where", '{"top":9000}')
     desk:line("long.md", "Del")
     desk:line("home.md", "plumb long.md")
@@ -298,11 +297,11 @@ local function test_the_rendered_text_keeps_the_colors()
       assert(desk.said[i]!.kind ~= "colors" or desk.said[i]!.id ~= id, "the same colors came again")
     end
     before = #desk.said
-    desk:line("home.md", "printf '# two\\n' > /mnt/acme/" .. id .. "/body")
+    desk:line("home.md", ("echo '# two' > /mnt/acme/%s/body"):format(id))
     colored(id, before)
     -- The page moves its colors with a change, so the first text needs them again.
     before = #desk.said
-    desk:line("home.md", "printf '# one\\n' > /mnt/acme/" .. id .. "/body")
+    desk:line("home.md", ("echo '# one' > /mnt/acme/%s/body"):format(id))
     colored(id, before)
     -- The person cuts the text and puts it back, faster than the program colors it.
     before = #desk.said

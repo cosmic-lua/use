@@ -197,6 +197,12 @@ local function test_columns_are_directories_with_names()
     -- A name that is a number or a file here would mean something else.
     assert(sh(desk, "mkdir columns/7"):find("begins with a letter", 1, true) ~= nil)
     assert(sh(desk, "mkdir columns/play"):find("exists", 1, true) ~= nil)
+    assert(sh(desk, "mkdir columns/other; mv -T columns/play columns/other"):find("there is a column with this name", 1, true) ~= nil)
+    sh(desk, "rmdir columns/other")
+    -- A column with the name `page` takes nothing that is for the page.
+    sh(desk, "mkdir columns/page; echo 'do page newcol' > screens/main/ctl; rmdir columns/page")
+    assert(#desk.columns == n + 1, desk:picture())
+    sh(desk, "rmdir columns/" .. tostring(n + 1))
     -- As with `Delcol`, the windows go to the column beside it.
     is(sh(desk, "rmdir columns/play; ls columns | grep play; ls columns/1 | wc -l"), "4\n")
     assert(desk:has(home) ~= nil and #desk.columns == n - 1, desk:picture())
@@ -262,6 +268,16 @@ for id in $(cut -d '"' -f 4 index); do cat $id/body | cmp -s - ~/long.txt && ech
   end, { files = { ["answers.sh"] = ANSWERS } })
 end
 
+--- A window with `rawon` has no output point, and `rawoff` ends the read that waits.
+local function test_rawoff_ends_the_read()
+  Desk.run(function(desk)
+    desk:put("raw.sh", "cd /mnt/acme/$winid; echo rawon > consctl; echo '#0' > outpoint; (sleep 0.3; echo rawoff > consctl) & cat cons; echo ended\n")
+    desk:line("home.md", "sh raw.sh")
+    desk:text("+sh", "no output point")
+    desk:text("+sh", "ended")
+  end)
+end
+
 local function test_a_file_window_is_a_file_again_after_the_last_read()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
@@ -275,7 +291,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
+    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
   end)
 end
 

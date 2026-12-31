@@ -383,6 +383,8 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:type("+Plan", "sleep please")
     desk:ctl("+Plan", "send")
     desk:text("+OpenRouter", "sleep 60")
+    -- The state can come from a line that the model runs, so it does not say whether the model works.
+    desk:write("+OpenRouter/status", "done Built")
     desk:type("+Plan", "do this now")
     desk:ctl("+Plan", "now")
     hears("do this now")

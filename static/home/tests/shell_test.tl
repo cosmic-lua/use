@@ -92,6 +92,34 @@ local function test_enter_runs_the_line_at_the_cursor()
   end)
 end
 
+--- A press on a word is a line for the shell, as without a program that follows the events of the window. A line that the shell passes on keeps a sign
+--- that is not its own prompt.
+local function test_a_press_runs_in_the_shell()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:press("+win", "echo pressed")
+    reads(desk, "+win", "$ echo pressed\npressed\n$ ")
+    desk:line("home.md", "win cat")
+    desk:window("+win2")
+    desk:types("+win2", "> quoted\n")
+    reads(desk, "+win2", "> quoted\n> quoted\n")
+    desk:select("+win2", "quoted")
+    desk:ctl("+win2", 'enter {"body":true}')
+    reads(desk, "+win2", "> quoted\n> quoted\n> quoted\n> quoted\n")
+    -- A program in the shell that follows the events gets the press, and the shell does not.
+    desk:put("one.sh", "exec 3< /mnt/acme/$winid/event; echo ready; read -r e <&3; echo got; exec 3<&-\n")
+    desk:types("+win", "sh one.sh\n")
+    desk:text("+win", "ready")
+    desk:press("+win", "echo two")
+    reads(desk, "+win", "$ echo pressed\npressed\n$ sh one.sh\nready\ngot\n$ ")
+    desk:press("+win", "echo three")
+    reads(desk, "+win", "$ echo pressed\npressed\n$ sh one.sh\nready\ngot\n$ echo three\nthree\n$ ")
+    -- The end of an output can be a part of a letter.
+    desk:line("home.md", "win printf 'abc\\303'")
+    desk:text("+win3", "abc\u{FFFD}")
+  end)
+end
+
 local function test_stop_ends_the_command_and_not_the_shell()
   Desk.run(function(desk)
     shell(desk)
