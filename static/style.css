@@ -59,6 +59,8 @@ body { user-select: none; -webkit-user-select: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* Asks for a press before a program uses the clipboard (snarf.js). */
+.snarf { margin: 0; border: 0; background: none; color: var(--link); cursor: pointer; }
 /* The tag has the words of a comment. */
 .asking > .line::after { content: 'comment'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* The sound wave of a window that listens (talk.js). Its dots are in the free space above the words of the tag. */

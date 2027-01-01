@@ -56,6 +56,7 @@ local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Served = require("lib.served")
 local Start = require("apps.windows.start")
@@ -332,6 +333,10 @@ Poll.run(function()
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
   local served, unserved = Served.mount()
+  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+    Start.trouble(Layout.active_column(), text)
+  end)
+  going.snarf = snarfed
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -353,6 +358,9 @@ Poll.run(function()
     Start.trouble(Layout.in_view(#columns), Acme.AT .. ": " .. tostring(unfiled))
   end
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
+  if snarfed == nil then
+    Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
+  end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
   Model.tell({ kind = "ready" })
@@ -552,6 +560,7 @@ Poll.run(function()
   end
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
+  if going.snarf ~= nil then going.snarf!.close() end
   pipes:cancel()
   for _, task in ipairs(serving) do
     task:cancel()
