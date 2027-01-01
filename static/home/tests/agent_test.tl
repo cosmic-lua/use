@@ -689,6 +689,17 @@ local function test_an_agent_asks_for_a_model_and_a_key()
   end)
 end
 
+--- The computer names the service, and its program does not run.
+local function test_a_service_that_is_not_started()
+  Poll.run(function()
+    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(assert(Fs.mkdtemp("sockets-")) .. "/claude.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "Claude opus")
+      desk:text("+Claude", "no way to the agent service **claude**")
+    end)
+  end)
+end
+
 --- An agent service of the computer answers in the same window, and a second window shows the same conversation.
 local function test_a_service_of_the_computer()
   Poll.run(function()
@@ -701,6 +712,7 @@ local function test_a_service_of_the_computer()
       return turn:reply("heard " .. turn.text:upper())
     end, tools = { "machine" } }, sockets .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "Agent")
       desk:text("+Agent", "Claude Code of your computer")
@@ -722,7 +734,7 @@ local function test_a_service_of_the_computer()
       -- A conversation stays with its service.
       desk:line("+Claude", "Model sonnet")
       desk:text("+Claude", "begin a new one for sonnet")
-    end, { env = { COSMIC_SOCKETS = sockets } })
+    end)
   end)
 end
 
@@ -847,6 +859,7 @@ local function test_the_first_call_of_an_agent_elsewhere()
       return turn:reply(tostring(listed:find("output_bytes 65536", 1, true) ~= nil) .. runs('print(require("lib.window").sh("echo [$winid $agentid]; pwd"))'))
     end, tools = { "machine" } }, sockets .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "practice/plan.md")
       desk:line("practice/plan.md", "Claude opus")
@@ -854,7 +867,7 @@ local function test_the_first_call_of_an_agent_elsewhere()
       desk:text("practice/+Claude", "practice\\n")
       desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
       desk:text("practice/+Claude", "true{")
-    end, { env = { COSMIC_SOCKETS = sockets } })
+    end)
   end)
 end
 
