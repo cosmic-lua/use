@@ -116,7 +116,7 @@ onmessage = async ({data}) => {
   if (data.key) return given.resolve(data.key);
   if (data.path === 'page/came') newer = true;
   // The window program stores its state when its screen is gone, and then the machine ends.
-  if (data.lock) { locking = data.lock; measures.flush(); return request({id: screen, eof: true}); }
+  if (data.lock) { locking = data.lock; measures.flush(); return screen ? request({id: screen, eof: true}) : host.stdin.end(); }
   // The key stays here. The program receives only its name.
   if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({kind: 'status', id, html: 'The browser could not store this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
   ask(data);
