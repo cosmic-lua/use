@@ -15,7 +15,7 @@
 ---
 --- This program also runs the agent of the conversation (lib/loops.tl). If two windows show one, the first one runs it.
 ---
---- `Model`, `Effort` and `Key` in the tag ask for another one. `Comments` gives the open comments on the windows to the agent, and `Comments practice/`
+--- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
 local Channel = require("cosmic.channel")
@@ -578,7 +578,7 @@ Poll.run(function()
   local function hears(text: string)
     if text == "" then return end
     if Win.sender(text) == nil then
-      local where = text:match("^Comments%s+(%S+)$") or if text == "Comments" then "" else nil end
+      local where = text:match("^Work%s+(%S+)$") or if text == "Work" then "" else nil end
       if (where ~= nil and comments(where)) or sets(text) then return end
     end
     asked(text)

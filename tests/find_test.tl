@@ -33,7 +33,7 @@ local function test_find_in_a_window()
     it:press("Escape")
     it:is("Escape", "[its.after('c.md'), its.status('c.md'), document.activeElement.className]", { "", "", "body" })
     -- In the source, from the cursor on.
-    it:command("c.md", "Edit")
+    it:command("c.md", "Source")
     it:is("the source", "its.window('c.md').querySelector('.body').hidden", true)
     it:js("(it => { it.focus(); it.setSelectionRange(20, 20); })(its.field('c.md'))")
     seek(it, "cat", "2 of 4", { "cat", "Cat", "cat", "cat" })
