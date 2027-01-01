@@ -2,7 +2,9 @@
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
+local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Watch = require("cosmic.watch")
 
@@ -22,6 +24,36 @@ Own.CAME = Env.get("CAME") or "/use"
 Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
+
+--- Returns the contents of [`Own.KEYS`], by company. It is empty if there is no such file. Returns nil and why if the file cannot be read.
+function Own.keys(): (mut {string: string}) | (nil, Failure)
+  local out: mut {string: string} = {}
+  local status, why = Fs.status(Own.KEYS)
+  if status == nil then return nil, why end
+  if not status.exists then return out end
+  local text, unread = Fs.read(Own.KEYS)
+  if text == nil then return nil, unread end
+  local held, bad = Json.decode_object(text)
+  if held == nil then return nil, Failure.within(bad, Own.KEYS) end
+  for company, key in pairs(held) do
+    if key is string and key ~= "" then out[company] = key end
+  end
+  return out
+end
+
+--- Writes `key` for `company` to [`Own.KEYS`], or removes what is there if `key` is nil. Returns nil and why if the file cannot be changed.
+function Own.keep(company: string, key?: string): (true) | (nil, Failure)
+  local keys, why = Own.keys()
+  if keys == nil then return nil, why end
+  if key ~= nil then keys[company] = key else keys[company] = nil end
+  local rows: mut {string: Json.Value} = {}
+  for its, held in pairs(keys) do
+    rows[its] = held
+  end
+  local text, bad = Json.encode(rows)
+  if text == nil then return nil, bad end
+  return Fs.save(Own.KEYS, text .. "\n")
+end
 
 --- Returns the path of the file `name`: the person's version, or the original if the person deleted theirs or `PLAIN=1` is set.
 function Own.path(name: string): string

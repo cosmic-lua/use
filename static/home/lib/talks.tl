@@ -70,12 +70,7 @@ end
 --- Returns what the API of `company` needs for the model `name`, with the person's key. Returns nil and why if it cannot answer, and whether only the key
 --- is missing.
 function Talks.backend(company: string, name: string): (Choice.Backend) | (nil, Failure, boolean)
-  -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
-  if Fs.stat(Own.KEYS) ~= nil then
-    local fits, unfit = Fs.chmod(Own.KEYS, 0x180)
-    if fits == nil then return nil, unfit, false end
-  end
-  local keys, unread = Keys.read(Own.KEYS)
+  local keys, unread = Own.keys()
   if keys == nil then return nil, unread, false end
   return Choice.backend(function(variable: string): string?
     return if variable == Keys.VARIABLES[company] then keys[company] else Env.get(variable) end
