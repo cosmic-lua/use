@@ -320,9 +320,13 @@ local function test_a_rule_starts_a_program()
     assert(desk:file("made") == nil)
     -- The program that ended is started again for the next text.
     desk:line("home.md", "plumb one.txt")
-    desk:text("+Once", "one.txt")
-    desk:line("home.md", "sleep 0.3; plumb two.txt")
-    desk:text("+Once", "two.txt")
+    desk:wait("the first run", function(): true?
+      return if (desk:file("seen") or ""):find("one.txt", 1, true) ~= nil then true else nil end
+    end)
+    desk:line("home.md", "plumb two.txt")
+    desk:wait("the second run", function(): true?
+      return if (desk:file("seen") or ""):find("two.txt", 1, true) ~= nil then true else nil end
+    end)
   end, { files = {
     ["one.txt"] = "1", ["two.txt"] = "2", ["pic.png"] = "a", ["pic2.png"] = "b",
     ["plumbing.tl"] = [[local p: T = {
@@ -331,11 +335,17 @@ local function test_a_rule_starts_a_program()
       { match = "say-(.*)", start = { "Say", "(%1)" } },
     } return p]],
     ["apps/Once/main.tl"] = [[
+local Fs = require("cosmic.fs")
+local Own = require("lib.own")
 local Stream = require("cosmic.stream")
-for line in Stream.lines(assert(Stream.open("/mnt/plumb/once"))):each() do
-  print(line)
+local port = assert(Stream.open("/mnt/plumb/once"))
+local seen = ""
+for line in Stream.lines(port):each() do
+  seen = line
   break
 end
+assert(port:close())
+assert(Fs.write(Own.HOME .. "/seen", seen))
 ]],
     ["apps/Say/main.tl"] = "print(arg[1])\n",
     ["apps/Seer/main.tl"] = [[
@@ -363,11 +373,13 @@ local function test_rules_by_window_and_folder()
     opens("b.md", "plumb '#12'", "https://github.com/cosmic-lua/cosmic/pull/12")
     -- A change of a file that is taken in counts at once.
     opens("b.md", "sed -i s/other/new/ work.tl; plumb x-4", "https://a.example/new/4")
-    desk:line("home.md", "echo 'local w = require(\"plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules")
+    desk:line("home.md", table.concat({
+      "echo 'local w = require(\"plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules",
+      "echo 'local w = require(\"work\") local p: T = { { rules = w, to = \"web\" } } return p' > /mnt/plumb/rules",
+      "echo 'local w = require(\"work\") local p: T = { { match = w, to = \"web\" } } return p' > /mnt/plumb/rules",
+    }, "; "))
     desk:text("+echo", "1.rules: plumbing.tl takes in itself")
-    desk:line("home.md", "echo 'local w = require(\"work\") local p: T = { { rules = w, to = \"web\" } } return p' > /mnt/plumb/rules")
     desk:text("+echo", "1.to: a rule with `rules` can have no other field")
-    desk:line("home.md", "echo 'local w = require(\"work\") local p: T = { { match = w, to = \"web\" } } return p' > /mnt/plumb/rules")
     desk:text("+echo", "`w` is no value")
     -- A line that goes nowhere stops no other line.
     desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
