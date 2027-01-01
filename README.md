@@ -122,11 +122,11 @@ Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and 
 
 ## Move to a new cosmic
 
-[`bin/cosmic.pin`] names the cosmic of the page and the apps, a prerelease. The workflow `pin` moves it: it looks for a newer prerelease twice an hour, and
-tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
+[`bin/cosmic.pin`] names the cosmic of the page and the apps, a prerelease. The workflow `pin` moves it: it looks for a newer prerelease after each change that lands here, and
+by a schedule, and tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
 ([`cmd/pin/main.tl`]). `gh workflow run pin.yml` starts it at once.
 
-If one of them fails, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
+If one of them fails, its failed jobs run once more. If they fail again, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
 and when one passes, the branches are deleted. To repair a move by hand:
 
 1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, on a branch of your own.
