@@ -674,7 +674,7 @@ local class Files
       return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
         local dot, why = page.dot(id)
         if dot == nil then return nil, why end
-        -- The text can have changed while the page answered.
+        -- `window` is from before the page answered, and its text can be an older one.
         local now = page.window(id)
         if now == nil then return nil, no_window(id) end
         return now.body:sub(dot.from, dot.past - 1)

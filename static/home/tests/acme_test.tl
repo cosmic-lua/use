@@ -335,6 +335,10 @@ local function test_a_program_takes_the_place_that_the_person_selected()
     is(sh(desk, ("cd %s; echo addr=dot > ctl; cat addr; cat xdata; echo -n it > data; cat body"):format(id)), "#5,#13\nthe hallBook it now\n")
     desk:select("list.md", "")
     is(sh(desk, ("cat %s/rdsel"):format(id)), "")
+    sh(desk, ("echo '𝄞 é **zwei Brötchen** ü' > %s/body"):format(id))
+    desk:text("list.md", "zwei")
+    desk:select("list.md", "zwei Brötchen")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "zwei Brötchen")
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
