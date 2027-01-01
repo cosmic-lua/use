@@ -250,7 +250,8 @@ local function test_the_rest_of_a_long_text()
   local text = table.concat(all, "\n\n")
   local start = text:sub(1, 16280):match("^.*\n\n") or ""
   Desk.run(function(desk)
-    desk:line("home.md", "plumb long.md; cat /mnt/acme/$(grep 'name\":\"long.md' /mnt/acme/index | sed 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/')/values")
+    -- `plumb` can end before the window is there.
+    desk:line("home.md", "plumb long.md; until grep -q 'name\":\"long.md' /mnt/acme/index; do sleep 0.01; done; cat /mnt/acme/$(grep 'name\":\"long.md' /mnt/acme/index | sed 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/')/values")
     desk:text("+plumb", "hello")
     local id = desk:window("long.md").id
     desk:write(id .. "/where", '{"top":9000}')
