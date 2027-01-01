@@ -1,5 +1,5 @@
 --- Holds the state of the page: its columns, their windows, and the tag and body of each. The page only draws this state. Everyone changes it by the
---- same functions. The page sends the actions of the person as lines of JSON on the standard streams (lib/host.tl). A program uses the files below
+--- same functions. The page sends the actions of the person as lines of JSON by /dev/draw (lib/screen.tl, lib/host.tl). A program uses the files below
 --- /mnt/acme (lib/acme.tl).
 ---
 --- The host names what it writes by a path: `page` or the id of a column or a window, such as `k3f9a2xq`, and then:
@@ -60,14 +60,20 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local Served = require("lib.served")
 local Start = require("apps.windows.start")
-local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
 local Updates = require("lib.updates")
 local Words = require("lib.words")
 local sys = require("cosmic.sys")
+
+do
+  -- Lua allows no more names in this file.
+  local Help = require("lib.help")
+  Help.answer()
+end
 
 local type Part = Model.Part
 local parts <const> = Model.parts
@@ -380,6 +386,7 @@ end, function(path: string)
 end)
 
 Poll.run(function()
+  going.screen = assert(Screen.open())
   -- Whether something has happened since the last look at the windows.
   local stirs, stirred = Poll.notifier(), true
   going.stir = function()
@@ -609,9 +616,7 @@ Poll.run(function()
       Model.told_times()
     end
   end)
-  -- Outside of a page, a read that waits would stop all other tasks.
-  assert(sys.set_nonblocking(0, true))
-  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), 64 << 20):each() do
+  for line in going.screen!:lines() do
     local call = Files.called(line)
     local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
     if path == "page/measure" then
@@ -655,5 +660,6 @@ Poll.run(function()
     assert(Clock.sleep(Clock.ms(10)))
   end
   told_all(sys.SIGKILL)
+  going.screen!:close()
   Proc.exit(0)
 end)

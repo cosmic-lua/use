@@ -36,6 +36,12 @@ An app can have more files. All apps run from the folder `/use`, which has those
 
 After you change the program, click `Stop` in the window of the app, and run it again.
 
+`Dice --help` prints the help of the app. It is the comment at the start of the program, with `---` before each line, and the list of `Do` shows its first sentence. This works in each app that requires `lib.win`, so the app itself never gets `--help`. Put this line first in the program:
+
+```tl
+--- Rolls a die: `Dice`.
+```
+
 ## a command for the window
 
 A program knows the window where you ran its line: `Win.from()`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here /use/guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:

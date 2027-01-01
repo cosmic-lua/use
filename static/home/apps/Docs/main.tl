@@ -1,5 +1,5 @@
 --- Finds and shows the documentation of cosmic: run `Docs` in any tag, then type words. The pages are files in /docs (lib/docs.tl). It finds
---- the `README` of each service in /mnt and /n too.
+--- the `README` of each service in /mnt and /n, of /prog and of /cmd too.
 ---
 ---     Docs                 shows the guides, and searches while you type
 ---     Docs walk a folder   searches for these words

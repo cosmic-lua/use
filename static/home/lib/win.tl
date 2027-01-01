@@ -11,6 +11,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
+local Help = require("lib.help")
 local Json = require("cosmic.json")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
@@ -101,9 +102,11 @@ Win.AT = "/mnt/acme"
 Win.SCREEN = "screens/main"
 Win.own = Env.get("winid") or ""
 
+Help.answer()
+
 -- An app starts in /use, because its modules are there ([`Own.app`]). It then changes to the folder where the person ran it.
 local started = Env.get("FROM") or ""
-if started ~= "" and (arg[0] or ""):find("^/.*/apps/[^/]+/main%.tl$") ~= nil then
+if started ~= "" and Help.app() ~= nil then
   assert(sys.chdir(started))
 end
 
