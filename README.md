@@ -109,8 +109,19 @@ The Mac app goes to TestFlight as the macOS platform of the same app, after its 
 must have that platform first. This app runs in the App
 Sandbox, so it cannot start Claude Code. It uses the `cosmic machine --page 8100` that the person starts.
 
+## Move to a new cosmic
+
+Two files name the cosmic: `bin/cosmic.pin`, a prerelease, and `COSMIC` in [`.github/workflows/machine.yml`], its commit. Only the first needs the
+prerelease to exist. Start when the full test run of cosmic starts, so that most checks are done when it ends:
+
+1. Open a draft pull request that sets `COSMIC` to the commit that the run tests. Its workflow `mac` builds that cosmic (11 minutes) and keeps it for
+   the later pushes of the pull request.
+2. Build the same commit in a checkout of cosmic, and run the checks above with `COSMIC_TOOL` set to its `bin/cosmic`. Push the changes that they ask for.
+3. When the prerelease is out, run `bin/cosmic release pin --commit COMMIT bin/cosmic.pin`, merge `main`, and push both at once.
+
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
+[`.github/workflows/machine.yml`]: .github/workflows/machine.yml
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
 [`cmd/testflight/main.tl`]: cmd/testflight/main.tl
