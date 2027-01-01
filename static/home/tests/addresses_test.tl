@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Makes a comment on `about` in the window `name`.
 local function comment(desk: Desk, name: string, about: string, words: string)
@@ -138,23 +138,100 @@ local function test_a_fault_that_an_app_prints_leads_to_its_line()
   } })
 end
 
-local function test_the_plumber_is_a_program_that_a_person_can_change()
+local function test_a_person_can_change_what_a_word_opens()
   Desk.run(function(desk)
-    desk:line("home.md", "cp -r /original/apps/plumber apps && echo copied")
+    desk:line("home.md", "cp /original/plumbing.tl . && echo copied")
     desk:text("+cp", "copied")
-    desk:line("home.md", "plumb apps/plumber/main.tl")
-    local mine = desk:text("apps/plumber/main.tl", "  local number =").body
-    desk:type("apps/plumber/main.tl", (mine:gsub("  local number =", '  if text == "win" then return "run echo my own plumber" end\n  local number =', 1)))
-    desk:press("apps/plumber/main.tl", "Put")
-    desk:line("home.md", "plumb win")
-    desk:text("+echo", "my own plumber")
-    -- One that does not compile is told, and a press opens its text.
-    desk:type("apps/plumber/main.tl", "local x = = 1\n")
-    desk:press("apps/plumber/main.tl", "Put")
-    desk:line("home.md", "plumb s.md:2")
+    desk:line("home.md", "sed -i 's/^local plumbing.*/&\\n  { match = \"^bug%-(%d+)$\", to = \"run\", data = \"echo number %1 of %0\" },/' plumbing.tl; plumb bug-12")
+    desk:text("+echo", "number 12 of bug-12")
+    -- A file with an error is told, and the rules that came with the page apply.
+    desk:line("home.md", "echo 'local x = = 1' > plumbing.tl; plumb s.md:2")
     desk:selected("s.md", "two")
-    desk:text("+Errors", "plumber/main.tl:1")
+    desk:text("+Errors", "plumbing.tl:1")
   end, { files = { ["s.md"] = "one\ntwo\n" } })
+end
+
+--- Without its service, each press opens its text, and the person gets the reason.
+local function test_a_press_without_the_plumber()
+  Desk.run(function(desk)
+    desk:ctl("home.md", "plumb s.md:2")
+    desk:selected("s.md", "two")
+    desk:text("+Errors", "/mnt/plumb")
+  end, { files = { ["s.md"] = "one\ntwo\n", ["services/plumb.tl"] = "local x = = 1\n" } })
+end
+
+--- A text that goes nowhere holds no other one, and a press on spaces does nothing.
+local function test_presses_that_go_nowhere()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb a.txt")
+    desk:window("a.txt")
+    desk:select("a.txt", "   ")
+    desk:ctl("a.txt", "look 4")
+    desk:line("home.md", "plumb b.md")
+    desk:drawn("b.md", "two")
+    assert(desk:has("/") == nil and desk:has("+Errors") == nil, desk:picture())
+  end, { files = { ["a.txt"] = "one   two\n", ["b.md"] = "two\n" } })
+end
+
+--- The windows read their ports again after the service was away.
+local function test_the_plumber_starts_again()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb a.md")
+    desk:window("a.md")
+    desk:line("home.md", "kill -9 $(cat ~/pid); plumb b.md")
+    desk:text("+Errors", "/mnt/plumb ended")
+    desk:window("b.md")
+  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["services/plumb.tl"] = [[
+local Fs = require("cosmic.fs")
+local Own = require("lib.own")
+local Plumb = require("lib.plumb")
+local Proc = require("cosmic.proc")
+local Service = require("cosmic.service")
+assert(Fs.write(Own.HOME .. "/pid", tostring(Proc.pid())))
+assert(Service.run("plumb", Plumb.service))
+]] } })
+end
+
+--- The files of /mnt/plumb, for a program of a person that reads a port of its own.
+local function test_the_plumber_as_files()
+  Desk.run(function(desk)
+    local function prints(line: string, out: string)
+      desk:line("home.md", "(" .. line .. ") > out.part 2>&1; mv out.part out")
+      local got = desk:wait("the end of " .. line, function(): string? return desk:file("out") end)
+      desk:line("home.md", "rm out")
+      desk:wait("no file", function(): true?
+        return if desk:file("out") == nil then true else nil end
+      end)
+      assert(got:find(out, 1, true) ~= nil, got)
+    end
+    prints("until ls /mnt/plumb 2> /dev/null; do sleep 0.1; done", "README\nedit\n")
+    -- The reader of a port gets all fields.
+    prints("(read -r line < /mnt/plumb/image; echo \"$line\" > one) & echo '{\"data\": \"a.png\", \"dst\": \"image\", \"mine\": 5}' > msg; until cat msg > /mnt/plumb/send 2> /dev/null; do sleep 0.05; done; wait; cat one", '"mine":5')
+    prints("echo '{\"data\": \"#12\"}' > /mnt/plumb/send; echo $?", "0\n")
+    desk:heard("browse", function(said): boolean
+      return said.text == "https://github.com/cosmic-lua/cosmic/pull/12"
+    end)
+    prints("echo '{\"date\": \"#12\"}' > /mnt/plumb/send", "data: write the text")
+    prints("echo 'local a: T = { { to = \"Edit\" } } return a' > /mnt/plumb/rules", "plumbing.tl:1: 1.to: write the name of a port")
+    assert(desk:file("plumbing.tl") == nil)
+    -- A name is relative to the folder where the program runs, and a file that the windows serve opens too.
+    desk:line("home.md", "echo hi")
+    desk:text("+echo", "hi")
+    prints("cd proj; plumb +echo; plumb a.md", "")
+    desk:window("proj/a.md")
+    assert(desk:has("+Errors") == nil, desk:picture())
+    prints("mkdir 'my docs'; echo one > 'my docs/a.md'; cd 'my docs'; plumb a.md", "")
+    desk:text("+Errors", "my docs/a.md: a window cannot show this file")
+    prints("echo one > 'my f.txt'; plumb 'my f.txt:1: boom'", "")
+    desk:text("+Errors", "my f.txt: a window cannot show this file")
+    prints("echo one > top.md; plumb top.md", "")
+    desk:window("top.md")
+    prints("cd proj; plumb top.md", "")
+    desk:text("+Errors", "proj/top.md: there is no such file")
+    desk:line("home.md", "plumb /mnt/acme/index")
+    desk:window("/mnt/acme/index")
+    prints("echo '{\"data\": \"x\", \"dst\": \"nobody\"}' > /mnt/plumb/send", "no program reads /mnt/plumb/nobody")
+  end, { files = { ["proj/a.md"] = "one\n" } })
 end
 
 local function test_back_goes_to_where_the_person_was()
@@ -189,13 +266,14 @@ local function test_back_goes_to_where_the_person_was()
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end
 
---- A window can close before the plumber answers its press. The file then opens in the active column.
+--- A window can close before the plumber has its press. The file then opens in the active column.
 local function test_a_window_closes_before_the_plumber_answers()
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.md")
     local id = desk:drawn("a.md", "one").id
-    desk:ctl(id, "plumb b.md")
+    desk:line("home.md", "echo '{\"data\": \"b.md\", \"src\": \"" .. id .. "\"}' > go; until [ -e gone ]; do sleep 0.02; done; cat go > /mnt/plumb/send")
     desk:press(id, "Del")
+    desk:put("gone", "")
     desk:drawn("b.md", "two")
-  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["apps/plumber/main.tl"] = 'local Clock = require("cosmic.clock")\nlocal Json = require("cosmic.json")\nlocal Stream = require("cosmic.stream")\nfor line in Stream.lines(Stream.from_fd(0)):each() do\n  local what = Json.string_of((Json.decode_object(line) or {})["text"]) or ""\n  if what == "b.md" then assert(Clock.sleep(Clock.ms(500))) end\n  print("open " .. what)\nend\n' } })
+  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n" } })
 end

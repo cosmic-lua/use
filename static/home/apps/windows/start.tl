@@ -490,10 +490,6 @@ end
 --- or either with a fragment. If `begin` is true, the file can be missing.
 function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
-  -- The folder of a program can have a space, but the name of a window cannot.
-  if from.folder ~= nil and name:find("^[/~]") == nil and (Fs.stat(from.folder! .. "/" .. address) ~= nil or Fs.stat(from.folder! .. "/" .. name) ~= nil) then
-    return nil, Failure.new(from.folder! .. "/" .. name .. ": a window cannot show this file, because the name of its folder has a space or a |")
-  end
   --- Returns whether `one` is the name of a file or of a window.
   local function exists(one: string): boolean
     return Fs.stat(Model.place(one, Model.name_of(from))) ~= nil or Start.window_of(one, Model.name_of(from)) ~= nil
@@ -505,6 +501,11 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
     -- The address can be the start of a line that a program printed.
     local found = Lines.address(address, exists)
     if found ~= nil then name, lines, fragment = address_of(found) end
+  end
+  -- The folder of a program can have a space, but the name of a window cannot.
+  local whole = if from.folder ~= nil and name:find("^[/~]") == nil then from.folder! .. "/" .. name else Model.place(name, Model.name_of(from)) end
+  if whole:find("[%s|]") ~= nil and Fs.stat(whole) ~= nil then
+    return nil, Failure.new(whole .. ": a window cannot show this file, because its name or that of its folder has a space or a |")
   end
   if Docs.holds(name) then
     local person = Model.by_person

@@ -25,10 +25,11 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 - [settings.tl](/use/settings.tl) sets the number of columns, the commands in new tags, and the model for new agents.
 - [shortcuts.tl](/use/shortcuts.tl) sets the keys. Each line has a key and what it does. Add the line `F2 = "Put",`, and F2 saves the text where you type.
 - [kinds.tl](/use/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](/use/views/meter.tl).
+- [plumbing.tl](/use/plumbing.tl) sets what opens when you click a link or a word. The line `{ match = "^BUG%-(%d+)$", to = "web", data = "https://bugs.example.com/%1" },` before the others opens BUG-12 in the browser. Programs open things by the same rules ([/mnt/plumb](/mnt/plumb/README)).
 - [agent.md](/use/agent.md) has the first text for new agents.
 - [start.sh](/use/start.sh) runs when the machine starts.
 - [namespace](/use/namespace) puts your folders `~/apps`, `~/lib`, `~/services` and `~/views` before those in `/use`, when the machine starts.
-- [/use/apps/](/use/apps/) and [/use/lib/](/use/lib/) have the programs, with yours among them. The app [windows](/use/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumber](/use/apps/plumber/main.tl) decides what opens when you click a link or a word.
+- [/use/apps/](/use/apps/) and [/use/lib/](/use/lib/) have the programs, with yours among them. The app [windows](/use/apps/windows/main.tl) draws this page and runs the commands in the tags.
 
 ## when something does not work
 
