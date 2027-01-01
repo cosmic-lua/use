@@ -52,6 +52,14 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     let from = selectedRange().location; paste(nil)
     let past = NSMaxRange(selectedRange()); if past > from { setSelectedRange(NSRange(location: from, length: past - from)) }
   }
+  /// The page that shows this text.
+  private var home: Page? { var at = superview; while let one = at { if let page = one as? Page { return page }; at = one.superview }; return nil }
+  /// Does `act`. If it copied something, the history of the clipboard keeps that.
+  func copies(_ act: () -> Void) { let was = NSPasteboard.general.changeCount; act(); if NSPasteboard.general.changeCount != was { home?.kept("copy") } }
+  /// The history keeps what is pasted.
+  func pastes() { home?.kept("paste") }
+  override func copy(_ sender: Any?) { copies { super.copy(sender) } }
+  override func cut(_ sender: Any?) { copies { super.cut(sender) } }
 
   /// The text. A position in it is a number of UTF-16 units, as in the messages.
   var content: NSString { storage.mutableString }

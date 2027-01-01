@@ -307,7 +307,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   Poll.spawn(function()
     local result, lost = handle:wait()
     going.children[handle.pid] = nil
-    if window.running == handle then window.running = nil end
+    if window.running == handle then window.running, window.early = nil, nil end
     if parts[window.id] == nil then return end
     Model.stated(window)
     Model.by_person = person
