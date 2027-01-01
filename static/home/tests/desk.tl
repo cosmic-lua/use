@@ -695,12 +695,14 @@ local class Desk
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows. The program ends all programs of its windows.
   function close(self)
-    self.closed = true
-    local _, _ = sys.close(self.input)
+    if not self.closed then
+      self.closed = true
+      local _, _ = sys.close(self.input)
+    end
     assert(self.child:wait(Clock.seconds(10)))
   end
 
-  --- Ends what still runs of this desk and of those that [`Desk.again`] opened after it, whatever the test did to them.
+  --- Ends what still runs of this desk and of those that [`Desk.again`] opened after it, when the test has passed.
   function finish(self)
     if not self.closed then
       self.closed = true
