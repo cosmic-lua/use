@@ -28,7 +28,8 @@ local function start(root: string, line: string, heard?: mut {string}): string
     local event = assert(Json.decode_object(text))
     local id, bytes = Json.string_of(event["id"]), Json.string_of(event["output"])
     assert(event["error"] == nil and (id ~= "windows" or event["exit"] == nil), text)
-    if bytes ~= nil and id == "windows" then said = said .. assert(Codec.unbase64(bytes)) end
+    if bytes ~= nil and id == "windows" then error(assert(Codec.unbase64(bytes))) end
+    if event["draw"] ~= nil then said = said .. text .. "\n" end
     if bytes ~= nil and id == "shell" then out = out .. assert(Codec.unbase64(bytes)) end
     -- The layout is a message of the windows, so the files are in their places.
     if not asked and said:find('"kind":"layout"', 1, true) ~= nil then

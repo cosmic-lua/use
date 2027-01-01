@@ -130,6 +130,15 @@ local function files()
   end
 end
 
+--- Gives the host the `key` for the server `host` (message `keep` in home/lib/host.tl).
+local function give(host: string, key: string)
+  local draw <const> = "/dev/draw/"
+  local new <close> = assert(Fs.open_read(draw .. "new"))
+  local id, none = new:read(64)
+  if id == nil or id == false then error("no screen: " .. tostring(none)) end
+  assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
+end
+
 --- Moves each key in keys.json to the browser, and leaves the name of the key in its place.
 local function keys()
   -- Older home folders hold the keys here.
@@ -144,7 +153,7 @@ local function keys()
       if key:find("^%s*[!-~]+%s*$") == nil then
         error("the stored key of " .. company .. " contains a character that is not allowed in a key")
       end
-      assert(Fs.stdout:write(assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
+      give(host, key)
       assert(Own.keep(company, "key:" .. host))
     end
   end

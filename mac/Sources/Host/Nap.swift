@@ -12,7 +12,7 @@ public protocol Safe: AnyObject {
 /// valid. Each file is used once. For a locked disk the key comes from the key of the disk, so the person confirms once for both. Else it is a new one in `safe`.
 public struct Nap {
   /// What the machine and the app had sent to each other in part.
-  public struct Rest: Codable { public var events = Data(), lines = Data(), input = Data() }
+  public struct Rest: Codable { public var events = Data(), screens: [String] = [], input = Data() }
   private struct Note: Codable { var build: String, rest: Data }
   private let safe: Safe, build: String, file: URL, note: URL
 

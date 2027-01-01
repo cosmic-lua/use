@@ -75,6 +75,16 @@ local function test_a_broken_program_of_the_windows()
   end)
 end
 
+--- One of an older version drew on its standard output.
+local function test_an_old_program_of_the_windows()
+  Page.run({}, function(it: Page)
+    it:line("home.md", [[printf '%s\n' 'local Clock = require("cosmic.clock")' "print('{\"kind\":\"ready\"}')" 'assert(Clock.sleep(Clock.minutes(9)))' > apps/windows/main.tl; echo k]])
+    it:text("+printf", "k\n")
+    assert(it.page:reload())
+    it:is("the page says so", "/is of an older version/.test(document.body.innerText)", true)
+  end)
+end
+
 --- The page and its worker tell what they are.
 local function test_info_has_the_facts_of_the_page()
   Page.run({}, function(it: Page)

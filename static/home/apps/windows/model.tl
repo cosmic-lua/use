@@ -28,6 +28,7 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
@@ -207,6 +208,8 @@ end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
 local record Going
+  --- Where the program draws, from its start on.
+  mut screen?: Screen.Screen
   --- Set when the state has changed since the last time it was stored.
   mut unkept: boolean
   --- Whether the last try to store the state failed.
@@ -513,7 +516,7 @@ function Model.tell(what: Host.Message)
     local part = parts[what.id!]
     if what.kind ~= "came" and part ~= nil then going.chooses(part) end
   end
-  assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
+  assert(going.screen):tell(assert(Json.encode_any(what)))
   going.stir()
   if what.kind == "came" then going.meets(what.id) end
   if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end

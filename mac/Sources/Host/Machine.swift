@@ -72,7 +72,7 @@ public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escapin
 public final class Machine {
   /// The id of the window program in the machine.
   private static let windows = "windows"
-  private struct Event: Decodable { var id: String?, output: String?, fd: Int?, exit: Int?, error: String?, sign_in: SignIn? }
+  private struct Event: Decodable { var id: String?, draw: Message?, eof: Bool?, output: String?, exit: Int?, error: String?, sign_in: SignIn? }
   private struct SignIn: Decodable { var host: String, state: String, key: String? }
 
   /// Takes the messages of the window program, in their order.
@@ -87,7 +87,9 @@ public final class Machine {
 
   private let carrier: Carrier, first: String, able: [String], key: Data?
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
-  private var events = Lines(), lines = Lines()
+  private var events = Lines()
+  /// The ids of the programs that draw at /dev/draw, of which the app shows the last one, and the calls before the first of them. Only `reading` uses both.
+  private var screens: [String] = [], early: [[String: Any]] = []
   private var started = false, stopping = false
   /// The number of the call that `stores` waits for, and its signal.
   private var awaited: (n: Int, done: DispatchSemaphore)?
@@ -105,7 +107,7 @@ public final class Machine {
   /// got. With `saved` it goes on with the machine that `Nap` saved, if that is possible, and returns true.
   @discardableResult public func start(keys: [String: String], saved: (file: URL, key: Data, rest: Nap.Rest)? = nil) throws -> Bool {
     let goes_on = saved.map { carrier.resume(from: $0.file, key: $0.key) } ?? false
-    if goes_on, let rest = saved?.rest { reading.sync { (events.rest, lines.rest) = (rest.events, rest.lines) }; writing.async { [carrier] in carrier.write(rest.input) } }
+    if goes_on, let rest = saved?.rest { reading.sync { (events.rest, screens) = (rest.events, rest.screens) }; writing.async { [carrier] in carrier.write(rest.input) } }
     try carrier.start(output: { [weak self] bytes in self?.reading.async { self?.take(bytes) } },
       errors: { [weak self] bytes in DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } },
       ended: { [weak self, gone] status in
@@ -135,13 +137,17 @@ public final class Machine {
     stopping = true
     let input = carrier.save(to: file, key: key)
     if gone.wait(timeout: .now() + 2) == .timedOut { carrier.end(); _ = gone.wait(timeout: .now() + 2); return nil }
-    return input.map { input in reading.sync { Nap.Rest(events: events.rest, lines: lines.rest, input: input) } }
+    return input.map { input in reading.sync { Nap.Rest(events: events.rest, screens: screens, input: input) } }
   }
 
   /// Writes `data` to `path`, as the person. `n` is the number of this call, which the program returns in `did`.
   /// `more` are the other fields of the call (`Host.Call` in static/home/lib/host.tl).
   public func call(_ path: String, _ data: String, n: Int, _ more: [String: Int] = [:]) {
-    ask(["id": Self.windows, "input": Data((json((["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }) + "\n").utf8).base64EncodedString()])
+    let act = (["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }
+    reading.async { self.acts(act) }
+  }
+  private func acts(_ act: [String: Any]) {
+    if let id = screens.last { ask(["id": id, "act": act]) } else { early.append(act) }
   }
 
   /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
@@ -157,7 +163,7 @@ public final class Machine {
   public func stop(wait seconds: Double = 5) {
     guard started, !stopping else { stopping = true; return }
     stopping = true
-    ask(["id": Self.windows, "eof": true])
+    reading.sync { if let id = screens.first { ask(["id": id, "eof": true]) } else { writing.async { [carrier] in carrier.close() } } }
     if gone.wait(timeout: .now() + seconds) != .success { carrier.end(); _ = gone.wait(timeout: .now() + 2) }
     // A sign-in that changed last is stored too.
     reading.sync {}
@@ -172,17 +178,26 @@ public final class Machine {
   private func take(_ bytes: Data) {
     var all: [Message] = [], wrong: [String] = [], exit: Int?
     for line in events.take(bytes) {
-      guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append("the app cannot read an event of the machine"); continue }
+      let event: Event
+      // The line itself is not shown, because it can have a key.
+      do { event = try JSONDecoder().decode(Event.self, from: line) } catch { wrong.append("the app cannot read an event of the machine: \(error)"); continue }
       if let error = event.error { wrong.append(error) }
       if let code = event.exit { exit = code }
       if let its = event.sign_in {
         do { try keeps(its.key, its.host); try keeps(its.state, Service.kept(its.host)) } catch { wrong.append("the app cannot store the sign-in to \(its.host): \(error.localizedDescription)") }
       }
-      guard let text = event.output, let bytes = Data(base64Encoded: text) else { continue }
-      if event.fd != 1 { wrong.append(String(decoding: bytes, as: UTF8.self)); continue }
-      for line in lines.take(bytes) {
-        // The line itself is not shown, because it can have a key.
-        do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
+      if let text = event.output, let bytes = Data(base64Encoded: text) { wrong.append(String(decoding: bytes, as: UTF8.self)) }
+      guard let id = event.id else { continue }
+      if let message = event.draw {
+        // boot.tl gives a key before the windows are there.
+        if message.kind == .keep { all.append(message); continue }
+        if !screens.contains(id) { screens.append(id); early.forEach(acts); early = [] }
+        if id == screens.last { all.append(message) }
+      } else if event.eof == true {
+        let shown = id == screens.last
+        screens.removeAll { $0 == id }
+        // The program before it sends all that it shows.
+        if shown, !screens.isEmpty { acts(["n": 0, "path": "page/again", "data": ""]) }
       }
     }
     if let awaited, all.contains(where: { $0.kind == .did && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }

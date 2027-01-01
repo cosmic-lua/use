@@ -1,5 +1,5 @@
 // Hosts the machine of the page. `cosmic machine` runs here with its disk, one SQLite database in the browser's storage. It runs boot.tl, which
-// becomes the program that holds the windows (home/apps/windows/main.tl). The JSON lines of that program are the messages of this worker. Each
+// becomes the program that holds the windows (home/apps/windows/main.tl). What that program draws at /dev/draw are the messages of this worker. Each
 // program runs in its own worker. Beside the messages of home/lib/host.tl, this worker sends `locked` (the machine needs the passkey `id`), `again` (it is
 // locked now, and starts again) and `failed` (`text`, the output `faults`, and `whole` if nothing of the machine is broken).
 import {Host, PrivateFiles, loadProgram} from './host.mjs';
@@ -32,10 +32,12 @@ const given = Promise.withResolvers();
 /** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
 const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
-const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
+/** The ids of the programs that draw at /dev/draw. The page shows the last one. */
+let screens = [];
+const ask = call => { if (host && screens.length) request({id: screens.at(-1), act: call}); else early.push(call); };
 /** The file in the machine with the compiled programs. */
 const COMPILED = '/boot/compiled';
-const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
+const measures = new Measures(records => { if (screens.length) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
 /** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
 let passkey_ms = 0;
 const steps = {}, reached = step => { steps[step] ??= performance.now(); };
@@ -61,10 +63,33 @@ const known = () => ({keys: keys.hosts().filter(name => !name.includes(' ')), ta
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
 let waits_since = null, woken = false;
-const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); } if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.kind === 'keep') keep(what.host, what.key).catch(error => fault(error.message)); else if (what.kind === 'info') postMessage({...what, ...known()}); else postMessage(what); }), troubled = lines(fault);
+/** Takes one message of the program `id`. */
+function said(what, id) {
+  // boot.tl gives a key before the windows are there.
+  if (what.kind === 'keep') return void keep(what.host, what.key).catch(error => fault(error.message));
+  if (!screens.includes(id)) { screens.push(id); early.splice(0).forEach(ask); }
+  if (id !== screens.at(-1)) return;
+  if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); }
+  if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); }
+  postMessage(what.kind === 'info' ? {...what, ...known()} : what);
+}
+/** The program `id` does not draw any more. The one before it sends all that it shows. */
+function gone(id) {
+  const shown = id === screens.at(-1);
+  screens = screens.filter(it => it !== id);
+  if (shown && screens.length) ask({n: 0, path: 'page/again', data: ''});
+}
+const troubled = lines(fault);
 const happened = lines(line => {
-  const {output, fd, exit, error} = JSON.parse(line);
-  if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
+  const {id, draw, eof, output, fd, exit, error} = JSON.parse(line);
+  if (draw !== undefined) said(draw, id);
+  else if (eof) gone(id);
+  else if (output !== undefined) {
+    const bytes = Uint8Array.fromBase64(output);
+    // A window program of an older version, which the person has changed, draws on its standard output. The page says so at a message without a kind.
+    if (fd === 1 && !screens.length && new TextDecoder().decode(bytes).startsWith('{"kind":')) postMessage({});
+    troubled(bytes);
+  }
   else if (error !== undefined) fault(error);
   else if (locking) host.stdin.end();
   // A saved machine whose window program does not answer is of no use, so the page starts a new one. So is one whose window program was busy when the last
@@ -86,10 +111,10 @@ onmessage = async ({data}) => {
   if (data.key) return given.resolve(data.key);
   if (data.path === 'page/came') newer = true;
   // The window program stores its state when its input ends, and then the machine ends.
-  if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
+  if (data.lock) { locking = data.lock; measures.flush(); return screens.length ? request({id: screens[0], eof: true}) : host.stdin.end(); }
   // The key stays here. The program receives only its name.
   if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({kind: 'status', id, html: 'The browser could not store this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
-  if (host) ask(data); else early.push(data);
+  ask(data);
 };
 
 /**
@@ -159,7 +184,7 @@ try {
   const services = JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')]));
   signer = new Signer({keys, module, cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
   const listed = encoder.encode(JSON.stringify(services.map(it => ({...it, code: relayed(it.code), token: relayed(it.token)}))));
-  const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
+  const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex();
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came, listed]);
   tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
@@ -182,14 +207,14 @@ try {
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
-  if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
+  if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, screens, rest: happened.rest()}));
     await signer.rests(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
   // The saved machine has the services of its time.
   if (resumed) offers();
   host = made;
-  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Tailnet']}});
+  if (resumed) { woken = true; waits_since = performance.now(); screens = resumed.note.screens; happened.back(resumed.note.rest); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Tailnet']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();
