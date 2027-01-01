@@ -221,6 +221,8 @@ export class Drawing {
   rub(event) {
     const drag = new AbortController(), {signal} = drag, {pointerId} = event, gone = new Set(); let last = event;
     const at = ({clientX, clientY}) => {
+      // Escape can end the drawing during the drag.
+      if (this.tool !== 'erase') return;
       // A fast pointer jumps, so the points between are crossed too.
       const steps = Math.ceil(Math.hypot(clientX - last.clientX, clientY - last.clientY) / 4) || 1, {clientX: x, clientY: y} = last;
       for (let n = 0; n <= steps; n++) { const id = this.under({clientX: x + (clientX - x) * n / steps, clientY: y + (clientY - y) * n / steps}); if (id) gone.add(id); }
