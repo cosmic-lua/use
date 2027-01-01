@@ -16,7 +16,7 @@ The tag of a column has its own commands. `New` opens an empty window, `Sort` so
 
 ## more windows than you see
 
-A column shows three windows. The others wait above and below, and a thin bar has their letters: `a` is the first window of the column.
+A column shows three windows. The others wait above and below. The right end of the tag of the column then has the letter of each window, with a frame around those in view: `a` is the first window of the column. If there is no room for all letters, `…` stands for the ones at that end.
 
 - Click a letter, or type `Window b` in a tag of the column, to go to that window. Cmd and a scroll goes on to them too.
 - Type `Show 5 Windows` in any tag to see more of them, or `Show 1 Window`. The page keeps this choice.
