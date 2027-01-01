@@ -233,7 +233,7 @@ local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = tr
 --- that the page had. `own` says that the program of the window draws it, so the person cannot undo that.
 function Files.write(path: string, data: string, person: boolean, own?: boolean, on?: integer, lines?: integer, cursor?: integer): (true) | (nil, Failure)
   if person and path == "page/again" then
-    -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
+    -- The page has loaded again and needs the whole state. An app has stored the running machine, and this program goes on in it.
     -- If this program has changed, the page loads again and starts the new one.
     if Own.source("windows") ~= going.source then
       going.keep()
