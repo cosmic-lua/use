@@ -1,4 +1,4 @@
---- What a program in Teal does with the windows. Everything here is a read or a write of a file below /mnt/acme (guide/acme.md), so any other program can
+--- What a program in Teal does with the windows. Everything here is a read or a write of a file below /mnt/acme, whose `README` lists them, so any other program can
 --- do the same. A path is one below that folder, such as `k3f9a2xq/body`.
 ---
 ---     local Win = require("lib.win")

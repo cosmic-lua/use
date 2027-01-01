@@ -77,7 +77,7 @@ end
 
 --- Returns a call of the tool `run` with a program that has lib/window.tl as `Window`.
 function Model.runs(code: string): Model.Call
-  return { name = "run", input = { code = 'local Window = require("lib.window")\n' .. code, title = "a test" } }
+  return { name = "run", input = { code = code, title = "a test" } }
 end
 
 --- Returns a call of the tool `run` that runs a line of the shell and prints what it printed.
