@@ -28,7 +28,7 @@ export async function gone(names) {
 
 /** Writes `text` to the file `name` of `directory`, and returns once the browser keeps it. */
 async function keep(directory, name, text) {
-  const file = await (await directory.getFileHandle(name, {create: true})).createSyncAccessHandle();
+  const held = await directory.getFileHandle(name, {create: true}), file = await held.createSyncAccessHandle();
   try { file.write(new TextEncoder().encode(text)); file.flush(); } finally { file.close(); }
 }
 /** The file beside a disk that says that all of the disk is there: it is no copy that was cut short. */
@@ -108,7 +108,8 @@ export async function opened(key, parts) {
     } finally { store.close(); }
   }
   const disk = await Disk.open(name, {wait: 5000});
-  if (!await is_whole(name)) await whole(name);
+  // Nothing is deleted here that the disk needs, so this mark need not be kept at once. In some starts in Chromium, `whole` waited here without an end.
+  if (!await is_whole(name)) await (await all.getDirectoryHandle(name)).getFileHandle(WHOLE, {create: true});
   await gone([before]);
   return disk;
 }
