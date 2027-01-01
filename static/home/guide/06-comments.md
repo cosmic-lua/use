@@ -26,7 +26,7 @@ A comment is on its words. If you change the text around them, it stays with the
 
 ## list them
 
-Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows each change. Click an address to go to the place. `Answer` and `Close` are there too.
+Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. Click an address to go to the place. `Answer` and `Close` are there too.
 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.

@@ -103,6 +103,19 @@ local function decoded(text: string): ({Pins.Mark}) | (nil, Failure)
   return out
 end
 
+--- Returns `path` as the service has it: without `.`, `..` and empty names.
+function Pins.path(path: string): string
+  local out: mut {string} = {}
+  for part in path:gmatch("[^/]+") do
+    if part == ".." then
+      table.remove(out)
+    elseif part ~= "." then
+      out[#out + 1] = part
+    end
+  end
+  return "/" .. table.concat(out, "/")
+end
+
 --- Returns the open marks, or the closed ones, the oldest first.
 function Pins.all(state: Pins.State): ({Pins.Mark}) | (nil, Failure)
   local ok, late = ready()

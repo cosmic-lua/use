@@ -38,6 +38,8 @@ local record Shown
   --- Its path for a mark, and the one that its tag names, or "".
   path: string
   named: string
+  --- Its path in /mnt/acme. A mark is there if the text had no file at that time.
+  own: string
 end
 
 --- Returns the path of `name` in the folder `folder`.
@@ -72,8 +74,9 @@ local function windows(): ({Shown}) | (nil, Failure)
   local out: mut {Shown} = {}
   for i, one in ipairs(rows) do
     local named = if one.name ~= "" then place(one.name, Env.get("HOME") or "/home") else "" end
+    local own = Win.AT .. "/" .. one.id .. "/body"
     local prints = named == "" or Fs.basename(named):sub(1, 1) == "+"
-    out[i] = { window = one.id, path = if prints then Win.AT .. "/" .. one.id .. "/body" else named end, named = named }
+    out[i] = { window = one.id, path = if prints then own else named end, named = named, own = own }
   end
   return out
 end
@@ -83,7 +86,9 @@ end
 local function shown_as(all: {Shown}, name: string, folder: string): Shown?
   local path = place(name, folder)
   for _, one in ipairs(all) do
-    if one.window == name or one.path == path or one.named == path then return one end
+    if one.window == name or one.path == path or one.named == path or one.own == path then
+      return one
+    end
   end
   for _, one in ipairs(all) do
     if name:sub(1, 1) == "+" and Fs.basename(one.named) == name then return one end
@@ -138,7 +143,8 @@ function Comments.find(where: string, folder: string, closed: boolean, agent?: s
   local function look(path: string): Its
     local its = shown_as(all, path, "/")
     if root == "" and its == nil then return { skips = true } end
-    if root ~= "" and not Fs.within(path, root) then return { skips = true } end
+    local inside = Fs.within(path, root) or (its ~= nil and (its == only or (its.named ~= "" and Fs.within(its.named, root))))
+    if root ~= "" and not inside then return { skips = true } end
     if agent ~= nil and its ~= nil and its.window ~= agent and only == nil and its.path ~= its.named and talks(its.window) then
       return { skips = true }
     end
@@ -196,7 +202,7 @@ end
 --- Changes the comment `name`, such as `plan.md#k3x9a7bq`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
 --- `closed`, the page shows the comment. `by` is the agent that writes, if this program does it for one.
 function Comments.change(name: string, words: string, closed?: boolean, by?: string): (true) | (nil, Failure)
-  local id = name:match("^[^#]*#(%w+)$") or name:match("^%w+$")
+  local id = name:match("^.*#(%w+)$") or name:match("^%w+$")
   if id == nil then
     return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#k3x9a7bq")
   end

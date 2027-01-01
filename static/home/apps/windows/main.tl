@@ -50,7 +50,7 @@ local Line = require("lib.line")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
-local type Pins = require("lib.pins")
+local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
@@ -284,7 +284,7 @@ going.sheet = function(window: Part): Sheet.Sheet
   local name, sheet = going.held(window), window.sheet or Sheet.new(window.id)
   window.sheet = sheet
   -- A text that is in no file is in /mnt/acme.
-  sheet:look(name, if name == "" or Model.prints(window) then Sheet.own(window.id) else Model.place(name) end, window.body)
+  sheet:look(name, if name == "" or Model.prints(window) then Sheet.own(window.id) else Pins.path(Model.place(name)) end, window.body)
   return sheet
 end
 going.drawn = function(window: Part)
@@ -304,6 +304,9 @@ Sheet.on(function(id: string)
   local window = parts[id]
   if window ~= nil then going.drawn(window) end
 end, function(path: string)
+  -- A window without a file can go while the service is away, or at a new start.
+  local ended = path:match("^" .. Acme.AT .. "/(%w+)/body$")
+  if ended ~= nil and parts[ended] == nil then Sheet.ended(ended) end
   for _, window in pairs(parts) do
     if window.sheet ~= nil and (window.sheet!.path == path or Sheet.own(window.id) == path) then
       local _ = going.sheet(window)
