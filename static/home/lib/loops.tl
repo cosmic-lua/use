@@ -156,7 +156,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
   -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
-  local modules <const> = { "cosmic", Own.CAME, "Window=lib.window" }
+  local modules <const> = { "cosmic", Own.base(Own.app("Agent")), "Window=lib.window" }
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db

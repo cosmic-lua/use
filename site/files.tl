@@ -44,7 +44,7 @@ function Files.page(): {string}
   end })))
 end
 
---- Returns `home.js`, a module with the names of all files in static/home, which the page puts in /use. It is made and not stored, so a new
+--- Returns `home.js`, a module with the names of all files of the home folder, which the page takes to its disk. It is made and not stored, so a new
 --- file needs no change of a list.
 function Files.home(): string
   local names: mut {string} = {}

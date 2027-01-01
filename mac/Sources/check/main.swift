@@ -140,8 +140,6 @@ print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
 let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
 expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
 picture("1-start")
-// The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
-page.ask("home.md", "cp -r /original/*.tl /original/themes ~"); settle(1); page.clear("home.md"); settle()
 // home.md has a list with the numbers 9 to 12.
 let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connections", in: "home.md"))
 expect("numbers of one and two digits stand beside their words", nine != nil && nine!.minX == twelve?.minX && twelve!.minY - nine!.minY < 3.5 * nine!.height, [nine, twelve])
@@ -730,7 +728,7 @@ theme("colors = { paper = \"#602020\" }, tags = \"bottom\""); until("the tags go
 theme("colors = { paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
 page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
 page.appearance = NSAppearance(named: .darkAqua); until("by night it has the colors of the night", sees()) { paper(red) }; page.appearance = NSAppearance(named: .aqua); until("and by day the first ones again", sees()) { paper(light) }; page.appearance = nil
-page.ask("home.md", "cp /original/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
+page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
 // Without the sign-in, no program reaches the computer.

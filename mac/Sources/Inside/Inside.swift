@@ -15,7 +15,7 @@ public final class Inside: Carrier {
   private let computer: Computer?
 
   /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
-  /// files of /use. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
+  /// files that a person finds in their home folder at first. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
   public convenience init(root: URL, parts: URL, disk: URL? = nil, plain: Bool = false, locked: Bool = false, computer: Computer? = nil, variables more: [String: String] = [:]) throws {
     let services = try Service.all(in: parts.appendingPathComponent("home"))
     // A program sends the name of a token, and the machine puts the token in its place.

@@ -98,7 +98,7 @@ Win.AT = "/mnt/acme"
 Win.SCREEN = "screens/main"
 Win.own = Env.get("winid") or ""
 
--- An app starts in /use, because its modules are there ([`Own.app`]). It then changes to the folder where the person ran it.
+-- An app starts in the home folder, because its modules are there ([`Own.app`]). It then changes to the folder where the person ran it.
 local started = Env.get("FROM") or ""
 if started ~= "" and (arg[0] or ""):find("^/.*/apps/[^/]+/main%.tl$") ~= nil then
   assert(sys.chdir(started))

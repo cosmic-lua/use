@@ -34,7 +34,7 @@ let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
 // A tab that still shows the earlier desktop deletes all files of the browser's storage that it does not know, except those that such a lock names.
-for (const name of ['machine', 'locked', 'locked.json', 'keys.json'].flatMap(it => NAMED ? [it, `${it}~${NAMED}`] : [it])) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
+for (const name of ['machine', 'locked', 'locked.json', 'keys', 'keys-locked'].flatMap(it => NAMED ? [it, `${it}~${NAMED}`] : [it])) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
 /** Keeps the files of the page in the browser, so that a later load gets only what changed, and starts without a network too (`cosmic pack --help`). */
 async function kept() {
   if (!navigator.serviceWorker) return;
@@ -1831,13 +1831,19 @@ class Window {
     if (this.marked || this.held || this.lighted) lit();
     typed.scrollTop = scrollTop; this.follow_end();
   }
-  /** Asks below the tag for the key that a program needs. The worker keeps the key, and no program receives it. */
+  /** Asks below the tag for the key that a program needs, or whether to delete one. A program can choose the words for a field, but not those of the button that deletes. The worker keeps the key, and no program receives it. */
   ask(asks) {
     const now = JSON.stringify(asks);
     if (now === this.asks) return;
     this.asks = now; this.secret?.remove(); this.secret = null;
     if (!asks) return;
-    const {host, begins, prompt, wrong} = asks, field = document.createElement('input');
+    const {host, begins, prompt, wrong, forget} = asks, field = document.createElement(forget ? 'button' : 'input');
+    if (forget) {
+      Object.assign(field, {className: 'secret', textContent: `Delete the key for ${host}`});
+      field.addEventListener('click', () => machine.postMessage({forget: {id: this.id, host}}));
+      this.secret = field; this.element.firstChild.after(field);
+      return;
+    }
     Object.assign(field, {className: 'secret', type: 'password', autocomplete: 'off', ariaLabel: prompt, placeholder: prompt});
     field.addEventListener('keydown', event => {
       const key = field.value.trim();
@@ -2284,7 +2290,7 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-const OLD = 'your ~/apps/windows is of an older version, whose messages this page does not know';
+const OLD = '~/apps/windows/main.tl is of an older version, whose messages this page does not know';
 /** Returns the names of the environments in the browser's storage (lock.js). */
 async function environments() {
   const names = new Set(NAMED ? [NAMED] : []);

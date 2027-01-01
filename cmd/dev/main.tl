@@ -1,7 +1,7 @@
 --- Serves the page from this tree while a person or an agent edits it: `bin/cosmic cmd/dev [PORT]`, from the root of this repository.
 ---
 --- The files are served as they are, without a version. dev.js in the page follows this server. A saved stylesheet takes the place of the old one.
---- A saved app, view or text in static/home goes to the running page, and the windows that use it show the new one. Any other saved file loads the page again. The Teal of the page is checked beside that, and the page shows its faults.
+--- A saved app, view or text of the home folder goes to the running page, and the windows that use it show the new one. Any other saved file loads the page again. The Teal of the page is checked beside that, and the page shows its faults.
 ---
 --- After a change in `cmd/dev/`, in `site/` or of cosmic, this makes what depends on it and starts itself again. With COSMIC_TOOL, that cosmic can be one of a
 --- checkout: a change of its Teal builds it too, and `bin/zig build` there is enough after a change of its C.
@@ -94,10 +94,10 @@ local function looked(root: string?): Look?
   return { files = files, folders = list }
 end
 
---- The apps and files in static/home that other programs use too, so the page loads again after a change.
-local WHOLE <const>: {string: boolean} = { windows = true, Agent = true, win = true, ["agent.md"] = true, ["start.sh"] = true, namespace = true }
+--- The apps and files of the home folder that other programs use too, so the page loads again after a change.
+local WHOLE <const>: {string: boolean} = { windows = true, Agent = true, win = true, ["agent.md"] = true, ["start.sh"] = true }
 
---- Returns the name in static/home of the file at `path` if the running page can take a new version of it, or nil.
+--- Returns the name in the home folder of the file at `path` if the running page can take a new version of it, or nil.
 local function home_name(path: string): string?
   local name = path:match("^" .. Files.UI .. "/home/(.+)$")
   if name == nil or String.starts_with(name, "lib/") or WHOLE[name:match("^apps/(%w+)/") or name] == true then
@@ -132,7 +132,7 @@ local function refused(words: {string}): string
 end
 
 --- What a page compares with what it has: it loads again if `page` differs, and loads its stylesheets again if `css` differs. `home` has the
---- number of the last change of each file in static/home that changed since the page began, by its name. `trouble` has the faults to show.
+--- number of the last change of each file of the home folder that changed since the page began, by its name. `trouble` has the faults to show.
 local record Now
   mut page: integer
   mut css: integer
@@ -161,7 +161,7 @@ local function serve(port: integer)
     held = held or Files.held()
     return held!
   end
-  --- How many files in static/home changed since the start.
+  --- How many files of the home folder changed since the start.
   local came = 0
   local hub = Sse.new_hub({ replay = 0 })
   local again = false

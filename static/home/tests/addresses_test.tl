@@ -121,9 +121,9 @@ local function test_a_fault_that_an_app_prints_leads_to_its_line()
     desk:line("home.md", "cd proj; Bad")
     local out = desk:text("proj/+Bad", "apps/Bad/main.tl:2").body
     desk:ctl("proj/+Bad", "look " .. tostring(assert(out:find("main.tl:2", 1, true)) - 1))
-    desk:window("/use/apps/Bad/main.tl")
-    desk:selected("/use/apps/Bad/main.tl", 'local x: integer = "a"')
-    -- cosmic names a module from /use.
+    desk:window("apps/Bad/main.tl")
+    desk:selected("apps/Bad/main.tl", 'local x: integer = "a"')
+    -- cosmic names a module from the home folder.
     desk:line("home.md", "cd proj; Worse")
     out = desk:text("proj/+Worse", "apps/Worse/part.tl:1").body
     desk:ctl("proj/+Worse", "look " .. tostring(assert(out:find("part.tl:1", 1, true)) - 1))
@@ -140,20 +140,18 @@ end
 
 local function test_the_plumber_is_a_program_that_a_person_can_change()
   Desk.run(function(desk)
-    desk:line("home.md", "cp -r /original/apps/plumber apps && echo copied")
-    desk:text("+cp", "copied")
     desk:line("home.md", "plumb apps/plumber/main.tl")
     local mine = desk:text("apps/plumber/main.tl", "  local number =").body
     desk:type("apps/plumber/main.tl", (mine:gsub("  local number =", '  if text == "win" then return "run echo my own plumber" end\n  local number =', 1)))
     desk:press("apps/plumber/main.tl", "Put")
     desk:line("home.md", "plumb win")
     desk:text("+echo", "my own plumber")
-    -- One that does not compile is told, and a press opens its text.
+    -- One that does not compile is told, and the original goes on.
     desk:type("apps/plumber/main.tl", "local x = = 1\n")
     desk:press("apps/plumber/main.tl", "Put")
     desk:line("home.md", "plumb s.md:2")
     desk:selected("s.md", "two")
-    desk:text("+Errors", "plumber/main.tl:1")
+    desk:text("+Errors", "instead of yours")
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end
 

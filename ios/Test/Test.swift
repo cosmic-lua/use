@@ -116,7 +116,7 @@ final class Test: XCTestCase {
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
     // A program goes on after the app was long in the background, and also after iOS has ended the app there. The first one shows its windows at once.
-    runs("cd practice && win"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'practice/+win'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
+    runs("cd guide && win"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'guide/+win'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
     waits(shell); typed.tap(); typed.typeText("x=kept\n"); sleep(1)
     func back(_ how: String, _ more: String) {
       XCUIDevice.shared.press(.home); sleep(45); if how == "ended" { app.terminate(); app.launch() } else { app.activate() }

@@ -1,8 +1,8 @@
--- How cosmic looks. Change a value in ~/theme.tl and press Put: it applies at once. A value that you leave out is the one that came with cosmic.
+-- How cosmic looks. Change a value here and press Put: it applies at once. A value that you leave out is the one that came with cosmic.
 --
 -- This file can hold only one table of values. cosmic reads it and never runs it. [`Host.Theme`] in lib/host.tl says what each value can be.
 --
--- Other themes are in /use/themes. `cp /original/themes/acme.tl ~/theme.tl` puts one on, and `rm ~/theme.tl` brings the original back.
+-- Other themes are in themes/. `cp themes/acme.tl theme.tl` puts one on, and `cp /use/theme.tl theme.tl` brings this one back.
 -- If you cannot see the page any more, open it with ?plain at the end of its address.
 
 local Host = require("lib.host")

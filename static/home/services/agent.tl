@@ -1,4 +1,4 @@
---- Serves the conversations with agents as files ([`cosmic.agent.files`]), at /mnt/agent for all programs (lib/served.tl). The app Agent shows one in a window.
+--- Serves the conversations with agents as files ([`cosmic.agent.srv`]), at /mnt/agent for all programs (lib/served.tl). The app Agent shows one in a window.
 ---
 ---     services/agent.tl [ID]
 ---
@@ -8,7 +8,7 @@
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
-local Files = require("cosmic.agent.files")
+local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
 local Loops = require("lib.loops")
 local Own = require("lib.own")
@@ -44,7 +44,7 @@ end
 
 --- Runs the agent of the conversation `talk` in a program of its own, which gets the mounts of this one, until it has answered.
 local function loop(talk: string): (true) | (nil, Failure)
-  local ran, why = Child.run({ assert(Proc.executable()), Own.CAME .. "/services/agent.tl", talk }, { cwd = Own.CAME, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, timeout_ns = Child.FOREVER })
+  local ran, why = Child.run({ assert(Proc.executable()), Own.path("services/agent.tl"), talk }, { cwd = Own.HOME, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, timeout_ns = Child.FOREVER })
   if ran == nil then return nil, why end
   local status = Child.shell_status(ran)
   if status ~= 0 then return nil, Failure.new((ran.stderr or "") .. "exit " .. tostring(status)) end

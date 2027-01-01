@@ -1,4 +1,4 @@
---- The words of the tags, such as `Del` and `Newcol`. Each one is also an app in /use/apps with the same line of `ctl`, for a shell, a script and an agent.
+--- The words of the tags, such as `Del` and `Newcol`. Each one is also an app in ~/apps with the same line of `ctl`, for a shell, a script and an agent.
 --- In a tag, the window program does the word itself, which is faster than to start the app. If the person has an own version of the app, it runs instead.
 
 local String = require("cosmic.string")

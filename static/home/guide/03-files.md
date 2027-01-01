@@ -14,7 +14,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 
 - Click a link to a file or a folder. A folder opens as a list of its files, each with its size, the time of its last change and a link. For a folder in the list, the number of its files is in place of the size. A click on a time shows it in full.
 - Click `size`, `changed` or `name` at the top of such a list to sort by it. A second click turns the order around.
-- Type `*.md` after the bar to list only the names that end in `.md`. A `*` stands for any text, also in a name with a folder, such as `/use/guide/*win*`.
+- Type `*.md` after the bar to list only the names that end in `.md`. A `*` stands for any text, also in a name with a folder, such as `~/guide/*win*`.
 - Press Cmd+P and type a few letters of a name, such as `plan`. A list shows the windows and files that fit. Up and Down choose, and Enter goes there. `Go plan` in any tag does the same, and `plan:5` goes to line 5.
 - Type the name of a file after the bar of a tag and press Enter. A number after the name, such as in `~/home.md:5`, is a line of the file.
 - Type `New list.md` to make a file. An empty window opens, and `Put` makes the file. If the file exists, `New` opens it.
@@ -22,8 +22,6 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 - `Get` loads the file again, for example after a program changed it.
 
 A window works in the folder of its file, and a name that you type begins there. If you type `New list.md` in the tag of `practice/plan.md`, you get `practice/list.md`. A name that begins with `~/` begins in the home folder, in every window.
-
-The programs and the guide are in [/use](/use/), and not in the home folder. Each start restores that folder, so keep your files in the home folder. [Your page](11-your-page.md) says how to change a program.
 
 To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` closes only the window, and the file stays.
 

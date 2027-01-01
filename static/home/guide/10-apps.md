@@ -4,7 +4,7 @@ An app is a program with a name that you can run in any tag. The parts of this p
 
 ## make one
 
-An app of yours is a folder in [~/apps/](~/apps/) with a program `main.tl`. This one rolls a die:
+An app is a folder in [~/apps/](~/apps/) with a program `main.tl`. This one rolls a die:
 
 1. Type `New ~/apps/Dice/main.tl` after the bar of this tag and press Enter.
 2. Copy this program into the window, and click `Put`.
@@ -30,15 +30,15 @@ end
 
 3. Type `Dice` in any tag and press Enter. Click `Roll`.
 
-The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/win.tl](/use/lib/win.tl) lists what a program can do with windows, and [windows as files](/mnt/acme/README) describes them.
+The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/win.tl](~/lib/win.tl) lists what a program can do with windows, and [windows as files](/mnt/acme/README) describes them.
 
-An app can have more files. All apps run from the folder `/use`, which has those of the page in [/use/apps/](/use/apps/) and its modules in [/use/lib/](/use/lib/). Your folders `~/apps` and `~/lib` are part of them. So `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`, and `require("lib.win")` is a module of the page. To check a program without running it, type `cd /use; cosmic check apps/Dice/main.tl` in this tag.
+An app can have more files. The program finds them by their path from the home folder: `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`. To check a program without running it, type `cd ~; cosmic check apps/Dice/main.tl` in this tag.
 
 After you change the program, click `Stop` in the window of the app, and run it again.
 
 ## a command for the window
 
-A program knows the window where you ran its line: `Win.from()`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here /use/guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
+A program knows the window where you ran its line: `Win.from()`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
 
 ```tl
 local Win = require("lib.win")
@@ -48,15 +48,15 @@ Win.does(Win.from(), "name " .. (arg[1] or "") .. "\nget")
 
 `Undo` brings the old file back.
 
-Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and the other words of the tags are such apps too, so they also work in a [shell](02-commands.md) and in scripts. Open [apps/Map/main.tl](/use/apps/Map/main.tl) to see one. [Your page](11-your-page.md) says how to make your own version of it.
+Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and the other words of the tags are such apps too, so they also work in a [shell](02-commands.md) and in scripts. Open [apps/Map/main.tl](~/apps/Map/main.tl) to see one, or change it. If you delete your version, the original comes back.
 
 ## work with other windows
 
 `Demo` shows the work with an agent, step by step. It opens files, makes columns, types in tags, and restores the columns at the end. It is a good example to read and to change:
 
-[Run the demo](<!Demo>) [Open its program](<!/use/apps/Demo/main.tl>)
+[Run the demo](<!Demo>) [Open its program](<!~/apps/Demo/main.tl>)
 
-1. Make your own version: [cp -r /original/apps/Demo ~/apps](<!cp -r /original/apps/Demo ~/apps>). Open [~/apps/Demo/main.tl](<!~/apps/Demo/main.tl>) and find the sentence `ask Sam`. Write another one, and click `Put`.
+1. Open the program and find the sentence `ask Sam`. Write another one, and click `Put`.
 2. Click `Run the demo`. The third comment has your words.
 3. Add a step of your own to the list `steps`.
 
@@ -115,14 +115,14 @@ bus 24 41 55
 bicycle 19 23 26
 ```
 
-[Counter](<!Counter>) is an app with a form and a meter. Its program is [apps/Counter/main.tl](/use/apps/Counter/main.tl). A block `todo` shows a list of steps, as an agent does: write each step on a line such as `[x] Build` or `[ ] Test`. To add a kind of block, write a program in [~/views/](~/views/). An example is [meter.tl](/use/views/meter.tl).
+[Counter](<!Counter>) is an app with a form and a meter. Its program is [apps/Counter/main.tl](~/apps/Counter/main.tl). A block `todo` shows a list of steps, as an agent does: write each step on a line such as `[x] Build` or `[ ] Test`. To add a kind of block, write a program in [~/views/](~/views/), such as [meter.tl](~/views/meter.tl).
 
 ## apps that keep running
 
 - An app runs until you click `Stop`, also if you reload the page.
-- To start an app each time the machine starts, add a line to `~/start.sh`, such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
+- To start an app each time the machine starts, add a line to [start.sh](~/start.sh), such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
 - `Clock` is an app that needs no window. It shows the time at the top right.
-- A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `~/services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to your own version of [lib/served.tl](/use/lib/served.tl). It starts with the machine, and again if it ends.
-- A program can show its state in its tag, as an agent does. Use [lib/state.tl](/use/lib/state.tl) in Teal, or `echo works 40% Copying > /mnt/acme/$winid/status` in a script.
+- A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to [lib/served.tl](~/lib/served.tl). It starts with the machine, and again if it ends.
+- A program can show its state in its tag, as an agent does. Use [lib/state.tl](~/lib/state.tl) in Teal, or `echo works 40% Copying > /mnt/acme/$winid/status` in a script.
 
 Next: [Your page](11-your-page.md)

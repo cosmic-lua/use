@@ -1,4 +1,4 @@
---- The plumber decides what a press on a text means. To change it, copy its folder to ~/apps: the page uses your version at once.
+--- The plumber decides what a press on a text means. After you change it and press Put, the page uses your version.
 ---
 --- It reads one line of JSON for each press: the `text`, the id of the `window`, its `name`, and the `folder` of the window, to which a file name is
 --- relative. `word` is the name at the mouse, such as [`Fs.read`] in `assert(Fs.read(path))`. It prints one line for each press:

@@ -12,9 +12,10 @@ end
 --- Replaces this program with the app `name`, run with the arguments `words`.
 function App.become(name: string, words: {string})
   local program = Own.app(name)
-  assert(sys.chdir(Own.CAME))
+  local folder = Own.base(program)
+  assert(sys.chdir(folder))
   local env = Env.all()
-  env["PWD"] = Own.CAME
+  env["PWD"] = folder
   local argv: mut {string} = { assert(Proc.executable()), program }
   for _, word in ipairs(words) do
     argv[#argv + 1] = word
