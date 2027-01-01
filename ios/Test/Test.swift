@@ -176,7 +176,7 @@ final class Test: XCTestCase {
     answer.tap(); waits(app.keyboards.firstMatch); sleep(1); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
     one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
     sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
-    one.buttons["Edit"].firstMatch.tap(); sleep(2); waits(answer); picture("34 source")
+    one.buttons["Source"].firstMatch.tap(); sleep(2); waits(answer); picture("34 source")
     let text = one.textViews.matching(NSPredicate(format: "value CONTAINS 'last line'")).firstMatch; XCTAssert(answer.frame.minY > text.frame.minY && answer.frame.maxY < text.frame.maxY, "the group is not in the text")
     one.buttons["View"].firstMatch.tap(); sleep(2); waits(answer)
     one.buttons["Close"].tap(); XCTAssert(sign.waitForNonExistence(timeout: 10), "the comment did not close")
