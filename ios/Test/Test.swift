@@ -158,8 +158,8 @@ final class Test: XCTestCase {
     print(app.debugDescription)
   }
 
-  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
-  func testMarks() {
+  /// Comments and drawings on a text. It runs last, because it leaves windows.
+  func testWritesMarks() {
     app.launch(); waits(page, 60); sleep(3)
     // A comment is a group below its words, in the rendered text and in its source.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
@@ -189,6 +189,7 @@ final class Test: XCTestCase {
     let wide: Double = box[2] - box[0], high: Double = box[3] - box[1]; XCTAssert(abs(wide - 96) < 6 && abs(high - 34) < 6, marks)
   }
 
+  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
   func testWordsByTaps() {
     app.launch(); waits(page, 60); sleep(3)
     runs("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > ~/taps.md", "~/taps.md")
