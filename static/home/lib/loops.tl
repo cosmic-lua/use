@@ -26,12 +26,12 @@ local record Loops
   --- What the programs of an agent can load: the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window
   --- without a require.
   MODULES: {string}
-  --- Returns the tools for the agents of the conversations in the folder `at`.
-  tools: function(at: string): {Tools.Tool}
+  --- Returns the tools for the agents.
+  tools: function(): {Tools.Tool}
   --- Returns the first text for each agent.
   told: function(id: string): string
   --- Returns which conversation this is.
-  place: function(at: string, id: string, dir: string): string
+  place: function(id: string, dir: string): string
 end
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
@@ -67,8 +67,8 @@ end
 --- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
 local lists: mut {string: string} = {}
 
---- Returns what the programs of an agent, whose conversation is in the folder `at`, call by lib/window.tl.
-local function calls(at: string): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
+--- Returns what the programs of an agent call by lib/window.tl.
+local function calls(): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
   return {
     -- The list is the file `files/todo` of the conversation, which its window shows and changes.
     todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
@@ -77,7 +77,7 @@ local function calls(at: string): {string: function(input: Tools.Object, context
       if block == "" then
         return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
       end
-      local path = at .. "/" .. id .. "/files/todo"
+      local path = Talks.AT .. "/" .. id .. "/files/todo"
       local there, _ = Fs.read(path)
       local now = there or ""
       if lists[id] ~= nil and lists[id] ~= now then
@@ -121,7 +121,7 @@ local function calls(at: string): {string: function(input: Tools.Object, context
       local ends = context.deadline_ns
       -- A little before the program itself ends, so that its output is not lost.
       local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
-      local settings = Talks.settings(at, context.session or "") or {}
+      local settings = Talks.settings(context.session or "") or {}
       local env = environment(context.session or "")
       -- What starts another agent of this kind.
       env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
@@ -152,40 +152,40 @@ function Loops.told(id: string): string
 end
 
 --- Returns which conversation this is. It has no window, because another one can show the conversation later, and the cache of the model would then miss.
-function Loops.place(at: string, id: string, dir: string): string
-  return "Your conversation is " .. at .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
+function Loops.place(id: string, dir: string): string
+  return "Your conversation is " .. Talks.AT .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
 end
 
---- Returns the tools for the agents of the conversations in the folder `at`.
-function Loops.tools(at: string): {Tools.Tool}
+--- Returns the tools for the agents.
+function Loops.tools(): {Tools.Tool}
   local tools: mut {Tools.Tool} = {}
   for _, tool in ipairs(Tools.all()) do
     tools[#tools + 1] = tool
   end
-  for name, run in pairs(calls(at)) do
+  for name, run in pairs(calls()) do
     tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
   return tools
 end
 
---- Gives the tools to the conversation `id` in the folder `at` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
+--- Gives the tools to the conversation `id` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
 --- folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
-  local settings = if at == Talks.AT then Talks.settings(at, id) else nil end
+  local settings = if Own.mounts(Talks.AT) then nil else Talks.settings(id) end
   local dir = if settings ~= nil and Talks.company(settings["model"] or "") ~= nil then settings["dir"] or cwd else cwd end
-  return Loop.hold(at, {
+  return Loop.hold(Talks.AT, {
     id = id,
     db = db,
     cwd = dir,
     leaves = leaves,
-    tools = Loops.tools(at),
+    tools = Loops.tools(),
     -- Also those of its folder.
     modules = { Loops.MODULES[1]!, Loops.MODULES[2]!, Loops.MODULES[3]!, "." },
     instructions = function(): string
-      return Loops.place(at, id, dir) .. "\n\n" .. Loops.told(id)
+      return Loops.place(id, dir) .. "\n\n" .. Loops.told(id)
     end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })

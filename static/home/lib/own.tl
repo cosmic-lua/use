@@ -67,13 +67,19 @@ function Own.text(name: string): string
   return text or ""
 end
 
---- Returns whether a line of the file `namespace` mounts something at `at` (static/boot.tl), such as the same service of another machine.
-function Own.mounts(at: string): boolean
-  if Env.get("PLAIN") == "1" then return false end
+--- Returns what a line of the file `namespace` mounts at `at` (static/boot.tl), such as `tcp://agent:564`, the same service of another machine. Returns nil if none does.
+function Own.mounted(at: string): string?
+  if Env.get("PLAIN") == "1" then return nil end
   for line in Own.text("namespace"):gmatch("[^\n]+") do
-    if line:match("^%s*mount%s+%S+%s+([^%s#]+)") == at then return true end
+    local from, path = line:match("^%s*mount%s+(%S+)%s+([^%s#]+)")
+    if path == at then return from end
   end
-  return false
+  return nil
+end
+
+--- Returns whether [`Own.mounted`] has something at `at`.
+function Own.mounts(at: string): boolean
+  return Own.mounted(at) ~= nil
 end
 
 --- Calls `look` now, and again after each change of the files or folders `names`, until this task is cancelled. A name that is no full path is one in

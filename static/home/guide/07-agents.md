@@ -35,25 +35,23 @@ Both kinds of agent have the same tools: they work in this machine and not on th
 
 Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
-## use an agent on another computer
+## have the same agents on all your machines
 
-An agent can also live on another computer of your [tailnet](12-connections.md), such as `mack`, and you visit it from here. Run this on that computer. Add `cosmic agent serve` in a second terminal if Claude Code is to answer too:
-
-```sh
-cosmic agent serve agent --port 5641
-```
-
-Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), and load the page again:
+One computer of your [tailnet](12-connections.md) can serve the conversations for all your machines. Run this there. It joins the tailnet as a machine of its own with the name `agent`, and prints where you sign it in the first time:
 
 ```sh
-mount tcp://mack:5641 /n/mack/mnt/agent
+cosmic serve agent --hostname agent
 ```
 
-`Agents` now lists your conversations and those of `mack` together. Click one to show it. `Agent k3x9a7bq` shows one at once, on any computer. `Agent mack` lists only those of `mack`, with the models for a new one there, and `Agent mack claude/opus` begins one.
+Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
-To try it in one window without the file, put the mount in the line: `mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack`.
+```sh
+mount tcp://agent:564 /mnt/agent
+```
 
-If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. An agent that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
+`Agents` and `Agent` now work with those conversations, and this page serves none of its own. The agents use the keys and the Claude Code of the computer that serves, and this page needs none. If you close the window, the agent works on, and the next window shows what it did, on any machine.
+
+An agent that you begin here works with the files of the computer that serves, and while a window here shows it, also with this page.
 
 ## give it work
 
