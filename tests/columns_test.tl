@@ -262,12 +262,12 @@ local function test_a_drag_ends_a_given_size()
     end
     local lower = assert(Json.string_of(it:get("its.names()[1]")))
     -- The clicks on the handle: all of the column, its share, only its tag.
-    for _ = 1, 3 do
+    local share <const> = tostring(height(lower))
+    for _, its in ipairs({ { "all of the column", "> " .. share .. " + 100" }, { "its share", "=== " .. share }, { "only its tag", "< 60" } }) do
       it:click(it:at("name => its.middle(its.window(name).querySelector('.handle'))", lower))
+      it:is(its[1]!, "(" .. HEIGHT .. ")('" .. lower .. "') " .. its[2]!, true)
       it:still()
-      it:pause()
     end
-    assert(height(lower) < 60, "only its tag: " .. tostring(height(lower)))
     local at = it:at("name => { const {x, y, width} = its.window(name).getBoundingClientRect(); return {x: x + width / 2, y}; }", lower)
     it:drag(at, { x = at.x, y = at.y - 200 })
     it:still()
