@@ -137,7 +137,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local page = assert(Json.encode({ began = "without List", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -236,7 +236,7 @@ local function back(): boolean
   -- The commands in the tag of older stored pages.
   Model.page_tag = Model.page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   local began = Json.string_of(kept["began"])
-  if began ~= "without Talk" then
+  if began ~= "without List" and began ~= "without Talk" then
     if began ~= "with Map" and began ~= "with Talk" and began ~= "with Draw" then
       Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
     end
@@ -246,6 +246,9 @@ local function back(): boolean
     if began ~= "with Draw" then
       Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map) ", "%1 Draw ")
     end
+  end
+  if began ~= "without List" then
+    Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy List ", "Back Newcol Tidy ")
   end
   local gone: mut {string} = {}
   for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
