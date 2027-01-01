@@ -96,7 +96,7 @@ local function test_edit_changes_a_text()
     desk:line("l.txt", "Edit nonsense")
     desk:text("+Errors", "Edit: there is no command `nonsense`")
     desk:line("l.txt", "Edit")
-    desk:text("+Errors", "Source shows the source of the text")
+    desk:text("+Edit", "Source shows the source of the text")
     -- A program does not use the selection of the person.
     desk:line("home.md", "printf '%s\\n' 'edit ,s/[][]//g' > " .. desk:at("l.txt") .. "/ctl")
     is(desk, "l.txt", "pear\nfig two\nkiwi pie\n")

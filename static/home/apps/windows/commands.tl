@@ -51,7 +51,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   edit = function(window: Part, rest: string): (true) | (nil, Failure)
     if rest == "" then
-      return nil, Failure.new("Edit: write a command after it, such as Edit s/old/new/g. Source shows the source of the text")
+      return nil, Failure.new(Words.wrong("Edit"))
     end
     return Edits.edited(window, rest)
   end,
@@ -189,9 +189,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if not going.lists(Model.name_of(window)) then
       return nil, Failure.new("Sort: this window does not show a folder")
     end
+    if rest == "" then return nil, Failure.new(Words.wrong("Sort")) end
     local order = Folder.turned(window.order or "name", rest)
     if order == nil then
-      return nil, Failure.new("Sort: " .. (if rest ~= "" then "there is no column " .. rest .. ". Write" else "write what to sort by:" end) .. " size, changed or name")
+      return nil, Failure.new("Sort: there is no column " .. rest .. ". Write size, changed or name")
     end
     window.order = order
     return Start.get(window)
@@ -912,7 +913,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     local words = if part.windows == nil and part.input ~= true and not mine then Edits.text_command(rest) else nil end
     if words ~= nil then return Edits.edited(part, words) end
     -- A program does not get the words that this program adds to its tag. It can have buttons with the other names.
-    local ours = WORDS[rest] == true and rest ~= "Sort" and WINDOW[rest:lower()] ~= nil
+    local ours = WORDS[rest] == true and Words.of(rest) ~= nil and WINDOW[rest:lower()] ~= nil
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
@@ -1298,7 +1299,7 @@ going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
   if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
-  if does == "delcol" or word.does == "sort" then
+  if does == "delcol" then
     return if part == nil then Layout.active_column() elseif part.windows ~= nil then part else Layout.column_of(part) end
   end
   if part ~= nil and (part.windows == nil or COLUMN[does] ~= nil) then return part end
