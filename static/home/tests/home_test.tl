@@ -161,8 +161,9 @@ local function test_an_error_in_the_original_settings_ends_nothing()
     desk:line("home.md", "echo 'return {' > /use/settings.tl; echo written")
     desk:text("+echo", "written")
     desk:press("page", "Newcol")
-    desk:line("home.md", "echo on")
-    desk:text("+echo", "on")
+    -- Another word than `echo`: the first line can be still ending, and then its window is not used again.
+    desk:line("home.md", "printf on")
+    desk:text("+printf", "on")
   end)
 end
 

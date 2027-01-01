@@ -8,6 +8,17 @@ Click [GitHub](<!GitHub>) to sign in. It shows a code, which you enter at github
 
 After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as you. [cosmic git](/docs/help/git.md) lists all commands. You can clone a public repository without a sign-in. A program can use the API of GitHub too, with the variable `GITHUB_TOKEN`.
 
+Click [Pulls](<!Pulls>) for the open pull requests. Click a number there, or hold Cmd and click one in any text, such as #7285, to open the pull request in a window: its text, its checks, the conversation and the diff. There, `Send` adds a comment (a line that you type after the bar is one too), and the tag has `Merge` and the other actions.
+
+The same pull requests are files. [/mnt/github](/mnt/github/README) lists them all, and explains how to read, answer and merge one:
+
+```sh
+cd /mnt/github/cosmic-lua/use/pull
+cat index
+plumb 266/changes.diff
+echo 'Good.' >> 266/said
+```
+
 ## keys
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
