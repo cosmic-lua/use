@@ -66,7 +66,7 @@ class Reader: Text {
     fill(marks, look.marked, in: rect); fill(finds, look.marked, in: rect)
     if let lighted { fill([lighted], look.new, in: rect) }
     if let gone, content.length > 0, let box = boxes(NSRange(location: min(gone, content.length - 1), length: 1)).first {
-      look.gone.setFill()
+      (look.text.blended(withFraction: 0.7, of: look.paper) ?? look.soft).setFill()
       let line = gone == 0 || content.character(at: gone - 1) == 10
       (line ? NSRect(x: look.pad, y: box.minY - 1, width: bounds.width - 2 * look.pad, height: 2) : NSRect(x: box.minX - 1, y: box.minY, width: 2, height: box.height)).fill()
     }

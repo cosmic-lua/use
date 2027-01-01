@@ -43,6 +43,22 @@ local function test_a_message_with_several_lines_goes_from_the_field_of_the_wind
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
 end
 
+--- A setting says what Enter does in the field for a message, and a window there follows it.
+local function test_the_setting_for_enter()
+  Desk.run(function(desk)
+    desk:line("page", "Echo")
+    desk:status("+Echo", "idle")
+    local id = desk:id_of("+Echo")
+    desk:heard("state", function(said): boolean
+      return said.id == id and said.state!.input and said.state!.lines == nil
+    end)
+    desk:put("settings.tl", 'local Settings = require("lib.settings")\nlocal came = require("original.settings")\nlocal mine: Settings.File = { ...came, page = { ...came.page!, enter = "line" } }\nreturn mine\n')
+    desk:heard("state", function(said): boolean
+      return said.id == id and said.state!.lines == true
+    end)
+  end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
 local function test_the_name_after_the_bar_links_a_text_without_a_program()
   Desk.run(function(desk)
     desk:line("page", "Echo")

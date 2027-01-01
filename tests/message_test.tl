@@ -25,10 +25,10 @@ local function test_type_a_message_with_several_lines()
     -- Letters without a field go to it.
     it:click(it:part("+Echo", ".body"))
     it:type("one")
-    it:press("Enter")
+    it:press("Shift+Enter")
     it:type("two")
     it:is("the message", DRAFT, { "one\ntwo", "draft" })
-    it:press("Control+Enter")
+    it:press("Enter")
     it:text("+Echo", "heard one/two")
     it:is("the field is empty and keeps the cursor", DRAFT, { "", "draft" })
     -- The button does the same.
