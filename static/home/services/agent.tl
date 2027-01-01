@@ -68,7 +68,7 @@ end
 local function api(talk: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
   local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
   if on == nil then return nil, why end
-  return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = Loops.told(talk), where = Loops.place(Talks.AT, talk, dir) }
+  return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, tools = Loops.tools(Talks.AT), modules = Loops.MODULES, system = Loops.told(talk), where = Loops.place(Talks.AT, talk, dir) }
 end
 
 local id <const> = arg[1]

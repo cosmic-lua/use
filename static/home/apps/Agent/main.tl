@@ -15,8 +15,8 @@
 --- they show what another program sends too. Nothing is lost with a window. What another program prints here is no part of the conversation: it goes
 --- with the next line of it.
 ---
---- This program also runs the agent of the conversation (lib/loops.tl). If two windows show one, the first one runs it. An agent of another computer
---- stays there. While this window shows it, the calls that it makes with the tools of a machine run here.
+--- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. So an agent of another
+--- computer can use the windows and files here while this window shows it.
 ---
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
@@ -415,18 +415,22 @@ Poll.run(function()
     before = now
   end
 
-  --- Whether this program runs the agent.
+  --- Whether this program gives the agent its tools.
   local holding = false
-  --- How often to try yet to take the agent from a program that had it for one answer: it can be there for a moment after the end.
+  --- How often to try yet to take the tools from a program that had it for one answer: it can be there for a moment after the end.
   local tries = 0
-  local holds = Poll.lock("the window runs its agent outside of a task")
-  --- Has this program run the agent, unless another one does.
+  local holds = Poll.lock("the window gives the tools outside of a task")
+  --- Has this program give the agent its tools, unless another one does.
   local function hold()
     -- One at a time: a text must not go before this is done.
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
     if holding or id == "" then return end
+    -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
+    if far ~= "" and Talks.company(model) ~= nil and not ((Talks.settings(AT, id) or {})["tools"] or ""):find("own", 1, true) then
+      return
+    end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
     Poll.spawn(function()
