@@ -16,7 +16,7 @@ The tag of a column has its own commands. `New` opens an empty window, `Sort` so
 
 ## more windows than you see
 
-A column shows three windows. The others wait above and below. The right end of the tag of the column then has the letter of each window, with a frame around those in view: `a` is the first window of the column. If there is no room for all letters, `…` stands for the ones at that end.
+A column shows three windows. The others wait above and below. The right end of the tag of the column then has the letter of each window, with a line over and under those in view: `a` is the first window of the column. If there is no room for all letters, `…` stands for the ones at that end.
 
 - Click a letter, or type `Window b` in a tag of the column, to go to that window. Cmd and a scroll goes on to them too.
 - Type `Show 5 Windows` in the tag of a column or of one of its windows to see more of them there, or `Show 1 Window`. `Show Windows` ends that. In the tag of the page, the number is for all columns without their own. The page keeps these choices.
@@ -26,7 +26,7 @@ A column shows three windows. The others wait above and below. The right end of 
 
 You can have any number of columns. The page shows two, and the others wait at the left and the right. A program in a column that waits continues to run.
 
-The numbers at the top right are the columns. The frame is around those in view, and the number of an empty column is dim.
+The numbers at the top right are the columns. The lines over and under them show which ones are in view, and the number of an empty column is dim.
 
 - Click a number, or press Cmd and the number, to go to that column.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
