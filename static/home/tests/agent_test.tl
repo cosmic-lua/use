@@ -709,23 +709,35 @@ end
 --- A text that comes before the new window is ready is a message too.
 local function test_a_text_for_an_agent_that_starts()
   Model.run(function(said) return "I heard " .. said end, function(desk, _)
-    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; echo at once >> /mnt/acme/$id/body")
-    desk:text("+OpenRouter2", "I heard at once")
+    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; { echo at once; echo; echo and more; } >> /mnt/acme/$id/body")
+    desk:text("+OpenRouter2", "I heard at once\n\nand more")
   end)
 end
 
---- The question of a window without a model is no text for the agent when its program starts again.
-local function test_a_window_that_asks_for_a_model_starts_again()
+--- A window whose words named nothing takes a line with other words.
+local function test_a_window_that_refused_its_words()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("home.md", "Agent")
-    desk:text("+Agent", "Which model?")
-    local again = Desk.again(desk)
-    again:line("+Agent", "openrouter/maker/played")
-    again:text("+Agent", "answers here")
-    again:line("+Agent", "one")
-    again:text("+Agent", "I heard one")
+    desk:line("home.md", "Agent opuss")
+    desk:text("+Agent", "no such conversation")
+    desk:over("+Agent")
+    desk:bar("+Agent", "Agent openrouter/maker/played")
+    desk:enter("+Agent")
+    desk:text("+Agent", "answers here")
+    assert(#model.told == 0, table.concat(model.told, "|"))
+  end)
+end
+
+--- What a command printed before is no text for the agent that starts in its window.
+local function test_an_agent_in_the_window_of_a_command()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("home.md", "echo printed before")
+    desk:text("+echo", "printed before")
+    desk:bar("+echo", "Agent openrouter/maker/played")
+    desk:enter("+echo")
+    desk:text("+echo", "answers here")
+    desk:line("+echo", "one")
+    desk:text("+echo", "I heard one")
     assert(#model.told == 1, table.concat(model.told, "|"))
-    again:close()
   end)
 end
 

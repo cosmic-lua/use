@@ -102,6 +102,9 @@ local record Acme
     replace: function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
     --- Adds a text at the end, or sends it to the program that reads the window.
     append: function(id: string, text: string): (true) | (nil, Failure)
+    --- Takes a whole text that was added at the end of a window whose program did not read it. The program gets it if it writes `fieldon` later, or has
+    --- done so since. Returns false if the program reads the window in another way.
+    early: function(id: string, text: string): boolean
     --- Puts output in at the output point.
     print: function(id: string, text: string): (true) | (nil, Failure)
     --- Waits for a text that was sent to the program of the window, and takes at most `count` bytes of it. The boolean tells whether a whole text ends there.
@@ -509,7 +512,13 @@ local class Files
     local message: mut {string} = {}
     -- `>` replaces the text in one step, but a program that reads the window gets it as a message.
     local replaces = name == "body" and how.empties and not self.page.hears(id)
+    -- What was added before the program reads the window.
+    local early: mut {string} = {}
     local write, ends = whole(function(data: string): (true) | (nil, Failure)
+      if name == "body" and not replaces and #message == 0 and not self.page.hears(id) then
+        early[#early + 1] = data
+        return puts(data)
+      end
       if name == "data" or name == "errors" or replaces or (name == "body" and (#message > 0 or self.page.hears(id))) then
         message[#message + 1] = data
         return true
@@ -527,6 +536,8 @@ local class Files
         if window == nil then return nil, no_window(id) end
         return self.page.replace(id, 1, #window.body + 1, all)
       end
+      -- The program can have begun to read the window between two writes.
+      if #early > 0 and self.page.early(id, table.concat(early) .. all) then return true end
       if all == "" then return true end
       if self.page.window(id) == nil then return nil, no_window(id) end
       if name == "body" and not self.page.hears(id) then
