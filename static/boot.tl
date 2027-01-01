@@ -136,9 +136,17 @@ local function runs(line: string): (true) | (nil, Failure)
   for word in line:gmatch("%S+") do
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
   end
+  if words[1] == "mount" and #words == 3 then
+    local folder = words[3]!
+    local ok, why = Fs.mkdirs(folder)
+    if ok == nil then return nil, why end
+    local mounted, unmounted = Directory.mount(folder, words[2]!)
+    if mounted == nil then return nil, unmounted end
+    return true
+  end
   local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
   if words[1] ~= "bind" or how == nil then
-    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps")
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, or mount tcp://mack:5642 /mnt/bugs")
   end
   local old, new = words[#words - 1]!, words[#words]!
   -- A new home folder has no folder for programs yet.

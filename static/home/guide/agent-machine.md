@@ -8,7 +8,7 @@ To search the documentation, print `Host.docs("read a file")`, which lists the b
 
 ## Programs
 
-Each program that runs is a folder in /prog: `PID/status` is a JSON object with its words and the folder where it began, and the line `kill` in `PID/ctl` ends it. /cmd starts commands in this machine. For your own work use `Window.run` and `Window.try` instead. If the person shares the commands of their computer, those are in /n/cmd. /prog/README and /cmd/README describe all files.
+Each program that runs is a folder in /prog: `PID/status` is a JSON object with its words and the folder where it began, and the line `kill` in `PID/ctl` ends it. /cmd starts commands in this machine. For your own work use [`Window.run`] and [`Window.try`] instead. If the person shares the commands of their computer, those are in /n/cmd. /prog/README and /cmd/README describe all files.
 
 ## Git
 
@@ -38,3 +38,6 @@ Each conversation of an agent is a session in the SQLite file ~/.local/share/cos
 /n/dump has the files of the person as they were on earlier days: ~/plan.md of 31 December is /n/dump/2026/1231/machine/plan.md. Look there if a file was deleted or changed by mistake. `Fs.list("/n/dump/2026")!` lists the days, and /n/dump/README describes it.
 
 The home folder is itself a SQLite file, ${DISK:-/disk}/machine.db. To find large or recent files in it, query its table `file` with `Sqlite.open(path)!`. Never write to it. /use/guide/11-your-page.md has examples.
+
+[`Window.run`]: ../lib/window.tl
+[`Window.try`]: ../lib/window.tl

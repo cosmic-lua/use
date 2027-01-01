@@ -63,8 +63,8 @@ end
 --- Each service has a `README`, a pattern finds them all, and the app Docs lists them.
 local function test_each_service_has_a_readme()
   Page.run({}, function(it: Page)
-    it:line("home.md", "until ls /mnt/marks/index /mnt/agent/README > /dev/null 2>&1; do sleep 0.2; done; ls /mnt/*/README")
-    it:text("+until", "/mnt/acme/README\n/mnt/agent/README\n/mnt/factotum/README\n/mnt/marks/README\n/mnt/snarf/README")
+    it:line("home.md", "until ls /mnt/bugs/index /mnt/marks/index /mnt/agent/README > /dev/null 2>&1; do sleep 0.2; done; ls /mnt/*/README")
+    it:text("+until", "/mnt/acme/README\n/mnt/agent/README\n/mnt/bugs/README\n/mnt/factotum/README\n/mnt/marks/README\n/mnt/snarf/README")
     it:line("home.md", "Docs")
     it:text("+Docs", "/mnt/marks: The comments")
   end)

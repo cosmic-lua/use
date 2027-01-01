@@ -46,6 +46,26 @@ Two other values of `--service` give much more. With `--service /cmd`, this page
 
 If a service of your computer has the name of one that this page has itself, such as `agent` or `marks`, `/n/NAME` is the one of this page.
 
+## services of another machine
+
+Each folder in `/mnt` and `/n` with a `README` is a service, and a machine of your tailnet can use those of another one. So one machine can keep the [feedback](/mnt/bugs/README) or the conversations of all.
+
+On the machine that has the service, offer it at a port. A page in a browser cannot offer a service, but the app for the Mac and `cosmic machine` can:
+
+```sh
+echo 'serve bugs 5642' > /net/tailnet/ctl
+```
+
+On the other machine, mount it. The folder then has the files of the first machine, for this shell and for what it starts:
+
+```sh
+mount tcp://mack:5642 /mnt/bugs
+```
+
+To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy the one of the page and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
+
+Each machine that the policy of your tailnet lets through can do all that the files of the service allow.
+
 ## lock your files
 
 Type `Lock` in the tag at the top and press Enter. The first time, this only creates a passkey. Once your password manager has saved it, type `Lock` again: the page asks for the passkey, locks the files, and then asks for it each time it loads.

@@ -21,7 +21,7 @@ Window.wait(id): string -- waits until it ends or stops working, returns its sta
 Window.todo(steps) -- all steps, one on each line: [ ] waits, [~] now, [x] done, [!] needs the person
 Window.sh(line): string -- only for what has no function here or in cosmic
 ```
-Read and change texts that the person works with by these, not by Fs or Host: a window can have unsaved changes, and the person sees and can undo yours. Your change is saved, unless the window has unsaved changes. If your change is gone later, do not repeat it. For a task of three or more steps, always call `Window.todo` at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of yours, or empty.
+Read and change texts that the person works with by these, not by Fs or Host: a window can have unsaved changes, and the person sees and can undo yours. Your change is saved, unless the window has unsaved changes. If your change is gone later, do not repeat it. For a task of three or more steps, always call [`Window.todo`] at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of yours, or empty.
 
 For all else use cosmic. Do in one program what you can already decide:
 ```
@@ -39,4 +39,6 @@ Before you first do one of these, print its page with `Window.text`. Some add fu
 - /use/guide/agent-apps.md: write an app or a program that continues
 - /use/guide/agent-others.md: work with other agents, answer a message `From +NAME`
 - /use/guide/agent-machine.md: git, keys, the network, past conversations
-/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, as /mnt/acme/README for windows.
+/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, such as of /mnt/acme (windows) or /mnt/bugs (feedback).
+
+[`Window.todo`]: lib/window.tl

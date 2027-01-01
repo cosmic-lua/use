@@ -2,10 +2,13 @@
 
 local Child = require("cosmic.child")
 local Codec = require("cosmic.codec")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
+local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
@@ -22,7 +25,7 @@ end
 local function start(root: string, lines: string, heard?: mut {string}): string
   local started = Test.cosmic({ "machine", root .. "/disk/machine.db" }, {
     cwd = root .. "/disk", stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", USE_FILES = root .. "/files" },
+    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", XDG_STATE_HOME = root .. "/state", DISK = root .. "/disk", USE_FILES = root .. "/files" },
   })
   local machine = assert(Child.start(started.argv, started.options))
   local function ask(request: Json.Value)
@@ -92,9 +95,26 @@ local function test_the_copies_of_an_older_version_go()
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])
-    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/marks.tl\n./home.md\n" ..
+    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/bugs.tl\n./code/dump.tl\n./code/marks.tl\n./home.md\n" ..
       "./kept.md\n./lib/line.tl\n./practice/form.md\n./practice/plan.md\n./themes/day-night.tl\n"
     assert(out:sub(1, #wanted) == wanted, out)
     assert(out:find(".made: No such file", 1, true) ~= nil, out)
+  end)
+end
+
+--- A line of the file `namespace` mounts a service of another machine in the place of the same one of this machine.
+local function test_a_service_of_another_machine()
+  Poll.run(function()
+    local root <const> = assert(Fs.mkdtemp("boot-"))
+    laid(root)
+    local far = Service.folder({ index = Service.file({ read = function(): string return "far\n" end }) })
+    local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+    local other <close> = Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
+      return far
+    end)
+    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\n")
+    local out = start(root, "for n in $(seq 300); do ls /mnt/marks/index 2> /dev/null && break; sleep 0.1; done; cat /mnt/bugs/index; ls /n | grep bugs || echo none")
+    assert(out == "/mnt/marks/index\nfar\nnone\n", out)
+    other:close()
   end)
 end

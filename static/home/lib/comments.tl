@@ -195,8 +195,17 @@ function Comments.find(where: string, folder: string, closed: boolean, agent?: s
   return out
 end
 
+--- Returns the path that a mark has for the text of the window `id`, or nil if there is no such window.
+function Comments.path(id: string): string?
+  local all, _ = windows()
+  for _, one in ipairs(all or {}) do
+    if one.window == id then return one.path end
+  end
+  return nil
+end
+
 --- Returns the name of the agent that this program works for, for its comments, or nil for the person. An agent sets the variable AGENT.
-local function author(): string?
+function Comments.author(): string?
   local its = if Env.get("AGENT") ~= nil then Win.find(Win.own) else nil end
   return if its ~= nil then Fs.basename(its.name) else nil end
 end
@@ -214,7 +223,7 @@ function Comments.change(name: string, words: string, closed?: boolean, by?: str
     return Win.act("page", "comment " .. id)
   end
   if words ~= "" then
-    local ok, why = Pins.say(id, words, by or author())
+    local ok, why = Pins.say(id, words, by or Comments.author())
     if ok == nil then return nil, why end
   end
   -- An answer opens the comment.
@@ -235,7 +244,7 @@ function Comments.add(name: string, folder: string, text: string, words: string,
   local from, last = body:find(text, 1, true)
   local on = if from ~= nil and last ~= nil then Quote.at(body, from - 1, last + 1) else nil end
   if on == nil then return nil, Failure.new(name .. " does not contain the text " .. text) end
-  return Pins.make({ path = path, by = by or author(), on = on, text = words })
+  return Pins.make({ path = path, by = by or Comments.author(), on = on, text = words })
 end
 
 --- Returns the text of comments for an agent or a script.
