@@ -729,6 +729,21 @@ page.keys("cmd+z"); page.keys("cmd+z"); until("and fits them again when they are
 page.press("Draw", in: "soup.md"); until("the person draws again") { page.tool("soup.md") != nil }; settle(); page.grab("soup.md"); page.key(51); until("Delete deletes a mark", page.marks("soup.md")) { page.marks("soup.md").count == 2 }
 page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("soup.md") == nil }; page.press("Del", in: "soup.md"); settle()
 
+// Pictures of the page and of windows, as programs get them.
+open("took.md"); page.insert("Some words\n" + String(repeating: "more\n", count: 300), in: "took.md"); settle(); page.press("Put", in: "took.md"); page.scroll("took.md", to: 0); page.press("Draw", in: "took.md"); until("the pen is there") { page.tool("took.md") == "pen" }
+page.press("Box", in: "took.md"); until("and the box") { page.tool("took.md") == "box" }; page.stroke("took.md", from: "Some", to: "words"); until("a mark is drawn") { page.marks("took.md").count == 1 }
+page.press("Done", in: "took.md"); until("the drawing ends") { page.tool("took.md") == nil }; settle()
+let taken_ = page.taken("took.md"), owns_ = page.size("took.md") ?? []; expect("a picture of a window has one pixel for each point, and the marks", taken_?.size == owns_ && taken_?.marked == true, [taken_ as Any, owns_])
+map(); let small_ = page.taken("took.md"); expect("so has one in the map", small_?.size == page.size("took.md") && small_?.marked == true, [small_ as Any, page.size("took.md") as Any]); page.press("Map", in: nil); until("the map closes") { !page.maps }; settle()
+page.ask("took.md", "cp /mnt/acme/$FROMID/window one.png; cp /dev/screen all.png; echo ready; sleep 1; cp /dev/window mine.png; echo took all"); until("a program takes pictures", page.text("+cp") ?? "") { page.text("+cp")?.contains("took all") == true }; expect("without an error", page.text("+cp")?.contains("cp:") == false, page.text("+cp") ?? "")
+open("shown.md"); page.insert("![](one.png)\n\n![](all.png)\n", in: "shown.md"); settle(); page.press("View", in: "shown.md")
+until("they have the shapes of the window and of the page", page.pictures("shown.md").map(\.size)) { let its = page.pictures("shown.md").map(\.size); return its.count == 2 && zip(its, [owns_, page.size]).allSatisfy { abs($0.height / $0.width - Double($1[1]) / Double($1[0])) < 0.003 } }; picture("taken")
+page.press("Show 2 Windows", in: nil); var filled = 0; while page.sees("took.md"), filled < 12 { filled += 1; open("fill\(filled).md") }; settle()
+let sized_ = page.size("took.md") ?? [], hid_ = page.taken("took.md"); expect("a window out of view has the height of its column", !page.sees("took.md") && hid_?.size == [sized_.first ?? 0, page.room("took.md") ?? 0] && hid_?.marked == true, [filled, hid_ as Any, sized_, page.room("took.md") as Any])
+expect("and it stays as it was", !page.sees("took.md") && page.size("took.md") == sized_, page.size("took.md") ?? [])
+page.scroll("took.md", to: 900); let spot_ = page.scrolled("took.md") ?? 0, goes_ = page.follows("took.md"); _ = page.taken("took.md"); expect("also in the middle of its text", spot_ > 800 && page.scrolled("took.md") == spot_ && page.follows("took.md") == goes_, [spot_, page.scrolled("took.md") as Any])
+for n in 1..<(filled + 1) { page.press("Del", in: "fill\(n).md") }; for one in ["shown.md", "+cp", "took.md"] { page.press("Del", in: one) }; until("the windows of this part close", page.names) { page.tag("took.md") == nil && page.tag("fill1.md") == nil }; page.press("Show 9 Windows", in: nil); settle()
+
 // The theme of the person.
 /// Returns whether the page behind the text of theme.tl has the color `right`.
 func paper(_ right: [Double]) -> Bool { let its = page.behind("local Host", in: "theme.tl"); return its.count == 3 && zip(its, right).allSatisfy { abs($0 - $1) < 0.02 } }
