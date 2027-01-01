@@ -24,7 +24,7 @@ local class Computer
   function start(self, anew?: boolean): string
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/bin/cosmic"
-    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--service", self.home .. "/notes.sock" }, {
+    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }, {
       cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "",
         PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
@@ -99,12 +99,17 @@ local function test_the_page_of_a_computer()
     it:line("home.md", "ls /n; cat /n/notes/today; echo rain > /n/notes/today; cat /n/notes/today")
     it:text("+ls", "notes")
     it:text("+ls", "a sunny day\nrain")
-    it:is("no other service", "await (await fetch('/services')).json()", { services = { "notes" } })
+    it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "notes" } })
+    it:line("home.md", "echo /n/secret*; ls -d /mnt/agent/new")
+    it:text("+echo", "/n/secret*\n/mnt/agent/new")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:text("+Claude", "ran while [ ! -e later ]")
     it:reload()
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
+    -- The machine that goes on has the service too.
+    it:line("home.md", "cat /n/notes/today")
+    it:text("+cat", "rain")
     -- The person signs in again with the same passkey, and the conversation is there.
     assert(computer.process!:stop())
     assert(computer.process!:wait())

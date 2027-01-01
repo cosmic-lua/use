@@ -125,7 +125,7 @@ async function computer() {
     return got.ok ? (await got.json())[kind] : null;
   };
   try {
-    const [offered, sockets] = await Promise.all([names('services'), names('sockets')]);
+    const [offered, sockets] = await Promise.all([names('services').catch(() => null), names('sockets')]);
     // An older cosmic has no services.
     return sockets ? {offered: offered ?? [], sockets, address: location.origin} : none;
   } catch { return none; }
@@ -173,7 +173,12 @@ try {
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--socket', '/run', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
     env: {PATH: '/bin', ...address && {COMPUTER: address}, XDG_CACHE_HOME: `${DISK}/cache`, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed(services))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
-  const offers = () => { offerServices(made, offered); offerSockets(made, sockets); };
+  // A service of this machine keeps its name (home/lib/served.tl, tailnet.js), and so does a program that listens there.
+  const ours = new Set(['tailnet', ...HOME_FILES.map(name => /^services\/(\w+)\.tl$/.exec(name)?.[1])]), taken = name => ours.has(name) || !/^service:/.test(made.nodes.get(`/srv/${name}`)?.url ?? 'service:');
+  const offers = () => {
+    for (const name of offered.filter(taken)) fault(`the service ${name} of the computer is not at /n: this machine has one with that name`);
+    offerServices(made, offered.filter(name => !taken(name))); offerSockets(made, sockets);
+  };
   offers();
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);

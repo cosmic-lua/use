@@ -8,12 +8,15 @@ public final class Computer: @unchecked Sendable {
   public let address: String
   /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder with the files of the machine.
   private let file: URL, root: URL
+  /// The names of the services of the machine itself, which keep their places in `/srv` (static/home/lib/served.tl).
+  private let ours: Set<String>
   private let session: URLSession
   /// It comes from the file each time, because another environment can have signed in since.
   private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
-  /// `cookie` is the folder of that file. Without it, that is the folder of the disk.
-  public init(_ places: Places, cookie its: URL? = nil) {
+  /// `parts` is the folder that `cmd/mac/main.tl` lays out. `cookie` is the folder of the file with the cookie. Without it, that is the folder of the disk.
+  public init(_ places: Places, parts: URL, cookie its: URL? = nil) {
+    ours = Set(((try? FileManager.default.contentsOfDirectory(atPath: parts.appendingPathComponent("home/services").path)) ?? []).filter { $0.hasSuffix(".tl") }.map { String($0.dropLast(3)) })
     address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); root = places.disk.appendingPathComponent("root")
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
@@ -37,9 +40,9 @@ public final class Computer: @unchecked Sendable {
   }
   /// Asks for the names of the services and the sockets, and puts them into the folders of the machine. There are none before the sign-in.
   public func look() async {
-    await look("services", in: "srv", end: ""); await look("sockets", in: "run", end: ".sock")
+    await look("sockets", in: "run", end: ".sock", but: []); await look("services", in: "srv", end: "", but: ours)
   }
-  private func look(_ kind: String, in name: String, end: String) async {
+  private func look(_ kind: String, in name: String, end: String, but ours: Set<String>) async {
     var asks = request("/\(kind)", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
     let came: (Data, URLResponse)?
     // A computer that only answers late keeps its names.
@@ -47,8 +50,8 @@ public final class Computer: @unchecked Sendable {
     let names = came.flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0.0)[kind] } ?? [], folder = root.appendingPathComponent(name)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made, and a program of the machine that listens there writes its file.
-    let files = Set(names.map { $0 + end }), all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-    for name in Set(all.filter { $0.hasSuffix(end) && offers(folder.appendingPathComponent($0)) }).subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+    let files = Set(names.map { $0 + end }).subtracting(ours), all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in Set(all.filter { $0.hasSuffix(end) && offers(folder.appendingPathComponent($0)) }).subtracting(files).subtracting(ours) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     for name in files.subtracting(all) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
   }
   /// Returns whether `file` is a name that `look` put there.
@@ -60,7 +63,7 @@ public final class Computer: @unchecked Sendable {
     let name: String, there: String?; var kind = "sockets"
     if path.hasPrefix("/srv/") {
       // A service of the machine itself is not one of the computer.
-      (kind, name, there) = ("services", String(path.dropFirst(5)), nil); if !offers(root.appendingPathComponent(path)) { return -ENOENT }
+      (kind, name, there) = ("services", String(path.dropFirst(5)), nil); if ours.contains(name) || !offers(root.appendingPathComponent(path)) { return -ENOENT }
     } else if path.hasPrefix("/run/computer/") { (name, there) = ("computer", String(path.dropFirst("/run/computer".count))) }
     else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) } else { return -ENOENT }
     var ends: [Int32] = [0, 0]

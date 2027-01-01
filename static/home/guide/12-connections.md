@@ -36,7 +36,11 @@ A program of your computer can serve files with [cosmic.service](/docs/cosmic.se
 cosmic machine --page 8100 --service notes
 ```
 
-The files of the service `notes` are then in `/n/notes`, for the programs and agents here. In the app for the Mac, sign in to your computer as `Claude` says. `--service /cmd` gives the commands of your computer, in `/n/cmd`, and `--service /net/unix` its Unix sockets, in `/n/unix`. Each of them lets this page do all that you can do there. Load the page again after you start the command with other services. [A machine for the page](/docs/guides/page.md) describes this.
+The files of the service `notes` are then in `/n/notes`, for the programs and agents here. In the app for the Mac, sign in to your computer as `Claude` says. After each start of the command, sign in again.
+
+Two more lines give much more. With `--service /cmd`, this page can run any program of your computer, by `/n/cmd`. With `--service /net/unix`, it can connect to each Unix socket that you can connect to, by `/n/unix`.
+
+A service with the name of one that this page has itself, such as `agent` or `marks`, is not in `/n`. [A machine for the page](/docs/guides/page.md) describes this.
 
 ## lock your files
 
