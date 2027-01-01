@@ -384,6 +384,22 @@ local function test_shapes_keep_their_ids_when_one_goes()
     assert(drawn(desk, "s.md", "two cups Cook more").marks![3]!.id == all[1]!.id .. "-4")
     desk:ctl("s.md", "erase " .. all[3]!.id)
     drawn(desk, "s.md", "two cups more")
+    -- `Undo` and `Redo` bring the ids back too.
+    local function ids(words: string, wanted: string)
+      local out: mut {string} = {}
+      for i, mark in ipairs(drawn(desk, "s.md", words).marks!) do
+        out[i] = mark.id:match("%-%d+$") or "-1"
+      end
+      assert(table.concat(out, " ") == wanted, words .. ": " .. table.concat(out, " "))
+    end
+    desk:press("s.md", "Undo")
+    ids("two cups Cook more", "-2 -3 -4")
+    desk:press("s.md", "Undo")
+    ids("two cups Cook", "-2 -3")
+    desk:press("s.md", "Undo")
+    ids("Soup two cups Cook", "-1 -2 -3")
+    desk:press("s.md", "Redo")
+    ids("two cups Cook", "-2 -3")
     -- After a script closed the mark, `Undo` fails for its steps, and goes on to those before them.
     desk:line("home.md", "echo state closed > /mnt/marks/" .. all[1]!.id .. "/ctl")
     drawn(desk, "s.md", "")

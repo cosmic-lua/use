@@ -89,7 +89,9 @@ local class Store
       for _, mark in ipairs(all) do
         there[mark.id] = true
         if newer(mark.id) then continue end
-        if self:put(mark) then paths[mark.path] = true end
+        -- Also without a change: a window can have closed while the service was away.
+        local _ = self:put(mark)
+        paths[mark.path] = true
       end
       for path in pairs(paths) do
         self.told(path)

@@ -115,6 +115,8 @@ local class Sheet
   mut drawn?: string
   --- The number of each shape in its id, for a mark that lost one: the other shapes keep their ids.
   numbers: mut {string: {integer}}
+  --- The same for each mark of a step, so that `Undo` brings back the ids too.
+  kept: mut {Pins.Mark: {integer}}
   --- The changes that `Undo` and `Redo` return to.
   mut past: mut {Step}
   mut undone: mut {Step}
@@ -216,8 +218,14 @@ local class Sheet
     for id, want in pairs(all) do
       local was = ALL:open(id)
       back[id] = if was ~= nil then was else false end
+      if was ~= nil then self.kept[was] = self:numbered(was) end
+      local had = self.numbers[id]
+      if want ~= false and self.kept[want] ~= nil then self.numbers[id] = self.kept[want]! end
       local ok, why = put(id, if want ~= false then want else nil end)
-      if ok == nil then return nil, why end
+      if ok == nil then
+        self.numbers[id] = had
+        return nil, why
+      end
     end
     return back
   end
@@ -301,8 +309,9 @@ local class Sheet
       n = (numbers[#numbers] or 0) + 1
       shapes[#shapes + 1], numbers[#numbers + 1] = shape, n
     end
-    self.numbers[id] = numbers
-    local ok, unset = self:set({ [id] = { id = id, path = self.path, state = "open", at = "", on = if was ~= nil and #was.said > 0 then was.on else shapes[1]!.on end, shapes = shapes, said = {} } })
+    local want: Pins.Mark = { id = id, path = self.path, state = "open", at = "", on = if was ~= nil and #was.said > 0 then was.on else shapes[1]!.on end, shapes = shapes, said = {} }
+    self.kept[want] = numbers
+    local ok, unset = self:set({ [id] = want })
     if ok == nil then return nil, unset end
     if its.kind == "pen" and its.id == nil and mark.path ~= nil then
       -- The service can take a moment for the first line.
@@ -334,7 +343,8 @@ local class Sheet
     end
     if next(all) == nil then return true end
     for id, rest in pairs(gaps) do
-      self.numbers[id] = rest
+      local want = all[id]
+      if want ~= nil and want ~= false then self.kept[want] = rest end
     end
     return self:set(all)
   end
@@ -429,7 +439,7 @@ function Module.ended(id: string)
 end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", numbers = {}, past = {}, undone = {}, folded = {}, drafts = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", numbers = {}, kept = setmetatable({}, { __mode = "k" }), past = {}, undone = {}, folded = {}, drafts = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
 end
 
 return Module
