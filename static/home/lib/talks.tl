@@ -44,9 +44,9 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its folder `new`, and /n/agent is /mnt/agent.
+--- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
 function Talks.offers(name: string): boolean
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/new") ~= nil
+  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.
