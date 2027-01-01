@@ -164,7 +164,8 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     cwd = cwd,
     leaves = leaves,
     tools = theirs,
-    modules = modules,
+    -- Also those of its folder.
+    modules = { modules[1]!, modules[2]!, "." },
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
