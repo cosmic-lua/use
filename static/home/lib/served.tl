@@ -42,18 +42,13 @@ end
 --- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors.
 local function run(one: Served.One): string
   local program = Own.path("services/" .. one.name .. ".tl")
-  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = Env.all(), stdin = "null", stdout = "null", stderr = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER })
+  -- With a process group of its own, each wait for a child wakes this program once a second.
+  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = Env.all(), stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle
-  local errors, said = assert(held.stderr_stream), ""
-  while true do
-    local data = errors:read(4096)
-    if data == nil or data == false then break end
-    said = (said .. data):sub(-4096)
-  end
-  local result, _ = held:wait()
-  local status = if result ~= nil then Child.shell_status(result) else 1 end
-  return String.trim(String.as_utf8(said) .. "\nexit " .. tostring(status))
+  local result, lost = held:wait()
+  if result == nil then return tostring(lost) end
+  return String.trim(String.as_utf8(result.stderr or "") .. "\nexit " .. tostring(Child.shell_status(result)))
 end
 
 --- Keeps the service `one` running, in a task of its own. `ended` gets the reason when it ended, and the time until its next start. If the service ends
