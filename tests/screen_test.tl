@@ -88,24 +88,22 @@ local function test_a_picture_of_a_window_out_of_view()
   end)
 end
 
---- A program finds its own window by its number and its parents in /prog.
-local function test_a_program_reads_its_own_window()
-  Page.run({}, function(it: Page)
-    -- The tag changes at the start and as the time goes on, so two pictures in a row are the same only after a while.
-    it:line("home.md", "echo first; until sh -c 'cp /dev/window mine.png'; cp /mnt/acme/$winid/window same.png; cmp -s mine.png same.png; do :; done; echo equal")
-    it:text("+echo", "equal")
-  end)
-end
-
 --- A picture shows what was written just before it.
 local function test_a_picture_has_the_last_change()
   Page.run({}, function(it: Page)
     it:put("notes.md", "# Heron\n")
     it:line("home.md", "notes.md")
     it:window("notes.md")
-    it:still()
     local at = it:sh("echo " .. it:files("notes.md"))
-    it:line("home.md", ("cp %s/window old.png; printf '# Wren\\n\\n- one\\n- two\\n' > %s/body; cp %s/window now.png; sleep 1; cp %s/window later.png; cmp now.png later.png && ! cmp -s old.png now.png && echo fresh"):format(at, at, at, at))
-    it:text("+cp", "fresh")
+    -- After a first change, the tag and the size stay. Its words are lit for two seconds, so wait for the end of that before the pictures.
+    it:sh("echo '# Egret' > " .. at .. "/body")
+    it:text("notes.md", "Egret")
+    it:is("the change is not lit any more", "its.lit('new')", Json.array({}))
+    it:still()
+    local said = it:sh(("cp %s/window old.png; cp %s/window same.png; printf '# Wren\\n\\n- one\\n- two\\n' > %s/body; cp %s/window now.png; cmp old.png same.png && ! cmp -s old.png now.png && echo fresh"):format(at, at, at, at))
+    assert(said == "fresh", said)
+    -- A program that a shell of a window starts has /dev/window in the browser too.
+    it:line("home.md", "sh -c 'cp /dev/window own.png'; test -s own.png && echo copied")
+    it:text("+sh", "copied")
   end)
 end

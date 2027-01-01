@@ -533,7 +533,9 @@ extension Page {
   /// Changes a rendered text at random, and returns the first difference from one that is drawn anew, or nil.
   public static func changes() -> String? {
     let look = Look(Style(), dark: false), size = NSRect(x: 0, y: 0, width: 600, height: 600), one = Sheet(look: look); one.frame = size
-    return Changes.fault(1...4, steps: 250, take: { one.draw($0, []) }, has: { one.looks }, wants: { let new = Sheet(look: look); new.frame = size; new.draw($0, []); return new.looks })
+    return Changes.fault(1...4, steps: 250, take: { one.draw($0, []) }, turn: one.turn, has: { one.looks }, wants: { all, open in
+      let new = Sheet(look: look); new.frame = size; open.forEach(new.turn); new.draw(all, []); return new.looks
+    })
   }
 }
 

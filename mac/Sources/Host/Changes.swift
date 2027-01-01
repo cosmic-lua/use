@@ -8,17 +8,20 @@ public struct Changes {
   private var all: [Message.Block] = [], forms = 0
   private init(_ seed: Int) { state = UInt64(seed) }
 
-  /// Makes `steps` changes for each of `seeds`, from an empty text on. `take` draws a change, `has` gives what shows then, and `wants` gives what shows if the
-  /// blocks are drawn anew. Returns the first difference, or nil.
-  public static func fault(_ seeds: ClosedRange<Int>, steps: Int, take: (Message) -> Void, has: () -> [String], wants: (Message) -> [String]) -> String? {
+  /// Makes `steps` changes for each of `seeds`, from an empty text on. `take` draws a change, `turn` opens or closes a fold, and `has` gives what shows then.
+  /// `wants` gives what shows if the blocks are drawn anew with these open folds. Returns the first difference, or nil.
+  public static func fault(_ seeds: ClosedRange<Int>, steps: Int, take: (Message) -> Void, turn: (Int) -> Void, has: () -> [String], wants: (Message, Set<Int>) -> [String]) -> String? {
+    var open: Set<Int> = []
     for seed in seeds {
       var its = Changes(seed); take(Message(ahead: 0, blocks: [], from: 1, kind: .html))
       for step in 1...steps {
         let was = its.all, change = its.next(); take(change)
-        let has = has(), wants = wants(Message(ahead: change.ahead, blocks: its.all, from: 1, kind: .html))
+        let folds = its.all.filter { $0.html.hasPrefix("<details") }.count
+        if folds > 0, its.below(3) == 0 { let fold = its.below(folds); turn(fold); open.formSymmetricDifference([fold]) }
+        let has = has(), wants = wants(Message(ahead: change.ahead, blocks: its.all, from: 1, kind: .html), open)
         if has == wants { continue }
         let n = zip(has, wants).prefix { $0 == $1 }.count, line = { (all: [String]) in n < all.count ? all[n] : "nothing" }
-        return "seed \(seed), change \(step): shows \(line(has)) and not \(line(wants))\nbefore: \(was.map(\.html))\nfrom \(change.from ?? 0), gone \(change.gone ?? 0): \((change.blocks ?? []).map(\.html))"
+        return "seed \(seed), change \(step), open folds \(open.sorted()): shows \(line(has)) and not \(line(wants))\nbefore: \(was.map(\.html))\nfrom \(change.from ?? 0), gone \(change.gone ?? 0): \((change.blocks ?? []).map(\.html))"
       }
     }
     return nil

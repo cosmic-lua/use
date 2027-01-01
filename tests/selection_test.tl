@@ -66,6 +66,8 @@ local function test_a_click_on_a_command_keeps_the_cursor()
     it:is("the tag has all its commands", "['Undo', 'Put'].every(one => its.tag('a.txt').textContent.includes(one))", true)
     local AT <const> = "[document.activeElement === its.field('a.txt'), its.field('a.txt').selectionStart]"
     it:js("its.tag('a.txt').textContent.includes('Less') || (it => { it.textContent = it.textContent.replace('|', 'Less |'); it.dispatchEvent(new Event('input')); })(its.tag('a.txt'))")
+    -- The program says which words of a tag are commands. Before that, a click on a new word puts the cursor there.
+    it:is("the word is a command", "!!its.command('Less')", true)
     it:js("(it => { it.focus(); it.setSelectionRange(3, 3); })(its.field('a.txt'))")
     it:is("the cursor", AT, { true, 3 })
     it:still()

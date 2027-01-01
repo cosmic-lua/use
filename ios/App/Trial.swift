@@ -15,7 +15,9 @@ final class Trial: UIViewController {
   /// After random changes, a rendered text looks as if it was drawn anew.
   private func changes() -> String? {
     let one = Sheet(look: look); one.frame = size; one.layoutIfNeeded()
-    return Changes.fault(1...3, steps: 200, take: { one.draw($0, []) }, has: { one.looks }, wants: { let new = Sheet(look: self.look); new.frame = self.size; new.layoutIfNeeded(); new.draw($0, []); return new.looks })
+    return Changes.fault(1...3, steps: 200, take: { one.draw($0, []) }, turn: one.turn, has: { one.looks }, wants: { [look, size] all, open in
+      let new = Sheet(look: look); new.frame = size; new.layoutIfNeeded(); open.forEach(new.turn); new.draw(all, []); return new.looks
+    })
   }
   /// The columns of a text line up at the tab stops that the program gives.
   private func columns() -> String? {
