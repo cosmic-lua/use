@@ -341,7 +341,7 @@ func prints(_ line: String) -> String {
   let its = page.text("+cat") ?? ""; page.press("Del", in: "+cat"); until("and its window closes", page.names) { page.tag("+cat") == nil }; return its
 }
 /// The state of the node in `text`.
-func node(_ text: String) -> String { text.firstMatch(of: /"state":"(\w+)"/).map { String($0.1) } ?? text }
+func node(_ text: String) -> String { text.firstMatch(of: /"state"\s*:\s*"(\w+)"/).map { String($0.1) } ?? text }
 expect("the machine is not on a tailnet", node(prints("cat /net/tailnet/status")) == "Stopped")
 page.line(nil, "Tailnet"); page.enter(); until("Tailnet offers to join", page.shown("+Tailnet") ?? "\(page.names)") { page.shown("+Tailnet")?.contains("is not on a tailnet") == true }; picture("tailnet")
 page.press("Del", in: "+Tailnet"); until("and closes", page.names) { page.tag("+Tailnet") == nil }
@@ -353,14 +353,6 @@ let again = prints("cat /net/tailnet/status"); expect("the node starts again wit
 let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
 expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
-
-let trial = try! String(contentsOfFile: "/tmp/w/line", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-print("TRIAL", prints("echo '\(trial)' > /net/tailnet/ctl; cat /net/tailnet/status; ls /net/tailnet/peers; cosmic fetch http://gopeer/; cosmic fetch http://127.0.0.1:8080/health; time cosmic fetch http://gopeer.tail.test/ 2>&1"))
-page.close(); page.start(); until("trial back", page.names) { page.ready && page.text("home.md") != nil }; settle()
-print("TRIAL again", prints("cosmic fetch http://gopeer/; cat /net/tailnet/status; cosmic tailscale status"))
-page.ask("home.md", "Info"); settle(3); print("TRIAL info", page.shown("+Info") ?? ""); page.press("Del", in: "+Info")
-page.line(nil, "Tailnet"); page.enter(); settle(3); picture("trial"); print("TRIAL window", page.shown("+Tailnet") ?? ""); page.press("Del", in: "+Tailnet")
-print("TRIAL out", prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status; cosmic fetch http://gopeer/ 2>&1"))
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
