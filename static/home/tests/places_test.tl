@@ -120,8 +120,7 @@ local function test_views_give_places()
   same(runs("```meter\nup 1/4\nup 40%\nup\n```"), "9:up|12:1/4|16:up|19:40%|23:up")
   same(runs("```todo\n[x] a **b**\n- a\n```"), "12:a |16:b|22:a")
   same(runs("```steps\n\nread `a`\n```"), "10:read |16:a")
-  -- The line of several steps is not from the source, but each step is.
-  same(runs("```steps\nread a\nread b\n```"), "9:read a|16:read b")
+  same(runs("```steps\n▸ two · 3s\n  read a\n  [✓](<!output c>) read b · 1s\n```"), "11:two|17:3s|22:read a|48:read b|57:1s")
   same(runs("> ```form\n> a: b\n> ```"), "12:a")
 end
 

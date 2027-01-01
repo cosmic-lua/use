@@ -343,6 +343,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     Model.stated(window)
     return true
   end,
+  -- `above LINE` shows a line of Markdown above the field for messages, which does not scroll away. Without a line, there is none.
+  above = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.above = if rest ~= "" then rest else nil end
+    Model.tell({ kind = "above", id = window.id, html = Shown.line(rest) })
+    return true
+  end,
   -- `forget HOST` makes the page show a button that deletes the key for HOST, because no program can delete one. `forgot key:HOST` tells the followers
   -- that the person pressed it.
   forget = function(window: Part, rest: string): (true) | (nil, Failure)

@@ -96,6 +96,8 @@ local record Part
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
+  --- The line above that field, as Markdown.
+  mut above?: string
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
