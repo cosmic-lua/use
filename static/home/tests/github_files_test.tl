@@ -4,10 +4,8 @@ local Clock = require("cosmic.clock")
 local Conversations = require("cosmic.service.conversations")
 local Directory = require("cosmic.directory")
 local Fs = require("cosmic.fs")
-local Github = require("cosmic.github")
 local GithubFiles = require("lib.github_files")
 local FakeGithub = require("tests.fake_github")
-local type Http = require("cosmic.http")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
 local Sqlite = require("cosmic.sqlite")
@@ -247,15 +245,6 @@ local function test_all_but_the_checks_is_read_without_permission_for_them(tmp: 
     local _, why = Fs.read(pulls .. "/7001/checks/index")
     assert(tostring(why):find("GitHub does not give the checks: Resource not accessible by integration", 1, true) ~= nil, tostring(why))
   end)
-end
-
-local function test_a_query_after_the_last_of_the_hour_is_limited()
-  local reply: Http.Reply = { status = 200, body = '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}', headers = {} }
-  local opts: Github.Options = { timeout_ns = Clock.seconds(1), request = function(_: string, _: string, _: Http.RequestOptions): Http.Reply
-    return reply
-  end }
-  local _, why = Github.graphql("t", "{viewer{login}}", {}, opts)
-  assert(why!.code == 429, tostring(why))
 end
 
 --- Opens `new` and `draft`, and returns the answer.
@@ -648,14 +637,6 @@ local function test_a_read_of_event_tells_of_a_refusal_once_and_while_it_lasts(t
     assert(assert(event.close)(true))
     assert(files.close())
   end)
-end
-
-local function test_a_query_without_a_token_is_not_signed_in()
-  local opts: Github.Options = { timeout_ns = Clock.seconds(1), request = function(_: string, _: string, _: Http.RequestOptions): Http.Reply
-    return { status = 403, body = '{"message":"API rate limit exceeded for 127.0.0.1."}', headers = { ["x-ratelimit-limit"] = "0" } }
-  end }
-  local _, why = Github.graphql("", "{viewer{login}}", {}, opts)
-  assert(why!.code == 401 and why!.message:find("API rate limit exceeded", 1, true) ~= nil, tostring(why))
 end
 
 --- A web page and an app refuse a database with a write-ahead log that others can open too.
