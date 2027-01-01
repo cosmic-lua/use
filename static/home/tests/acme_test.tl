@@ -299,11 +299,11 @@ for id in $(cut -d '"' -f 4 index); do cat $id/body | cmp -s - ~/long.txt && ech
   end, { files = { ["answers.sh"] = ANSWERS } })
 end
 
---- A window with `rawon` has no output point, and `rawoff` ends the read that waits.
-local function test_rawoff_ends_the_read()
+--- A window with `fieldon` has no output point, and `fieldoff` ends the read that waits.
+local function test_fieldoff_ends_the_read()
   Desk.run(function(desk)
-    desk:put("raw.sh", "cd /mnt/acme/$winid; echo rawon > consctl; echo '#0' > outpoint; (sleep 0.3; echo rawoff > consctl) & cat cons; echo ended\n")
-    desk:line("home.md", "sh raw.sh")
+    desk:put("field.sh", "cd /mnt/acme/$winid; echo fieldon > consctl; echo '#0' > outpoint; (sleep 0.3; echo fieldoff > consctl) & cat cons; echo ended\n")
+    desk:line("home.md", "sh field.sh")
     desk:text("+sh", "no output point")
     desk:text("+sh", "ended")
   end)
@@ -315,7 +315,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nrawoff\nkeepoff\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nfieldoff\nkeepoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")

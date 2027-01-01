@@ -58,7 +58,7 @@ end
 
 --- Answers lines in this window until the program is stopped.
 local function serve()
-  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/consctl", "fieldon"))
   assert(Win.write(own .. "/ctl", "view"))
   if assert(Win.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")
