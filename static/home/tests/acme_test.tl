@@ -315,7 +315,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nfieldoff\nkeepoff\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nfieldoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")

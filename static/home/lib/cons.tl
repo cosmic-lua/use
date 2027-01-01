@@ -29,8 +29,6 @@ local class Cons
   --- Whether the window has a field for messages, and the messages that the program has not read.
   field: boolean
   texts: mut {string}
-  --- Whether the console stays after the program has ended. The next text then starts the program again.
-  mut keeps: boolean
   --- The number of programs that read.
   mut readers: integer
   --- Whether the window shows a file, and whether as a page. It does that again when nobody reads and Enter does not only break the line.
@@ -93,7 +91,7 @@ local class Cons
   function again(self): Cons
     self:close()
     local cons = Cons.new(false, self.rendered, if self.field then self.texts else nil end)
-    cons.keeps, cons.sent = self.keeps, self.sent
+    cons.sent = self.sent
     return cons
   end
 
@@ -107,7 +105,7 @@ end
 --- Returns the console of a window. `guest` and `rendered` are the fields of that name. With `texts`, the window has a field for messages, and
 --- these are the texts that its program has not read.
 function Cons.new(guest: boolean, rendered: boolean, texts?: mut {string}): Cons
-  return { sent = {}, hold = false, keeps = false, field = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
+  return { sent = {}, hold = false, field = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
 end
 
 --- Returns the place `place`, a number of bytes before it, after a change of the text. A text that comes in at the place itself goes behind it.

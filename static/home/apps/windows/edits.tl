@@ -578,12 +578,12 @@ end
 --- Queues `event` for the program of `window`, and restarts that program if it has ended.
 function Edits.wake(window: Part, event: {string: Json.Value})
   -- The program can belong to another window, and it has then already received the event.
-  if window.ran == nil then return end
+  if window.running == nil and window.resumes == nil then return end
   local waiting = window.waiting or {}
   local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  if window.running == nil then Start.shell(window, window.ran or "", nil, nil, nil, true) end
+  Model.console_wakes(window)
 end
 
 --- Gives a text to a program that has a field for messages (`fieldon`), and starts it again if it has ended. The first line of a text from the window

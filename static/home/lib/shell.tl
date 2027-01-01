@@ -98,9 +98,11 @@ function Shell.run(line: string): integer
   env["MARK"], env["PS1"], env["PS2"], env["TERM"] = MARK, nil, MORE, "dumb"
   env["PWD"], env["FROMID"], env["FROM"] = assert(sys.getcwd()), own, nil
   local place: Place = { at = env["PWD"] or "", shown = env["PWD"] or "" }
-  --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
-  local before = assert(Win.read(own .. "/body"))
-  local fresh, resumes = before == "" or String.ends_with(before, "\n"), before ~= ""
+  --- Whether the last text on the page ends its line, and whether the first prompt is there already or is not needed.
+  local fresh, prompted = true, env["TYPED"] ~= nil
+  --- The line of a program that ran in an earlier shell of this window, and goes on in this one.
+  local inner = env["INNER"]
+  env["TYPED"], env["INNER"] = nil, nil
   local status = 1
 
   --- Writes to the window.
@@ -112,10 +114,11 @@ function Shell.run(line: string): integer
 
   Poll.run(function()
     local guard = assert(Signal.guard())
-    -- The next line that the person types starts the shell again if it has ended.
-    if asks then assert(Win.write(own .. "/consctl", "keepon")) end
     -- The person can type ahead from now on.
     local typed, events = assert(Fs.open_read(Win.AT .. "/" .. own .. "/cons")), Win.events()
+    local body, point = assert(Win.read(own .. "/body")), tonumber(assert(Win.read(own .. "/outpoint")):match("%d+"))
+    local before = body:sub(1, (utf8.offset(body, math.tointeger(point)! + 1) or (#body + 1)) - 1)
+    fresh, prompted = before == "" or String.ends_with(before, "\n"), prompted or String.ends_with("\n" .. before, "\n" .. PROMPT)
     -- A press does what it does without a program: it can be a line for this shell.
     assert(Win.write(own .. "/ctl", "stops only\ncursor"))
     local argv = if asks then { assert(Proc.executable()), "sh", "-i" } else { assert(Proc.executable()), "sh", "-c", (env["COMMANDS"] or "") .. line } end
@@ -159,6 +162,7 @@ function Shell.run(line: string): integer
     if asks then
       send("PS1=$MARK; unset MARK\n")
       send(commands() .. "\n")
+      if inner ~= nil then send(inner! .. "\n") end
     end
     local reads = Poll.spawn(function()
       while true do
@@ -191,9 +195,15 @@ function Shell.run(line: string): integer
           quiet = quiet - 1
           continue
         end
-        place:goes((folder:gsub("^~", Own.HOME)))
-        if resumes then
-          resumes = false
+        folder = folder:gsub("^~", Own.HOME)
+        -- A program of this shell can have said how it goes on, and has ended. The one that goes on now has its words there already.
+        if inner == nil then Win.resumes({}, folder) end
+        place:goes(folder)
+        if inner ~= nil then
+          says((if fresh then "" else "\n" end) .. (if prompted then "" else PROMPT end) .. inner! .. "\n")
+          inner, prompted = nil, false
+        elseif prompted then
+          prompted = false
         else
           says((if fresh then "" else "\n" end) .. PROMPT)
         end
