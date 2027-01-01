@@ -1,4 +1,4 @@
---- Serves the views in ~/views to apps/windows/main.tl. Each input line is JSON with the `name` of a view, the `text` of a block and the time `zone` of
+--- Serves the views in /use/views to apps/windows/main.tl. Each input line is JSON with the `name` of a view, the `text` of a block and the time `zone` of
 --- the person, and gets one line in return. apps/windows/main.tl generates the program that calls this function, with a `require` for each view.
 
 local Fs = require("cosmic.fs")

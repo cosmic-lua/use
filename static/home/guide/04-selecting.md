@@ -65,7 +65,7 @@ Try it with the plan. Click `Edit`, select the four lines of the list below `Bri
 - `Edit 5,8d` deletes the lines 5 to 8.
 - `Edit ,s/old/new/g` uses the whole text, even if you selected words.
 
-[lib/edit.tl](~/lib/edit.tl) lists all commands of `Edit`.
+[lib/edit.tl](/use/lib/edit.tl) lists all commands of `Edit`.
 
 ## try it
 

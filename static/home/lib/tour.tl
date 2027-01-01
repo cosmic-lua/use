@@ -29,7 +29,7 @@ local record Tour
     now: string
     done: function(): boolean
   end
-  --- `page` is the text to read after the steps, a file in ~/guide.
+  --- `page` is the text to read after the steps, a file in /use/guide.
   record Part
     title: string
     page: string
@@ -367,7 +367,7 @@ local function steps(parts: {Tour.Part}, first: integer, press: function(timeout
     if one == nil then
       bring(own)
       local after = parts[number + 1]
-      show("# " .. part.title .. ": done\n\nTo read more about this, open [guide/" .. part.page .. "](~/guide/" .. part.page .. ").\n\n" .. (if after ~= nil then "[Next part: " .. after.title .. "](!next) " else "The next parts of the guide are texts: see [the list](~/home.md).\n\n" end) .. "[Back](!back) [Close](!stop)")
+      show("# " .. part.title .. ": done\n\nTo read more about this, open [guide/" .. part.page .. "](/use/guide/" .. part.page .. ").\n\n" .. (if after ~= nil then "[Next part: " .. after.title .. "](!next) " else "The next parts of the guide are texts: see [the list](~/home.md).\n\n" end) .. "[Back](!back) [Close](!stop)")
       State.done()
       local pressed = ""
       while pressed ~= "back" and (pressed ~= "next" or after == nil) do pressed = press() end

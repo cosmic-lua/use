@@ -503,7 +503,7 @@ local record Host
     names?: {string}
     --- The version of an app, with the number of its build.
     version?: string
-    --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.
+    --- The commit of cosmic-lua/use from which the host and the files in /use were made, and that of the site as it is published now.
     commit?: string
     newest?: string
     --- The system with its version, and the model of the device.
