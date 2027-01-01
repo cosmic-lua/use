@@ -664,17 +664,23 @@ going.lists = function(name: string): boolean
   return name ~= "" and Folder.is(Model.place(name))
 end
 
---- Returns true if the window shows a file of /mnt/github, where strangers write. A link of a stranger can name such a file with `..`, which means the folder
---- above only after the system has followed the links before it. So the system reads such a path, and one that it cannot read counts as strange.
+--- Returns true if the window shows a file of GitHub, where strangers write. A link of a stranger can name such a file with `..`, which means the folder above
+--- only after the system has followed the links before it. So the system reads such a path, and one that it cannot read counts as strange.
 function Model.is_strange(window: Part): boolean
   local name = Model.name_of(window)
-  if going.lists(name) then return false end
-  local path = Model.place(name)
-  if (path .. "/"):find("/../", 1, true) == nil then
-    return not Model.prints(window) and String.starts_with((path:gsub("/[%./]*/", "/")), "/mnt/github/")
+  if going.lists(name) or name:find("/%+[^/]*$") ~= nil then return false end
+  local path: string? = Model.place(name)
+  if (path! .. "/"):find("/../", 1, true) ~= nil then
+    -- A new file is not there yet, but its folder is.
+    local file, _ = Fs.absolute(path!)
+    local folder, _ = Fs.absolute(Fs.dirname(path!))
+    path = file or folder
+    if path == nil then return true end
+  elseif Model.prints(window) then
+    return false
   end
-  local real, _ = Fs.absolute(path)
-  return real == nil or Fs.within(real, "/mnt/github")
+  local real = path!:gsub("/[%./]*/", "/") .. "/"
+  return String.starts_with(real, "/mnt/github/") or String.starts_with(real, "/n/github/")
 end
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.

@@ -128,6 +128,12 @@ local function test_a_file_from_github_has_no_buttons()
       assert(html:find(' data%-press="%S') == nil and html:find('"!', 1, true) == nil and html:find("<form", 1, true) == nil, html)
       assert(html:find("[step](!Merge)", 1, true) ~= nil and html:find('href="https://x.y"', 1, true) ~= nil, html)
     end
+    -- The person's own windows keep their buttons beside such a path.
+    desk:line("home.md", "plumb ~/a/../own.md")
+    desk:drawn("a/../own.md", 'data-press="Close"')
+    desk:line("a/../own.md", "echo '[out](!Close)'")
+    desk:press("a/../+echo", "View")
+    desk:drawn("a/../+echo", 'data-press="Close"')
   end, { files = { ["services/github.tl"] = GITHUB } })
 end
 
