@@ -7,6 +7,7 @@ local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Loops = require("lib.loops")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
@@ -703,6 +704,21 @@ local function test_a_conversation_without_a_window()
     desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
     desk:text("+echo", "over")
     assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
+  end)
+end
+
+--- The line that an agent of a service is told for its first call prints the instructions, and they say how to find the id of the conversation.
+local function test_the_first_call_of_an_agent()
+  Model.run(function(said, role)
+    if role == "tool" then
+      return if said:find("You work with a person", 1, true) ~= nil then "Instructions" else "It is " .. (said:match("/mnt/agent/(%w+)") or said) end
+    end
+    return if said == "read" then Model.runs(Loops.READS) else Model.sh("head -n 1 /mnt/acme/$winid/body") end
+  end, function(desk, _)
+    desk:line("+OpenRouter", "read")
+    desk:text("+OpenRouter", "Instructions")
+    desk:line("+OpenRouter", "who")
+    desk:text("+OpenRouter", "It is " .. talk_of(desk, "+OpenRouter"))
   end)
 end
 
