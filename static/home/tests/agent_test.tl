@@ -510,7 +510,7 @@ local at = Env.get("HOME")! .. "/plan.md"
 Fs.write("/mnt/marks/new", Json.encode({ path = at, by = "+Me", shapes = { { kind = "box", on = { quote = "mine" } } } })! .. "\n")!
 local marks = Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!
 print("marks " .. tostring(#marks))
-Fs.write("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')! .. "/ctl", "delete\n")!
+Fs.remove_tree("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')!)!
 print("left " .. tostring(#Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!))
 Window.close(id)]])
   end, function(desk, model)
@@ -748,6 +748,16 @@ local function test_a_service_of_the_computer()
       desk:text("+Claude2", "heard MAY I")
       desk:text("+Claude", "heard MAY I")
       assert(desk:window("+Claude").body:find("May the agent", 1, true) == nil, desk:picture())
+      -- Nobody touches the windows, and both show what a program sends to the agent.
+      local id = talk_of(desk, "+Claude")
+      desk:line("home.md", "echo foo > /mnt/agent/" .. id .. "/cons")
+      desk:text("+Claude", "heard FOO")
+      desk:text("+Claude2", "heard FOO")
+      desk:wait("the same text in both", function(): true?
+        return if desk:window("+Claude").body == desk:window("+Claude2").body then true else nil end
+      end)
+      desk:line("home.md", "ls /mnt/agent | grep '[0-9]'; echo listed")
+      assert(desk:text("+ls", "listed").body == id .. "\nlisted\n", "a word that names nothing began a conversation: " .. desk:picture())
       -- A conversation stays with its service.
       desk:line("+Claude", "Model sonnet")
       desk:text("+Claude", "begin a new one for sonnet")
@@ -813,7 +823,7 @@ local function test_a_conversation_without_a_window()
   end, function(desk, _)
     desk:line("+OpenRouter", "who")
     desk:text("+OpenRouter", "It is [" .. desk:window("+OpenRouter").id .. "]")
-    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r x id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
+    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
     desk:line("home.md", "sh ask.sh")
     desk:text("+sh", "It is []")
     -- The same conversation after its window is gone.

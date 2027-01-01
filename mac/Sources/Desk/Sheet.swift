@@ -36,6 +36,8 @@ class Sheet: Reader {
   func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; self.sections = sections; short = [:]; mapped = nil; make() }
   /// Shows what the message `it` changes in the rendered text.
   func draw(_ it: Message, _ sections: [Section]) { var new = rendered; new.take(it.blocks ?? [], from: it.from ?? 1, gone: it.gone, ahead: it.ahead ?? 0); draw(new, sections) }
+  /// Opens or closes a fold, by its number.
+  func turn(_ fold: Int) { open.formSymmetricDifference([fold]); make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
@@ -389,7 +391,7 @@ class Sheet: Reader {
     if let link = face.link { if hit({ $0.link == link }) { owner.follow(press: face.press, open: face.open); return true } }
     if event.modifierFlags.contains(.command) { return false }
     if let one = time(at: point) { owner.page?.full.click(one.range, of: self, one.title); return true }
-    if let fold = face.fold { open.formSymmetricDifference([fold]); make(); owner.page?.room(); return true }
+    if let fold = face.fold { turn(fold); owner.page?.room(); return true }
     return false
   }
   override func keyDown(with event: NSEvent) {

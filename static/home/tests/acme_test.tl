@@ -213,6 +213,14 @@ local function test_a_window_out_of_view_works_and_the_view_stays()
   end)
 end
 
+--- A program that starts within the files reads them there.
+local function test_start_within_the_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd /mnt/acme; ls screens")
+    reads(desk, "/mnt/acme/+ls", "main/\n")
+  end)
+end
+
 local function test_columns_are_directories_with_names()
   Desk.run(function(desk)
     local view = sh(desk, "cat screens/main/view")
@@ -375,5 +383,8 @@ local function test_the_event_file_tells_what_opens_and_closes()
     desk:text("+sh", '{"id":"' .. id .. '","op":"new"')
     sh(desk, ("echo del > %s/ctl"):format(id))
     desk:text("+sh", '{"id":"' .. id .. '","op":"del","name":"x.md"}')
+    local other = sh(desk, "exec 3<> new/ctl; echo name y.md >&3; cat <&3"):gsub("\n", "")
+    is(sh(desk, ("rm -r %s; ls -d %s"):format(other, other)):gsub("^.*: ", ""), "No such file or directory\n")
+    desk:text("+sh", '{"id":"' .. other .. '","op":"del","name":"y.md"}')
   end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
 end

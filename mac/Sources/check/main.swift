@@ -25,6 +25,7 @@ func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen }.
 for (n, names) in ["abcd", "xy"].enumerated() { strip.columns[2 + n].windows = names.map { .init(id: String($0), size: 100) }; strip.show(3, of: 2 + n, from: 0) }
 strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window moves, and the next one of its column comes into view", shown_(2) == ["b 200", "c 100", "d 100"] && shown_(3) == ["x 100", "y 50", "a 50"], (shown_(2), shown_(3)))
 strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
+var own = strip; own.columns[3].rows = 4; own.put(window: "c", into: 3, y: 0, room: 200, rows: 3); expect("a column with a number of its own shows that many", own.columns[3].windows.filter { $0.seen }.count == 4, own.columns[3].windows.map(\.id))
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
@@ -133,8 +134,9 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
-let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
-expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
+page.ask("home.md", "ls ~/.cache/cosmic/standalone 2> /dev/null; echo no more")
+until("the app has all programs of a start compiled", page.text("+ls") ?? "") { page.text("+ls") == "no more\n" || page.text("+ls") == "no more" }
+page.press("Del", in: "+ls"); until("the window of the list closes") { page.tag("+ls") == nil }; page.clear("home.md")
 picture("1-start")
 // The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
 page.ask("home.md", "cp -r /use/original/*.tl /use/original/themes ~"); settle(1); page.clear("home.md"); settle()
@@ -361,10 +363,13 @@ func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
   try! one.start(output: { said.output += String(decoding: $0, as: UTF8.self) }, errors: { said.errors += String(decoding: $0, as: UTF8.self) }, ended: { said.status = $0; end.signal() })
   one.write(seal.key); one.close(); end.wait(); return said
 }
-/// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
+/// The files of the open disk and their bytes. Its file alone is not enough, because the last changes can still be in the log beside it. Each page of it has a
+/// checksum, so only cosmic reads it. This program runs in the folder of the repository.
 func rows() -> Data {
-  let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3"); one.arguments = [disk.path + "/machine.db", ".dump"]; one.standardOutput = output
-  try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
+  ["SELECT * FROM file ORDER BY id", "SELECT id, hex(bytes) FROM piece ORDER BY id"].reduce(Data()) { all, ask in
+    let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "bin/cosmic"); one.arguments = ["sql", ask, disk.path + "/machine.db"]; one.standardOutput = output
+    try! one.run(); let more = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all + more
+  }
 }
 page.stop(); let rows_ = rows(), files = page.names
 let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)
@@ -535,6 +540,8 @@ expect("short code goes to the next line as a whole", brief.allSatisfy { $0.boxe
 expect("each box is as wide as its letters", Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)
 
+// Only the parts that changed are drawn again.
+let changed_ = Page.changes(); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
 open("folds.md"); page.insert("# Folds\n\n" + fold("one", "some [link](address)") + "\n" + fold("two", "outer words\n\n" + fold("three", "hidden words") + "\n" + fold("four", "other words")) + "\n" + fold("five", "last words") + "\nThe end.\n", in: "folds.md"); settle(); page.press("View", in: "folds.md")
@@ -591,8 +598,8 @@ page.end("+win", ""); page.pastes("; echo two\r\necho three\r\n", in: "+win"); u
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 // The field for messages to a program, such as an agent.
 page.ask("home.md", "cd /mnt/acme/$winid; echo fieldon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
-page.say("one", in: "+cd"); page.enter(); page.say("two", in: "+cd"); settle(); expect("Enter breaks the line in it", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
-page.keys("cmd+enter"); until("Cmd+Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none")
+page.say("one\ntwo", in: "+cd"); settle(); expect("a message can have several lines", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
+page.enter(); until("Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none"); page.say("three", in: "+cd"); settle(); page.keys("cmd+enter"); until("Cmd+Enter sends it too", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard three") == true }
 page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag("+cd") == nil }; settle()
 open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()

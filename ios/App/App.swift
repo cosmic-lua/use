@@ -50,10 +50,16 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
   func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
     guard let scene = scene as? UIWindowScene else { return }
     let window = UIWindow(windowScene: scene); self.window = window
-    window.rootViewController = Desk(); window.makeKeyAndVisible()
+    window.rootViewController = Desk()
+    #if targetEnvironment(simulator)
+    if Trial.asked { window.rootViewController = Trial() }
+    #endif
+    window.makeKeyAndVisible()
   }
-  func sceneDidEnterBackground(_: UIScene) { App.page.goes_away() }
-  func sceneDidBecomeActive(_: UIScene) { App.page.wakes() }
+  // A trial has no page.
+  private var page: Page? { window?.rootViewController is Desk ? App.page : nil }
+  func sceneDidEnterBackground(_: UIScene) { page?.goes_away() }
+  func sceneDidBecomeActive(_: UIScene) { page?.wakes() }
 }
 
 /// The screen with the page.

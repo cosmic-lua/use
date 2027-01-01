@@ -1,6 +1,7 @@
 --- The files of the windows, and the programs that run in them.
 
 local Acme = require("lib.acme")
+local Bytes = require("lib.bytes")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
@@ -104,13 +105,12 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
-  if String.as_utf8(data) ~= data then
-    if Model.kind_of(path) == "image" then
-      return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
-    end
-    return nil, Failure.new(name .. ": the file is not text")
+  if Model.kind_of(path) == "image" and utf8.len(data) == nil then
+    return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
   end
-  return data
+  local text = Bytes.text(data)
+  if text == nil then return nil, Failure.new(name .. ": the file is not text") end
+  return text
 end
 
 function going.holds(window: Part, name: string)
@@ -183,8 +183,41 @@ function Start.get(window: Part): (true) | (nil, Failure)
   return true
 end
 
+--- Returns a name for a text: the words of its first line that has some, such as `some-words.md`. Returns "" if the text has no words.
+function Start.named(text: string): string
+  for line in text:gmatch("[^\n]+") do
+    -- The signs of typography are no letters, and the bytes of all other letters stay.
+    local words = line:gsub("\u{a0}", " "):gsub("'", ""):gsub("\u{2019}", ""):gsub("\xe2[\x80\x81].", " "):gsub("[^%w\x80-\xff]+", "-"):gsub("^%-+", "")
+    local out = ""
+    for word in words:gmatch("[^-]+") do
+      if out ~= "" and #out + #word > 40 then break end
+      out = out .. (if out ~= "" then "-" else "" end) .. word:lower()
+    end
+    if out ~= "" and #out <= 120 then return out .. ".md" end
+  end
+  return ""
+end
+
+--- Writes a name in the tag of a window without one, and a second `Put` stores the text there. Returns false if the text has no words.
+local function gives_name(window: Part, folder: string): boolean
+  local name = Start.named(window.body)
+  if name == "" then return false end
+  local first, free, count = name:sub(1, -4), name, 1
+  while Fs.lstat(Model.place(folder .. free)) ~= nil or Start.window_of(folder .. free) ~= nil do
+    count = count + 1
+    free = first .. "-" .. tostring(count) .. ".md"
+  end
+  local rest = if folder ~= "" then window.tag:gsub("^%s*%S+", "", 1) else window.tag end
+  going.retag(window, folder .. free .. " " .. (rest:gsub("^%s+", "")))
+  return true
+end
+
 function Start.put(window: Part): (true) | (nil, Failure)
   local name = Model.name_of(window)
+  -- The tag of a window that `New` opened in a folder begins with that folder.
+  if Model.by_person and (name == "" or (window.blank == true and String.ends_with(name, "/"))) and gives_name(window, name) then
+    return true
+  end
   if name == "" then
     return nil, Failure.new("Put: the tag contains no file name. Type one at its start")
   end
@@ -197,7 +230,7 @@ function Start.put(window: Part): (true) | (nil, Failure)
   local path = Model.place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
   if made == nil then return nil, why end
-  local ok, unwritten = Fs.write(path, window.body)
+  local ok, unwritten = Fs.write(path, Bytes.data(window.body))
   if ok == nil then return nil, unwritten end
   window.changed, window.blank, window.holds = false, nil, name
   Model.stated(window)

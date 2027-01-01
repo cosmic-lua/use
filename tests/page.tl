@@ -25,7 +25,7 @@ local ITS <const> = [=[
   const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
   const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
   // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
-  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
+  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); its.machine = this; this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
   const names = new Map(), states = new Map(); let shown = [];
   globalThis.its = {
     all, middle,
@@ -36,8 +36,14 @@ local ITS <const> = [=[
     /** The windows of each column. */
     order: () => all('.column').map(it => [...it.querySelectorAll('.window')].map(its.name).join('+')).join('/'),
     window: name => all('.window').find(it => its.name(it) === name),
+    /** The id of a window, for a message that a test gives to the page in place of the program. */
+    id: name => shown.find(id => names.get(id) === name),
+    /** The ids of the columns. */
+    columns: [],
+    /** The number of windows that each column shows at most, where it has its own. */
+    rows: [],
     /** Notes what the program of the windows says about them. */
-    told({kind, id, name, state, columns}) { if (kind === 'words') names.set(id, name); else if (kind === 'state') states.set(id, state); else if (kind === 'layout') shown = columns.flatMap(it => it.windows.map(one => one.id)); },
+    told({kind, id, name, state, columns}) { if (kind === 'words') names.set(id, name); else if (kind === 'state') states.set(id, state); else if (kind === 'layout') { shown = columns.flatMap(it => it.windows.map(one => one.id)); its.columns = columns.map(it => it.id); its.rows = columns.map(it => it.rows ?? null); } },
     /** Whether the window `name` is there and no program runs in it. The tag shows `Stop` only after a while, so that it does not flash, and loses it after the program told the end. */
     over: name => { const all = shown.filter(id => names.get(id) === name).map(id => states.get(id)); return all.length > 0 && all.every(it => it?.running === false) && !its.tag(name)?.textContent.includes(' Stop '); },
     current: () => { const it = document.querySelector('.window.current'); return it && its.name(it); },

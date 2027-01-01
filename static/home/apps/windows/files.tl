@@ -42,6 +42,8 @@ local record Row
   name?: string
   --- Whether the page showed the column.
   seen?: boolean
+  --- The number of windows that a column shows, if it has one of its own.
+  rows?: integer
   size: number
   windows: {Row}
 end
@@ -79,10 +81,12 @@ function Files.lay(text: string): (true) | (nil, Failure)
         windows[#windows + 1] = { part = window, size = share, windows = {}, seen = (Json.object_of(one) or {})["seen"] == true }
       end
     end
+    local own = Json.integer_of(its["rows"])
+    if own ~= nil and own < 1 then own = nil end
     if column ~= false then
-      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true }
+      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true, rows = own }
     elseif #windows > 0 then
-      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true }
+      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true, rows = own }
     end
   end
   --- The windows that the layout does not name, and their columns.
@@ -99,6 +103,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
   local back: mut {Part} = {}
   local first, widths: string, mut {number} = "", {}
   local tops: mut {string: string} = {}
+  local rows_of: mut {string: integer} = {}
   while #columns > 0 do table.remove(columns) end
   for _, one in ipairs(all) do
     local column = one.part
@@ -109,6 +114,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
       back[#back + 1] = column
     end
     columns[#columns + 1] = column
+    if one.rows ~= nil then rows_of[column.id] = one.rows! end
     if one.seen == true then
       widths[#widths + 1] = one.size
       if #widths == 1 then first = column.id end
@@ -140,6 +146,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
       end
     end
   end
+  going.view.own = rows_of
   going.follow()
   going.view:take(first, widths)
   for column, id in pairs(tops) do
@@ -219,6 +226,12 @@ local function names(window: Part)
   Model.tell({ kind = "active", id = window.id })
 end
 
+--- Tells a new page which window was the active one. On a phone, only that one is in view.
+function Files.told_active()
+  local last = parts[going.recently]
+  if in_view(last) then names(last!) end
+end
+
 --- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
 --- layout since, the person gets no error: the host has the new layout.
 local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true, leaves = true }
@@ -227,7 +240,7 @@ local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = tr
 --- that the page had. `own` says that the program of the window draws it, so the person cannot undo that.
 function Files.write(path: string, data: string, person: boolean, own?: boolean, on?: integer, lines?: integer, cursor?: integer): (true) | (nil, Failure)
   if person and path == "page/again" then
-    -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
+    -- The page has loaded again and needs the whole state. An app has stored the running machine, and this program goes on in it.
     -- If this program has changed, the page loads again and starts the new one.
     if Own.source("windows") ~= going.source then
       going.keep()
@@ -253,8 +266,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     Model.worded("page", Model.page_tag)
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
-    -- The new page does not know which window was the active one. On a phone, only that one is in view.
-    if in_view(parts[going.recently]) then names(parts[going.recently]!) end
+    Files.told_active()
     Model.tell({ kind = "ready" })
     return true
   end
@@ -281,7 +293,6 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
         if Json.encode_any(going.layout()) ~= was then going.shows() end
       end
     end
-    Shown.zoned = Shown.zoned or said["zone"] ~= nil
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or Shown.zone.name)
     if zone ~= nil and zone.name ~= Shown.zone.name then
       Shown.zone = zone

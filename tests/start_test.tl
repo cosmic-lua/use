@@ -34,18 +34,16 @@ local function test_a_low_page_and_odd_links()
   end)
 end
 
---- A reload keeps what runs, and `Restart` ends it.
-local function test_a_reload_keeps_what_runs()
+--- A reload ends what runs, and keeps the files and the windows with their text.
+local function test_a_reload_keeps_files_and_windows()
   Page.run({}, function(it: Page)
-    it:line("home.md", "sh -c 'n=0; while true; do n=$((n+1)); echo n$n; sleep 0.2; done'")
+    it:line("home.md", "sh -c 'n=0; while true; do n=$((n+1)); echo n$n | tee n; sleep 0.2; done'")
     it:text("+sh", "n3\n")
-    local COUNT <const> = "Number(its.text('+sh').match(/n(\\d+)/g)?.at(-1).slice(1) ?? 0)"
     it:reload()
-    local some = assert(Json.integer_of(it:get(COUNT)))
-    assert(some >= 3, tostring(some))
-    it:is("it goes on", COUNT .. " > " .. tostring(some + 2), true)
-    it:restart()
-    it:is("Restart ends it", "!its.window('+sh') || its.over('+sh')", true)
+    it:text("+sh", "n3\n")
+    it:is("it has ended", "its.over('+sh')", true)
+    local count = it:sh("cat n")
+    assert(count:find("n%d") ~= nil and it:sh("sleep 1; cat n") == count, count)
   end)
 end
 

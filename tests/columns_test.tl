@@ -37,6 +37,17 @@ local function number(it: Page, n: integer): Browser.Point
   return it:at("n => its.middle(document.querySelector(`.numbers > [data-n=\"${n}\"]`))", n)
 end
 
+--- The steps of a scroll with the Command key over the first window in view, all at once. Steps that come more than 0.12 s apart are several scrolls, and
+--- a slow computer can need that time between two steps of the browser's own. With `bare`, the key is down only after so many steps.
+local function swipe(it: Page, steps: {{number}}, bare?: integer)
+  local all: mut {Json.Value} = {}
+  for i, one in ipairs(steps) do
+    all[i] = { x = one[1]!, y = one[2]! }
+  end
+  it:js("(steps, bare) => { const to = document.elementFromPoint(200, 350); steps.forEach(({x, y}, n) => to.dispatchEvent(new WheelEvent('wheel', {deltaX: x, deltaY: y, metaKey: n >= bare, clientX: 200, clientY: 350, bubbles: true, cancelable: true}))); }", Json.array(all), bare or 0)
+  it:still()
+end
+
 --- The cursor is in the tag of a new column, and a line there opens a file in it.
 local function test_type_in_a_new_column()
   Page.run({}, function(it: Page)
@@ -137,13 +148,8 @@ local function test_columns_out_of_view()
     seen(it, "five columns", "4,5")
     it:press("Control+1")
     seen(it, "the first two", "1,2")
-    assert(it.page:move(300, 400))
-    assert(it.page:key_down("Meta"))
-    for _, x in ipairs({ 4, 14, 40, 85, 150, 190, 200, 180, 90, 40, 10 }) do
-      assert(it.page:wheel(0, x))
-    end
+    swipe(it, { { 4, 0 }, { 14, 0 }, { 40, 0 }, { 85, 0 }, { 150, 0 }, { 190, 0 }, { 200, 0 }, { 180, 0 }, { 90, 0 }, { 40, 0 }, { 10, 0 } })
     seen(it, "a strong swipe", "2,3")
-    assert(it.page:key_up("Meta"))
     it:command("column 5", "Delcol")
     it:command("column 4", "Delcol")
     it:is("three columns", "its.all('.column').length", 3)
@@ -192,6 +198,31 @@ local function test_columns_out_of_view()
   end)
 end
 
+--- A person scrolls to the last columns, and a program deletes them before it hears of that. No answer comes then, and the page still goes where the
+--- program says.
+local function test_the_columns_of_a_scroll_go()
+  Page.run({}, function(it: Page)
+    more(it, 4)
+    it:press("Control+1")
+    seen(it, "the first columns", "1,2")
+    -- The last two columns go just before the page tells where it is.
+    it:js([[() => {
+      const {postMessage} = Worker.prototype;
+      Worker.prototype.postMessage = function(what, ...more) {
+        if (what.data === 'first') { Worker.prototype.postMessage = postMessage; for (const id of its.columns.slice(-2).reverse()) postMessage.call(this, {n: what.n, path: `${id}/ctl`, data: 'delcol'}); }
+        return postMessage.call(this, what, ...more);
+      };
+      const strip = document.querySelector('.page > .parts'); strip.scrollLeft = strip.scrollWidth;
+    }]])
+    it:is("three columns", "its.all('.column').length", 3)
+    it:still()
+    it:press("Control+1")
+    seen(it, "the first columns again", "1,2")
+    it:press("Control+3")
+    seen(it, "the last columns", "2,3")
+  end)
+end
+
 --- With the Command key, a scroll goes through the windows of a column.
 local function test_a_scroll_goes_through_the_windows()
   Page.run({}, function(it: Page)
@@ -202,50 +233,36 @@ local function test_a_scroll_goes_through_the_windows()
     it:still()
     local order = assert(Json.array_of(it:get("its.names()")))
     assert(#order == 4, tostring(#order))
-    local function swipe(...: number)
-      for _, y in ipairs({ ... }) do
-        assert(it.page:wheel(y))
-      end
-      it:still()
-    end
     local function active(what: string, n: integer)
       it:is(what, "its.current()", order[n]!)
     end
     local at = assert(math.tointeger(assert(Json.number_of(it:get("its.names().indexOf(its.current())"))))) + 1
-    assert(it.page:move(200, 350))
-    assert(it.page:key_down("Meta"))
     for n = at - 1, 1, -1 do
-      swipe(-100)
+      swipe(it, { { 0, -100 } })
       active("up", n)
       assert(Clock.sleep(Clock.ms(200)))
     end
-    swipe(-100)
+    swipe(it, { { 0, -100 } })
     active("nothing is above it", 1)
     local SHARE <const> = "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))"
     it:is("it has half of the column or more", SHARE, true)
     assert(Clock.sleep(Clock.ms(200)))
-    swipe(5, 20, 60, 90, 60, 30, 10, 3)
+    swipe(it, { { 0, 5 }, { 0, 20 }, { 0, 60 }, { 0, 90 }, { 0, 60 }, { 0, 30 }, { 0, 10 }, { 0, 3 } })
     active("one swipe goes to the next one", 2)
     it:is("which has two thirds of the column", (SHARE:gsub("%.45", ".6")), true)
     assert(Clock.sleep(Clock.ms(300)))
-    swipe(100)
+    swipe(it, { { 0, 100 } })
     active("one more", 3)
-    assert(it.page:key_up("Meta"))
     assert(Clock.sleep(Clock.ms(300)))
     -- A scroll goes on as it began, whatever happens to the key.
-    assert(it.page:wheel(30))
-    assert(it.page:key_down("Meta"))
-    swipe(-60, -50, -40)
+    swipe(it, { { 0, 30 }, { 0, -60 }, { 0, -50 }, { 0, -40 } }, 1)
+    it:pause()
     active("a key during a plain scroll", 3)
-    assert(it.page:key_up("Meta"))
     -- On a narrow page, the next window comes into view.
     assert(it.page:resize(500, 700))
     it:still()
     assert(Clock.sleep(Clock.ms(300)))
-    assert(it.page:key_down("Meta"))
-    assert(it.page:move(200, 400))
-    swipe(-100)
-    assert(it.page:key_up("Meta"))
+    swipe(it, { { 0, -100 } })
     it:is("on a narrow page, it is in view", "Math.abs(document.querySelector('.window.current').getBoundingClientRect().top - document.querySelector('.column > .parts').getBoundingClientRect().top) < 3", true)
   end)
 end
@@ -262,12 +279,12 @@ local function test_a_drag_ends_a_given_size()
     end
     local lower = assert(Json.string_of(it:get("its.names()[1]")))
     -- The clicks on the handle: all of the column, its share, only its tag.
-    for _ = 1, 3 do
+    local share <const> = tostring(height(lower))
+    for _, its in ipairs({ { "all of the column", "> " .. share .. " + 100" }, { "its share", "=== " .. share }, { "only its tag", "< 60" } }) do
       it:click(it:at("name => its.middle(its.window(name).querySelector('.handle'))", lower))
+      it:is(its[1]!, "(" .. HEIGHT .. ")('" .. lower .. "') " .. its[2]!, true)
       it:still()
-      it:pause()
     end
-    assert(height(lower) < 60, "only its tag: " .. tostring(height(lower)))
     local at = it:at("name => { const {x, y, width} = its.window(name).getBoundingClientRect(); return {x: x + width / 2, y}; }", lower)
     it:drag(at, { x = at.x, y = at.y - 200 })
     it:still()

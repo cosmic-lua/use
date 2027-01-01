@@ -39,11 +39,17 @@ local one = Service.folder({
     return true
   end),
   checks = Service.folder({ index = text(function(): string return '{"name":"lint","state":"completed","result":"success","id":"1"}\n{"name":"test","state":"completed","result":"failure","id":"2","url":"https://github.com/o/r/actions/runs/3/job/2"}\n{"name":"deploy","state":"completed","result":"failure","id":"4","url":"https://x.y/4"}\n' end) }),
-  ctl = Service.control(function(): string return "" end, function(name: string, value: string): (true) | (nil, Failure)
-    if name == "merge" then return nil, Failure.new("the branch has conflicts") end
-    if name == "ready" then draft = false elseif name == "state" then state = value end
-    return true
-  end),
+  ctl = Service.control(function(): string return "" end, {
+    merge = function(_: string): (true) | (nil, Failure) return nil, Failure.new("the branch has conflicts") end,
+    ready = function(_: string): (true) | (nil, Failure)
+      draft = false
+      return true
+    end,
+    state = function(value: string): (true) | (nil, Failure)
+      state = value
+      return true
+    end,
+  }),
   event = event(),
 })
 local pulls = Service.folder({ index = text(function(): string return if state == "open" then pull() else "" end end), event = event(), ["12"] = one })

@@ -15,6 +15,7 @@ local Service = require("cosmic.service")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Updates = require("lib.updates")
+local sys = require("cosmic.sys")
 
 --- The file `README`, which lists the files.
 local README <const> = [[
@@ -33,6 +34,7 @@ echo more >> k3f9a2xq/body         # adds a line, and `>` replaces the text
 echo ls >> t7m2wq5d/body           # types a line for the shell in this window
 echo ',s/helo/hello/g' > k3f9a2xq/edit
 echo 'move 3' > k3f9a2xq/ctl
+rm -r k3f9a2xq                     # closes the window, as `del` in its ctl does
 ```
 
 ## all windows
@@ -111,7 +113,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `mkdir columns/work` makes a column with the name `work`, at the end. `mv columns/work columns/play` gives it another name, and `rmdir columns/play` removes it, as `Delcol` does. A column that you made with `Newcol` has an id in place of a name. The number of a column, such as `columns/3`, works too.
 - `columns/index` has a line of JSON for each column, in their order: `name`, `state` (the most urgent one of its programs) and `windows` (their ids).
 - `echo hello > columns/work/new/body` makes a window in that column. `mv columns/3/k3f9a2xq columns/work/` moves one there, below the others. `echo 'move work 1' > columns/ctl` moves the column to the first place.
-- `screens/main/view` says what you see, as JSON: `show` (how many columns and windows you want to see), `first` (the first column in view), `top` (the first window in view of each such column) and `active` (the window where you are).
+- `screens/main/view` says what you see, as JSON: `show` (how many columns and windows you want to see; a column can have its own number of windows), `first` (the first column in view), `top` (the first window in view of each such column) and `active` (the window where you are).
 - `screens/main/ctl` moves the view: `column NAME`, `window ID`, or `show 2 columns 3 windows`. No other file moves it, so a program can fill a column that nobody looks at.
 - `screens/main/status` shows a short text at the top right of the page, and `screens/main/tag` is the tag at the top.
 - `do ID LINE` in `screens/main/ctl` does what you would do: LINE is one of the commands below, and `page` in place of the id is for the whole page. It can move the view: `echo 'do page newcol' > screens/main/ctl`.
@@ -496,10 +498,23 @@ local class Files
     }
   end
 
-  --- A column as a directory: `mv` puts a window below its others.
+  --- Closes the window `id`, as `del` in its `ctl` does.
+  function close(self, id: string): (true) | (nil, Failure)
+    if self.page.window(id) == nil then return nil, Failure.system(sys.EPERM, id) end
+    return self.page.control(id, "del")
+  end
+
+  --- A column as a directory: `mv` puts a window below its others, and `rm -r` closes one.
   function one_column(self, column: Acme.Column): Directory.File
     return {
       names = function(): {string} return { "new", table.unpack(column.windows) } end,
+      remove = function(name: string): (true) | (nil, Failure)
+        -- The window can be in another column by now.
+        for _, id in ipairs(column.windows) do
+          if id == name then return self:close(name) end
+        end
+        return nil, Failure.system(sys.ENOENT, name)
+      end,
       move = function(from: string, name: string): (true) | (nil, Failure)
         local id = from:match("[^/]+$") or ""
         if self.page.window(id) == nil then
@@ -1037,7 +1052,7 @@ local class Files
           names[#names + 1] = id
         end
         return names
-      end }
+      end, remove = function(name: string): (true) | (nil, Failure) return self:close(name) end }
     elseif path == "README" then
       return Service.readme(README)("", "")
     elseif path == "index" then

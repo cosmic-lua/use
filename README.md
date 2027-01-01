@@ -47,16 +47,24 @@ COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
 `js/core.js`, run `bin/zig build` as above.
 
-The app for the Mac comes from TestFlight. To make and test it here, you need a Mac with Xcode, and the machine of the app from a checkout of cosmic. `check`
+The app for the Mac comes from TestFlight. To make and test it here, you need a Mac with Xcode, and the machine of the app from the release of cosmic. `check`
 tests its windows, and `sandbox` makes the app and opens it once, on a Mac that has never used it:
 
 ```sh
-(cd ../cosmic && bin/zig build native-host --prefix o/native)
-../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
+mkdir -p o/native
+curl -fsSL "$(sed -n '2s,cosmic$,native-host.tar.gz,p' bin/cosmic.pin)" | tar -xz -C o/native
+bin/cosmic cmd/machine/main.tl o/native
 bin/cosmic cmd/mac/main.tl check && bin/cosmic cmd/mac/main.tl sandbox
 ```
 
 After a change of the programs of the page, run `o/machine/cosmic cmd/machine/main.tl` before `check`. It compiles them again for the app.
+
+To test a change of cosmic in the app, make its machine from a checkout:
+
+```sh
+(cd ../cosmic && bin/zig build native-host --prefix o/native)
+../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
+```
 
 It keeps its files in its container, `~/Library/Containers/as.cosmic.app`. The keys and sign-ins of a person are in `keys.db` there, which is encrypted with a key in
 the keychain. `Lock` encrypts the disk with a key that only Touch ID or the password of this Mac gives.
@@ -114,11 +122,11 @@ Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and 
 
 ## Move to a new cosmic
 
-[`bin/cosmic.pin`] names the cosmic of the page and the apps, a prerelease. The workflow `pin` moves it: it looks for a newer prerelease twice an hour, and
-tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
+[`bin/cosmic.pin`] names the cosmic of the page and the apps, a prerelease. The workflow `pin` moves it: it looks for a newer prerelease after each change that lands here, and
+by a schedule, and tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
 ([`cmd/pin/main.tl`]). `gh workflow run pin.yml` starts it at once.
 
-If one of them fails, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
+If one of them fails, its failed jobs run once more. If they fail again, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
 and when one passes, the branches are deleted. To repair a move by hand:
 
 1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, on a branch of your own.

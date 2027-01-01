@@ -46,11 +46,9 @@ local record Shown
   end
   --- The person's time zone, which is UTC until the page sends it, and the times that the person clicked to see in full.
   mut zone: Time.Zone
-  --- Whether the page sent the zone.
-  mut zoned: boolean
   whole: mut {string: boolean}
 end
-Shown.zone, Shown.zoned = Time.UTC, false
+Shown.zone = Time.UTC
 Shown.whole = {}
 
 local DAYS <const>: {string} = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }
@@ -151,7 +149,8 @@ function Shown.settled(text: string): string
   for line in String.lines(text) do
     if line:match("^%s*```") ~= nil then open = not open end
   end
-  if open then return text end
+  -- A block whose last line is its end is complete, also without a line break after it.
+  if open or text:match("[^\n]*$")!:match("^%s*```+%s*$") ~= nil then return text end
   local from = 1
   while true do
     local _, past = text:find("\n\n", from, true)
