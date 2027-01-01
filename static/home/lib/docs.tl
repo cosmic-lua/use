@@ -237,7 +237,7 @@ end
 --- one on another computer can be out of reach. `/net/tailnet` is not here, because to read it starts the node of the tailnet.
 local SERVICES <const>, OWN <const>, PATIENCE <const> = { "/mnt", "/n" }, { "/prog", "/cmd" }, Clock.seconds(3)
 
---- Returns the services with a `README`, those of this machine first. `/n/NAME` is left out if it is the service `/mnt/NAME`.
+--- Returns the services with a `README`, sorted by folder. `/n/NAME` is left out if it is the service `/mnt/NAME`.
 function Docs.services(): {Docs.Service}
   local texts: mut {string: string} = {}
   Poll.within(function()

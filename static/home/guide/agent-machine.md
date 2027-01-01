@@ -8,7 +8,7 @@ To search the documentation, print `Host.docs("read a file")`, which lists the b
 
 ## Programs
 
-Each program that runs is a folder in /prog: `PID/status` is a JSON object with its words and its folder, and the line `kill` in `PID/ctl` ends it. /cmd starts commands, also for a program that mounts it from another machine. For your own work use `Window.run` and `Window.try` instead. /prog/README and /cmd/README describe all files.
+Each program that runs is a folder in /prog: `PID/status` is a JSON object with its words and the folder where it began, and the line `kill` in `PID/ctl` ends it. /cmd starts commands in this machine. For your own work use `Window.run` and `Window.try` instead. If the person shares the commands of their computer, those are in /n/cmd. /prog/README and /cmd/README describe all files.
 
 ## Git
 

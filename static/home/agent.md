@@ -33,10 +33,10 @@ repo:commit({ message = "Move the launch" })!
 ```
 `Host.docs("read a file")` searches its documentation, and `Host.docs("Fs.read")` explains one name. You see 4 KB of output, unless you give `run` more `output_bytes`.
 
-Before you first do one of these, print its page with `Window.text`. Some add to `Window`:
+Before you first do one of these, print its page with `Window.text`. Some add functions to `Window`:
 - /use/guide/agent-comments.md: work on comments, draw on a text
 - /use/guide/agent-blocks.md: show a form, a chart, an image or a list of steps
 - /use/guide/agent-apps.md: write an app or a program that continues
 - /use/guide/agent-others.md: work with other agents, answer a message `From +NAME`
 - /use/guide/agent-machine.md: git, keys, the network, past conversations
-/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, such as /mnt/acme/README for the windows.
+/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, as /mnt/acme/README for windows.
