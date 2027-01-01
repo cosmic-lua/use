@@ -1,4 +1,4 @@
---- What the host can do. Some words need it: `Draw`, `Keys`, `Lock` and `Tailnet`. A host names those that it has as the words of the first program
+--- What the host can do. Some words need it: `Draw`, `Keys`, `Lock`, `Screen` and `Tailnet`. A host names those that it has as the words of the first program
 --- (static/boot.tl), and that program puts them in the variable `ABLE`. Tags, the lists of `Do` and Tab offer no others.
 
 local Env = require("cosmic.env")
@@ -13,7 +13,7 @@ local record Able
   end
 end
 
-local WORDS <const>: {string} = { "Draw", "Keys", "Lock", "Tailnet" }
+local WORDS <const>: {string} = { "Draw", "Keys", "Lock", "Screen", "Tailnet" }
 
 --- Returns true if `word` needs something of the host.
 local function listed(word: string): boolean

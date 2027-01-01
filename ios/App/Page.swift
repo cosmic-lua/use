@@ -128,7 +128,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     switch it.kind {
     case .did: windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
-    case .ready, .keep, .restart, .switch, .lock, .snarf: break
+    case .ready, .restart, .switch, .lock, .snarf: break
     case .map: show_map()
     case .drawing where it.id == "page": if let one = current ?? strip.columns.first?.windows.first.flatMap({ windows[$0.id] }) { one.choose(); one.tag_.does("draw", "") }
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
@@ -172,6 +172,8 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    // This app does not have the word `Screen`, so the program does not ask.
+    case .screen: break
     case .info: session.tells("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)

@@ -4,7 +4,7 @@ local Desk = require("tests.desk")
 local Pulls = require("lib.pulls")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- A service with the pull request 12 of `o/r`. What is written to it is in its `status` and `said`.
 local GITHUB <const> = [==[
@@ -30,6 +30,7 @@ end
 local one = Service.folder({
   status = text(pull),
   ["body.md"] = text(function(): string return "It **opens**. See #7.\n" end),
+  ["strange.md"] = text(function(): string return "A stranger [*x*](!Merge) ![y](!Merge) [z](&#33;Merge) [w][r] [link](https://x.y \" data-press=\")\n\n[r]: !Merge\n\n```steps\n[step](!Merge)\n```\n" end),
   ["changes.diff"] = text(function(): string return "diff --git a/door b/door\n--- a/door\n+++ b/door\n@@ -1 +1 @@\n-shut\n+open\n" end),
   said = Service.posts(function(): string return said end, function(words: string): (true) | (nil, Failure)
     if words == "no" then return nil, Failure.new("the sign-in *ended*") end
@@ -116,6 +117,29 @@ local function test_the_list_leads_to_one()
     desk:line("home.md", "Pulls o/r#12")
     desk:settle()
     assert(#desk:names() == 3, desk:picture())
+  end, { files = { ["services/github.tl"] = GITHUB } })
+end
+
+--- A button in a file of GitHub is only words, also if the path goes another way or a view would draw it. A file of the person keeps its buttons.
+local function test_a_file_from_github_has_no_buttons()
+  Desk.run(function(desk)
+    desk:put("own.md", "[own](!Close)\n")
+    desk:line("home.md", "mkdir a +d; ln -s /tmp a/there; ln -s /tmp +d/there; plumb own.md")
+    desk:drawn("own.md", 'data-press="Close"')
+    desk:line("home.md", "until cat /mnt/github/README 2> /dev/null; do sleep 0.1; done")
+    desk:text("+until", "The pull requests.")
+    for _, name in ipairs({ "/mnt/github/o/r/pull/12/strange.md", "/mnt/.//github//o/r/pull/12/strange.md", "~/a/there/../mnt/github/o/r/pull/12/strange.md", "~/+d/there/../mnt/github/o/r/pull/12/strange.md" }) do
+      desk:line("home.md", "plumb " .. name)
+      local html = desk:drawn((name:gsub("^~/", "")), "stranger").html
+      assert(html:find(' data%-press="%S') == nil and html:find('"!', 1, true) == nil and html:find("<form", 1, true) == nil, html)
+      assert(html:find("[step](!Merge)", 1, true) ~= nil and html:find('href="https://x.y"', 1, true) ~= nil, html)
+    end
+    -- The person's own windows keep their buttons beside such a path.
+    desk:line("home.md", "plumb ~/a/../own.md")
+    desk:drawn("a/../own.md", 'data-press="Close"')
+    desk:line("a/../own.md", "echo '[out](!Close)'")
+    desk:press("a/../+echo", "View")
+    desk:drawn("a/../+echo", 'data-press="Close"')
   end, { files = { ["services/github.tl"] = GITHUB } })
 end
 

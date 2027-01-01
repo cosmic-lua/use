@@ -67,7 +67,7 @@ local function serve()
   -- The demo waits for this before it writes to the agent.
   State.idle()
   for text in Win.texts() do
-    State.working()
+    State.works()
     local _, _, message = Win.sender(text)
     answer(String.trim(message or text))
     State.done()

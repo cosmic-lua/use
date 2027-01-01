@@ -364,15 +364,15 @@ Poll.run(function()
 
   --- Tells the state of the conversation, for the person and for other agents. A report wakes this program again, as an event.
   local function report()
-    local state: string = if needs ~= nil or #told.questions > 0 then "blocked" elseif told.works then "working" elseif told.why ~= nil and told.why ~= "stopped" then "error"
+    local state: State.Word = if needs ~= nil or #told.questions > 0 then "waits" elseif told.works then "works" elseif told.why ~= nil and told.why ~= "stopped" then "failed"
       elseif done and told.why == nil and Win.sender(told.asked) == nil then "done" else "idle" end
     local msg = ""
     local progress: integer? = nil
-    if state == "blocked" then
+    if state == "waits" then
       msg = needs or "asks"
-    elseif state == "error" then
+    elseif state == "failed" then
       msg = told.why!
-    elseif state == "working" then
+    elseif state == "works" then
       local now = Todo.current(steps)
       msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and now ~= nil then ", " else "" end) .. (now or "")
       progress = if now ~= nil then Todo.percent(steps) else nil end
@@ -679,13 +679,12 @@ Poll.run(function()
         note = "**" .. (if model == "" then "There is no model yet." else model .. " uses its own sign-in and no key." end) .. "** For an agent with a key, press `Model`."
         return
       end
-      if Own.FACTOTUM ~= "" and Talks.backend(its, (model:gsub("^openrouter/", ""))) ~= nil then
+      if Talks.backend(its, (model:gsub("^openrouter/", ""))) ~= nil then
         -- Only the person can delete a key. The next one is asked for after that.
         assert(Win.write(own .. "/ctl", "forget " .. Own.HOSTS[its]!))
         note = "Press the button to delete the key for " .. Own.HOSTS[its]! .. ". You can then type another one."
         return
       end
-      if Own.FACTOTUM == "" then assert(Own.keep(its)) end
       local _ = settle()
     elseif what == "model" then
       local known = if value ~= "" then Talks.model(value) else nil end
@@ -831,7 +830,6 @@ Poll.run(function()
         in_turn(function()
           -- The event contains only the name of the key.
           if asks ~= "" and String.trim(word(event, "text")) == "key:" .. (Own.HOSTS[asks] or "") then
-            if Own.FACTOTUM == "" then assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!)) end
             local _ = settle()
           end
         end)

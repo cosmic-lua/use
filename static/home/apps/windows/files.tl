@@ -314,6 +314,10 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     if going.snarf ~= nil then going.snarf!.answers(data) end
     return true
   end
+  if person and path == "page/screen" then
+    if going.pictures ~= nil then going.pictures!.answers(data) end
+    return true
+  end
   if person and path == "page/copied" then return Snarf.copied(data) end
   -- The answer to `sel`. It is no act of the person, so the active window stays the same.
   local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
@@ -779,6 +783,11 @@ function Files.acme_page(): Acme.Page
       end)
     end,
     values = function(id: string): (string) | (nil, Failure) return read(id .. "/values") end,
+    picture = function(id: string): (string) | (nil, Failure)
+      local pictures = going.pictures
+      if pictures == nil then return nil, Failure.new("there are no pictures") end
+      return pictures.take(id)
+    end,
     follow = function(id: string): Acme.Events
       local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
       local window = parts[id]

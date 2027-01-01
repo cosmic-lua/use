@@ -5,7 +5,7 @@
 -- Alt means Option. The other names are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
 -- The browser reserves some keys, such as Cmd+T and Cmd+W. Cmd+N is free only in the installed app.
 --
--- This file can hold only one table of values. cosmic reads it and never runs it.
+-- To change them, write ~/shortcuts.tl, with `local came = require("original.shortcuts")` before its table and `...came,` first in it. This file can hold only one table of values. cosmic reads it and never runs it.
 local shortcuts: {string: string} = {
   ["Cmd+Enter"] = "Run",
   ["Cmd+Shift+Enter"] = "Now",

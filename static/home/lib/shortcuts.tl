@@ -1,6 +1,7 @@
 --- Reads the person's file `shortcuts.tl`, which has an action for each key, such as `Cmd+Shift+Z`.
 
 local Data = require("lib.data")
+local Json = require("cosmic.json")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 
@@ -44,17 +45,29 @@ local function named(keys: string): string?
   return table.concat(out, "+")
 end
 
---- Reads the shortcuts from `text`.
-function Shortcuts.read(text: string): Shortcuts.Read
+--- Reads the shortcuts from `text`. With `came`, the text of the original file, an error is that `text` lacks a key of it.
+function Shortcuts.read(text: string, came?: string): Shortcuts.Read
   local file = Data.file("shortcuts.tl", text, Shape.map(Shape.string))
   local known: mut {string: string} = {}
+  local there: mut {string: boolean} = {}
   for _, keys in ipairs(file:names()) do
     local name, does = named(keys), file.values[keys]
+    if name ~= nil then there[name] = true end
     if name == nil then
       file:fault(keys, "write the keys, such as Cmd+S")
+    elseif does == "" then
+      -- This removes a key of the original.
+      known[name] = nil
     elseif does is string then
       known[name] = does
     end
+  end
+  if came ~= nil and #file.faults == 0 then
+    local lacks: mut {string: Json.Value} = {}
+    for keys, does in pairs(Data.file("shortcuts.tl", came, Shape.map(Shape.string)).values) do
+      if there[named(keys) or ""] ~= true then lacks[keys] = does end
+    end
+    file:complete(lacks, "original.shortcuts")
   end
   return { does = if #file.faults == 0 then known else {} end, faults = file:sorted() }
 end

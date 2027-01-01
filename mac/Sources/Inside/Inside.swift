@@ -4,7 +4,6 @@ import Host
 
 /// A program of cosmic in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
 public final class Inside: Carrier {
-  public let services: [Service]
   private let host: OpaquePointer, input: Pipe, output: Pipe, errors: Pipe
   private let lock = NSLock()
   private var ended = false, saves = false
@@ -18,18 +17,22 @@ public final class Inside: Carrier {
   /// program and the files of /use. The programs reach the services of `computer`.
   public static func carry(_ places: Places, parts: URL, computer: Computer? = nil) -> Carry {
     Carry(machine: { plain, locked, more in
-      let services = try Service.all(in: parts.appendingPathComponent("home"))
       // A program sends the name of a token, and the machine puts the token in its place.
+      let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-      return try Inside(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
-        variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], services: services, computer: computer)
+      return try Inside(["machine", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
+        variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], computer: computer)
+    }, keys: {
+      try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
     }, lock: { try lock(places, parts: parts, copy: $0) })
   }
+  /// A line of services.json: a service that a person can sign in to, whose token programs send by its name.
+  private struct Service: Decodable { let host: String, variable: String }
   /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public static func lock(_ places: Places, parts: URL, copy: String) throws -> Inside {
     try Inside(["lock.tl", "/disk/machine.db", "/disk/\(copy)", "/disk"], at: places, parts: parts, variables: ["PWD=/lock"], more: [("/lock", parts.appendingPathComponent("lock"))])
   }
-  private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], services: [Service] = [], computer: Computer? = nil) throws {
+  private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], computer: Computer? = nil) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
@@ -56,7 +59,7 @@ public final class Inside: Carrier {
       return cosmic_host_new(&options, &why)
     } } }
     guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
-    (host, self.input, self.output, self.errors, self.services, self.computer) = (made, input, output, errors, services, computer)
+    (host, self.input, self.output, self.errors, self.computer) = (made, input, output, errors, computer)
   }
   // The thread of the program holds this object, so the program has ended.
   deinit { cosmic_host_free(host) }

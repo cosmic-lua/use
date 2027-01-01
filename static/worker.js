@@ -42,7 +42,7 @@ const lines = take => {
 let screen;
 const ask = call => { if (host && screen && !locking) host.stdin.push(encoder.encode(JSON.stringify({id: screen, act: call}) + '\n')); else early.push(call); };
 /** The first program, with the names of what this page can do (home/lib/able.tl). */
-const FIRST = ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Tailnet'];
+const FIRST = ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Screen', 'Tailnet'];
 /** The file in the machine with the compiled programs. */
 const COMPILED = '/boot/compiled';
 const measures = new Measures(records => { if (screen) ask({path: 'page/measure', data: JSON.stringify(records)}); });
@@ -66,7 +66,7 @@ function hosted({kind, at, ms, args, env, code, signal, idle, calls}) {
   else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
 /** Returns what only this worker knows of the facts that the page tells (`Host.Facts` in home/lib/host.tl). */
-const known = async () => { await tailnet.loaded; return {keys: await keys.hosts(), tailnet: tailnet.on}; };
+const known = async () => { await tailnet.loaded; return {tailnet: tailnet.on}; };
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** Takes one message of the program `id`. */
 function said(what, id) {

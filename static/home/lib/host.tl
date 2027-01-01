@@ -35,7 +35,7 @@
 --- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
 --- necessary.
 ---
---- A host names what it can do when it starts the machine: some of `Draw`, `Keys`, `Lock` and `Tailnet` (lib/able.tl). Without `Lock` or `Draw`, the
+--- A host names what it can do when it starts the machine: some of `Draw`, `Keys`, `Lock`, `Screen` and `Tailnet` (lib/able.tl). Without `Lock` or `Draw`, the
 --- messages for these need not do anything.
 ---
 --- A link in the HTML of a message has the attribute `data-press` or `data-open`. A click on it is the call `press` or `plumb` to `ctl`, with the value of that
@@ -122,9 +122,6 @@ local record Host
 
     -- Messages that ask for one action, in their order.
 
-    --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
-    "keep"
-
     --- The program has sent its first state.
     "ready"
     --- The program has done the call `n` in `took` ms, or refused it with `error`.
@@ -186,6 +183,11 @@ local record Host
     --- the answer has an `error`. A host uses the usual types of the web for the forms of its system: an image is `image/png`, and a text with a
     --- format is `text/html`.
     "snarf"
+    --- Make a picture of the window `id`, or of the whole page without an id, for the files of lib/pictures.tl. The host writes the answer to
+    --- `page/screen`, as JSON with the same `n`: the PNG in base64, `data`, or an `error`. The picture has one pixel for each point, and what the person
+    --- sees now: the scroll position, the selection, the colors. A window that is not in view gets the height of its column. Only a host with the word
+    --- `Screen` gets this.
+    "screen"
   end
 
   --- A window in the layout, with its share of the space.
@@ -213,7 +215,7 @@ local record Host
 
   --- What the number of a column or the letter of a window shows.
   record Sign
-    --- `blocked`, `error`, `working` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
+    --- `waits`, `failed`, `works` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
     state?: string
     --- What it stands for, in words, such as `3: +Demo waits for you, b.txt`.
     about: string
@@ -477,7 +479,7 @@ local record Host
     --- How far a list stands to the right.
     list?: number
   end
-  --- How everything looks: the file theme.tl of the person (lib/theme.tl). A file can leave out any value, and the message always has all of them
+  --- How everything looks: the file theme.tl of the person (lib/theme.tl). The message always has all of them
   --- except `night`.
   record Theme
     scheme?: Scheme
@@ -527,8 +529,6 @@ local record Host
     free?: number
     --- Whether a key of the person encrypts the disk.
     locked?: boolean
-    --- The hosts for which there is a key.
-    keys?: {string}
     tailnet?: boolean
   end
 
@@ -585,8 +585,6 @@ local record Host
     error?: string
     data?: string
     forms?: {string: string}
-    host?: string
-    key?: string
   end
 
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.

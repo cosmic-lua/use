@@ -25,13 +25,13 @@ final class WindowView: UIView, Owner {
   /// The field for messages to the program of the window, which shows only if that takes them.
   private(set) lazy var writer = Writer(self, body.look)
   private let bar = UIView(), under = UIView()
-  private var secret: UITextField?
+  private var secret: UIControl?
 
   private(set) var state = Message.State()
   var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { sheet.working(work == "working") } }
+  var work = "" { didSet { sheet.working(work == "works") } }
   /// The selection.
   private(set) var held: Held?
   /// Whether the tag has words that the person types for the text.
@@ -220,7 +220,7 @@ final class WindowView: UIView, Owner {
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
-  func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
+  func saw() { if work == "done" || work == "failed" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
     body.sign(); ink.again(); groups.again()
@@ -339,20 +339,25 @@ final class WindowView: UIView, Owner {
 
   // MARK: Keys
 
-  /// Asks for the key that a program needs. The app keeps the key, and no program receives it.
+  /// Asks for the key that a program needs, or whether to delete one (`Session.answers`).
   private func ask(_ asks: Message.Ask?) {
     secret?.removeFromSuperview(); secret = nil; setNeedsLayout()
     guard let asks, let look = page?.look else { return }
-    let field = UITextField(); field.isSecureTextEntry = true; field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field; field.borderStyle = .roundedRect; field.returnKeyType = .done; field.autocorrectionType = .no; field.autocapitalizationType = .none
-    field.attributedPlaceholder = NSAttributedString(string: asks.prompt, attributes: [.foregroundColor: look.soft]); field.accessibilityIdentifier = "key"
-    field.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit); field.addAction(UIAction { [weak self] _ in self?.page?.rests() }, for: .editingDidEnd)
+    let field: UIControl
+    if asks.forget == true {
+      var how = UIButton.Configuration.bordered(); how.title = "Delete the key for \(asks.host)"; how.baseForegroundColor = look.text; how.titleLineBreakMode = .byTruncatingMiddle
+      field = UIButton(configuration: how, primaryAction: UIAction { [weak self] _ in self?.given() })
+    } else {
+      let secret = UITextField(); secret.isSecureTextEntry = true; secret.font = look.mono; secret.textColor = look.text; secret.backgroundColor = look.field; secret.borderStyle = .roundedRect; secret.returnKeyType = .done; secret.autocorrectionType = .no; secret.autocapitalizationType = .none
+      secret.attributedPlaceholder = NSAttributedString(string: asks.prompt, attributes: [.foregroundColor: look.soft])
+      secret.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit); secret.addAction(UIAction { [weak self] _ in self?.page?.rests() }, for: .editingDidEnd); field = secret
+    }
+    field.accessibilityIdentifier = "key"
     addSubview(field); secret = field
   }
   private func given() {
-    guard let secret, let asks = state.asks else { return }
-    let key = (secret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
-    secret.text = ""
-    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholder = asks.wrong; return }
-    page?.session.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+    guard let asks = state.asks else { return }
+    let field = secret as? UITextField, words = page?.session.answers(asks, in: id, field.map { $0.text ?? "" })
+    field?.text = ""; if let words { field?.placeholder = words }
   }
 }
