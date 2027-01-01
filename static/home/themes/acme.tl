@@ -35,6 +35,8 @@ local theme: Host.Theme = {
     c_emphasis = "#a626a4",
     c_quote = "#666",
     c_mark = "#999",
+    c_added = "#0059b3",
+    c_removed = "#a63a00",
   },
   sizes = { round = 0 },
 }
