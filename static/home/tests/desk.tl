@@ -455,7 +455,7 @@ local class Desk
     return self:window(name).id
   end
 
-  --- Returns the folder of the files of a window or a column, or of the page (guide/acme.md).
+  --- Returns the folder of the files of a window or a column, or of the page (/mnt/acme/README).
   function at(self, name: string): string
     local id = self:id_of(name)
     return "/mnt/acme/" .. (if id == "page" then "screens/main" else id end)
@@ -565,7 +565,9 @@ local class Desk
         if said.kind ~= "drawing" or said.id ~= part.id then continue end
         for _, one in ipairs(said.comments or {}) do
           if one.says[#one.says]!.text == words then
-            return units(part.body, one.on.from, one.on.to)
+            -- In a window that opens now, the comments can come before its text. They are then on no words, and come again.
+            local on = units(part.body, one.on.from, one.on.to)
+            return if on ~= "" then on else nil end
           end
         end
         return nil

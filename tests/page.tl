@@ -164,7 +164,7 @@ local class Page
     self:js("(name, words) => { its.put(name, words); its.enter(); }", name, words)
   end
 
-  --- Returns the folder of the files of the window `name` (guide/acme.md), for a line of the shell.
+  --- Returns the folder of the files of the window `name` (/mnt/acme/README), for a line of the shell.
   function files(self, name: string): string
     self:is(name, "!!its.window(" .. assert(Json.encode(name)) .. ")", true)
     return "/mnt/acme/$(grep '\"name\":\"" .. name .. "\"' /mnt/acme/index | cut -d '\"' -f 4)"

@@ -52,7 +52,7 @@ To change a mark later, click `Draw` again and click the mark. Then drag it, or 
 
 A mark is on words. It moves with them if you change the text around them or the width of the window. If you change or delete the words, the mark becomes pale and stays there. It is back if the words are back.
 
-All that you draw between `Draw` and `Done` is one mark. Comments and drawings are not in your text, and there is no file beside it. They are in the folder `/mnt/marks`, where agents and programs read them and add their own ([Marks as files](marks.md)). This puts a box and an arrow on the plan:
+All that you draw between `Draw` and `Done` is one mark. Comments and drawings are not in your text, and there is no file beside it. They are in the folder `/mnt/marks`, where agents and programs read them and add their own ([Marks as files](/mnt/marks/README)). This puts a box and an arrow on the plan:
 
 ```sh
 echo '{"path": "/home/practice/plan.md", "shapes": [{"kind": "box", "on": {"quote": "snacks"}},

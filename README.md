@@ -8,7 +8,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. A person
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
   can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.

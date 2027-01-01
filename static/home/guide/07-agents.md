@@ -25,7 +25,7 @@ For this, start two programs on your own computer, each in its own terminal, and
 
 ```
 cosmic -e 'require("cosmic.agent.claude_service").run()!'
-cosmic machine --page 8100 --socket ~/.local/state/cosmic/srv
+cosmic machine --page 8100 --service claude
 ```
 
 Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:

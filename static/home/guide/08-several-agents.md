@@ -31,6 +31,6 @@ The wave and the full line go away when you have seen the window.
 
 Click the number to look at them. You can read each transcript and write to each agent.
 
-To see how agents do this, read [windows as files](acme.md). Your own programs can do the same.
+To see how agents do this, read [windows as files](/mnt/acme/README). Your own programs can do the same.
 
 Next: [Programs](09-programs.md)

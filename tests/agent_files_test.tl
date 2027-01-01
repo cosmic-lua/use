@@ -59,7 +59,7 @@ local function test_a_page_that_loads_again_has_the_whole_answer()
     local port = assert(free.address.port)
     assert(free:close())
     local cosmic = assert(Fs.absolute("bin/cosmic"))
-    local computer <close> = assert(Child.start({ cosmic, "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--socket", home .. "/echo.sock" }, {
+    local computer <close> = assert(Child.start({ cosmic, "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--service", home .. "/echo.sock" }, {
       cwd = home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "", PATH = Env.get("PATH") or "" },
     }))

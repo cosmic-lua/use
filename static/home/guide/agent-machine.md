@@ -4,7 +4,7 @@ It is inside the page. It has cosmic and a shell, but no Python, no Node and no 
 
 ## Documentation
 
-To search the documentation, print `Host.docs("read a file")`, which lists the best matches for these words. `Host.docs("Fs.read")` explains one name with an example, `Host.docs("cosmic.fs")` a module of the list `Host.modules()`, and `Host.docs("shell")` a guide. The same pages are files in /docs, such as /docs/cosmic.fs.md:119. Use such an address to show the person a place there. The windows are files in /mnt/acme, as ~/guide/acme.md describes: a program reads and writes them as any other file, for what `Window` has no function for. The clipboard of the person is the file /dev/snarf, and its images, its formatted text and its history are in /mnt/snarf, as ~/guide/clipboard.md describes.
+To search the documentation, print `Host.docs("read a file")`, which lists the best matches for these words. `Host.docs("Fs.read")` explains one name with an example, `Host.docs("cosmic.fs")` a module of the list `Host.modules()`, and `Host.docs("shell")` a guide. The same pages are files in /docs, such as /docs/cosmic.fs.md:119. Use such an address to show the person a place there. The windows are files in /mnt/acme, as /mnt/acme/README describes: a program reads and writes them as any other file, for what `Window` has no function for. The clipboard of the person is the file /dev/snarf, and its images, its formatted text and its history are in /mnt/snarf, as /mnt/snarf/README describes.
 
 ## Git
 

@@ -9,6 +9,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
+local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 
@@ -20,6 +21,13 @@ local record Docs
     name: string
     address: string
     about: string
+  end
+  --- A folder of files that explains itself: the path of its `README`, the first line of it, and all of it.
+  record Service
+    folder: string
+    address: string
+    about: string
+    text: string
   end
 end
 Docs.ROOT = Env.get("DOCS") or "/docs"
@@ -222,6 +230,49 @@ function Docs.names(): {Docs.Name}?
       out[#out + 1] = { name = name, address = address, about = about }
     end
   end
+  return out
+end
+
+--- The folders with a folder for each service, and how long all services together can take to give their `README`: one on another computer can be out
+--- of reach.
+local SERVICES <const>, PATIENCE <const> = { "/mnt", "/n" }, Clock.seconds(3)
+
+--- Returns the services with a `README`, those of this machine first. `/n/NAME` is left out if it is the service `/mnt/NAME`.
+function Docs.services(): {Docs.Service}
+  local texts: mut {string: string} = {}
+  Poll.within(function()
+    local reads: mut {Poll.Task} = {}
+    for _, root in ipairs(SERVICES) do
+      table.insert(reads, Poll.spawn(function()
+        local names, _ = Fs.list(root)
+        for _, name in ipairs(names or {}) do
+          table.insert(reads, Poll.spawn(function()
+            local folder = root .. "/" .. name
+            local text, _ = Fs.read(folder .. "/README")
+            if text ~= nil then texts[folder] = text end
+          end))
+        end
+      end))
+    end
+    local ends = Clock.monotonic_ns() + PATIENCE
+    -- A folder adds its services before its own task ends.
+    local i = 1
+    while i <= #reads do
+      local read = reads[i]!
+      local _, _ = read:join(math.max(ends - Clock.monotonic_ns(), 0))
+      read:cancel()
+      i = i + 1
+    end
+  end)
+  local out: mut {Docs.Service} = {}
+  for folder, text in pairs(texts) do
+    if texts["/mnt/" .. Fs.basename(folder)] == text and not String.starts_with(folder, "/mnt/") then
+      continue
+    end
+    local about = String.trim(text:match("^[^\n]*") or "")
+    out[#out + 1] = { folder = folder, address = folder .. "/README", about = about, text = text }
+  end
+  table.sort(out, function(a: Docs.Service, b: Docs.Service): boolean return a.folder < b.folder end)
   return out
 end
 

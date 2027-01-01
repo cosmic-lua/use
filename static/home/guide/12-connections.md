@@ -28,6 +28,20 @@ Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/sta
 
 Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
 
+## your computer
+
+A program of your computer can serve files with [cosmic.service](/docs/cosmic.service.md). This page shows the ones that you name. Run this in a terminal there, and open the address that it prints:
+
+```sh
+cosmic machine --page 8100 --service notes
+```
+
+The files of the service `notes` are then in `/n/notes`, for the programs and agents here. In the app for the Mac, sign in to your computer as `Claude` says. After each start of the command, sign in again.
+
+Two other values of `--service` give much more. With `--service /cmd`, this page can run any program of your computer, by `/n/cmd`. With `--service /net/unix`, it can connect to each Unix socket that you can connect to, by `/n/unix`. [A machine for the page](/docs/guides/page.md) describes this.
+
+If a service of your computer has the name of one that this page has itself, such as `agent` or `marks`, `/n/NAME` is the one of this page.
+
 ## lock your files
 
 Type `Lock` in the tag at the top and press Enter. The first time, this only creates a passkey. Once your password manager has saved it, type `Lock` again: the page asks for the passkey, locks the files, and then asks for it each time it loads.

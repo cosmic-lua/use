@@ -129,7 +129,7 @@ local function unreached(name: string): string
   local port = if host ~= nil then host:match(":(%d+)$") or "8100" else "8100" end
   return "This page has no way to the agent service **" .. name .. "**. Run these lines in two terminals of your computer, and " ..
     (if host ~= nil then "[Sign in](" .. host .. "/sign-in) with the code that the second one prints" else "open the address that the second one prints" end) .. ":\n\n```\n" ..
-    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_service\").run()'" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --socket ~/.local/state/cosmic/srv\n```\n\n"
+    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_service\").run()'" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --service " .. name .. "\n```\n\n"
 end
 
 --- Returns the values of the forms in the transcript as a Markdown list, with a blank line before it, or "" if `event` has none. A block `form` here would be a
@@ -251,7 +251,7 @@ Poll.run(function()
     end
     if effort == "" and company == "any" then effort = last.effort! end
   end
-  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
+  assert(Win.write(own .. "/ctl", "stops\nview"))
   if before_restart == nil then words_in_tag() end
 
   local told = Told.new()

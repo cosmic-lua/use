@@ -54,7 +54,7 @@ local function test_a_comment_and_its_answers(tmp: string)
   served(tmp, function(at: string, plan: string)
     id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
     local all = " " .. names(at) .. " "
-    for _, name in ipairs({ "archive", "event", "index", "new", id }) do
+    for _, name in ipairs({ "README", "archive", "event", "index", "new", id }) do
       assert(all:find(" " .. name .. " ", 1, true) ~= nil, all)
     end
     assert(names(at .. "/" .. id) == "as ctl mark said")
@@ -82,7 +82,7 @@ local function test_a_closed_mark_is_in_the_archive(tmp: string)
   served(tmp, function(at: string, plan: string)
     local id = made(at, { path = plan, on = { offset = 20 }, text = "why?", by = "+Claude" })
     assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\n"))
-    assert(Fs.read(at .. "/index") == "" and names(at) == "archive event index new", names(at))
+    assert(Fs.read(at .. "/index") == "" and names(at) == "README archive event index new", names(at))
     assert(first(at .. "/archive/index")["id"] == id and names(at .. "/archive"):find(id, 1, true) ~= nil)
     assert(Fs.read(at .. "/archive/" .. id .. "/ctl") == "state closed\n")
     assert(Fs.read(at .. "/" .. id .. "/ctl") == "state closed\n")

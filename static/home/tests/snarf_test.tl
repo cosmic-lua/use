@@ -45,7 +45,7 @@ end
 local function test_a_copy_has_several_forms()
   Desk.run(function(desk)
     desk.board = { ["text/plain"] = Codec.base64("hi"), ["text/html"] = Codec.base64("<b>hi</b>"), ["image/png"] = Codec.base64("\137PNG\0") }
-    is(sh(desk, "ls /mnt/snarf /mnt/snarf/text"), "/mnt/snarf:\nall\nevent\nimage\nindex\nlog\ntext\n\n/mnt/snarf/text:\nhtml\nplain\n")
+    is(sh(desk, "ls /mnt/snarf /mnt/snarf/text"), "/mnt/snarf:\nREADME\nall\nevent\nimage\nindex\nlog\ntext\n\n/mnt/snarf/text:\nhtml\nplain\n")
     is(sh(desk, "cat /mnt/snarf/index"), '{"type":"image/png"}\n{"type":"text/html"}\n{"type":"text/plain"}\n')
     is(sh(desk, "cat /mnt/snarf/text/html"), "<b>hi</b>")
     sh(desk, "cp /mnt/snarf/image/png shot.png")

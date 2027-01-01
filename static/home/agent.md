@@ -39,5 +39,4 @@ Before you first do one of these, print its page with `Window.text`. Some have m
 - ~/guide/agent-apps.md: write an app or a program that continues
 - ~/guide/agent-others.md: work with other agents, answer a message `From +NAME`
 - ~/guide/agent-machine.md: git, keys, the network, past conversations
-- ~/guide/acme.md: the windows as files in /mnt/acme (11 KB)
-A service in /mnt or /n can have a file README: read it first.
+Each folder in /mnt and /n is a service. Before you use one, print its README: /mnt/acme/README describes the windows as files. `Fs.list("/mnt")!` lists them.
