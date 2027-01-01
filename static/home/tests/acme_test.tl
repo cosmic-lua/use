@@ -212,9 +212,12 @@ local function test_columns_are_directories_with_names()
   Desk.run(function(desk)
     local view = sh(desk, "cat screens/main/view")
     sh(desk, "mkdir columns/work; echo one > columns/work/new/body; echo two > columns/work/new/body")
+    -- The command can end before the page hears of its windows.
+    local work = desk:wait("the two windows", function(): {string}?
+      local last = desk.columns[#desk.columns]!
+      return if #last == 2 then last else nil end
+    end)
     local n = #desk.columns
-    local work = desk.columns[n]!
-    assert(#work == 2, desk:picture())
     is(sh(desk, "tail -n 1 columns/index"), '{"name":"work","windows":["' .. table.concat(work, '","') .. '"]}\n')
     -- The person still sees the same column first.
     is(assert(sh(desk, "cat screens/main/view"):match('"first":"%w+"')), assert(view:match('"first":"%w+"')))
