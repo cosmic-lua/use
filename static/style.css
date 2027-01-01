@@ -44,6 +44,10 @@ body { user-select: none; -webkit-user-select: none; }
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+/* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
+.short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.put { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
+.line { position: relative; } .line.rests > .short { display: block; flex: 1 1 auto; } .line.rests > .tag { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.page > .line > .short { padding-left: var(--pad); }
 /* The box at the left of a tag, which drags its window or column. */
 .handle { flex: none; height: 21px; margin: calc(6px + (var(--mono-size)*1.5 - 21px)/2) 0 0 12px; padding: 0; border: 1px solid var(--frame); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
 /* The handle has the number of the column or the letter of the window. */
@@ -224,10 +228,10 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   :is(.numbers, .others) > button { min-width: 30px; padding-block: 5px 9px; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=working], [data-state=done], [data-state=error], [data-state=blocked])), .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
+  :is(.tag, .short) { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   /* One window fills the page, so there is nowhere to drag it. */
   .handle { margin: calc(9px + (var(--mono-size)*1.7 - 21px)/2) 0 0 var(--pad); pointer-events: none; }
-  .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
+  .page > .line > :is(.tag, .short, .status) { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
 /* In an app on a phone, the edges of the screen that the phone uses stay free. */
