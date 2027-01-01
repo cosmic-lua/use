@@ -41,7 +41,6 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Tidy`: close empty columns and the output of programs that ended.
 - `List`: list all windows.
 - `Map`: show all windows, small.
-- `Talk`: write down what you say.
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
 - `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
@@ -82,10 +81,9 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Up, Option+Down: `More` and `Less`.
 - Cmd+F: `Look`.
 - Cmd+G, Cmd+Shift+G: `Next` and `Previous`.
-- Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Some keys have no line there: Tab completes the word at the cursor in a tag or in a shell, Up and Down in a tag or in the last line of a shell bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a shell, Up and Down in a tag or in the last line of a shell bring back the lines that ran there, Escape ends a search, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 

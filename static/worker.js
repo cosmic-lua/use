@@ -181,7 +181,7 @@ try {
   // The saved machine has the sockets of its time.
   if (resumed) offerSockets(made, sockets);
   host = made;
-  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Talk', 'Tailnet']}});
+  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Tailnet']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();

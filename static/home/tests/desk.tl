@@ -35,7 +35,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views" }
 
 --- A window or a column, as the page shows it.
 local record Part
@@ -545,7 +545,9 @@ local class Desk
         if said.kind ~= "drawing" or said.id ~= part.id then continue end
         for _, one in ipairs(said.comments or {}) do
           if one.says[#one.says]!.text == words then
-            return units(part.body, one.on.from, one.on.to)
+            -- In a window that opens now, the comments can come before its text. They are then on no words, and come again.
+            local on = units(part.body, one.on.from, one.on.to)
+            return if on ~= "" then on else nil end
           end
         end
         return nil
