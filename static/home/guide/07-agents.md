@@ -55,7 +55,7 @@ An agent that you begin here works with the files of the computer that serves, a
 
 ## give it work
 
-Type in the field at the bottom of the agent's window. Enter begins a new line there. Click `Send`, or press Cmd+Enter (Ctrl+Enter if you have no Mac). Try these messages, one after the other:
+Type in the field at the bottom of the agent's window. Press Enter or click `Send`. Shift+Enter begins a new line. On a phone or a tablet, Enter begins a new line. If you prefer that everywhere, write `enter = "line"` in [settings.tl](/use/settings.tl), and Cmd+Enter then sends. Try these messages, one after the other:
 
 - `Which of the things to bring does a cat like?`
 - `Add a section about the weather to the plan.`
