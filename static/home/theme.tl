@@ -27,7 +27,7 @@ local theme: Host.Theme = {
     text = "#fafafa",
     soft = "#a3a3a3",
     link = "#009fff",
-    -- Backgrounds: code, your selection, marks of a program, new text by someone else, and the position of a deletion.
+    -- Backgrounds: code, your selection, marks of a program, new text by someone else, and what failed or waits for you.
     field = "#1d1d1d",
     pick = "#009fff80",
     marked = "#ffde8040",
