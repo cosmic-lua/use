@@ -15,7 +15,7 @@ local function ready(): boolean return Tour.body(shell):find("%$ $") ~= nil end
 local function enter(line: string)
   if Tour.tag(shell) == "" or not Tour.wait(ready, 2) then
     Tour.close({ shell })
-    shell = Tour.start("Shell")
+    shell = Tour.start("win")
     Tour.wait(ready, 10)
   end
   Tour.look(shell)
@@ -30,12 +30,12 @@ local part: Tour.Part = {
   steps = {
     {
       title = "a shell",
-      text = "The page has a shell, with `ls`, `grep` and many other tools. They work on your files. `Shell` in any tag opens one, and I run `ls` in it.",
+      text = "The page has a shell, with `ls`, `grep` and many other tools. They work on your files. `win` in any tag opens one, and I run `ls` in it.",
       show = function()
         Tour.close({ shell })
         enter("ls")
       end,
-      now = "Click after the last `$` of [tour/+Shell](~/tour/+Shell), type `cat plan.md`, and press Enter.",
+      now = "Click after the last `$` of [tour/+win](~/tour/+win), type `cat plan.md`, and press Enter.",
       done = function(): boolean
         return Tour.body(shell):find("We leave on Friday", 1, true) ~= nil
       end,
@@ -48,7 +48,7 @@ local part: Tour.Part = {
         enter("cd ~/practice")
         Tour.wait(function(): boolean return Tour.tag(shell):find("^%s*practice/") ~= nil end, 5)
       end,
-      now = "Go back: type `cd ~/tour/` at the last `$` of [practice/+Shell](~/practice/+Shell), and press Enter.",
+      now = "Go back: type `cd ~/tour/` at the last `$` of [practice/+win](~/practice/+win), and press Enter.",
       done = function(): boolean return Tour.tag(shell):find("^%s*tour%d*/") ~= nil end,
     },
     {
@@ -60,7 +60,7 @@ local part: Tour.Part = {
         enter("sleep 600")
         Tour.wait(function(): boolean return not ready() end, 10)
       end,
-      now = "Click `Stop` in the tag of [tour/+Shell](~/tour/+Shell).",
+      now = "Click `Stop` in the tag of [tour/+win](~/tour/+win).",
       done = ready,
     },
     {

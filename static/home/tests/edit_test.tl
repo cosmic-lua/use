@@ -24,7 +24,7 @@ local function test_undo_redo_and_put_keep_their_place()
         return if part ~= nil and String.starts_with(part.tag, tag) and table.concat(part.dim, " ") == dim then true else nil end
       end)
     end
-    desk:line("home.md", "win plumb l.txt")
+    desk:line("home.md", "plumb l.txt")
     has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Redo Put")
     desk:type("l.txt", LIST .. "x")
     has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo")
@@ -58,7 +58,7 @@ end
 
 local function test_a_command_of_the_shell_changes_a_text()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb l.txt")
+    desk:line("home.md", "plumb l.txt")
     desk:line("l.txt", "|sort")
     is(desk, "l.txt", "apple\napple pie\nfig two\npear\n")
     desk:commands("l.txt", "Get Del Undo Put")
@@ -82,7 +82,7 @@ end
 
 local function test_edit_changes_a_text()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb l.txt")
+    desk:line("home.md", "plumb l.txt")
     desk:line("l.txt", "Edit s/apple/kiwi/g")
     is(desk, "l.txt", "pear\nkiwi\nfig two\nkiwi pie\n")
     desk:select("l.txt", "")
@@ -96,10 +96,10 @@ local function test_edit_changes_a_text()
     desk:line("l.txt", "Edit nonsense")
     desk:text("+Errors", "Edit: there is no command `nonsense`")
     -- A program does not use the selection of the person.
-    desk:line("home.md", "win write l.txt/ctl 'edit ,s/[][]//g'")
+    desk:line("home.md", "printf '%s\\n' 'edit ,s/[][]//g' > " .. desk:at("l.txt") .. "/ctl")
     is(desk, "l.txt", "pear\nfig two\nkiwi pie\n")
     desk:select("l.txt", "fig")
-    desk:line("home.md", "win write l.txt/ctl 'edit s/^/- /g'")
+    desk:line("home.md", "printf '%s\\n' 'edit s/^/- /g' > " .. desk:at("l.txt") .. "/ctl")
     is(desk, "l.txt", "- pear\n- fig two\n- kiwi pie\n- ")
   end, { files = { ["l.txt"] = LIST } })
 end
@@ -108,7 +108,7 @@ local CATS <const> = "One cat here.\n\nTwo cats there.\n\nA cat again.\n"
 
 local function test_a_typed_line_about_a_selection_is_a_command_or_a_comment()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.md")
+    desk:line("home.md", "plumb c.md")
     desk:click("c.md", "here", 2)
     desk:selected("c.md", "here")
     desk:line("c.md", "|tr a-z A-Z")
@@ -128,7 +128,7 @@ end
 
 local function test_look_goes_from_match_to_match()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.md")
+    desk:line("home.md", "plumb c.md")
     local first, second, third = desk:place("c.md", "cat here"), desk:place("c.md", "cats"), desk:place("c.md", "cat again")
     --- Follows the word at `at`, and checks where the next one is.
     local function look(at: integer, goal: integer, again: string)
@@ -165,7 +165,7 @@ end
 
 local function test_a_search_in_a_window()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.txt")
+    desk:line("home.md", "plumb c.txt")
     desk:commands("c.txt", "Get Del")
     --- Checks the status, the selection, the line in the tag and what it is for.
     local function now(status: string, held: string, tag: string, mode: string)
@@ -211,7 +211,7 @@ end
 
 local function test_undo_takes_back_changes_of_anybody()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.txt")
+    desk:line("home.md", "plumb a.txt")
     desk:commands("a.txt", "Get Del")
     -- What is typed without a pause is one change.
     desk:type("a.txt", "one éa two\nthree\n")
@@ -222,7 +222,7 @@ local function test_undo_takes_back_changes_of_anybody()
     desk:commands("a.txt", "Get Del Redo")
     desk:press("a.txt", "Redo")
     is(desk, "a.txt", "one éab two\nthree\n")
-    desk:line("home.md", "win write a.txt/ctl 'edit s/three/four/'")
+    desk:line("home.md", "printf '%s\\n' 'edit s/three/four/' > " .. desk:at("a.txt") .. "/ctl")
     is(desk, "a.txt", "one éab two\nfour\n")
     desk:press("a.txt", "Undo")
     is(desk, "a.txt", "one éab two\nthree\n")
@@ -236,7 +236,7 @@ end
 
 local function test_places_count_in_letters_of_several_bytes()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.txt")
+    desk:line("home.md", "plumb a.txt")
     desk:click("a.txt", "echo", 2)
     desk:selected("a.txt", "echo")
     desk:select("a.txt", "né")

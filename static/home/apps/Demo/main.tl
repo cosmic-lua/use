@@ -1,15 +1,15 @@
 --- Shows the work with an agent, one step for each press on `Next`. It is also an example: a program can do with the windows all that a person does.
 --- Change it, click `Put`, and run `Demo` again.
 ---
---- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. ~/guide/win.md describes them, and ~/lib/link.tl reads and writes
+--- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. ~/guide/acme.md describes them, and ~/lib/win.tl reads and writes
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local State = require("lib.state")
+local Win = require("lib.win")
 
-local own = Link.own
+local own = Win.own
 local TEXT <const> = [[# A trip in spring
 
 We go by train, since it is much less trouble than a car would be for us.
@@ -30,28 +30,28 @@ local function pause() assert(Clock.sleep(Clock.ms(900))) end
 
 --- Makes a comment on `text` in the window `id`, as a person does: select the text, type the words, press Enter.
 local function comment(id: string, text: string, words: string)
-  assert(Link.write(id .. "/marks", text))
+  assert(Win.write(id .. "/marks", text))
   pause()
-  assert(Link.type(id, words, true))
+  assert(Win.type(id, words, true))
   pause()
-  assert(Link.write(id .. "/ctl", "comment " .. assert(Json.encode({ text = text, words = words }))))
-  assert(Link.type(id, ""))
-  assert(Link.write(id .. "/marks", ""))
+  assert(Win.write(id .. "/ctl", "comment " .. assert(Json.encode({ text = text, words = words })) .. "\n"))
+  assert(Win.type(id, ""))
+  assert(Win.write(id .. "/marks", ""))
 end
 
 -- Store the layout, to restore it at the end. Then make two columns: one for this window, and one for the agent.
-local before = assert(Link.read("page/layout"))
-local left = assert(Link.write("page/ctl", "newcol"))
-local right = assert(Link.write("page/ctl", "newcol"))
-assert(Link.write(own .. "/tag", "+demo | "))
-assert(Link.write(own .. "/ctl", "move " .. left))
+local before = assert(Win.read("columns/layout"))
+local left = Win.column("demo")
+local right = Win.column("agent")
+assert(Win.write(own .. "/ctl", "tag +demo | "))
+assert(Win.write(own .. "/ctl", "move " .. left))
 
 -- The agent is a program too, ~/apps/Script/main.tl. Its answers are fixed.
-local agent = assert(Link.run("Script", right))
-assert(Link.write(agent .. "/tag", "demo/+Agent | "))
+local agent = assert(Win.run("Script", right))
+assert(Win.write(agent .. "/ctl", "tag demo/+Agent | "))
 -- The page shows only some columns. If it shows one, it is the one of this window, which comes last here.
-assert(Link.write(right .. "/ctl", "show"))
-assert(Link.write(left .. "/ctl", "show"))
+assert(Win.act(right, "show"))
+assert(Win.act(left, "show"))
 
 --- A step: its title, the text that this window shows, and what the program does.
 local record Step
@@ -69,9 +69,10 @@ local steps <const>: {Step} = {
     text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **comment**.\n\nIt stands under the paragraph, with a field for an answer. A click on the sign `▾1` at the end of the paragraph folds it, and another click opens it. The comment stays with its words if the text changes.",
     run = function()
       -- `new` also opens a file that is there already. `put` stores the text in the file.
-      plan = assert(Link.write(own .. "/ctl", "new ~/demo/plan.md"))
-      assert(Link.write(plan .. "/body", TEXT))
-      assert(Link.write(plan .. "/ctl", "put\nview"))
+      assert(Win.write(own .. "/ctl", "new ~/demo/plan.md"))
+      plan = assert(Win.find("~/demo/plan.md")).id
+      assert(Win.write(plan .. "/body", TEXT))
+      assert(Win.write(plan .. "/ctl", "put\nview"))
       pause()
       comment(plan, "it is much less trouble than a car would be for us", "say this shorter")
     end,
@@ -83,7 +84,7 @@ local steps <const>: {Step} = {
       comment(plan, "the museum, then the river", "swap these if it rains")
       pause()
       comment(plan, "cat", "ask Sam")
-      list = assert(Link.run("Comments demo/", right))
+      list = assert(Win.run("Comments demo/", right))
     end,
   },
   {
@@ -91,21 +92,29 @@ local steps <const>: {Step} = {
     text = "I type `Comments demo/` in the tag of an agent. The agent gets the open comments of that folder, **answers** each one and **closes** it.\n\nAn agent does this only when you say so. Without a folder, `Comments` means the comments on all open windows.",
     run = function()
       -- This makes the window of the agent larger.
-      assert(Link.write(agent .. "/ctl", "show"))
-      assert(Link.type(agent, "Comments demo/", true))
+      assert(Win.act(agent, "show"))
+      assert(Win.type(agent, "Comments demo/", true))
       pause()
-      assert(Link.ask(agent, "Comments demo/"))
+      -- A text that comes before the agent reads it would only be a text of the window.
+      while Win.find(agent) ~= nil and Win.find(agent)!.state == "" do
+        assert(Clock.sleep(Clock.ms(20)))
+      end
+      assert(Win.add(agent .. "/body", "Comments demo/"))
+      -- The agent begins a moment later.
+      pause()
+      local _ = assert(Win.wait(agent))
+      assert(Win.type(agent, ""))
     end,
   },
 }
 
 --- Replaces the text of this window. A link such as `[Next](!next)` is a button. A press on it comes back as an event.
 local function show(text: string, buttons: string)
-  assert(Link.write(own .. "/body", text .. "\n\n" .. buttons .. "\n"))
+  assert(Win.write(own .. "/body", text .. "\n\n" .. buttons .. "\n"))
 end
 
-local events = assert(Link.follow(own))
-assert(Link.write(own .. "/ctl", "view"))
+local events = Win.events()
+assert(Win.write(own .. "/ctl", "view"))
 show("# Work with an agent\n\nThis demo has " .. tostring(#steps) .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers. The demo is [a program](~/apps/Demo/main.tl) that you can change.", "[Next](!next) [Close](!close)")
 State.blocked("press Next")
 
@@ -125,7 +134,7 @@ for event in events do
       State.blocked("press Next")
     else
       show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: change [its program](~/apps/Demo/main.tl), and run `Demo` again.", "[Close the demo](!close)")
-      assert(Link.write(own .. "/ctl", "show"))
+      assert(Win.act(own, "show"))
       State.done()
     end
   end
@@ -133,7 +142,7 @@ end
 
 -- The columns of the demo close. The plan moves to the last column that is left. The person can have closed the agent, or all windows that
 -- were there before. The demo then ends without these steps.
-local _, _ = Link.write(list .. "/ctl", "del")
-local _, _ = Link.write(agent .. "/ctl", "del")
-local _, _ = Link.write("page/layout", before)
-assert(Link.write(own .. "/ctl", "del"))
+local _, _ = Win.write(list .. "/ctl", "delete")
+local _, _ = Win.write(agent .. "/ctl", "delete")
+local _, _ = Win.write("columns/layout", before)
+assert(Win.write(own .. "/ctl", "delete"))

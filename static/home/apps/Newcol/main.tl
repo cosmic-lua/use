@@ -1,5 +1,5 @@
 --- Makes a column: `Newcol`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Newcol")
+Win.word("Newcol")

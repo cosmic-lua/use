@@ -82,6 +82,10 @@ local record Host
     "state"
     --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
+    --- The text in the field for messages of the window `id`, in `text`. A window whose state has `input` has this field, below its text. The host writes
+    --- each change of it to `ID/draft`. Enter breaks the line there. Cmd+Enter and the button `Send` are the call `say` to `ctl`, and with Shift too it is
+    --- `say now`, which interrupts the program. Letters that the person types in the text of the window go to this field.
+    "draft"
     --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
     --- The rendered text of the window `id`, or what changed in it: `blocks` take the place of `gone` blocks from the number `from` on. Without `gone`,
@@ -205,6 +209,8 @@ local record Host
   end
   record Column
     id: string
+    --- The name that a program gave it (lib/acme.tl).
+    name?: string
     --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
@@ -245,7 +251,7 @@ local record Host
     running: boolean
     --- Whether its text has changes that are not in its file.
     changed: boolean
-    --- Whether its program takes typed lines.
+    --- Whether its program takes messages: the window has a field for them, and the lines that the person types in the tag are messages too.
     input: boolean
     --- Whether a person can write in it at once.
     free: boolean

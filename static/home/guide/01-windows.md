@@ -21,7 +21,7 @@ If this window is small, click the small box at the left of its tag. The window 
 
 The page shows each action in its own windows, and then you do it. The guide sees that, and goes on. You can go back, skip a step or stop at any time. Your windows return to their places at the end.
 
-If you prefer a window where you type one line after the other, as in a terminal, click [Shell](<!Shell>). [The next part](02-commands.md) begins with it.
+If you prefer a window where you type one line after the other, as in a terminal, click [win](<!win>). [The next part](02-commands.md) begins with it.
 
 ## the lines that ran
 

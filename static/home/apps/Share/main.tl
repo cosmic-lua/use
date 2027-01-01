@@ -1,5 +1,5 @@
 --- Gives the window its share of the column again, as before `Maximize` or `Collapse`: `Share`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Share")
+Win.word("Share")

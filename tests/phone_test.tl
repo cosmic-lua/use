@@ -270,20 +270,21 @@ end
 local function test_the_height_of_an_output()
   Page.run({}, function(it: Page)
     local HIGH <const>, SHOWN <const> = "its.window('+printf').style.maxHeight", "(it => !it.hidden && it.scrollHeight <= it.clientHeight + 1)(its.window('+printf').querySelector('.body'))"
-    for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- b\\n" }) do
+    for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- last\\n" }) do
       it:line("home.md", "printf '" .. text .. "'")
-      it:text("+printf", "two")
-      it:line("home.md", "win write +printf/ctl view")
+      -- The window has the text of the first line until the second one runs.
+      it:text("+printf", if text:find("last", 1, true) ~= nil then "last" else "two" end)
+      it:line("home.md", "echo view > " .. it:files("+printf") .. "/ctl")
       it:pause()
       it:is("all of it shows", SHOWN, true)
       local high = it:get(HIGH)
-      it:line("home.md", "win write +printf/ctl edit")
+      it:line("home.md", "echo edit > " .. it:files("+printf") .. "/ctl")
       it:is("the source", "its.window('+printf').querySelector('.body').hidden", true)
-      it:line("home.md", "win write +printf/ctl view")
+      it:line("home.md", "echo view > " .. it:files("+printf") .. "/ctl")
       it:pause()
       it:is("all of it shows again", SHOWN, true)
       it:is("as high as before", HIGH, high)
-      it:line("home.md", "win write +printf/ctl edit")
+      it:line("home.md", "echo edit > " .. it:files("+printf") .. "/ctl")
     end
   end)
 end

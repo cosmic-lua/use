@@ -1,3 +1,3 @@
 [
-  {"name": "GitHub", "host": "api.github.com", "code": "https://github.com/login/device/code", "token": "https://github.com/login/oauth/access_token", "client": "Iv23liCPmlDYIj5DvZkK", "variable": "GITHUB_TOKEN", "how": "To sign in, run: win run GitHub", "drops": ["x-github-api-version"]}
+  {"name": "GitHub", "host": "api.github.com", "code": "https://github.com/login/device/code", "token": "https://github.com/login/oauth/access_token", "client": "Iv23liCPmlDYIj5DvZkK", "variable": "GITHUB_TOKEN", "how": "To sign in, run GitHub in a tag", "drops": ["x-github-api-version"]}
 ]

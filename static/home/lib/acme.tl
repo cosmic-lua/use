@@ -30,14 +30,25 @@ local record Acme
     --- What its program reports (lib/state.tl), or "", and the words about it.
     state: string
     says: string
+    --- The line that made the text, or "", the window or the column where it ran, or "", and whether its program still runs.
+    ran: string
+    from: string
+    runs: boolean
+    --- Whether it shows the text as a page.
+    rendered: boolean
     --- The number of bytes of the body before the output point, if the window has one.
     point?: integer
     --- Whether Enter only breaks the line.
     holds: boolean
+    raw: boolean
+    --- Whether the next text starts the program again after it has ended.
+    keeps: boolean
   end
 
   record Column
     id: string
+    --- Its name, or its id if it has none.
+    name: string
     windows: {string}
     --- The place of the first window in view, or nil if the column is out of view.
     top?: integer
@@ -58,7 +69,9 @@ local record Acme
   --- What [`Acme.serve`] returns.
   record Served
     --- Tells the readers of `log` what happened to a window: `new`, `get`, `put`, `focus` or `del`.
-    log: function(id: string, op: string, name: string)
+    log: function(id: string, op: string, name: string, more?: {{Json.Value}})
+    --- Ends the files. A program that has one open gets an error.
+    close: function()
   end
 
   --- What the program of the windows can do. An id in a call is that of a window.
@@ -72,6 +85,14 @@ local record Acme
     dot: function(id: string): (Edit.Range) | (nil, Failure)
     --- Makes an empty window in a column, or without one where the person is. Returns its id.
     make: function(column?: string): string
+    --- Runs a line of the shell in a window of its own, as if someone typed it in the window `from`. The window appears in `column` when the program
+    --- prints something. Returns its id.
+    start: function(line: string, from?: string, column?: string): (string) | (nil, Failure)
+    --- Does what a person does with a key, a click or a word of a tag, in a window, a column, or the page. Unlike `control`, this can move the view.
+    act: function(id: string?, line: string): (true) | (nil, Failure)
+    --- Reads or replaces a text that belongs to no window, such as `page/layout`, or one of a window that has no better file yet, such as `ID/drawing`.
+    get: function(path: string): (string) | (nil, Failure)
+    set: function(path: string, text: string): (true) | (nil, Failure)
     --- Runs a line of `ctl` for a window or a column, or for the page without an id.
     control: function(id: string?, line: string): (true) | (nil, Failure)
     tag: function(id: string, tag: string): (true) | (nil, Failure)
@@ -90,6 +111,10 @@ local record Acme
     --- Whether a text that is added to the window is a message to its program.
     hears: function(id: string): boolean
     hold: function(id: string, holds: boolean): (true) | (nil, Failure)
+    --- Sets whether the program shows what it gets itself (raw mode).
+    raw: function(id: string, raw: boolean): (true) | (nil, Failure)
+    --- Sets whether the window stays one for its program after that has ended: the next text starts the program again.
+    keep: function(id: string, keeps: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
     point: function(id: string, bytes: integer): (true) | (nil, Failure)
     --- Prints a text in the window `+Errors` of the folder of the window.
@@ -101,7 +126,7 @@ local record Acme
     --- Returns the events of a window from now on.
     follow: function(id: string): Acme.Events
     --- Does what an event would do without a program that follows them.
-    act: function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
+    returns: function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
     show: function(): Acme.Shown
     --- The window where the person is, or "".
     active: function(): string
@@ -116,15 +141,19 @@ end
 Acme.AT = "/mnt/acme"
 
 --- The words for the states of a program, and those of lib/state.tl.
-local STATES <const>: {string: string} = { waits = "blocked", works = "working", done = "done", failed = "error" }
+local STATES <const>: {string: string} = { waits = "blocked", works = "working", done = "done", failed = "error", idle = "idle" }
 --- The same, the most urgent first, for a column.
 local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "outpoint", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "drawing", "edit", "errors", "event", "marks", "outpoint", "status", "tag", "values", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
+--- What a screen does without a window: the moves of its view, and what only a host can do.
+local SCREENS <const>: {string: boolean} = { back = true, draw = true, left = true, lock = true, map = true, restart = true, right = true, switch = true, talk = true }
+--- The other files of a screen, and the texts behind them ([`Page.get`]).
+local TEXTS <const>: {string: string} = { info = "page/info", status = "page/status", tag = "page/tag" }
 --- The one screen that the program has today. Step 3 of the plan gives each page and app its own.
 local SCREEN <const> = "main"
 
@@ -135,7 +164,7 @@ local function state_word(state: string): string
   for word, its in pairs(STATES) do
     if its == state then return word end
   end
-  return "-"
+  return ""
 end
 
 --- Returns the number of characters in the first `bytes` bytes.
@@ -168,6 +197,16 @@ local function whole(puts: function(data: string): (true) | (nil, Failure)): fun
   end
 end
 
+--- Returns fields as a line of JSON in this order. The id comes first, so `cut -d '"' -f 4` prints it. A field with false or an empty text is left out.
+local function row(fields: {{Json.Value}}): string
+  local out: mut {string} = {}
+  for _, one in ipairs(fields) do
+    if one[2] == "" or one[2] == false then continue end
+    out[#out + 1] = assert(Json.encode(one[1]!)) .. ":" .. assert(Json.encode(one[2]!))
+  end
+  return "{" .. table.concat(out, ",") .. "}\n"
+end
+
 local function no_window(id: string): Failure
   return Failure.new("the window " .. id .. " is closed")
 end
@@ -186,10 +225,15 @@ local class Files
   logs: mut {Channel.Queue<string>}
 
   --- Tells the readers of `log` what happened to a window: `new`, `get`, `put`, `focus` or `del`.
-  function log(self, id: string, op: string, name: string)
+  function log(self, id: string, op: string, name: string, more?: {{Json.Value}})
     if op == "del" then self.places[id] = nil end
+    if #self.logs == 0 then return end
+    local fields: mut {{Json.Value}} = { { "id", id }, { "op", op }, { "name", name } }
+    for _, one in ipairs(more or {}) do
+      fields[#fields + 1] = one
+    end
     for _, one in ipairs(self.logs) do
-      local _, _ = one:try_send(id .. " " .. op .. " " .. name .. "\n")
+      local _, _ = one:try_send(row(fields))
     end
   end
 
@@ -223,13 +267,13 @@ local class Files
   end
 
   function line(self, window: Acme.Window): string
-    local where = "-"
+    local where = ""
     for i, column in ipairs(self.page.columns()) do
       for n, id in ipairs(column.windows) do
         if id == window.id then where = tostring(i) .. Lines.letter(n) end
       end
     end
-    return table.concat({ window.id, where, tostring(utf8.len(window.body) or #window.body), if window.changed then "changed" else "clean" end, state_word(window.state), window.tag }, " ") .. "\n"
+    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", state_word(window.state) }, { "says", window.says }, { "rendered", window.rendered }, { "runs", window.runs }, { "ran", window.ran }, { "from", window.from }, { "tag", window.tag } })
   end
 
   function index(self): string
@@ -258,33 +302,29 @@ local class Files
         local window = self.page.window(id)
         if window ~= nil then has[state_word(window.state)] = true end
       end
-      local first = "-"
+      local first = ""
       for n = #URGENT, 1, -1 do
         if has[URGENT[n]!] == true then first = URGENT[n]! end
       end
-      out[i] = column.id .. " " .. first .. (if #column.windows > 0 then " " .. table.concat(column.windows, " ") else "" end) .. "\n"
+      out[i] = row({ { "name", column.name }, { "state", first }, { "windows", Json.array(column.windows) } })
     end
     return table.concat(out)
   end
 
-  --- What the screen shows.
+  --- What the screen shows: how many columns and windows the person wants to see, the first column in view, the first window in view of each such
+  --- column, and the active window.
   function view(self): string
     local shown = self.page.show()
-    local out: mut {string} = { ("show %d columns %d windows\n"):format(shown.columns, shown.windows) }
-    local tops: mut {string} = {}
+    local first = ""
+    local tops: mut {string: Json.Value} = {}
     for _, column in ipairs(self.page.columns()) do
       local top = column.top
       if top == nil then continue end
-      if #out == 1 then out[#out + 1] = "first " .. column.id .. "\n" end
-      local first = column.windows[top]
-      if first ~= nil then tops[#tops + 1] = "top " .. column.id .. " " .. first .. "\n" end
+      if first == "" then first = column.name end
+      local window = column.windows[top]
+      if window ~= nil then tops[column.name] = window end
     end
-    for _, one in ipairs(tops) do
-      out[#out + 1] = one
-    end
-    local active = self.page.active()
-    if active ~= "" then out[#out + 1] = "active " .. active .. "\n" end
-    return table.concat(out)
+    return row({ { "show", { columns = shown.columns, windows = shown.windows } }, { "first", first }, { "top", tops }, { "active", self.page.active() } })
   end
 
   --- Returns the column with a name or a number.
@@ -293,15 +333,86 @@ local class Files
     local n = math.tointeger(tonumber(name))
     if n ~= nil and all[n] ~= nil then return all[n] end
     for _, one in ipairs(all) do
-      if one.id == name then return one end
+      if one.name == name or one.id == name then return one end
     end
     return nil
+  end
+
+  --- Refuses a name that could not be told from another file or from a number.
+  function names(self, name: string): (true) | (nil, Failure)
+    if name:find("^%a[%w_.-]*$") == nil or name == "ctl" or name == "index" or name == "layout" then
+      return nil, Failure.new(name .. ": the name of a column has letters, digits and `_.-`, begins with a letter, and is not ctl, index or layout")
+    end
+    return true
+  end
+
+  --- `columns` as a directory: `mkdir` makes a column, `mv` gives it another name, and `rmdir` removes it, as `Delcol` does.
+  function all_columns(self): Directory.File
+    local page = self.page
+    return {
+      names = function(): {string}
+        local names: mut {string} = { "ctl", "index", "layout" }
+        for _, column in ipairs(page.columns()) do
+          names[#names + 1] = column.name
+        end
+        return names
+      end,
+      make = function(name: string): (true) | (nil, Failure)
+        local ok, why = self:names(name)
+        if ok == nil then return nil, why end
+        return page.control(nil, "newcol " .. name)
+      end,
+      remove = function(name: string): (true) | (nil, Failure)
+        local column = self:column(name)
+        if column == nil then return nil, Failure.new(name .. ": this is no column") end
+        return page.control(column.id, "delcol")
+      end,
+      move = function(from: string, name: string): (true) | (nil, Failure)
+        local old = from:match("^columns/([^/]+)$")
+        local column = if old ~= nil then self:column(old) else nil end
+        if column == nil then return nil, Failure.new(from .. ": this is no column") end
+        local ok, why = self:names(name)
+        if ok == nil then return nil, why end
+        local other = self:column(name)
+        if other ~= nil and other.id ~= column.id then
+          return nil, Failure.new(name .. ": there is a column with this name")
+        end
+        return page.control(column.id, "name " .. name)
+      end,
+    }
+  end
+
+  --- A column as a directory: `mv` puts a window below its others.
+  function one_column(self, column: Acme.Column): Directory.File
+    return {
+      names = function(): {string} return { "new", table.unpack(column.windows) } end,
+      move = function(from: string, name: string): (true) | (nil, Failure)
+        local id = from:match("[^/]+$") or ""
+        if self.page.window(id) == nil then
+          return nil, Failure.new(from .. ": this is no window")
+        end
+        if name ~= id then
+          return nil, Failure.new(name .. ": a window keeps its id. Write name " .. name .. " to its ctl")
+        end
+        return self.page.control(id, "move " .. column.id .. " " .. tostring(#column.windows + 1))
+      end,
+    }
   end
 
   --- `ctl` of a screen: only a write here moves the view.
   function screen(self, line: string): (true) | (nil, Failure)
     local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
     if word == nil or rest == nil then return true end
+    if SCREENS[word] == true then return self.page.act(nil, String.trim(line)) end
+    if word == "do" then
+      -- `do ID LINE` runs a line of `ctl` as if the person did it in that window or column. `page` is the whole page.
+      local id, act = rest:match("^(%S+)%s+(.+)$")
+      if id == nil or act == nil then
+        return nil, Failure.new("do: write the id of a window or page, and a line of ctl, such as do page newcol")
+      end
+      local column = if id ~= "page" then self:column(id) else nil end
+      return self.page.act(if column ~= nil then column.id elseif id ~= "page" then id else nil end, act)
+    end
     if word == "column" then
       local column = self:column(rest)
       if column == nil then return nil, Failure.new("column: there is no column " .. rest) end
@@ -327,10 +438,10 @@ local class Files
       end
       return true
     end
-    return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID and show 2 columns 3 windows")
+    return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, talk, draw, lock, switch NAME and restart")
   end
 
-  --- `ctl` of a window: the commands of acme(4), and those of `win write ID/ctl` (guide/win.md).
+  --- `ctl` of a window: the commands of acme(4), and those of the page (guide/acme.md).
   function control(self, id: string, line: string): (true) | (nil, Failure)
     local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
     local window = self.page.window(id)
@@ -339,6 +450,8 @@ local class Files
     if word == "name" then
       if rest:find("^~?/") ~= nil then rest = self.page.short(rest) end
       return self.page.tag(id, rest .. (if window.name ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end))
+    elseif word == "tag" then
+      return self.page.tag(id, rest .. (if String.ends_with(rest, "|") then " " else "" end))
     elseif word == "cleartag" then
       return self.page.tag(id, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ")
     elseif word == "delete" then
@@ -453,6 +566,21 @@ local class Files
       end
       return now
     end)
+  end
+
+  --- Returns a file for a text of the page ([`Page.get`]). A write to it replaces the text.
+  function text(self, path: string, writes: boolean): Directory.File
+    local page = self.page
+    return {
+      read = function(): (string) | (nil, Failure)
+        local text, why = page.get(path)
+        if text == nil then return nil, why end
+        return if text == "" or String.ends_with(text, "\n") then text else text .. "\n" end
+      end,
+      write = if not writes then nil else function(data: string): (true) | (nil, Failure)
+        return page.set(path, (data:gsub("\n$", "")))
+      end end,
+    }
   end
 
   --- Returns the file `name` of a window.
@@ -573,6 +701,12 @@ local class Files
           return page.status(id, line)
         end),
       }
+    elseif name == "drawing" then
+      return self:text(id .. "/drawing", true)
+    elseif name == "marks" then
+      return { write = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
+        return page.set(id .. "/marks", data)
+      end) }
     elseif name == "values" then
       return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
         return page.values(id)
@@ -592,14 +726,16 @@ local class Files
     elseif name == "consctl" then
       return {
         read = reads(function(window: Acme.Window): string
-          return if window.holds then "holdon\n" else "holdoff\n" end
+          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.raw then "rawon\n" else "rawoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return self:lines(data, function(line: string): (true) | (nil, Failure)
             local word = String.trim(line)
             if word == "" then return true end
+            if word == "rawon" or word == "rawoff" then return page.raw(id, word == "rawon") end
+            if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
-              return nil, Failure.new(word .. ": write holdon or holdoff")
+              return nil, Failure.new(word .. ": write holdon, holdoff, rawon, rawoff, keepon or keepoff")
             end
             return page.hold(id, word == "holdon")
           end)
@@ -654,7 +790,7 @@ local class Files
               if String.trim(line) == "" then return true end
               local event, why = Json.decode_object(line)
               if event == nil then return nil, why end
-              return page.act(id, event)
+              return page.returns(id, event)
             end)
           end end,
           close = function(_: boolean): true
@@ -678,6 +814,33 @@ local class Files
     return { open = function(how: Directory.How): Directory.Open
       local its: Directory.Open? = nil
       local says, made = "", ""
+      --- What `from` and `column` in `new/ctl` said.
+      local from: string? = nil
+      local into = column
+      --- Takes the lines of `new/ctl` that come before the window: `from ID`, `column NAME` and `run LINE`. Returns the lines after them.
+      local function begins(data: string): (string) | (nil, Failure)
+        local rest = data
+        while its == nil do
+          local line, more = rest:match("^([^\n]*)\n?(.*)$")
+          local word, what = (line or ""):match("^%s*(%l+)%s+(.-)%s*$")
+          if what == nil or what == "" or more == nil then break end
+          if word == "from" then
+            from = what
+          elseif word == "column" then
+            into = what
+          elseif word == "run" then
+            local id, why = self.page.start(what, from, into)
+            if id == nil then return nil, why end
+            local open, unopened = self:opened(id, name, assert(self:made(id, name)), { ...how, reads = false, empties = false })
+            if open == nil then return nil, unopened end
+            its, says, made = open, id .. "\n", id
+          else
+            break
+          end
+          rest = more
+        end
+        return rest
+      end
       return {
         read = if not how.reads then nil else function(_: integer, _: integer): string
           local text = says
@@ -685,9 +848,18 @@ local class Files
           return text
         end end,
         write = if not how.writes then nil else function(data: string): (true) | (nil, Failure)
-          if its ~= nil then return its!.write!(data) end
+          if name == "ctl" and its == nil then
+            local rest, why = begins(data)
+            if rest == nil then return nil, why end
+            data = rest
+          end
           if data == "" then return true end
-          local id = self.page.make(column)
+          if its ~= nil then return its!.write!(data) end
+          local place = if into ~= nil then self:column(into!) else nil end
+          if into ~= nil and place == nil then
+            return nil, Failure.new("column: there is no column " .. into!)
+          end
+          local id = self.page.make(if place ~= nil then place.id else nil end)
           local open, why = self:opened(id, name, assert(self:made(id, name)), { ...how, reads = false, empties = false })
           if open == nil then return nil, why end
           local ok, refused = open.write!(data)
@@ -723,7 +895,7 @@ local class Files
     end
     if path == "" then
       return { names = function(): {string}
-        local names: mut {string} = { "columns", "event", "index", "new", "screens" }
+        local names: mut {string} = { "columns", "comments", "event", "index", "new", "screens" }
         for _, column in ipairs(page.columns()) do
           for _, id in ipairs(column.windows) do
             names[#names + 1] = id
@@ -736,6 +908,17 @@ local class Files
       end }
     elseif path == "index" then
       return { read = function(): string return self:index() end }
+    elseif path == "comments" then
+      -- TODO: this goes when marks have a service of their own, /mnt/marks.
+      return {
+        read = function(): (string) | (nil, Failure) return page.get("page/comments") end,
+        append = function(data: string): (true) | (nil, Failure)
+          return self:lines(data, function(line: string): (true) | (nil, Failure)
+            if String.trim(line) == "" then return true end
+            return page.control(nil, "comment " .. line)
+          end)
+        end,
+      }
     elseif path == "event" then
       return { open = function(_: Directory.How): Directory.Open
         local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
@@ -759,15 +942,11 @@ local class Files
         }
       end }
     elseif path == "columns" then
-      return { names = function(): {string}
-        local names: mut {string} = { "ctl", "index" }
-        for _, column in ipairs(page.columns()) do
-          names[#names + 1] = column.id
-        end
-        return names
-      end }
+      return self:all_columns()
     elseif path == "columns/index" then
       return { read = function(): string return self:columns() end }
+    elseif path == "columns/layout" then
+      return self:text("page/layout", true)
     elseif path == "columns/ctl" then
       return { append = function(data: string): (true) | (nil, Failure)
         return self:lines(data, function(line: string): (true) | (nil, Failure)
@@ -785,7 +964,7 @@ local class Files
     elseif path == "screens" then
       return folder({ SCREEN })
     elseif path == "screens/" .. SCREEN then
-      return folder({ "ctl", "view" })
+      return folder({ "ctl", "info", "status", "tag", "view" })
     elseif path == "screens/" .. SCREEN .. "/view" then
       return { read = function(): string return self:view() end }
     elseif path == "screens/" .. SCREEN .. "/ctl" then
@@ -795,11 +974,13 @@ local class Files
         end)
       end }
     end
+    local text = TEXTS[path:match("^screens/" .. SCREEN .. "/(%l+)$") or ""]
+    if text ~= nil then return self:text(text, text ~= "page/info") end
     local name, below = path:match("^columns/([^/]+)/?(.*)$")
     if name ~= nil and below ~= nil then
       local column = self:column(name)
       if column == nil then return nil end
-      if below == "" then return folder({ "new", table.unpack(column.windows) }) end
+      if below == "" then return self:one_column(column) end
       local first, rest = below:match("^([^/]+)/?(.*)$")
       if first == nil or rest == nil then return nil end
       if first == "new" then return self:new(rest, column.id) end
@@ -830,7 +1011,9 @@ function Acme.serve(page: Acme.Page): (Acme.Served) | (nil, Failure)
     return files:at(path)
   end)
   if served == nil then return nil, why end
-  return { log = function(id: string, op: string, name: string) files:log(id, op, name) end }
+  return { log = function(id: string, op: string, name: string, more?: {{Json.Value}})
+    files:log(id, op, name, more)
+  end, close = function() served:close() end }
 end
 
 return Acme

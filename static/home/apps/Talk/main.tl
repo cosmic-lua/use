@@ -1,5 +1,5 @@
 --- Writes down what the person says. A second `Talk` ends it: `Talk`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Talk")
+Win.word("Talk")

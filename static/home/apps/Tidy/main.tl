@@ -1,5 +1,5 @@
 --- Closes empty columns and the output of programs that ended: `Tidy`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Tidy")
+Win.word("Tidy")

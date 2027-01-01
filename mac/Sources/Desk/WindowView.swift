@@ -23,6 +23,8 @@ final class WindowView: Plain, Owner {
   private(set) lazy var ink = Ink(self)
   /// The comments on the text.
   private(set) lazy var groups = Groups(self)
+  /// The field for messages to the program of the window, which shows only if that takes them.
+  private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
   private let under = Plain()
   private var secret: NSSecureTextField?
@@ -65,7 +67,8 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.automaticallyAdjustsContentInsets = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [scroll, ink, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
+    writer.isHidden = true
+    for one in [scroll, ink, writer, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
     wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
@@ -86,7 +89,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; writer.dress(look); wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
     needsLayout = true
   }
 
@@ -136,7 +139,8 @@ final class WindowView: Plain, Owner {
     wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
     // The field for a secret stands below the whole tag, and the text below that.
     let base = secret == nil ? oneRow : high + 48, more: CGFloat = secret == nil ? max(high - oneRow, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
-    let place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base, 0))
+    let foot = state.input ? writer.high(in: wide, of: bounds.height) : 0, place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base - foot, 0))
+    if state.input { writer.frame = NSRect(x: 0, y: place.maxY, width: wide, height: foot) }
     // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
     let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
     if another || over != self.over || start && self.top != -Double(over.top) {
@@ -211,6 +215,11 @@ final class WindowView: Plain, Owner {
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
     if was.asks != state.asks { ask(state.asks) }
+    if was.input != state.input {
+      writer.isHidden = !state.input; needsLayout = true
+      // The cursor goes to the field of a program that has just started, unless the person types in the tag.
+      if state.input && tag_.isFocused && tag_.line.isEmpty { window?.makeFirstResponder(writer.field) }
+    }
     if was.rendered != state.rendered { turned() }
     followEnd()
     if !state.rendered, let typed = letters {
@@ -363,7 +372,8 @@ final class WindowView: Plain, Owner {
 
   /// Takes letters that the person typed or pasted in a rendered text. A tag is one line, so there lines become one.
   func begins(_ letters: String) {
-    if state.free && held == nil {
+    if state.input && held == nil { writer.types(letters) }
+    else if state.free && held == nil {
       // In a text that belongs only to the person, typing continues at its end.
       if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "edit") }
       self.letters! += letters
