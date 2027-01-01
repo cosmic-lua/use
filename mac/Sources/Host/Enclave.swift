@@ -20,7 +20,7 @@ public final class Enclave: Seal {
   public func open(_ record: Data) async throws -> Data {
     await after()
     // The question to the person holds up its thread, so it has one of its own.
-    try await Task.detached {
+    return try await Task.detached {
       let its = try JSONDecoder().decode(Record.self, from: record), context = LAContext(); context.localizedReason = "open your files"
       let mine = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: its.enclave, authenticationContext: context)
       let secret = try mine.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(rawRepresentation: its.other))
