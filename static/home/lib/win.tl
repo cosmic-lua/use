@@ -82,7 +82,7 @@ local record Win
   --- Returns the events of the window of this program: `press`, with the word and the values of the forms, and what else happens there. A program that
   --- wants the lines that the person types in the tag too sets `lines`. Otherwise they do what they do in any window.
   events: function(lines?: boolean): function(): Event?
-  --- Returns the texts that the person and other programs send to the program of this window. The program first writes `rawon` to `consctl`.
+  --- Returns the texts that the person and other programs send to the program of this window. The program first writes `fieldon` to `consctl`.
   texts: function(): function(): string?
   --- Returns the name and the id of the window that sent `text`, and the text after that line. Returns nil if the person sent it.
   sender: function(text: string): (string, string, string) | (nil)

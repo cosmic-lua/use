@@ -40,7 +40,8 @@ local record Acme
     point?: integer
     --- Whether Enter only breaks the line.
     holds: boolean
-    raw: boolean
+    --- Whether it has a field for messages, and its program shows the texts itself.
+    field: boolean
     --- Whether the next text starts the program again after it has ended.
     keeps: boolean
   end
@@ -111,8 +112,8 @@ local record Acme
     --- Whether a text that is added to the window is a message to its program.
     hears: function(id: string): boolean
     hold: function(id: string, holds: boolean): (true) | (nil, Failure)
-    --- Sets whether the program shows what it gets itself (raw mode).
-    raw: function(id: string, raw: boolean): (true) | (nil, Failure)
+    --- Sets whether the window has a field for messages. Its program then shows the texts itself.
+    field: function(id: string, field: boolean): (true) | (nil, Failure)
     --- Sets whether the window stays one for its program after that has ended: the next text starts the program again.
     keep: function(id: string, keeps: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
@@ -735,16 +736,16 @@ local class Files
     elseif name == "consctl" then
       return {
         read = reads(function(window: Acme.Window): string
-          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.raw then "rawon\n" else "rawoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
+          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.field then "fieldon\n" else "fieldoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return self:lines(data, function(line: string): (true) | (nil, Failure)
             local word = String.trim(line)
             if word == "" then return true end
-            if word == "rawon" or word == "rawoff" then return page.raw(id, word == "rawon") end
+            if word == "fieldon" or word == "fieldoff" then return page.field(id, word == "fieldon") end
             if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
-              return nil, Failure.new(word .. ": write holdon, holdoff, rawon, rawoff, keepon or keepoff")
+              return nil, Failure.new(word .. ": write holdon, holdoff, fieldon, fieldoff, keepon or keepoff")
             end
             return page.hold(id, word == "holdon")
           end)

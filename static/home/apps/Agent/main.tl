@@ -733,7 +733,7 @@ local function serve()
       model = Models.FIRST[COMPANY]!
     end
   end
-  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/consctl", "fieldon"))
   assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   words_in_tag()
   -- The program can have ended inside a `steps` block.
