@@ -15,24 +15,22 @@ local Test = require("cosmic.test")
 
 Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "COSMIC_TOOL", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
 
---- The program in the page. It begins a conversation, if there is none yet, and prints each piece of the answer and then the transcript.
+--- The program in the page. It begins a conversation, and prints each piece of the answer and then the transcript.
 local ASKS <const> = [=[
 local Fs = require("cosmic.fs")
 local Poll = require("cosmic.poll")
 local sys = require("cosmic.sys")
 
 Poll.run(function()
-  local id = assert(Fs.read("/mnt/agent/index")):match('"id":"(%w+)"')
-  if id == nil then
-    local ctl = assert(sys.open("/mnt/agent/new/ctl", sys.O_RDWR))
-    assert(sys.write(ctl, "model echo\n"))
-    id = assert(assert(sys.read(ctl, 100)):match("^id (%w+)"))
-    assert(sys.close(ctl))
-    assert(Fs.write("/mnt/agent/" .. id .. "/cons", "tell me"))
-  end
+  local ctl = assert(sys.open("/mnt/agent/new/ctl", sys.O_RDWR))
+  assert(sys.write(ctl, "model echo\n"))
+  local id = assert(assert(sys.read(ctl, 100)):match("^id (%w+)"))
+  assert(sys.close(ctl))
+  assert(Fs.write("/mnt/agent/" .. id .. "/cons", "tell me"))
   local cons <close> = assert(Fs.open_read("/mnt/agent/" .. id .. "/cons"))
   while true do
-    local piece, _ = cons:read(100)
+    local piece, why = cons:read(100)
+    assert(why == nil, tostring(why))
     if not (piece is string) then break end
     print("got " .. piece)
     assert(Fs.stdout:sync())
@@ -48,10 +46,13 @@ local function test_a_page_that_loads_again_has_the_whole_answer()
     it:passkeys()
     local home <const> = assert(Fs.mkdtemp("agents-"))
     local goes_on: Channel.Queue<boolean> = Channel.new({ capacity = 1 })
+    local said: Channel.Queue<boolean> = Channel.new({ capacity = 1 })
     local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
       assert(turn:reply("before"))
       assert(goes_on:receive() == true)
-      return turn:reply(" and after")
+      assert(turn:reply(" and after"))
+      assert(said:send(true))
+      return true
     end }, home .. "/kept.db"))
     local service <close> = assert(Directory.listen(Net.unix(home .. "/echo.sock"), talks.at))
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
@@ -73,10 +74,12 @@ local function test_a_page_that_loads_again_has_the_whole_answer()
     -- The service starts a moment after the page.
     it:line("home.md", "until ls /mnt/agent > /dev/null 2>&1; do sleep 0.1; done; cosmic asks.tl")
     it:text("+until", "got before")
-    -- The page goes, and the agent works on without it. The next page runs the program again.
-    it:reload()
+    -- The machine goes with its page, and the agent works on without it. The program goes on in the next page.
+    assert(it.page:go(it.url .. "sign-in"))
     assert(goes_on:send(true))
-    it:text("+until", "from here\n> tell me\n\nbefore and after\nto here")
+    assert(said:receive() == true)
+    it:go()
+    it:text("+until", "got before\ngot  and after\nfrom here\n> tell me\n\nbefore and after\nto here")
     service:close()
     talks.close()
     assert(computer:stop())
