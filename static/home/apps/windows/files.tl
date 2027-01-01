@@ -170,8 +170,6 @@ local function read(path: string): (string) | (nil, Failure)
       return assert(Json.encode_any(going.layout())) .. "\n"
     elseif file == "status" then
       return going.status
-    elseif file == "comments" then
-      return going.comments()
     elseif file == "info" then
       going.info = nil
       Model.tell({ kind = "info" })
@@ -182,8 +180,6 @@ local function read(path: string): (string) | (nil, Failure)
       if info == nil then return nil, Failure.new("the host does not say how it is") end
       return info .. "\n"
     end
-  elseif part.windows == nil and file == "drawing" then
-    return going.sheet(part):text()
   elseif part.windows == nil and file == "sel" then
     -- The host does not know a hidden window.
     if part.waits ~= nil then return "" end
@@ -287,7 +283,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
       Shown.zone = zone
       for _, one in pairs(parts) do
         if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then Model.drawn(one) end
-        if #(one.said or {}) > 0 then going.drawn(one, false) end
+        if #(one.said or {}) > 0 then going.drawn(one) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do
@@ -319,7 +315,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   local new_at, new_bytes = 0, 0
   local part, file = find(path)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "status" and file ~= "marks" and file ~= "drawing" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
+  if part ~= false and file ~= "status" and file ~= "marks" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
     if own == true then going.leads(part) end
   end
@@ -417,11 +413,6 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   elseif part.windows == nil and file == "marks" then
     part.marks = data
     going.remarked(part)
-    return true
-  elseif part.windows == nil and file == "drawing" then
-    local ok, why = going.sheet(part):write(data, part.body)
-    if ok == nil then return nil, Failure.new(path .. ": " .. tostring(why)) end
-    if person then Start.happened(part, { kind = file, typed = person }) end
     return true
   elseif part.windows == nil and file == "body" then
     if String.as_utf8(data) ~= data then
