@@ -186,11 +186,10 @@ local record Part
   mut awaits?: boolean
   --- The Markdown at the right of the tag, as a program wrote it. It is not stored, because the program also ends when the page reloads.
   mut status?: string
-  --- What the program reported about its work (lib/state.tl), and the start of a report that is not complete yet.
-  mut records?: State.Records
+  --- What the program reported about its work (lib/state.tl).
+  mut report?: State.Report
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
-  mut rest?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
@@ -355,8 +354,8 @@ local record Going
   mut column: function(word: string): Part?
   --- The ids of the columns that `column N` in `new/ctl` made, by N.
   mut fresh: mut {string: string}
-  --- Applies the reports of a program to its window.
-  mut reported: function(window: Part, reports: {string})
+  --- Shows what the program of a window reports.
+  mut reported: function(window: Part, report: State.Report)
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
   --- The programs of the shell that run, by process id. A window can have none of them, or be gone.
@@ -477,7 +476,7 @@ local going: Going = {
   swaps = function(_: Part, _: string): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
-  end, strip = function() end, reported = function(_: Part, _: {string})
+  end, strip = function() end, reported = function(_: Part, _: State.Report)
   end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
@@ -905,7 +904,7 @@ function Model.drawn(window: Part, reach?: integer)
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
-  local first = State.first(window.records or {})
+  local first = window.report
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
   -- A view gets no part of its block.
@@ -983,7 +982,7 @@ end
 --- Tells the page the status at the right of a window's tag.
 function Model.told_status(window: Part)
   local status = window.finds or window.status or ""
-  local first = State.first(window.records or {})
+  local first = window.report
   -- While a word is completed, the matches have the whole place.
   if going.completing ~= nil and going.completing!.id == window.id then
     Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "" })

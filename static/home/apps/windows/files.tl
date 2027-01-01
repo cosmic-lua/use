@@ -281,6 +281,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
         if Json.encode_any(going.layout()) ~= was then going.shows() end
       end
     end
+    Shown.zoned = Shown.zoned or said["zone"] ~= nil
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or Shown.zone.name)
     if zone ~= nil and zone.name ~= Shown.zone.name then
       Shown.zone = zone
@@ -323,7 +324,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   local new_at, new_bytes = 0, 0
   local part, file = find(path)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "status" and file ~= "marks" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
+  if part ~= false and file ~= "status" and file ~= "marks" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
     if own == true then going.leads(part) end
   end
@@ -368,12 +369,6 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
       going.log(part, "state")
       Start.happened(part, { kind = "status", text = data })
     end
-    return true
-  elseif file == "state" and part ~= false and part.windows == nil then
-    if not State.right(data) then
-      return nil, Failure.new(path .. ": write a report, such as state=done")
-    end
-    going.reported(part, { data })
     return true
   elseif file == "tag" then
     local tag = data:gsub("\n.*$", "")
@@ -541,8 +536,8 @@ function Files.acme_page(): Acme.Page
     window = function(id: string): Acme.Window?
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
-      local first = State.first(one.records or {})
-      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true }
+      local first = one.report
+      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true }
     end,
     dot = function(id: string): (Edit.Range) | (nil, Failure)
       -- This asks the host, which knows the selection of this moment.
@@ -769,15 +764,13 @@ function Files.acme_page(): Acme.Page
         return true
       end)
     end,
-    report = function(id: string, now: string, says: string): (true) | (nil, Failure)
-      local percent, rest = says:match("^(%d+)%%%s*(.*)$")
-      local more: State.Told = { msg = rest or says, progress = math.tointeger(tonumber(percent or "")) }
-      return with(id, function(_: Part): (true) | (nil, Failure)
-        return Files.write(id .. "/state", State.report(now, more), false)
-      end)
-    end,
     status = function(id: string, text: string): (true) | (nil, Failure)
-      return with(id, function(_: Part): (true) | (nil, Failure)
+      return with(id, function(window: Part): (true) | (nil, Failure)
+        local report = State.read(text, window.report)
+        if report ~= nil then
+          going.reported(window, report)
+          return true
+        end
         return Files.write(id .. "/status", text, false)
       end)
     end,

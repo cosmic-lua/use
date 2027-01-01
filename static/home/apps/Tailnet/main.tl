@@ -7,18 +7,22 @@
 ---     cat /net/tailnet/login                   the address where you approve this page, if that is necessary
 ---     echo 'exit NAME' > /net/tailnet/ctl      reaches the public internet through that machine. `exit` alone no longer does.
 ---     echo down > /net/tailnet/ctl             leaves the tailnet. The next `up` is the same machine again.
----     echo logout > /net/tailnet/ctl           leaves, and deletes the keys of this machine
+---     echo logout > /net/tailnet/ctl           leaves, and deletes the keys of this machine. The stored auth key stays.
 ---     cat /net/tailnet/event                   what changes from now on
 ---
+--- To join each time without your approval, store an auth key of Tailscale: `Keys controlplane.tailscale.com`. `up` then uses it if this machine must sign
+--- in. `up authkey=` uses none. Any program here can then join without you. For another server, `cat /mnt/factotum/README` tells how.
+---
 --- `Tailnet WORDS` writes WORDS to `ctl` and then prints the login address or the state, such as `Tailnet up name=desk`. `Tailnet status` only prints.
---- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself, with
---- its keys, runs outside of the machine of this page.
+--- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself
+--- runs outside of the machine of this page, and its keys are in the store of your keys. `Lock` encrypts them too.
 
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
@@ -106,7 +110,7 @@ local function drawn(said: string): (string) | (nil, Failure)
     add("This page is not on a tailnet. As a machine of your tailnet, it reaches your other machines, for all programs and agents here.")
     add("```form\nname: " .. (if name ~= "" then name else "cosmic" end) .. "\n```")
     add("[Join](<!join>)" .. (if name ~= "" then " [Forget this machine](<!logout>)" else "" end))
-    add("Tailscale then asks you to approve this machine. `Tailnet --help` tells how to use a key or another control server.")
+    add("Tailscale then asks you to approve this machine" .. (if Own.FACTOTUM ~= "" then ", unless you [store an auth key](<!key>)" else "" end) .. ". `Tailnet --help` tells how to use a key or another control server.")
     return table.concat(out)
   end
   if login ~= "" then
@@ -181,6 +185,10 @@ local function window()
           local values = Json.object_of(event["values"]) or {}
           local name = String.trim(Json.string_of(values["name"]) or ""):gsub("%s+", "-")
           line = "up" .. (if name ~= "" then " name=" .. name else "" end)
+        end
+        if line == "key" then
+          assert(Win.run("Keys controlplane.tailscale.com"))
+          continue
         end
         pressed = pressed + 1
         local mine = pressed

@@ -27,6 +27,16 @@ The programs and the guide are in [/use](/use/), and not in the home folder. Eac
 
 To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` closes only the window, and the file stays.
 
+## earlier texts
+
+The folder [/n/dump](/n/dump/) has all your files as they were at the start of each day, or when you first opened the page on that day. A file there has its whole path: on 31 December, `~/practice/plan.md` was `/n/dump/2026/1231/machine/practice/plan.md`. A comment or a drawing also keeps the saved text that it is on, in a folder such as `12311`. You cannot change these files, but you can copy them:
+
+```sh
+cp /n/dump/2026/1231/machine/practice/plan.md ~/practice/plan.md
+```
+
+So a file that you delete or change is still there. To delete it for good, also remove the days that have it: `rm -r /n/dump/2026/1231`. Their space is then free for new files. Only the history of the clipboard is never there.
+
 ## run lines from a text
 
 You can keep commands in a file and run them from there:
