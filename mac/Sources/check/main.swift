@@ -354,6 +354,14 @@ let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmi
 expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
 
+let trial = try! String(contentsOfFile: "/tmp/w/line", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+print("TRIAL", prints("echo '\(trial)' > /net/tailnet/ctl; cat /net/tailnet/status; ls /net/tailnet/peers; cosmic fetch http://gopeer/; cosmic fetch http://127.0.0.1:8080/health; time cosmic fetch http://gopeer.tail.test/ 2>&1"))
+page.close(); page.start(); until("trial back", page.names) { page.ready && page.text("home.md") != nil }; settle()
+print("TRIAL again", prints("cosmic fetch http://gopeer/; cat /net/tailnet/status; cosmic tailscale status"))
+page.ask("home.md", "Info"); settle(3); print("TRIAL info", page.shown("+Info") ?? ""); page.press("Del", in: "+Info")
+page.line(nil, "Tailnet"); page.enter(); settle(3); picture("trial"); print("TRIAL window", page.shown("+Tailnet") ?? ""); page.press("Del", in: "+Tailnet")
+print("TRIAL out", prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status; cosmic fetch http://gopeer/ 2>&1"))
+
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
 func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
