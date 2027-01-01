@@ -324,11 +324,14 @@ Poll.run(function()
       local share = told:share()
       msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and share ~= "" then ", " else "" end) .. share
     end
+    -- How full the context is has its place in the tag when the agent does not work.
+    local full = if told.works then "" else told:full() end
     local step = told:step()
-    local all = table.concat({ state, msg, step }, "\n")
+    local all = table.concat({ state, msg, full, step }, "\n")
     if all == reported then return end
     reported = all
     State.tell(state, msg)
+    assert(Win.write(own .. "/status", if full ~= "" then "[" .. full .. "](<!Context>)" else "" end))
     assert(Win.write(own .. "/ctl", String.trim("above " .. step)))
   end
 
@@ -737,6 +740,13 @@ Poll.run(function()
     if verdict == "output" and call ~= nil then
       local shown, why = output(call)
       if shown == nil then note = "**" .. tostring(why) .. "**" end
+      return
+    end
+    if text == "Context" then
+      if id ~= "" then
+        local shown, why = Win.run("Context " .. id)
+        if shown == nil then note = "**" .. tostring(why) .. "**" end
+      end
       return
     end
     local what, value = text:match("^(%a+)%s*(%S*)$")

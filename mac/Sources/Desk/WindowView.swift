@@ -33,7 +33,7 @@ final class WindowView: Plain, Owner {
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { writes { sheet.working(work == "works") } } }
+  var work = ""
   /// The selection.
   private(set) var held: Held?
   var whole: NSRange?

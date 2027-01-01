@@ -6,11 +6,13 @@ import Host
 class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper }
-  private var parts: [Part] = [], rendered = Rendered(), works = false, sections: [Section] = []
+  private var parts: [Part] = [], rendered = Rendered(), sections: [Section] = []
   /// The free space for comments: below the paragraphs of an element, by their numbers.
   private var spaces: [Int: [Int: Double]] = [:]
   /// The folds that are open, by their number, and the present short forms of times.
   private(set) var open: Set<Int> = []
+  /// Whether each fold is open at first, as its view said last.
+  private var folded: [Bool] = []
   private var short: [String: String] = [:]
   private var controls: [Control] = []
   private var mapped: Letters?
@@ -53,8 +55,6 @@ class Sheet: Reader {
     let mine = times.filter { time, said in short[time] != said && parts.contains { $0.paper.times.contains(time) } }
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
-  /// Says whether the program of the window works. The last steps then show the present one.
-  func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with a picture again, because its file came.
   func pictured(_ file: String) { make(again: { $0.paper.items.contains { if case .image(file, _, _, _) = $0.what { true } else { false } } }) }
   /// Draws the next frame of a moving picture.
@@ -69,7 +69,10 @@ class Sheet: Reader {
   }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = rendered.nodes, last = rendered.nodes.count - 1
+    let all = rendered.nodes, first = all.flatMap(\.folds)
+    // A fold keeps what the person opened or closed, until its view says something else.
+    for (n, its) in first.enumerated() where n < folded.count ? its != folded[n] : its { if its { open.insert(n) } else { open.remove(n) } }
+    folded = first
     // Without one element for each heading, it is not clear which section belongs to an element.
     let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
@@ -84,8 +87,7 @@ class Sheet: Reader {
     }
     /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
     func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
-      one.quoted = n + 1 < all.count && all[n + 1].name == "blockquote" && Paper.isTime(all[n]); one.timed = n > 0 && all[n].name == "blockquote" && Paper.isTime(all[n - 1])
+      var one = Paper.Place(); one.first = n == 0; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
       one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
     }
     var new: [Part] = [], folds = 0, above = 0.0, same = 0, ends = 0
