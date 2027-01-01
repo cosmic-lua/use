@@ -12,6 +12,7 @@ local Docs = require("lib.docs")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
@@ -226,7 +227,7 @@ end
 local words = String.trim(table.concat(arg, " "))
 local exact = by_name[words]
 if exact ~= nil and exact.address ~= "" then
-  assert(Win.write(own .. "/ctl", "plumb " .. exact.address))
+  assert(Plumb.open(exact.address))
   return
 end
 
@@ -273,7 +274,7 @@ Poll.run(function()
       if line ~= typed then typed, change, best = line, change + 1, "" end
       -- The search while the person types can be late.
       if best == "" then find(typed, function(): boolean return true end) end
-      if best ~= "" then assert(Win.write(own .. "/ctl", "plumb " .. best)) end
+      if best ~= "" then assert(Plumb.open(best, own)) end
     end
   end
 end)

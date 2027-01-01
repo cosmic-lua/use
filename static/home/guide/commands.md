@@ -66,7 +66,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Bugs`: show the faults and ideas that you recorded. `Bugs add "The table is cut off"` records one, with the words that you selected in the window and the facts of `Info`. `Bugs attach ID` adds the image that you copied. An agent can record one too, and so can another machine ([/mnt/bugs](/mnt/bugs/README)).
 - `Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
-- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The app `plumber` decides what opens ([Your page](11-your-page.md)).
+- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The rules in /mnt/plumb/rules decide what opens ([Your page](11-your-page.md)).
 - `todo '[x] Read' '[ ] Write'`: show a list of steps.
 - `Counter`, `Demo`: examples. `Demo` uses the app `Script` in place of an agent.
 

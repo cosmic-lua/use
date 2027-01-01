@@ -53,6 +53,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
 local Pins = require("lib.pins")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
@@ -447,13 +448,15 @@ Poll.run(function()
   if String.trim(lines) ~= "" then
     Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
   end
-  local pipes = Poll.spawn(Edits.plumbing)
-  local serving: mut {Poll.Task} = {}
+  local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
+  for port, told in pairs(Edits.PORTS) do
+    serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
+  end
   for _, one in ipairs(Served.here()) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
-      if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
+      if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
       -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
       while one.at == Dumps.AT and not Shown.zoned do
         if Clock.sleep(Clock.ms(20)) == nil then return end
@@ -499,9 +502,13 @@ Poll.run(function()
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   -- Whether one of its files can have changed since it read them.
   local unread = true
+  local function changed()
+    unread = true
+    going.stir()
+  end
   local following = Poll.spawn(function()
     local files: mut {string} = {}
-    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }) do
+    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
       files[#files + 1] = name
       files[#files + 1] = Own.CAME .. "/" .. name
     end
@@ -509,11 +516,11 @@ Poll.run(function()
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
     end
-    Own.follow(files, function()
-      unread = true
-      going.stir()
-    end)
+    Own.follow(files, changed)
   end)
+  -- The files of rules that plumbing.tl takes in.
+  local rules: Plumb.Read? = nil
+  local taken, taking = "", Poll.spawn(function() end)
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -565,6 +572,23 @@ Poll.run(function()
         end
         going.keys()
         told_faults(found.faults)
+      end
+      local now = if reads then Plumb.again(rules) else rules end
+      if now ~= nil and now ~= rules then
+        rules = now
+        told_faults(now.faults)
+        local files: mut {string} = {}
+        for path in pairs(now.texts) do
+          files[#files + 1] = path
+        end
+        table.sort(files)
+        if table.concat(files, "\n") ~= taken then
+          taken = table.concat(files, "\n")
+          taking:cancel()
+          taking = Poll.spawn(function()
+            if #files > 0 then Own.follow(files, changed) end
+          end)
+        end
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
       if reads and wanted() ~= going.view.count then
@@ -636,7 +660,6 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
-  pipes:cancel()
   for _, task in ipairs(serving) do
     task:cancel()
   end
@@ -645,6 +668,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  taking:cancel()
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

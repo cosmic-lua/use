@@ -4,7 +4,7 @@ local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function test_docs_finds_opens_and_links_pages()
   Desk.run(function(desk)
@@ -26,16 +26,26 @@ local function test_docs_finds_opens_and_links_pages()
     local out = desk:over("try/+cosmic").body
     assert(out:find("v1.2.3", 1, true) ~= nil and out:find("exit ", 1, true) == nil, out)
     assert(desk:file("try/string-trim.tl") ~= nil, desk:picture())
+    -- In a page of the documentation, a word that names no page opens nothing.
+    local page = docs .. "/cosmic.clock.md"
+    desk:select(page, "")
+    desk:ctl(page, "look " .. tostring(desk:place(page, "Clock.sleep")))
+    desk:wait("the place of Clock.sleep", function(): true?
+      return if desk:held(page):find("^#+ .*Clock%.sleep") ~= nil then true else nil end
+    end)
+    for _, name in ipairs({ "Clock.sleep", "cosmic.clock" }) do
+      assert(desk:has(docs .. "/" .. name) == nil and desk:has("+Errors") == nil, desk:picture())
+    end
   end, { docs = true })
 end
 
 local function test_each_service_explains_itself()
   Desk.run(function(desk)
     -- The services start after the windows.
-    desk:line("home.md", "until ls /mnt/bugs/index /mnt/marks/index /mnt/agent/README > /dev/null 2>&1; do sleep 0.1; done; head -n 1 /mnt/*/README > heads; cat /mnt/*/README > all; echo ready")
+    desk:line("home.md", "until ls /mnt/bugs/index /mnt/marks/index /mnt/agent/README /mnt/plumb/README > /dev/null 2>&1; do sleep 0.1; done; head -n 1 /mnt/*/README > heads; cat /mnt/*/README > all; echo ready")
     desk:text("+until", "ready")
     local heads, all = desk:file("heads")!, desk:file("all")!
-    for _, name in ipairs({ "acme", "agent", "bugs", "marks", "snarf" }) do
+    for _, name in ipairs({ "acme", "agent", "bugs", "marks", "plumb", "snarf" }) do
       local head = assert(heads:match("==> /mnt/" .. name .. "/README <==\n([^\n]*)"), heads)
       assert(head:find("^[A-Z][^#]+%.$") ~= nil, head)
     end
@@ -44,7 +54,7 @@ local function test_each_service_explains_itself()
       local there = if to:sub(1, 5) == "/use/" then Fs.stat(to:sub(6)) ~= nil else to == "/prog/README" or to:find("^/mnt/%l+/README$") ~= nil end
       assert(there, to)
     end
-    for _, name in ipairs({ "acme", "agent", "bugs", "marks", "snarf" }) do
+    for _, name in ipairs({ "acme", "agent", "bugs", "marks", "plumb", "snarf" }) do
       desk:line("home.md", "/mnt/" .. name .. "/README")
       desk:text("/mnt/" .. name .. "/README", assert(heads:match("/mnt/" .. name .. "/README <==\n([^\n]*)")))
       desk:press("/mnt/" .. name .. "/README", "Del")
