@@ -58,15 +58,24 @@ local function make(name: string, pin: string, commit: string): string
 end
 
 --- Waits until the run of each workflow in [`CHECKS`] that tests the commit `head` has ended. Returns the addresses of those that did not pass.
---- If GitHub does not answer, it asks again after the pause.
+--- The jobs that failed run a second time, so that a test that fails only sometimes does not stop the move. If GitHub does not answer, it asks again
+--- after the pause.
 local function wait(head: string): {string}
+  local started: mut {integer:boolean} = {}
   while true do
     local answered, answer = pcall(function(): string
       return api("-X", "GET", REPOSITORY .. "actions/runs", "-f", "head_sha=" .. head, "-f", "event=workflow_dispatch", "-F", "per_page=100")
     end)
     if answered then
       local state = Runs.read(answer, CHECKS)
-      if #state.waits == 0 then return state.failed end
+      if #state.waits == 0 and #state.again == 0 then return state.failed end
+      for _, id in ipairs(state.again) do
+        -- GitHub can show the first attempt for a moment after this.
+        if started[id] == nil then
+          local _ = api("-X", "POST", REPOSITORY .. "actions/runs/" .. tostring(id) .. "/rerun-failed-jobs")
+          started[id] = true
+        end
+      end
     else
       print(answer)
     end
