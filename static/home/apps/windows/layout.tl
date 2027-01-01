@@ -626,7 +626,7 @@ function Layout.appear(window: Part)
   local from = parts[window.waits!]
   window.waits = nil
   if window.away == true then
-    window.away = nil
+    window.away, window.leaving = nil, nil
     Layout.listed()
   end
   local named: Part? = nil

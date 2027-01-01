@@ -307,10 +307,11 @@ function Start.hide(window: Part, quiet?: boolean)
 end
 
 --- Closes a window for `Del`. An agent that works would lose the tools that its program has here, so its window only leaves the page, and closes at the end
---- of its answer. If it needs the person before that, the window comes back and stays. A second `Del`, such as in the window of List, closes it at once.
+--- of its answer. If it fails or needs the person before that, the window comes back and stays. A second `Del`, such as in the window of List, closes it at
+--- once, and so does a program that closes a window.
 function Start.del(window: Part)
   local now = window.report
-  if window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then
+  if Model.by_person and window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then
     window.leaving = true
     Start.hide(window)
   else
@@ -720,14 +721,13 @@ end
 
 going.reported = function(window: Part, report: State.Report)
   window.report = report
-  -- A program that waits for the person needs a place on the page.
-  if report.state == "waits" then Layout.appear(window) end
-  if window.leaving == true and (window.away ~= true or report.state ~= "works") then
-    window.leaving = nil
-    if window.away == true then
-      Start.close(window)
-      return
-    end
+  -- A program that waits for the person needs a place on the page. So does one that failed after the person closed its window.
+  if report.state == "waits" or (window.leaving == true and report.state == "failed") then
+    Layout.appear(window)
+  end
+  if window.leaving == true and report.state ~= "works" then
+    Start.close(window)
+    return
   end
   going.stated(window)
 end

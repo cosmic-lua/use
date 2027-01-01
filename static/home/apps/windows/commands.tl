@@ -447,7 +447,7 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     local heir = columns[at + 1] or columns[at - 1]
     if heir == nil then
       for _, window in ipairs({ table.unpack(column.windows or {}) }) do
-        Start.close(window)
+        Start.del(window)
       end
     else
       Layout.in_pixels(heir)

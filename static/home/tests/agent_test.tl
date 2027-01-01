@@ -292,6 +292,28 @@ local function test_an_agent_keeps_its_tools_without_its_window()
   end)
 end
 
+--- The window of an agent that fails comes back, also after the page started again.
+local function test_an_agent_that_fails_brings_its_window_back()
+  Model.run(function(_, role)
+    return if role == "tool" then "fail this request" else Model.sh("until [ -e over ]; do sleep 0.1; done") end
+  end, function(desk)
+    desk:line("+OpenRouter", "go")
+    desk:status("+OpenRouter", "works")
+    desk:press("+OpenRouter", "Del")
+    assert(desk:has("+OpenRouter") == nil, desk:picture())
+    desk:line("home.md", "echo > over")
+    desk:window("+OpenRouter")
+    desk:text("+OpenRouter", "The turn failed")
+  end)
+  Model.run(function() return Model.sh("sleep 100") end, function(desk)
+    desk:line("+OpenRouter", "go")
+    desk:status("+OpenRouter", "works")
+    desk:press("+OpenRouter", "Del")
+    local again = Desk.again(desk)
+    again:window("+OpenRouter")
+  end)
+end
+
 local function test_a_script_shows_a_list()
   Model.run(function() return "ok" end, function(desk)
     desk:line("home.md", "printf begins; for n in 1 2; do todo '[x] Build' \"[~] Push $n\" Test; done")
