@@ -37,7 +37,7 @@ Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
 --- What an agent service is told of this machine. The model of an API has agent.md itself.
 local WINDOWS <const> = "This is the machine of the person's page of text windows. Your first call in a conversation is `" .. Loops.READS ..
   "` with output_bytes 65536. It prints the instructions for agents: they describe the windows, " ..
-  "how to change texts so that the person sees it, and what lib.window has. Your window is the one that shows this conversation. "
+  "how to change texts so that the person sees it, and what `Window` has. Your window is the one that shows this conversation. "
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
 
