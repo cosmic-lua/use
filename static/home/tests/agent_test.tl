@@ -486,6 +486,8 @@ Window.move("plan.md", "jobs")
 for _, one in ipairs(Window.list()) do print(one.name, one.place, one.changed) end
 Window.close(id)
 print(Window.try("~/apps/Words/main.tl", { "a b", "it's" }), Window.try("~/bad.tl"))
+Window.write("~/apps/Fresh/main.tl", 'print("a new app")\n')
+print(Window.try("Fresh"), Window.try("~/apps/Fresh/main.tl"))
 local quiet = Window.run("true", "9")
 print("quiet " .. Window.wait(quiet))
 Window.write("practice/plan.md", "another\n")
@@ -500,7 +502,7 @@ Window.close(id)]])
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Seen: ")
     local told = model.told[#model.told]!
-    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
+    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "a new app\n\ta new app\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
       assert(told:find(want, 1, true) ~= nil, want .. " is not in:\n" .. told)
     end
     assert(desk:file("plan.md") == "the cat and the dog\nmine\n", desk:file("plan.md"))
