@@ -38,7 +38,6 @@ local KINDS <const>: {Kind} = {
   { kind = "command", means = "from the start of a command to its end" },
   { kind = "load", means = "from the start of a program to its first call to the machine" },
   { kind = "program", means = "from the start of a program to its end" },
-  { kind = "commit", means = "a write to the storage of the browser. All programs wait for it" },
   { kind = "span", means = "a part of a program that measures itself" },
   { kind = "request", means = "an HTTP request, until its headers arrive" },
   { kind = "serve", means = "a request that a program answers" },

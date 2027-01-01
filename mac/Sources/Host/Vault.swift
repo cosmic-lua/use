@@ -25,7 +25,7 @@ public struct Vault {
     if try record == nil { return }
     for name in ["machine.db", "machine.db-wal", "machine.db-shm", "machine.db-journal"] where FileManager.default.fileExists(atPath: file(name).path) { try FileManager.default.removeItem(at: file(name)) }
   }
-  /// Copies the open disk to a locked one (mac/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
+  /// Copies the open disk to a locked one (static/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
   public func lock(key: Data, record: Data, by carry: Carry) throws {
     let program = try carry.lock(Self.copy + UUID().uuidString), end = DispatchSemaphore(value: 0), one = NSLock(); var errors = Data(), status = 0
     // The program says that the copy is ready, and then waits for the record. If this app ends before, its record does not come, and the copy is not used.

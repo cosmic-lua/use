@@ -54,7 +54,7 @@ public struct Carry {
   /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
   /// are more variables for its programs.
   public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
-  /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
+  /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
   public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) { self.machine = machine; self.lock = lock }
 }

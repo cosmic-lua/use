@@ -165,7 +165,7 @@ end
 
 local function test_a_broken_history_does_not_stop_a_copy()
   Desk.run(function(desk)
-    sh(desk, "mkdir -p .local/share/cosmic; seq 1 2000 > .local/share/cosmic/snarf.db")
+    sh(desk, "mkdir -p .cache; seq 1 2000 > .cache/snarf.db")
     is(sh(desk, "printf heron > /dev/snarf && cat /dev/snarf"), "heron")
     desk:wait("the reason", function(): true?
       return if desk:picture():find("the history of the clipboard cannot keep this copy", 1, true) ~= nil then true else nil end
@@ -190,7 +190,7 @@ local function test_a_paste_stays_for_a_day()
       return table.concat(out, ", ")
     end
     is(texts(), "paste password, copy mine, copy both, paste new")
-    local path <const> = ".local/share/cosmic/snarf.db"
+    local path <const> = ".cache/snarf.db"
     local db = assert(Sqlite.open(desk.home .. "/" .. path, { writable = true, create = false }))
     assert(db:run("UPDATE copy SET at = at - ?1 WHERE digest <> (SELECT digest FROM copy ORDER BY n DESC LIMIT 1)", { 24 * 60 * 60 }))
     assert(db:close())

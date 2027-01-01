@@ -1,13 +1,13 @@
---- The files of the home folder as they were on earlier days, at /n/dump ([`cosmic.volume.srv`]). The `README` there lists the files. The service makes a
---- snapshot each day, and one when a text gets a mark that the newest snapshot does not have as it is.
+--- The files of the home folder as they were on earlier days, at /n/dump ([`cosmic.volume.srv`]). `cosmic machine` serves them, as only it has the disk. The
+--- `README` there lists the files. The program of the windows makes a snapshot each day, and the service of the marks makes one when a text gets a mark that
+--- the newest snapshot does not have as it is. No snapshot has the files in ~/.cache.
 
+local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Own = require("lib.own")
-local Service = require("cosmic.service")
-local String = require("cosmic.string")
 local sys = require("cosmic.sys")
-local Volume = require("cosmic.volume")
+local Time = require("cosmic.time")
 
 local record Dumps
   --- The folder of the files.
@@ -16,45 +16,11 @@ end
 
 Dumps.AT = "/n/dump"
 
---- Returns what no snapshot has, by its path in the home folder: the history of the clipboard. A pasted password is deleted there after a day, and a
---- snapshot would keep it.
-function Dumps.without(): {string}
-  local out: mut {string} = {}
-  local named, _ = Fs.data_dir("cosmic")
-  -- A snapshot knows files by their paths without links.
-  local real, _, _ = sys.realpath(named or "")
-  local folder = real or named
-  local top, _, _ = sys.realpath(Own.HOME)
-  local home = if real ~= nil then top or Own.HOME else Own.HOME end
-  if folder ~= nil and String.starts_with(folder, home .. "/") then
-    for _, ending in ipairs({ "", "-journal", "-wal", "-shm" }) do
-      out[#out + 1] = folder:sub(#home + 1) .. "/snarf.db" .. ending
-    end
-  end
-  return out
-end
+--- The time between two looks at the date.
+local LOOK <const> = Clock.seconds(600)
 
-local able: boolean? = nil
---- Returns whether the home folder is on a disk that can keep earlier texts.
-function Dumps.able(): boolean
-  local known = able
-  if known == nil then
-    local volume, _ = Volume.mounted(Own.HOME)
-    known = volume ~= nil
-    if volume ~= nil then local _, _ = volume:close() end
-    able = known
-  end
-  return known
-end
-
---- Keeps the file `path` as it is now, and returns the path where it stays. Returns nil and a Failure if no disk keeps it, or if the service does not run.
-function Dumps.keep(path: string): (string) | (nil, Failure)
-  -- Before the service listens, each try to connect would be an error in the console of a browser.
-  local socket, unnamed = Service.socket("dump")
-  if socket == nil then return nil, unnamed end
-  if not Fs.within(path, Own.HOME) or Fs.stat(socket) == nil then
-    return nil, Failure.new("no earlier texts of this file are kept", path)
-  end
+--- Makes a snapshot of `path`, or of today if it is empty, and returns where it is. Returns nil and a Failure if no disk keeps it.
+local function new(path: string): (string) | (nil, Failure)
   local fd, why, errno = sys.open(Dumps.AT .. "/new", sys.O_RDWR)
   if fd == nil then return nil, Failure.of_errno(errno, why) end
   local sent, unsent, code = sys.write(fd, path .. "\n")
@@ -63,6 +29,32 @@ function Dumps.keep(path: string): (string) | (nil, Failure)
   if sent == nil then return nil, Failure.of_errno(code, unsent) end
   if answer == nil then return nil, Failure.of_errno(reason, unread) end
   return Dumps.AT .. "/" .. (answer:gsub("\n$", ""))
+end
+
+--- Keeps the file `path` as it is now, and returns the path where it stays. Returns nil and a Failure if no disk keeps it.
+function Dumps.keep(path: string): (string) | (nil, Failure)
+  if not Fs.within(path, Own.HOME) then
+    return nil, Failure.new("no earlier texts of this file are kept", path)
+  end
+  return new(path)
+end
+
+--- Makes a snapshot on each day that has none, until this task is cancelled. A home folder that is not on a disk of cosmic, as in a test, has none.
+function Dumps.daily()
+  if Fs.stat(Dumps.AT) == nil then return end
+  -- As that of the snapshots.
+  local zone, _ = Time.local_zone()
+  repeat
+    local date = Time.format_date(Clock.now_ns(), zone or Time.UTC)
+    local year, day = date:sub(1, 4), date:sub(6, 7) .. date:sub(9, 10)
+    local taken = false
+    local days, _ = Fs.list(Dumps.AT .. "/" .. year)
+    for _, one in ipairs(days or {}) do
+      taken = taken or one:sub(1, 4) == day
+    end
+    -- After a failure, such as on a full disk, the next look tries again.
+    if not taken then local _, _ = new("") end
+  until Clock.sleep(LOOK) == nil
 end
 
 return Dumps

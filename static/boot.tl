@@ -4,9 +4,9 @@
 --- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
---- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
+--- The host can set these variables. `USE_FILES` is a folder with the files
 --- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
---- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
+--- is above. `PATH` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
 --- are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Draw`. They are in the variable `ABLE` of all programs (lib/able.tl).
@@ -21,18 +21,16 @@ local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
-local Volume = require("cosmic.volume")
 
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
---- The folder of the disk.
-local DISK <const> = Env.get("DISK") or "/disk"
---- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
-local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
+--- The folder for what programs can make again. No snapshot has it.
+local CACHE <const> = HOME .. "/.cache"
 
 --- Puts the files in the folder `from` at /use, as they are now.
 local function lay(from: string)
-  local volume = assert(Volume.open(DISK .. "/use.db"))
-  assert(volume:mount(CAME))
+  local use <const> = CACHE .. "/use"
+  assert(Fs.mkdirs(use))
+  assert(Directory.bind(use, CAME))
   local names = assert(Fs.walk(from))
   local wanted: mut {string: boolean} = {}
   for _, name in ipairs(names) do
@@ -47,23 +45,6 @@ local function lay(from: string)
   for _, name in ipairs(assert(Fs.walk(CAME))) do
     if wanted[name] ~= true then assert(Fs.remove(CAME .. "/" .. name)) end
   end
-end
-
---- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
---- the copy is interrupted, the next start repeats it.
-local function carry()
-  if Fs.stat(CARRIED) ~= nil then return end
-  if Fs.stat(BEFORE) ~= nil then
-    for _, name in ipairs(assert(Fs.list(HOME))) do
-      assert(Fs.remove_tree(HOME .. "/" .. name))
-    end
-    for _, name in ipairs(assert(Fs.list(BEFORE))) do
-      -- The cache is not copied, because programs build it again outside this disk.
-      if name == ".cache" then continue end
-      assert(Fs.copy_tree(BEFORE .. "/" .. name, HOME .. "/" .. name))
-    end
-  end
-  assert(Fs.save(CARRIED, ""))
 end
 
 local function text_of(path: string): string?
@@ -194,19 +175,17 @@ local function keys()
   end
 end
 
+assert(Fs.mkdirs(CACHE))
 local given = Env.get("USE_FILES")
 if given ~= nil then
   lay(given)
-  -- The root folder of the page takes new folders, and that of another host does not. So the documentation gets a volume (lib/docs.tl).
-  assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
+  -- The root folder of the page takes new folders, and that of another host does not (lib/docs.tl).
+  assert(Fs.mkdirs(CACHE .. "/docs"))
+  assert(Directory.bind(CACHE .. "/docs", "/docs"))
 end
-carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
--- folders, and its disk can be encrypted, with a key that this program does not have.
-if given == nil then
-  local disk = assert(Volume.open(DISK .. "/machine.db"))
-  assert(disk:mount("/home"))
-end
+-- folders.
+if given == nil then assert(Directory.bind(HOME, "/home")) end
 --- Returns whether the host can do `word`.
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
@@ -220,6 +199,11 @@ end
 if able("Keys") then
   assert(Fs.mkdirs("/mnt"))
   assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
+end
+-- Older versions kept the history of the clipboard where a snapshot has it.
+for _, ending in ipairs({ "", "-journal" }) do
+  local before = HOME .. "/.local/share/cosmic/snarf.db" .. ending
+  if Fs.stat(before) ~= nil then assert(Fs.rename(before, CACHE .. "/snarf.db" .. ending)) end
 end
 copies()
 for _, name in ipairs({ "home.md", "practice" }) do
@@ -241,6 +225,5 @@ end
 assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
--- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
-env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
+env["XDG_CACHE_HOME"], env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = CACHE, CACHE .. "/builds", CACHE .. "/measures.db"
 error(tostring(Proc.exec({ assert(Proc.executable()), Own.app("windows") }, { env = env })))

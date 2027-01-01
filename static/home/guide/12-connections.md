@@ -58,7 +58,7 @@ Type `Lock` in the tag at the top and press Enter. The first time, this only cre
 
 ## speed
 
-The page records how long its work takes, in the file `/disk/measures.db`. [Measure](<!Measure>) shows a report. If something is slow, ask an agent why: it can read the same records. To delete them, run `rm /disk/measures.db` and load the page again.
+The page records how long its work takes, in the file `~/.cache/measures.db`. [Measure](<!Measure>) shows a report. If something is slow, ask an agent why: it can read the same records. To delete them, run `rm ~/.cache/measures.db` and load the page again.
 
 ## when something is wrong
 

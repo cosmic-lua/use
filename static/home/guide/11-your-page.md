@@ -43,15 +43,15 @@ An environment has its own files, keys and windows. [Switch](!Switch) lists your
 
 The apps open the one that you used last. On an iPhone or an iPad, programs work for about half a minute after you leave the app, or until you lock the device, and go on when you come back. In the page, `work` has the address [use.cosmic.as/~work](https://use.cosmic.as/~work). Each one can be open in its own tab at the same time, and `Lock` locks only the one where you use it.
 
-## look into the disk
+## look at the space
 
-All files of the home folder are in one SQLite database, and `cosmic sql` can read it. Its table `file` has a row for each file: the path from the home folder, the size, and the times in nanoseconds. Each button asks a question. Its line is then in the tag of `+cosmic`, so you can change it and press Enter:
+Each button asks a question about the files of the home folder. Its line is then in the tag of the window with the answer, so you can change it and press Enter:
 
-- [The largest files](<!cosmic sql "SELECT path, size FROM file WHERE path IS NOT NULL ORDER BY size DESC LIMIT 20" ${DISK:-/disk}/machine.db>)
-- [The files that changed in the last hour](<!cosmic sql "SELECT path, (unixepoch() - modified / 1000000000) / 60 AS minutes_ago FROM file WHERE kind = 'file' AND path NOT LIKE '/.%' AND unixepoch() - modified / 1000000000 BETWEEN 0 AND 3600 ORDER BY modified DESC" ${DISK:-/disk}/machine.db>), without those whose path starts with `/.`
-- [The space of the files in each folder](<!cosmic sql "SELECT directory, count(*) AS files, sum(size) AS bytes FROM file WHERE kind = 'file' AND path IS NOT NULL GROUP BY directory ORDER BY bytes DESC" ${DISK:-/disk}/machine.db>), without its subfolders
+- [The largest files](<!cd; find . -type f -printf '%s %p\n' | sort -rn | head -n 20>), with their sizes in bytes
+- [The files that changed in the last hour](<!cd; find . -path ./.cache -prune -o -type f -mmin -60 -print>)
+- [The space of each folder](<!cd; du -k | sort -rn | head -n 20>), in kB
 
-Only read this database: a program that writes to it can damage your files. A new version of the page can change its tables. In the app for the Mac, this does not work after `Lock`.
+The folder `.cache` has what the programs can make again. All files are in one SQLite database in the storage of the browser. Only the machine itself can open it.
 
 ## install the page
 

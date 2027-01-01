@@ -34,7 +34,7 @@ let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
 // A tab that still shows the earlier desktop deletes all files of the browser's storage that it does not know, except those that such a lock names.
-for (const name of ['machine', 'locked', 'locked.json', 'keys', 'keys-locked'].flatMap(it => NAMED ? [it, `${it}~${NAMED}`] : [it])) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
+for (const name of ['machine', 'locked', 'disk', 'disk-locked', 'locked.json', 'keys', 'keys-locked'].flatMap(it => NAMED ? [it, `${it}~${NAMED}`] : [it])) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
 /** Keeps the files of the page in the browser, so that a later load gets only what changed, and starts without a network too (`cosmic pack --help`). */
 async function kept() {
   if (!navigator.serviceWorker) return;
@@ -2294,7 +2294,7 @@ const OLD = 'your ~/apps/windows is of an older version, whose messages this pag
 /** Returns the names of the environments in the browser's storage (lock.js). */
 async function environments() {
   const names = new Set(NAMED ? [NAMED] : []);
-  for await (const entry of (await navigator.storage.getDirectory()).keys()) { const name = /^(?:machine|locked)~(.+)$/.exec(entry)?.[1]; if (name) names.add(name); }
+  for await (const entry of (await navigator.storage.getDirectory()).keys()) { const name = /^(?:machine|locked|disk|disk-locked)~(.+)$/.exec(entry)?.[1]; if (name) names.add(name); }
   return [...names];
 }
 /** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
@@ -2337,11 +2337,10 @@ const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
-  restart() { goes_on = false; location.reload(); },
-  // The page saves this machine as it closes.
+  restart() { ends_first = false; location.reload(); },
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },
   failed({text, faults, whole}) {
-    goes_on = false;
+    ends_first = false;
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
@@ -2422,19 +2421,18 @@ const heard = {
   picture({name, data}) { picture(name, data); },
   browse({text}) { open(text, '_blank', 'noopener'); },
 };
-/** Whether the next page resumes this machine. */
-let goes_on = crossOriginIsolated && !NEW;
-/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits.
- * That takes 0.5 s for 90 MB, and 6 s on a very busy computer. A program that computes adds 2 s. Without a saved machine, the next page loses what its
- * programs did, and new windows. A worker that does not begin with it in 3 s did not load, or hangs. */
+/** Whether the machine ends by itself when the page closes, and not at once. */
+let ends_first = crossOriginIsolated && !NEW;
+/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that does
+ * not begin with it in 3 s did not load, or hangs. */
 addEventListener('pagehide', () => {
-  if (goes_on) {
+  if (ends_first) {
     const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
     machine.postMessage({leaves: flag});
     while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
   }
   // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
-  goes_on = false; machine.terminate();
+  ends_first = false; machine.terminate();
 });
 // The machine has ended in a page that the browser restores from its cache.
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

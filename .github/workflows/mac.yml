@@ -7,9 +7,9 @@
   # Compiles the app for the Mac (mac/) and tests its windows without a screen, for each pull request that changes what the app is made of. The
   # pictures of the tests are in the artifact of the run.
   "on": {
-    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/home/tests/swift.tl", "static/fonts/**", "tests/computer/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
+    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/lock.tl", "static/home/**", "!static/home/tests/**", "static/home/tests/swift.tl", "static/fonts/**", "tests/computer/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     # The run of main keeps the machine for all pull requests, and tests each change again.
-    push: {branches: ["main"], paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/home/tests/swift.tl", "static/fonts/**", "tests/computer/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
+    push: {branches: ["main"], paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/lock.tl", "static/home/**", "!static/home/tests/**", "static/home/tests/swift.tl", "static/fonts/**", "tests/computer/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     # `upload` also signs the app and sends it to TestFlight, after its tests.
     workflow_dispatch: {inputs: {upload: {description: "send the app to TestFlight", type: "boolean", default: false}}},
   },

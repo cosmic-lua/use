@@ -21,12 +21,12 @@ public final class Inside: Carrier {
     // A program sends the name of a token, and the machine puts the token in its place.
     let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
     try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
-      variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
+      variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
       places: [(disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services, computer: computer)
   }
-  /// Prepares the program that locks the disk in the folder `disk` (mac/lock.tl). `copy` is the name of the copy that it makes.
+  /// Prepares the program that locks the disk in the folder `disk` (static/lock.tl). `copy` is the name of the copy that it makes.
   public convenience init(locking disk: URL, copy: String, root: URL, parts: URL) throws {
-    try self.init(["lock.tl", "/disk", copy], root: root, parts: parts, variables: ["PWD=/lock"], places: [("/lock", parts.appendingPathComponent("lock")), ("/disk", disk)])
+    try self.init(["lock.tl", "/disk/machine.db", "/disk/\(copy)", "/disk"], root: root, parts: parts, variables: ["PWD=/lock"], places: [("/lock", parts.appendingPathComponent("lock")), ("/disk", disk)])
   }
   /// Returns what runs the programs of an app with its disk in the folder `disk`. They reach the services of `computer`.
   public static func carry(disk: URL, parts: URL, computer: Computer) -> Carry {

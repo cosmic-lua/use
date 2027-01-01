@@ -19,6 +19,7 @@ local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
 local Directory = require("cosmic.directory")
 local Draw = require("cosmic.draw.srv")
+local Dump = require("cosmic.volume.srv")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
@@ -693,9 +694,7 @@ local class Desk
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
   function close(self)
     self.screen:leave(self.id)
-    self:wait("the end of the program", function(): true?
-      return if self.ended then true else nil end
-    end)
+    assert(self.child:wait(Clock.seconds(10)))
     self.files:close()
   end
 end
@@ -792,10 +791,15 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
     assert(Directory.bind(root .. "/home/" .. folder, "/use/" .. folder, { order = "before", creates = true }))
   end
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
+  -- As `cosmic machine` serves them.
+  local dump = if disk ~= nil then assert(Dump.open(root .. "/home", { without = { "/.cache" } })) else nil end
+  local past = if dump ~= nil then assert(Directory.serve("/n/dump", dump.at)) else nil end
   local desk = start(root .. "/home", its)
   does(desk)
   local _, _ = desk.child:close()
   desk.files:close()
+  if past ~= nil then past:close() end
+  if dump ~= nil then dump.close() end
   if disk ~= nil then assert(disk:close()) end
 end
 

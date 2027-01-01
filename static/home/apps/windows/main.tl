@@ -449,20 +449,20 @@ Poll.run(function()
   end
   local pipes = Poll.spawn(Edits.plumbing)
   local serving: mut {Poll.Task} = {}
-  for _, one in ipairs(Served.here()) do
+  for _, one in ipairs(Served.ALL) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
       if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
-      -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
-      while one.at == Dumps.AT and not Shown.zoned do
-        if Clock.sleep(Clock.ms(20)) == nil then return end
-      end
-      Served.keep(one, Shown.zone.name, function(why: string, rest: integer)
+      Served.keep(one, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)
     end)
   end
+  serving[#serving + 1] = Poll.spawn(function()
+    -- A first page shows before it makes the snapshot of the day.
+    if Clock.sleep(Clock.seconds(2)) ~= nil then Dumps.daily() end
+  end)
   serving[#serving + 1] = Poll.spawn(function() Sheet.ALL:follow() end)
   Poll.spawn(function()
     -- Write the documentation when the start of the page is over, or at once if one of them shows it.

@@ -114,7 +114,7 @@ local function lay(to: string)
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   assert(Fs.mkdirs(to .. "/lock"))
-  copy("mac/lock.tl", to .. "/lock/lock.tl")
+  copy("static/lock.tl", to .. "/lock/lock.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
   copy(MACHINE .. "/compiled", to .. "/boot/compiled")
 end
