@@ -133,8 +133,9 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
-let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
-expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
+page.ask("home.md", "ls ~/.cache/cosmic/standalone 2> /dev/null; echo no more")
+until("the app has all programs of a start compiled", page.text("+ls") ?? "") { page.text("+ls") == "no more\n" || page.text("+ls") == "no more" }
+page.press("Del", in: "+ls"); until("the window of the list closes") { page.tag("+ls") == nil }; page.clear("home.md")
 picture("1-start")
 // The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
 page.ask("home.md", "cp -r /use/original/*.tl /use/original/themes ~"); settle(1); page.clear("home.md"); settle()

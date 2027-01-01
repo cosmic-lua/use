@@ -2,7 +2,7 @@ import Foundation
 
 /// The places on this computer that the app uses beside the machine.
 public struct Places: Sendable {
-  /// The folder with the disk of the machine, its cache and its builds.
+  /// The folder with the disk of the machine, and the keys.
   public var disk: URL
   /// The folder that the programs see as `/`.
   public var root: URL
@@ -48,7 +48,7 @@ public struct Carry {
   public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
   /// Prepares the program that changes the person's keys (`Factotum`).
   public let keys: () throws -> Carrier
-  /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
+  /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
   public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, keys: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
     self.machine = machine; self.keys = keys; self.lock = lock

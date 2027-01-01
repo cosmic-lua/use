@@ -35,7 +35,7 @@ The folder [/n/dump](/n/dump/) has all your files as they were at the start of e
 cp /n/dump/2026/1231/machine/practice/plan.md ~/practice/plan.md
 ```
 
-So a file that you delete or change is still there. To delete it for good, also remove the days that have it: `rm -r /n/dump/2026/1231`. Their space is then free for new files. Only the history of the clipboard is never there.
+So a file that you delete or change is still there. To delete it for good, also remove the days that have it: `rm -r /n/dump/2026/1231`. Their space is then free for new files. Only the files in `~/.cache`, such as the history of the clipboard, are never there.
 
 ## run lines from a text
 

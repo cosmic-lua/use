@@ -137,7 +137,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -321,6 +321,7 @@ local function back(): boolean
       trail[math.tointeger(tonumber(n)) or 0] = Json.object_of(one) or {}
     end
   end
+  going.recently = Json.string_of(kept["active"]) or ""
   local ok = Files.lay(Json.string_of(kept["layout"]) or "")
   if ok == nil then
     for id in pairs(parts) do
@@ -450,6 +451,7 @@ Poll.run(function()
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
+  Files.told_active()
   Model.tell({ kind = "ready" })
   for _, part in ipairs(Commands.ordered()) do
     -- A press can have started it already.
@@ -468,15 +470,15 @@ Poll.run(function()
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
       if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
-      -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
-      while one.at == Dumps.AT and not Shown.zoned do
-        if Clock.sleep(Clock.ms(20)) == nil then return end
-      end
-      Served.keep(one, Shown.zone.name, function(why: string, rest: integer)
+      Served.keep(one, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)
     end)
   end
+  serving[#serving + 1] = Poll.spawn(function()
+    -- A first page shows before it makes the snapshot of the day.
+    if Clock.sleep(Clock.seconds(2)) ~= nil then Dumps.daily() end
+  end)
   serving[#serving + 1] = Poll.spawn(function() Sheet.ALL:follow() end)
   Poll.spawn(function()
     -- Write the documentation when the start of the page is over, or at once if one of them shows it.

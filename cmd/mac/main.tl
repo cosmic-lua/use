@@ -114,7 +114,7 @@ local function lay(to: string)
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   assert(Fs.mkdirs(to .. "/lock"))
-  copy("mac/lock.tl", to .. "/lock/lock.tl")
+  copy("static/lock.tl", to .. "/lock/lock.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
   copy(MACHINE .. "/compiled", to .. "/boot/compiled")
 end
@@ -262,11 +262,11 @@ local function sandbox()
   run({ "/usr/bin/open", app }, 1)
   -- The machine keeps this file from its first start on.
   local until_ns = Clock.monotonic_ns() + Clock.seconds(60)
-  while Fs.stat(its .. "/Application Support/use/carried") == nil do
+  while Fs.stat(its .. "/Application Support/use/machine.db") == nil do
     assert(Clock.monotonic_ns() < until_ns, "the machine did not start in the sandbox")
     assert(Clock.sleep(Clock.ms(200)))
   end
-  -- The first start copies the files to the disk.
+  -- The first start makes the home folder.
   assert(Clock.sleep(Clock.seconds(8)))
   paste()
   quit()
