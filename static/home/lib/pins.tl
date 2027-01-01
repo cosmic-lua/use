@@ -57,6 +57,8 @@ local record Pins
     said: {Said}
     --- The path of the text as it was at that time (lib/dumps.tl), if its disk keeps the earlier texts.
     dump?: string
+    --- The words that the mark suggests for those that it is on. With "", it suggests to delete them.
+    edit?: string
   end
   --- What makes a mark. `text` is the first text of its conversation.
   record New
@@ -66,6 +68,7 @@ local record Pins
     on: Quote.Point
     shapes?: {Shape}
     text?: string
+    edit?: string
   end
   --- The folder of the files.
   AT: string

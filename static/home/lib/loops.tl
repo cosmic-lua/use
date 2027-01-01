@@ -89,7 +89,7 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     return if ok == nil then bad(why) else good("") end
   end,
   comment = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local ok, why = Comments.add(word(input, "name"), context.cwd, word(input, "on"), word(input, "words"), author())
+    local ok, why = Comments.add(word(input, "name"), context.cwd, word(input, "on"), word(input, "words"), author(), Json.string_of(input["edit"]))
     return if ok == nil then bad(why) else good("") end
   end,
   say = function(input: Tools.Object, _: Tools.Context): Tools.Result

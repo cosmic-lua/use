@@ -18,6 +18,8 @@ This works in the source of a text too. If nothing is selected, Cmd+Option+M ope
 
 To ask an agent, name it: `+Claude is this still true?` sends the comment to the agent in the window `+Claude`, and its answer comes to the window of the comment. Without such a name, a comment is only a note.
 
+A comment can suggest an edit, for example one from an agent. Its window shows the words that should stand there instead. `Apply` in its tag changes the text and closes the comment, and `Undo` in the window of the text takes the change back. If you have changed the words since, `Apply` does nothing and says so.
+
 A comment shows how long ago its last text was written. Point at that time, or click it, to see the time in full.
 
 The app for the iPhone does not show the gray lines yet. It marks the words.
@@ -31,7 +33,7 @@ Type `Comments` after the bar of any tag. The window `+Comments` lists the open 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.
 
-A script can use the same program. `Comments list practice/` prints the comments. `Comments add plan.md snacks "which ones?"` makes one, and `Comments answer plan.md#k3x9a7bq "apples"` and `Comments close plan.md#k3x9a7bq` answer it and close it.
+A script can use the same program. `Comments list practice/` prints the comments. `Comments add plan.md snacks "which ones?"` makes one, `Comments suggest plan.md snacks "apples and nuts"` suggests other words, and `Comments answer plan.md#k3x9a7bq "apples"` and `Comments close plan.md#k3x9a7bq` answer it and close it.
 
 Comments become useful when an agent works on them. This demo shows it with an agent that has fixed answers:
 

@@ -241,9 +241,10 @@ function Window.answer(id: string, words: string, closed?: boolean)
   local _ = Host.use("answer", if closed ~= nil then { id = id, words = words, closed = closed } else { id = id, words = words } end)
 end
 
---- Makes a comment with `words` on the exact words `on` of the text `name`.
-function Window.comment(name: string, on: string, words: string)
-  local _ = Host.use("comment", { name = name, on = on, words = words })
+--- Makes a comment with `words` on the exact words `on` of the text `name`. With `edit`, it suggests these words instead, and the person can apply them
+--- with one click. With "", it suggests to delete the others.
+function Window.comment(name: string, on: string, words: string, edit?: string)
+  local _ = Host.use("comment", if edit ~= nil then { name = name, on = on, words = words, edit = edit } else { name = name, on = on, words = words } end)
 end
 
 --- Sends a message to another agent, or to any program that reads its window, and does not wait. An answer comes later, as a message of the other one.
