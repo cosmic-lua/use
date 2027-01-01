@@ -87,7 +87,7 @@ end
 --- Runs `command` to its end. A reload of the page ends a program that computes and does not wait, so this starts the
 --- program again after each of a few reloads.
 local function run(command: {string}, folder?: string): (Child.Result) | (nil, Failure)
-  local options: Child.Options = { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture", capture_limit = 64 << 20 }
+  local options: Child.Options = { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture", process_group = false, capture_limit = 64 << 20 }
   local tries = 0
   while true do
     tries = tries + 1
