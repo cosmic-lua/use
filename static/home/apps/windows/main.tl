@@ -468,6 +468,10 @@ Poll.run(function()
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   -- Whether one of its files can have changed since it read them.
   local unread = true
+  local function changed()
+    unread = true
+    going.stir()
+  end
   local following = Poll.spawn(function()
     local files: mut {string} = {}
     for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
@@ -478,11 +482,11 @@ Poll.run(function()
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
     end
-    Own.follow(files, function()
-      unread = true
-      going.stir()
-    end)
+    Own.follow(files, changed)
   end)
+  -- The files of rules that plumbing.tl takes in.
+  local rules: Plumb.Read? = nil
+  local taken, taking = "", Poll.spawn(function() end)
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -535,8 +539,23 @@ Poll.run(function()
         going.keys()
         told_faults(found.faults)
       end
-      local rules = anew("plumbing.tl")
-      if rules ~= nil then told_faults(Plumb.read(rules).faults) end
+      local now = if reads then Plumb.again(rules) else rules end
+      if now ~= nil and now ~= rules then
+        rules = now
+        told_faults(now.faults)
+        local files: mut {string} = {}
+        for path in pairs(now.texts) do
+          files[#files + 1] = path
+        end
+        table.sort(files)
+        if table.concat(files, "\n") ~= taken then
+          taken = table.concat(files, "\n")
+          taking:cancel()
+          taking = Poll.spawn(function()
+            if #files > 0 then Own.follow(files, changed) end
+          end)
+        end
+      end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
@@ -617,6 +636,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  taking:cancel()
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

@@ -281,6 +281,11 @@ function Docs.holds(name: string): boolean
   return String.starts_with(name, Docs.ROOT .. "/")
 end
 
+--- Returns true if all pages are there as files.
+function Docs.written(): boolean
+  return Fs.stat(NAMES) ~= nil
+end
+
 --- Whether the files are written, or are being written.
 local state = ""
 
@@ -290,7 +295,7 @@ function Docs.ready(): (true) | (nil, Failure)
     local ok, why = Clock.sleep(Clock.ms(20))
     if ok == nil then return nil, why end
   end
-  if state == "done" or Fs.stat(NAMES) ~= nil then return true end
+  if state == "done" or Docs.written() then return true end
   state = "started"
   local program = Own.app("Docs")
   local result, why = run({ assert(Proc.executable()), program, "--lay" }, Own.CAME)

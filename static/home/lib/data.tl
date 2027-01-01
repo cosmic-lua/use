@@ -75,9 +75,9 @@ end
 
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
---- Reads `content`, the text of the file. If `names` is true, a value can be a name that `local NAME = require("MODULE")` gives, and is the name of that
---- module here.
-function Data.read(content: string, names?: boolean): Data.Read
+--- Reads `content`, the text of the file. With `names`, a value of a field of that name can be a name that `local NAME = require("MODULE")`
+--- gives, and is the name of that module here.
+function Data.read(content: string, names?: string): Data.Read
   -- Teal takes each kind of line end for the same.
   local text = content:gsub("\r\n?", "\n")
   local at = 1
@@ -204,7 +204,7 @@ function Data.read(content: string, names?: boolean): Data.Read
     end
     local word = text:match("^%-?[%w_.]+[eEpP][+-]%d+", at) or text:match("^%-?[%w_.]+", at) or text:match(utf8.charpattern, at) or ""
     local number = if word:find("^%-?%.?%d") ~= nil then tonumber(word) else nil end
-    if names == true and modules[word] ~= nil then
+    if names ~= nil and path:match("[^.]*$") == names and modules[word] ~= nil then
       at = at + #word
       return modules[word]
     end
@@ -262,7 +262,7 @@ function Data.read(content: string, names?: boolean): Data.Read
 end
 
 --- Reads the file `name` with the content `text`, and checks that it holds what `spec` says. `names` is that of [`Data.read`].
-function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>, names?: boolean): Data.File
+function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>, names?: string): Data.File
   local read = Data.read(text, names)
   local value = read.value
   if value == nil then

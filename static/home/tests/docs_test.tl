@@ -26,6 +26,16 @@ local function test_docs_finds_opens_and_links_pages()
     local out = desk:over("try/+cosmic").body
     assert(out:find("v1.2.3", 1, true) ~= nil and out:find("exit ", 1, true) == nil, out)
     assert(desk:file("try/string-trim.tl") ~= nil, desk:picture())
+    -- In a page of the documentation, a word that names no page opens nothing.
+    local page = docs .. "/cosmic.clock.md"
+    desk:select(page, "")
+    desk:ctl(page, "look " .. tostring(desk:place(page, "Clock.sleep")))
+    desk:wait("the place of Clock.sleep", function(): true?
+      return if desk:held(page):find("^#+ .*Clock%.sleep") ~= nil then true else nil end
+    end)
+    for _, name in ipairs({ "Clock.sleep", "cosmic.clock" }) do
+      assert(desk:has(docs .. "/" .. name) == nil and desk:has("+Errors") == nil, desk:picture())
+    end
   end, { docs = true })
 end
 

@@ -113,7 +113,7 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
     -- A name of a missing file is no address in another file.
     desk:line("home.md", "plumb proj/plan.md-3-old")
-    desk:text("+plumb", "proj/plan.md-3-old: there is no such file")
+    desk:text("+plumb", "fits: proj/plan.md-3-old")
   end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n", ["proj/plan.md-2-z.md"] = "one\nz map\n" } })
 end
 
@@ -188,13 +188,12 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     opens("https://a.example/g", "https://a.example/g")
     opens("https://a.example/h", "https://a.example/h")
     -- Without a click, the whole text counts.
-    desk:line("home.md", "plumb \"https://a.example/it's\"")
+    desk:line("home.md", "plumb \"https://a.example/it's\"; plumb xBUG-15")
     desk:heard("browse", function(said): boolean return said.text == "https://a.example/it's" end)
     -- A part of a name is no number of a pull request.
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#291", 1, true)) + 1))
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#333", 1, true)) + 1))
-    desk:line("home.md", "plumb xBUG-15")
-    desk:text("+plumb", "xBUG-15: there is no such file")
+    desk:text("+plumb", "fits: xBUG-15")
   end, { files = { ["a.txt"] = body, ["plumbing.tl"] = (assert(Fs.read("plumbing.tl")):gsub("local plumbing: {Plumb.Rule} = {\n", function(all: string): string
     return all .. '  { match = "BUG-([0-9]+)", to = "web", data = "https://bugs.example.com/%1" },\n  { match = "([a-z]+)\\\\(([1-8])\\\\)", to = "web", data = "https://man.example.com/%2/%1" },\n'
   end)) } })
@@ -202,7 +201,7 @@ end
 
 --- A click opens a file or a page of the documentation that stands in code or in a link.
 local function test_a_click_finds_a_file_in_code()
-  local body = 'run(open("proj/a.md:2")); [b](b.md), c=proj/c.md; f(..)'
+  local body = 'run(open("proj/a.md:2")); [b](b.md), c=proj/c.md; f(..) ' .. ("long"):rep(500)
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.txt")
     desk:window("a.txt")
@@ -213,6 +212,8 @@ local function test_a_click_finds_a_file_in_code()
     desk:selected("proj/a.md", "two")
     -- Two dots in code are no folder.
     desk:ctl("a.txt", "look " .. tostring((assert(body:find("..)", 1, true)))))
+    -- The error of a long text is cut, and a click on it still shows nothing.
+    desk:ctl("a.txt", "look " .. tostring((assert(body:find("long", 1, true)))))
     desk:line("home.md", "plumb d.md")
     desk:window("d.md")
     assert(desk:has("/") == nil and desk:has("../") == nil and desk:has("..") == nil, desk:picture())
@@ -297,7 +298,7 @@ local function test_the_plumber_as_files()
     desk:text("+Errors", "my f.txt: a window cannot show this file")
     prints("echo one > top.md; plumb top.md", "")
     desk:window("top.md")
-    prints("cd proj; plumb top.md; echo $?", "top.md: there is no such file")
+    prints("cd proj; plumb top.md; echo $?", "fits: top.md")
     prints("cd proj; plumb top.md; echo $?", "1\n")
     desk:line("home.md", "plumb /mnt/acme/index")
     desk:window("/mnt/acme/index")
@@ -315,12 +316,25 @@ local function test_a_rule_starts_a_program()
     assert(seen:find("words: " .. desk.home .. "/pic.png", 1, true) ~= nil and count >= 2 and desk:has("+Seer2") == nil, seen)
     desk:text("+Say", "(it's; echo no > made)")
     assert(desk:file("made") == nil)
+    -- The program that ended is started again for the next text.
+    desk:line("home.md", "plumb one.txt")
+    desk:text("+Once", "one.txt")
+    desk:line("home.md", "sleep 0.3; plumb two.txt")
+    desk:text("+Once", "two.txt")
   end, { files = {
-    ["pic.png"] = "a", ["pic2.png"] = "b",
+    ["one.txt"] = "1", ["two.txt"] = "2", ["pic.png"] = "a", ["pic2.png"] = "b",
     ["plumbing.tl"] = [[local p: T = {
       { match = ".*\\.png(:[0-9]+)?", is = "file", to = "see", start = { "Seer", "%file" } },
+      { match = ".*\\.txt", is = "file", to = "once", start = { "Once" } },
       { match = "say-(.*)", start = { "Say", "(%1)" } },
     } return p]],
+    ["apps/Once/main.tl"] = [[
+local Stream = require("cosmic.stream")
+for line in Stream.lines(assert(Stream.open("/mnt/plumb/once"))):each() do
+  print(line)
+  break
+end
+]],
     ["apps/Say/main.tl"] = "print(arg[1])\n",
     ["apps/Seer/main.tl"] = [[
 local Stream = require("cosmic.stream")
@@ -349,10 +363,19 @@ local function test_rules_by_window_and_folder()
     opens("b.md", "sed -i s/other/new/ work.tl; plumb x-4", "https://a.example/new/4")
     desk:line("home.md", "echo 'local w = require(\"plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules")
     desk:text("+echo", "1.rules: plumbing.tl takes in itself")
-    desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"#14\"}\\n' > /mnt/plumb/send")
+    desk:line("home.md", "echo 'local w = require(\"work\") local p: T = { { rules = w, to = \"web\" } } return p' > /mnt/plumb/rules")
+    desk:text("+echo", "1.to: a rule with `rules` can have no other field")
+    desk:line("home.md", "echo 'local w = require(\"work\") local p: T = { { match = w, to = \"web\" } } return p' > /mnt/plumb/rules")
+    desk:text("+echo", "`w` is no value")
+    -- A line that goes nowhere stops no other line.
+    desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}\\n' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do
       desk:heard("browse", function(said): boolean return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n end)
     end
+    desk:text("+printf", "fits: no-file")
+    -- The windows tell an error in a file that is taken in.
+    desk:line("b.md", "echo 'local x = = 1' > work.tl")
+    desk:text("+Errors", "work.tl:1")
   end, { files = { ["proj/a.log"] = "one\n", ["b.md"] = "two\n",
     ["plumbing.tl"] = [[local work = require("work")
 local usual = require("use.plumbing")
