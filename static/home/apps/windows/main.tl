@@ -137,7 +137,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops, rows = going.view.own }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -211,6 +211,10 @@ local function back(): boolean
     view.width, view.least, view.single = Json.number_of(kept["width"]) or 0, Json.number_of(kept["least"]) or view.least, kept["single"] == true
     for column, id in pairs(Json.object_of(kept["tops"]) or {}) do
       view.tops[column] = Json.string_of(id) or ""
+    end
+    for column, n in pairs(Json.object_of(kept["rows"]) or {}) do
+      local rows = Json.integer_of(n)
+      if rows ~= nil and rows > 0 then view.own[column] = rows end
     end
   end
   -- The page needs these before the first columns.
@@ -611,6 +615,7 @@ Poll.run(function()
       if rows ~= going.view.rows then
         going.view.rows = rows
         for _, column in ipairs(columns) do
+          if going.view.own[column.id] ~= nil then continue end
           -- The window where the person was last stays in view.
           local last = going.last_in(column)
           going.view.given[column.id] = nil

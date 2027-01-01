@@ -359,10 +359,10 @@ local function test_the_words_for_windows_in_view()
     desk:line("home.md", "New a.txt")
     local home, new = desk:window("home.md").id, desk:window("a.txt").id
     -- How many windows each column shows, also after a reload.
-    desk:line("home.md", "Show 1 Window")
+    desk:line("page", "Show 1 Window")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
-    desk:line("home.md", "Show 3 Columns")
-    assert(desk:shown() == "home.md", desk:shown())
+    desk:line("page", "Show 3 Columns")
+    assert(desk:shown() == "a.txt", desk:shown())
     -- `Window a` goes to the first window of the column.
     assert(desk.focused == new, desk:picture())
     desk:line("a.txt", "Window a")
