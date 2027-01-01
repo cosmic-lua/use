@@ -5,7 +5,7 @@ import Foundation
 public struct Changes {
   private var state: UInt64
   /// The blocks that the text has after the changes so far.
-  private var all: [Message.Block] = []
+  private var all: [Message.Block] = [], forms = 0
   private init(_ seed: Int) { state = UInt64(seed) }
 
   /// Makes `steps` changes for each of `seeds`, from an empty text on. `take` draws a change, `has` gives what shows then, and `wants` gives what shows if the
@@ -38,18 +38,21 @@ public struct Changes {
     case 6: "<pre><code>\(words())\n</code></pre>"
     case 7: "<details>\n<summary>\(words())</summary>\n<p>\(words())</p>\n</details>"
     case 8: "<table>\n<thead>\n<tr><th>\(words())</th><th>\(words())</th></tr>\n</thead>\n<tbody>\n<tr><td>\(words())</td><td>\(words())</td></tr>\n</tbody>\n</table>"
-    default: "<form class=\"block\" data-block=\"1\"><p><input type=\"text\" name=\"a\" value=\"\(below(3))\" data-from=\"1\"> \(words())</p></form>"
+    default: form()
     }
   }
+  /// Each form of a text has a number of its own.
+  private mutating func form() -> String { forms += 1; return "<form class=\"block\" data-block=\"\(forms)\"><p><input type=\"text\" data-name=\"a\" value=\"\(below(3))\" data-from=\"1\"> \(words())</p></form>" }
   /// Gives all words of `html` one place in the source, behind a sign.
   private static func placed(_ html: String) -> Message.Block {
     let long = tree(html).reduce(0) { $0 + $1.words.utf16.count }; return Message.Block(html: html, places: [0, 1, long, 0], size: long + 2)
   }
   private mutating func next() -> Message {
     let from = below(all.count + 1), how = below(5); var gone = min(below(3), all.count - from), coming = (0..<below(all.count > 12 ? 2 : 4)).map { _ in Self.placed(block()) }
-    // A paragraph that grows, and blocks that come as they were.
+    // A paragraph that grows, a form with another value, and blocks that come as they were.
     if how == 0, from < all.count, all[from].html.hasSuffix("</p>") { gone = 1; coming.insert(Self.placed("\(all[from].html.dropLast(4)) \(words())</p>"), at: 0) }
-    if how == 1 { coming = all[from..<min(from + below(2), all.count)] + coming + all[max(from, from + gone - 1)..<(from + gone)] }
+    if how == 0, from < all.count, all[from].html.hasPrefix("<form") { gone = 1; coming = [Self.placed(all[from].html.replacing(/value="\d"/, with: "value=\"\(below(3))\""))] }
+    if how == 1 { coming = (all[from..<min(from + below(2), all.count)] + coming + all[max(from, from + gone - 1)..<(from + gone)]).filter { !$0.html.hasPrefix("<form") } }
     all.replaceSubrange(from..<(from + gone), with: coming)
     return Message(ahead: below(3), blocks: coming, from: from + 1, gone: gone, kind: .html)
   }
