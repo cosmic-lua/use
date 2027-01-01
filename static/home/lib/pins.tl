@@ -55,6 +55,8 @@ local record Pins
     shapes: {Shape}
     --- The conversation.
     said: {Said}
+    --- The path of the text as it was at that time (lib/dumps.tl), if its disk keeps the earlier texts.
+    dump?: string
   end
   --- What makes a mark. `text` is the first text of its conversation.
   record New
@@ -160,6 +162,13 @@ function Pins.draw(id: string, on: Quote.Point, shapes: {Pins.Shape}): (true) | 
   local data, wrong = Json.encode_any({ on = on, shapes = Json.array(shapes) })
   if data == nil then return nil, wrong end
   return put(id .. "/mark", data)
+end
+
+--- Returns the address of the text of `mark` as it was when the mark was made or drawn, or nil if it was not kept.
+function Pins.old(mark: Pins.Mark): string?
+  local dump = mark.dump
+  if dump == nil then return nil end
+  return dump .. (if mark.on.line ~= nil then ":" .. tostring(mark.on.line) else "" end)
 end
 
 --- Adds `text` to the conversation of the mark `id`, and opens the mark. Without `by`, the person says it.

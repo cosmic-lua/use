@@ -666,7 +666,7 @@ end
 
 --- Keeps the time in the tag of a window right while its program works.
 local function clocked(window: Part)
-  local now = State.first(window.records or {})
+  local now = window.report
   local since = if now ~= nil then now.since else nil end
   if since == nil then return end
   -- A task can sleep for an hour, so each work gets its own.
@@ -676,7 +676,7 @@ local function clocked(window: Part)
   Poll.spawn(function()
     local woke = false
     while parts[window.id] == window do
-      local first = State.first(window.records or {})
+      local first = window.report
       if first == nil or first.since ~= since then break end
       if woke then Model.told_status(window) end
       woke = true
@@ -688,24 +688,17 @@ local function clocked(window: Part)
 end
 
 going.stated = function(window: Part)
-  local first = State.first(window.records or {})
+  local first = window.report
   Model.told_status(window)
   clocked(window)
   going.log(window, "state")
   Start.happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
 end
 
-going.reported = function(window: Part, reports: {string})
-  local records: State.Records = window.records or {}
-  local moved = false
-  for _, report in ipairs(reports) do
-    moved = State.apply(records, report) or moved
-  end
-  if not moved then return end
-  window.records = records
-  local first = State.first(records)
+going.reported = function(window: Part, report: State.Report)
+  window.report = report
   -- A program that waits for the person needs a place on the page.
-  if first ~= nil and first.state == "blocked" then Layout.appear(window) end
+  if report.state == "blocked" then Layout.appear(window) end
   going.stated(window)
 end
 
@@ -827,11 +820,10 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   going.children[handle.pid] = true
   window.running, window.rendered, window.begins = handle, false, true
-  if window.records ~= nil then
-    window.records = nil
+  if window.report ~= nil then
+    window.report = nil
     Model.told_status(window)
   end
-  window.rest = nil
   Model.stated(window)
   Layout.listed()
   going.log(window, "state")
@@ -863,16 +855,11 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
         Speed.took("output", line, started, false)
       end
       if parts[window.id] ~= nil and window.running == handle then
-        local parsed = State.read(window.rest or "", data)
-        window.rest = parsed.rest
-        if parsed.text ~= "" then
-          if first then rename() end
-          first = false
-          if window.away ~= true or window.quiet == true then Layout.appear(window) end
-          Model.add_output(window, parsed.text)
-          going.leads(window)
-        end
-        going.reported(window, parsed.reports)
+        if first then rename() end
+        first = false
+        if window.away ~= true or window.quiet == true then Layout.appear(window) end
+        Model.add_output(window, data)
+        going.leads(window)
       end
     end
     local result = handle:wait()
@@ -885,16 +872,11 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     Model.console_ends(window)
     if parts[window.id] == nil then return end
     if window.old == true then Model.set_body(window, "") end
-    -- The start of a report that did not come is output.
-    if #(window.rest or "") > 0 and #window.rest! < 7 then
-      Layout.appear(window)
-      Model.add_output(window, window.rest!)
-    end
-    if window.records ~= nil then State.ended(window.records!) end
+    local reported = window.report ~= nil
     -- A result stays until the person has seen it, so its window stays too.
-    local left = #(window.records or {}) > 0
-    if left then Layout.appear(window) end
-    if window.status ~= nil or window.records ~= nil then
+    local left = State.is_result(window.report)
+    if left then Layout.appear(window) else window.report = nil end
+    if window.status ~= nil or reported then
       window.status = nil
       Model.told_status(window)
     end
