@@ -154,6 +154,8 @@ final class Test: XCTestCase {
       let one = letters.element(boundBy: letters.count - 1), name = one.identifier; one.tap()
       XCTAssert(app.buttons[name].waitForNonExistence(timeout: 5), "the window did not come into view"); picture("27 letter")
       app.buttons.matching(identifier: "handle").allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); picture("28 most")
+      // A picture of a window that is not in view.
+      runs("cp /mnt/acme/$(grep time.md /mnt/acme/index | head -n 1 | cut -d '\"' -f 4)/window ~/away.png", "~/away.png"); sleep(2); picture("29 window out of view"); waits(app.otherElements["window away.png"])
     }
     print(app.debugDescription)
   }
