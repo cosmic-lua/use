@@ -257,6 +257,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .snarf: write("page/snarf", Snarf.answer(it))
+    // This app does not have the word `Screen`, so the program does not ask.
+    case .screen: break
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)

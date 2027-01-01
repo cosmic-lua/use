@@ -54,6 +54,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`. `waits`, `works`, `done`, `failed` or `idle` as the first word is the [state of the program](#report-a-state).
 - `values` has the values of its forms, as JSON.
+- `window` is a [picture of the window](#pictures), as PNG.
 - `marks` marks the texts that you write to it, with an empty line between them. Comments and drawings are in [/mnt/marks](/mnt/marks/README).
 
 ## a program that reads what you type
@@ -88,6 +89,18 @@ echo done Image pushed > /mnt/acme/$winid/status
 `waits` means that the program needs you. To show steps in the window of a script, run `todo '[x] Build' '[~] Push' '[ ] Test'`. The next `todo` replaces the list.
 
 In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They write to `status`.
+
+## pictures
+
+To see what a person sees, such as colors and sizes, read a picture. Each read makes a new one, as PNG with one pixel for each point of the page. The names are those of Plan 9:
+
+```sh
+cp /dev/screen page.png            # the whole page
+cp /dev/window mine.png            # the window of this program
+cp /mnt/acme/k3f9a2xq/window it.png
+```
+
+A window that is not in view gets the height of its column. The cursor, the mouse and the scrollbars are not in a picture. The apps for the Mac and the iPhone cannot make pictures yet.
 
 ## send a text to another window
 
@@ -233,6 +246,8 @@ local record Acme
     --- Takes a report of the program (lib/state.tl), or shows another text at the right of the tag.
     status: function(id: string, text: string): (true) | (nil, Failure)
     values: function(id: string): (string) | (nil, Failure)
+    --- Returns a picture of the window, as PNG.
+    picture: function(id: string): (string) | (nil, Failure)
     --- Returns the events of a window from now on.
     follow: function(id: string): Acme.Events
     --- Does what an event would do without a program that follows them.
@@ -255,7 +270,7 @@ local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "window", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
@@ -825,6 +840,10 @@ local class Files
       return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
         return page.values(id)
       end) }
+    elseif name == "window" then
+      return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
+        return page.picture(id)
+      end) }
     elseif name == "outpoint" then
       return {
         read = reads(function(window: Acme.Window): string
@@ -1107,7 +1126,7 @@ end
 function Acme.waits(path: string): boolean
   if not String.starts_with(path, Acme.AT .. "/") then return false end
   local last = path:match("[^/]*$")
-  return last == "cons" or last == "event"
+  return last == "cons" or last == "event" or last == "window"
 end
 
 --- Serves the windows at [`Acme.AT`]. The programs that start after this see them.

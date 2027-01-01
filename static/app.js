@@ -5,6 +5,7 @@
 import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
+import {picture as photo} from './screen.js';
 import {clipboard, copied} from './snarf.js';
 import './times.js';
 
@@ -2337,6 +2338,11 @@ const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
+  screen({n, id}) {
+    const say = answer => write('page/screen', JSON.stringify({n, ...answer})), one = parts.get(id);
+    if (id && !one?.element.isConnected) say({error: 'this window is not on the page: a window opens with its first output'});
+    else photo(one?.element).then(data => say({data}), error => say({error: error.message}));
+  },
   restart() { goes_on = false; location.reload(); },
   // The page saves this machine as it closes.
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },

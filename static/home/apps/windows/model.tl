@@ -26,6 +26,7 @@ local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local type Pictures = require("lib.pictures")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
@@ -377,6 +378,8 @@ local record Going
   mut info?: string
   --- The clipboard as files.
   mut snarf?: Snarf.Served
+  --- The pictures of the page and of the windows.
+  mut pictures?: Pictures.Served
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.

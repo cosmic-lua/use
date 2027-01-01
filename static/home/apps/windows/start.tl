@@ -18,6 +18,7 @@ local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Sheet = require("lib.sheet")
+local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
@@ -98,7 +99,7 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
   if there.is_dir then return Folder.text(path .. "/", order) end
-  if Acme.waits(path) or Snarf.waits(path) then
+  if Acme.waits(path) or Snarf.waits(path) or Pictures.waits(path) then
     return nil, Failure.new(name .. ": a window cannot show this file. Read it with a command, such as cat")
   end
   local data, unread = Fs.read(path)

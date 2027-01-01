@@ -11,6 +11,7 @@ Window.replace(name, old, new): integer -- every place with the exact text old
 Window.write(name, text) -- the whole text of a file
 Window.show(address) -- shows a place to the person
 Window.selected(name): string -- what the person means by "this" or "here"
+Window.picture(name?) -- shows you how it looks, or the whole page without a name
 Window.list() -- return it: id, name, place, state, says, changed, runs, ran of each
 Window.save(name) -- only if the person asks
 Window.close(name) -- without saving
