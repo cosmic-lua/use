@@ -3,10 +3,11 @@
 local Chart = require("views.chart")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Host = require("lib.host")
 local Parts = require("lib.parts")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local FORM <const> = "# Run\n\n```form\ntask: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: [ ]\n```\n\n```meter\ntests 3/4\n```\n\n```chart\na 1\nb 3\n```\n\n```text\nplain\n```\n\n[Go](<!echo \"$task/$model/$keep\">)\n"
 
@@ -21,7 +22,7 @@ end
 
 local function test_a_form_keeps_its_values_in_the_text()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     local f = desk:drawn("f.md", "<input")
     desk:drawn("f.md", "<progress")
     desk:drawn("f.md", 'class="bar"')
@@ -77,7 +78,7 @@ end
 
 local function test_a_chart_shows_the_time_of_the_person()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.md")
+    desk:line("home.md", "plumb c.md")
     desk:drawn("c.md", "2026-12-28 20:00")
     desk:write("page/room", '{"width":1000,"zone":"America/Los_Angeles","parts":[]}')
     desk:drawn("c.md", "2026-12-28 12:00")
@@ -86,7 +87,7 @@ end
 
 local function test_quick_changes_in_a_form_all_find_their_places()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     -- The view needs more time than the person, so the page still has the places of the first text.
     fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more words", "task")
@@ -100,7 +101,7 @@ end
 
 local function test_a_quick_change_of_an_empty_field_finds_its_place()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     fill(desk, "f.md", 1, 7, "a", "abcdef", "task")
     fill(desk, "f.md", 1, #"task: a\nnote: " + 1, "", "x", "note")
@@ -110,7 +111,7 @@ end
 
 local function test_quick_changes_find_the_nearest_of_two_steps_with_one_name()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     fill(desk, "f.md", 1, 4, "x", "longer", "t")
     fill(desk, "f.md", 1, #"t: x\ns: [ ]\ns: " + 1, "[ ]", "[x]", "s")
@@ -122,11 +123,11 @@ end
 
 local function test_a_change_of_an_empty_field_after_that_of_a_program_changes_no_other_line()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:put("open", "")
     desk:drawn("f.md", "<input")
     assert(Fs.remove(desk.home .. "/open"))
-    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' | win write " .. desk:window("f.md").id .. "/body")
+    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' > " .. desk:at("f.md") .. "/body")
     desk:text("f.md", "new: yes")
     fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
     desk:put("open", "")
@@ -137,7 +138,7 @@ end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb g.md")
+    desk:line("home.md", "plumb g.md")
     local g = desk:drawn("g.md", 'class="fault"')
     desk:drawn("g.md", "<progress")
     assert(g.html:find("views/big.tl", 1, true) ~= nil, g.html)
@@ -148,17 +149,17 @@ end
 
 local function test_the_last_text_of_a_fast_program_shows()
   Desk.run(function(desk)
-    desk:line("home.md", "win run sh fast.sh")
+    desk:starts("sh fast.sh")
     desk:text("+sh", "n 9/9")
     desk:wait("the full meter", function(): true?
       return if desk:window("+sh").html:find('value="1"', 1, true) ~= nil then true else nil end
     end)
-  end, { files = { ["fast.sh"] = "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9; do printf '```meter\\nn %s/9\\n```\\n' $i | win write body; done\n" } })
+  end, { files = { ["fast.sh"] = "echo view > /mnt/acme/$winid/ctl\nfor i in 1 2 3 4 5 6 7 8 9; do printf '```meter\\nn %s/9\\n```\\n' $i > /mnt/acme/$winid/body; done\n" } })
 end
 
 local function test_the_clock_shows_the_time_as_its_form_says()
   Desk.run(function(desk)
-    desk:line("home.md", "win run Clock")
+    desk:starts("Clock")
     desk:wait("the time", function(): true?
       return if desk.page_status:find("%d:%d%d") ~= nil then true else nil end
     end)
@@ -178,19 +179,168 @@ end
 
 local function test_a_text_gets_the_colors_of_its_language()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.tl")
+    desk:line("home.md", "plumb a.tl")
     local id = desk:window("a.tl").id
     local said = desk:heard("colors", function(said): boolean return said.id == id end)
     -- The positions count UTF-16 units, each from the one before.
     local strings, comments = table.concat(said.colors!["string"]!, ","), table.concat(said.colors!["comment"]!, ",")
     assert(strings == "10,7" and comments == "18,11", strings .. " " .. comments)
     local before = #desk.said
-    desk:line("home.md", "win plumb b.txt")
+    desk:line("home.md", "plumb b.txt")
     desk:window("b.txt")
-    desk:line("home.md", "win plumb m.md")
+    desk:line("home.md", "plumb m.md")
     desk:drawn("m.md", '<span class="c-keyword">local</span>')
     for i = before + 1, #desk.said do
       assert(desk.said[i]!.kind ~= "colors", "a text without a language has colors")
     end
   end, { files = { ["a.tl"] = 'local x = "a€😀b" -- é😀 note\n', ["b.txt"] = "local\n", ["m.md"] = "# T\n\n```tl\nlocal a = 1\n```\n" } })
+end
+
+--- The start of a long text shows first. A window that opens at a place gets the whole text before it.
+local function test_the_start_of_a_long_text_comes_first()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb long.md")
+    local id = desk:drawn("long.md", "Paragraph 3000 of").id
+    local sizes: mut {integer} = {}
+    for _, said in ipairs(desk.said) do
+      if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+        sizes[#sizes + 1] = #said.blocks!
+      end
+    end
+    assert(#sizes >= 3 and sizes[1]! < 700, "the first part is not small: " .. tostring(sizes[1]) .. " of " .. tostring(#sizes))
+    local sum = 0
+    for _, size in ipairs(sizes) do
+      sum = sum + size
+    end
+    assert(sum == 3000, "the blocks came more than once: " .. tostring(sum))
+    desk:line("home.md", "plumb other.md:2990")
+    local other = desk:window("other.md").id
+    desk:heard("show", function(said): boolean return said.id == other end)
+    local had = 0
+    for _, said in ipairs(desk.said) do
+      if said.kind == "show" and said.id == other then break end
+      if said.kind == "html" and said.id == other then had = had + #(said.blocks or {}) end
+    end
+    assert(had == 1500, "the page does not have the whole text before it shows the place: " .. tostring(had))
+  end, { files = { ["long.md"] = table.concat(all, "\n\n") .. "\n", ["other.md"] = table.concat(all, "\n\n", 1, 1500) .. "\n" } })
+end
+
+--- Returns the blocks of each message `html` of the window `id` after the first `after` messages.
+local function parts_of(desk: Desk, id: string, after?: integer): {{Host.Block}}
+  local out: mut {{Host.Block}} = {}
+  for i = (after or 0) + 1, #desk.said do
+    local said = desk.said[i]!
+    if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+      out[#out + 1] = said.blocks!
+    end
+  end
+  return out
+end
+
+--- A file that opens at an earlier position, a form after the first part, and a view on the border of the first part.
+local function test_the_rest_of_a_long_text()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  local text = table.concat(all, "\n\n")
+  local start = text:sub(1, 16280):match("^.*\n\n") or ""
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb long.md; cat /mnt/acme/$(grep 'name\":\"long.md' /mnt/acme/index | sed 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/')/values")
+    desk:text("+plumb", "hello")
+    local id = desk:window("long.md").id
+    desk:write(id .. "/where", '{"top":9000}')
+    desk:line("long.md", "Del")
+    desk:line("home.md", "plumb long.md")
+    id = desk:drawn("long.md", 'value="hello"').id
+    assert(#parts_of(desk, id) == 1, "the place is not in the first part")
+    desk:line("home.md", "plumb view.md")
+    id = desk:drawn("view.md", "Paragraph 3000 of").id
+    local seen = 0
+    for _, blocks in ipairs(parts_of(desk, id)) do
+      for _, one in ipairs(blocks) do
+        if one.html:find("ONE", 1, true) ~= nil then
+          seen = seen + 1
+          assert(one.html:find("TWO", 1, true) ~= nil, "the view got a part of its block")
+        end
+      end
+    end
+    assert(seen == 1, tostring(seen))
+  end, { files = {
+    ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n',
+    ["long.md"] = text .. "\n\n```form\ntask: hello\n```\n",
+    ["view.md"] = "```sh\nls\n```\n\n" .. start .. "```big\none\n\n" .. ("x"):rep(200) .. "\n\ntwo\n```\n\n" .. text .. "\n",
+  } })
+end
+
+--- The host keeps the colors of the source while the window shows the rendered text, so they come again only after a change.
+local function test_the_rendered_text_keeps_the_colors()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb g.md")
+    local id = desk:drawn("g.md", "one").id
+    local function colored(of: string, after?: integer)
+      desk:heard("colors", function(said): boolean return said.id == of end, after)
+    end
+    desk:press("g.md", "Edit")
+    colored(id)
+    desk:press("g.md", "View")
+    local before = #desk.said
+    desk:press("g.md", "Edit")
+    -- The colors of a window that opens later come after those of this one.
+    desk:line("home.md", "plumb a.tl")
+    colored(desk:window("a.tl").id)
+    for i = before + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "colors" or desk.said[i]!.id ~= id, "the same colors came again")
+    end
+    before = #desk.said
+    desk:line("home.md", ("echo '# two' > /mnt/acme/%s/body"):format(id))
+    colored(id, before)
+    -- The page moves its colors with a change, so the first text needs them again.
+    before = #desk.said
+    desk:line("home.md", ("echo '# one' > /mnt/acme/%s/body"):format(id))
+    colored(id, before)
+    -- The person cuts the text and puts it back, faster than the program colors it.
+    before = #desk.said
+    desk:write(id .. "/body", "")
+    desk:write(id .. "/body", "# one\n")
+    colored(id, before)
+  end, { files = { ["g.md"] = "# one\n", ["a.tl"] = "local a = 1\n" } })
+end
+
+--- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
+local function test_the_source_keeps_the_rendered_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb g.md")
+    local id = desk:drawn("g.md", "HELLO").id
+    local function sent(from: integer): string
+      local out: mut {string} = {}
+      for i = from, #desk.said do
+        local said = desk.said[i]!
+        if said.kind == "html" and said.id == id then
+          for _, one in ipairs(said.blocks or {}) do
+            out[#out + 1] = one.html
+          end
+        end
+      end
+      return table.concat(out, "|")
+    end
+    desk:press("g.md", "Edit")
+    desk:text("g.md", "```big")
+    local before = #desk.said + 1
+    desk:line("home.md", "printf '```big\\nhello\\n```\\n\\none\\n\\nthree\\n' > " .. desk:at("g.md") .. "/body")
+    desk:press("g.md", "View")
+    desk:drawn("g.md", "three")
+    assert(sent(before) == "<p>three</p>\n", sent(before))
+    desk:press("g.md", "Edit")
+    desk:line("home.md", "plumb h.md")
+    desk:drawn("h.md", "HI")
+    desk:line("home.md", "rm ~/views/big.tl")
+    desk:drawn("h.md", 'class="language-big"')
+    desk:press("g.md", "View")
+    desk:drawn("g.md", 'class="language-big"')
+  end, { files = { ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n', ["g.md"] = "```big\nhello\n```\n\none\n\ntwo\n", ["h.md"] = "```big\nhi\n```\n" } })
 end

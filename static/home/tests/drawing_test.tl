@@ -9,7 +9,7 @@ local Lines = require("lib.lines")
 local Test = require("cosmic.test")
 local Updates = require("lib.updates")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local TEXT <const> = "# Soup\n\nBuy two cups of beans, and more beans.\n\nCook the beans.\n"
 
@@ -280,7 +280,7 @@ local function test_a_file_keeps_each_kind_of_mark()
   local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="m3" data-on="&quot;b&quot; &lt;c>&#10;d" data-on-box="1 2 3 4" x="1.5" y="2" width="30" height="20"/><line data-on="d" data-on-box="1 1 1 1" data-to="e" data-to-box="2 2 2 2" x1="1" y1="2" x2="3" y2="-4"/><text data-on="😀" x="5" y="6">is it &amp; so?</text><path d="M1 2L3 4M5 6" data-on=""/></svg>', body))
   local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
   assert(assert(Json.encode_any(Drawing.sent(marks, body))) == assert(Json.encode_any(Drawing.sent(again, body))))
-  assert(marks[1]!.points![3] == 31.5 and marks[2]!.id == "m4" and marks[3]!.text == "is it & so?")
+  assert(marks[1]!.points![3] == 31.5 and marks[1]!.id == "m3" and marks[2]!.id:find("^%l%w%w%w%w%w%w%w$") ~= nil and marks[3]!.text == "is it & so?")
   -- The page counts in UTF-16 units.
   local sent = Drawing.sent(marks, body)
   assert(sent[2]!.to!.from == 15, tostring(sent[2]!.to!.from))
@@ -296,6 +296,7 @@ local function test_a_file_with_something_else_says_so()
   assert(why('<path id="p" d="M1 1C2 2"/>'):find("can contain only M, L and numbers", 1, true) ~= nil)
   assert(why('<rect x="1" y="a" width="2" height="3"/>'):find("numbers", 1, true) ~= nil)
   assert(why("<text/>"):find("it has no words", 1, true) ~= nil)
+  assert(why("<g><text>why?</text></g>"):find("it needs an id", 1, true) ~= nil and why('<g id="c.1"><text>why?</text></g>'):find("it needs an id", 1, true) ~= nil)
 end
 
 --- Returns the words of a spot in the text of a window.
@@ -331,7 +332,7 @@ end
 
 local function test_the_tag_has_the_tools_while_the_person_draws()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:commands("s.md", "Edit Get Del")
     desk:press("s.md", "Draw")
     desk:commands("s.md", "Edit Get Del Pen Arrow Box Text Erase Done")
@@ -347,24 +348,24 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     desk:press("s.md", "Undo")
     drawn(desk, "s.md", "two cups")
     desk:press("s.md", "Redo")
-    drawn(desk, "s.md", "two cups Cook")
+    local both = drawn(desk, "s.md", "two cups Cook").marks!
     desk:press("s.md", "Erase")
     desk:text("+Errors", "Erase: click a mark first")
-    desk:window("s.md").held = { mark = "m1" }
+    desk:window("s.md").held = { mark = both[1]!.id }
     desk:press("s.md", "Erase")
     drawn(desk, "s.md", "Cook")
     desk:press("s.md", "Done")
     desk:commands("s.md", "Edit Get Del")
     assert(drawn(desk, "s.md", "Cook").tool == nil)
     -- The last mark takes the file with it.
-    desk:ctl("s.md", "erase m2")
+    desk:ctl("s.md", "erase " .. both[2]!.id)
     assert(desk:file("s.md.marks.svg") == nil)
   end, { files = { ["s.md"] = TEXT } })
 end
 
 local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Edit")
     box(desk, "s.md", "two cups")
     desk:type("s.md", "Now:\n" .. TEXT)
@@ -384,7 +385,7 @@ end
 
 local function test_lines_soon_after_each_other_are_one_mark()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Draw")
     local from, text = desk:place("s.md", "two"), "two"
     local words: {Host.Word} = { { from = 0, to = 3, x = 0, y = 0, w = 30, h = 20 } }
@@ -411,9 +412,9 @@ end
 
 local function test_a_program_draws()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
-    desk:line("home.md", "echo '<svg><rect data-on=\"two cups\"/></svg>' | win write s.md/drawing; win cat s.md/drawing")
+    desk:line("home.md", "echo '<svg><rect data-on=\"two cups\"/></svg>' > " .. desk:at("s.md") .. "/drawing; cat " .. desk:at("s.md") .. "/drawing")
     drawn(desk, "s.md", "two cups")
     desk:text("+echo", "Box around “two cups”")
     -- The file works too, and a fault in it does not remove the marks.
@@ -421,8 +422,7 @@ local function test_a_program_draws()
     drawn(desk, "s.md", "Cook")
     desk:put("s.md.marks.svg", "<svg><circle/></svg>")
     desk:text("+Errors", "<circle> is not a mark")
-    drawn(desk, "s.md", "Cook")
-    desk:ctl("s.md", "erase m1")
+    desk:ctl("s.md", "erase " .. drawn(desk, "s.md", "Cook").marks![1]!.id)
     assert(desk.refused ~= nil and desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
     desk:ctl("s.md", "draw")
     desk:press("s.md", "Undo")
@@ -432,7 +432,7 @@ end
 
 local function test_undo_leaves_the_other_marks_on_their_words()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Edit")
     box(desk, "s.md", "beans, and")
     box(desk, "s.md", "Cook")
@@ -446,7 +446,7 @@ end
 
 local function test_an_empty_text_keeps_the_marks_of_its_file()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     drawn(desk, "s.md", "-")
     box(desk, "s.md", "")
     assert(desk:file("s.md.marks.svg")!:find('data-on-was="Cook"', 1, true) ~= nil)
@@ -485,7 +485,7 @@ local function rest() assert(Clock.sleep(Clock.ms(700))) end
 
 local function test_marks_follow_a_change_in_a_form()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Draw")
     box(desk, "s.md", "Soup")
     rest()

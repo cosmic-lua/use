@@ -1,5 +1,5 @@
 --- Shows all windows at once, small: `Map`. A click on one goes to it.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Map")
+Win.word("Map")

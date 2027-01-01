@@ -1,5 +1,5 @@
 --- Sends the text to an agent, and interrupts it: `Now`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Now")
+Win.word("Now")

@@ -61,16 +61,16 @@ function Own.original(name: string): string
   return assert(Fs.read(Own.CAME .. "/" .. name))
 end
 
---- Returns the source of the app `name`, with that of each module in lib/ that it requires.
+--- Returns the source of the app `name`, with that of each module in lib/ and in an app that it requires.
 function Own.source(name: string): string
   local all: mut {string} = { Own.text("apps/" .. name .. "/main.tl") }
   local seen: mut {string: boolean} = {}
   local at = 1
   while all[at] ~= nil do
-    for module in assert(all[at]):gmatch('require%("lib%.([%w_]+)"%)') do
-      if seen[module] ~= true then
+    for module in assert(all[at]):gmatch('require%("([%w_.-]+)"%)') do
+      if seen[module] ~= true and (String.starts_with(module, "lib.") or String.starts_with(module, "apps.")) then
         seen[module] = true
-        all[#all + 1] = Own.text("lib/" .. module .. ".tl")
+        all[#all + 1] = Own.text(module:gsub("%.", "/") .. ".tl")
       end
     end
     at = at + 1
@@ -84,7 +84,7 @@ function Own.app(name: string): string
 end
 
 --- Returns the folder where the program `app` ([`Own.app`]) starts: the home folder, or CAME for an original. cosmic finds the modules of a program, such
---- as [`lib.link`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
+--- as [`lib.win`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
 --- another.
 function Own.base(app: string): string
   return Fs.dirname(Fs.dirname(Fs.dirname(app)))
@@ -99,8 +99,14 @@ end
 function Own.mine(name: string): boolean
   local path = Own.path("apps/" .. name .. "/main.tl")
   if not Own.has(name) or String.starts_with(path, Own.CAME .. "/") then return false end
-  local came, _ = Fs.read(Own.CAME .. "/apps/" .. name .. "/main.tl")
-  return came ~= Own.text("apps/" .. name .. "/main.tl")
+  local folder = "/apps/" .. name
+  local names, _ = Fs.list(Own.HOME .. folder)
+  for _, file in ipairs(names or {}) do
+    local came, _ = Fs.read(Own.CAME .. folder .. "/" .. file)
+    local its, _ = Fs.read(Own.HOME .. folder .. "/" .. file)
+    if its ~= nil and its ~= came then return true end
+  end
+  return false
 end
 
 --- Returns the names of the apps of which the person has an own version.
@@ -114,11 +120,11 @@ function Own.own(): {string}
   return out
 end
 
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.word`], [`Link.does`], [`Link.from`]). It shows no window of its own.
+--- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
   local source = Own.text("apps/" .. name .. "/main.tl")
-  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil and source:find("WINDOWID", 1, true) == nil
+  return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
 end
 
 --- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
@@ -158,7 +164,7 @@ function Own.apps(): {string}
 end
 
 --- Returns the shell functions that precede each line: one for each app. An app starts in the home folder ([`Own.app`]) and gets the original folder in
---- FROM (lib/link.tl). Scripts get the same functions.
+--- FROM (lib/win.tl). Scripts get the same functions.
 function Own.commands(): string
   local out: mut {string} = {}
   for _, name in ipairs(Own.apps()) do

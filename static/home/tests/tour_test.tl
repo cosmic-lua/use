@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Waits until the tour asks the person for the step `title`.
 local function asks(desk: Desk, title: string)
@@ -63,11 +63,11 @@ local function test_the_tour_of_the_commands()
   Desk.run(function(desk)
     desk:line("home.md", "Guide 2")
     asks(desk, "a shell")
-    desk:types("tour/+Shell", "cat plan.md\n")
+    desk:types("tour/+win", "cat plan.md\n")
     asks(desk, "folders")
-    desk:types("practice/+Shell", "cd ~/tour\n")
+    desk:types("practice/+win", "cd ~/tour\n")
     asks(desk, "stop a command")
-    desk:press("tour/+Shell", "Stop")
+    desk:press("tour/+win", "Stop")
     asks(desk, "no shell needed")
     desk:line(PLAN, "grep -n snacks *")
     asks(desk, "a button in a text")
@@ -75,7 +75,7 @@ local function test_the_tour_of_the_commands()
     desk:text("+Guide", "Commands: done")
     desk:follow("+Guide", "Close")
     gone(desk, "+Guide")
-    assert(desk:has("tour/+Shell") == nil and desk:has(PLAN) == nil and #desk.columns == 1, desk:picture())
+    assert(desk:has("tour/+win") == nil and desk:has(PLAN) == nil and #desk.columns == 1, desk:picture())
   end, { env = QUICK })
 end
 
@@ -101,7 +101,7 @@ local function over(desk: Desk, count: integer)
     return if desk:file(".tour.json") == nil and desk:has("+Guide") == nil and #desk.columns == count then true else nil end
   end)
   for _, name in ipairs(desk:names()) do
-    assert(name:find("^tour") == nil and name:find("Shell", 1, true) == nil, desk:picture())
+    assert(name:find("^tour") == nil and name:find("+win", 1, true) == nil, desk:picture())
   end
 end
 
@@ -143,13 +143,13 @@ local function test_show_me_again()
     desk:follow("+Guide", "Show me again")
     desk:text("+Guide", "Watch")
     asks(desk, "stop a command")
-    desk:press("tour/+Shell", "Stop")
+    desk:press("tour/+win", "Stop")
     asks(desk, "no shell needed")
     desk:follow("+Guide", "Back")
     asks(desk, "stop a command")
     desk:follow("+Guide", "Back")
     asks(desk, "folders")
-    desk:window("practice/+Shell")
+    desk:window("practice/+win")
     desk:follow("+Guide", "Stop")
     over(desk, 1)
   end, { env = QUICK })

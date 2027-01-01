@@ -8,7 +8,7 @@ local TEXT <const> = "# Plan\n\nBegin.\n\n## One\n\nfirst words\n\n### Deep\n\nd
 
 --- Returns the text of the window `name`, with what is collapsed.
 local function whole(it: Page, name: string): string
-  return assert(Codec.unbase64(it:sh("win cat " .. name .. "/body | base64 -w0")))
+  return assert(Codec.unbase64(it:sh("cat " .. it:files(name) .. "/body | base64 -w0")))
 end
 
 --- Checks the text of the window `name`, with what is collapsed.
@@ -25,7 +25,7 @@ end
 --- Writes `text` to the file `name` and shows its source.
 local function open(it: Page, name: string, text: string)
   it:put(name, text)
-  it:line("home.md", "win plumb " .. name)
+  it:line("home.md", "plumb " .. name)
   it:is(name, "its.text('" .. name .. "')?.length > 0", true)
   it:still()
   it:command(name, "Edit")
@@ -54,7 +54,7 @@ local BESIDE <const> = "(name, title) => { const words = new Range(); words.sele
 local function test_sections_collapse()
   Page.run({}, function(it: Page)
     it:put("p.md", TEXT)
-    it:line("home.md", "win plumb p.md")
+    it:line("home.md", "plumb p.md")
     it:is("p.md", "its.all('h2').length > 2 && !!its.window('p.md')?.querySelector('h2')", true)
     local LINES <const> = "its.window('p.md').querySelector('.body').innerText.split('\\n').filter(Boolean)"
     it:click(it:at(BESIDE, "p.md", "One"))
@@ -155,7 +155,7 @@ end
 local function test_line_breaks_of_windows()
   Page.run({}, function(it: Page)
     it:put("r.txt", "one\r\ntwo\r\nthree")
-    it:line("home.md", "win plumb r.txt")
+    it:line("home.md", "plumb r.txt")
     it:is("the text", "its.field('r.txt')?.value", "one\ntwo\nthree")
     it:still()
     mark(it, "r.txt", 8, 8)
@@ -164,7 +164,7 @@ local function test_line_breaks_of_windows()
     has(it, "typed", "r.txt", "one\ntwo\nXthree")
     -- In such a source nothing is collapsed, also if a section of the rendered text is.
     it:put("a.md", "# A\r\nx\r\n## B\r\nlast")
-    it:line("home.md", "win plumb a.md")
+    it:line("home.md", "plumb a.md")
     it:is("a.md", "!!its.window('a.md')?.querySelector('h2')", true)
     it:click(it:at(BESIDE, "a.md", "B"))
     it:is("collapsed", "its.window('a.md').querySelector('.body').innerText.includes('last')", false)
@@ -174,5 +174,23 @@ local function test_line_breaks_of_windows()
     it:type("X")
     shows(it, "typed below", "a.md", "# A\nx\n## B\nXlast")
     has(it, "typed below", "a.md", "# A\nx\n## B\nXlast")
+  end)
+end
+
+--- A section that opens in the rendered text has its colors in the source too.
+local function test_a_section_that_opened_has_its_colors()
+  Page.run({}, function(it: Page)
+    open(it, "c.md", TEXT)
+    local COLORED <const> = "[...CSS.highlights.values()].flatMap(one => [...one]).map(String).filter(one => one.includes('code') && one.length < 9).length"
+    it:is("the colors", COLORED, 1)
+    sign(it, "c.md", 4)
+    it:is("the closed section", "its.field('c.md').value.includes('second')", false)
+    it:command("c.md", "View")
+    it:is("the rendered text", "its.window('c.md').querySelector('.body').hidden", false)
+    it:click(it:at(BESIDE, "c.md", "Two"))
+    it:is("the open section", "its.window('c.md').querySelector('.body').innerText.includes('second')", true)
+    it:command("c.md", "Edit")
+    it:is("the source", "its.field('c.md')?.value.includes('second')", true)
+    it:is("the colors of the section", COLORED, 1)
   end)
 end

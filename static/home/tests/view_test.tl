@@ -5,7 +5,7 @@ local Host = require("lib.host")
 local Test = require("cosmic.test")
 local View = require("lib.view")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Returns the numbers of the columns in view, and the width of each place in pixels, such as `2,3 600+400`.
 local function shown(view: View): string
@@ -213,6 +213,43 @@ local function sees(desk: Desk, numbers: string)
   end)
 end
 
+--- An act of the person names the column that they saw, so it is right also if a program has moved the columns or the view in the meantime.
+local function test_an_act_names_its_column()
+  Desk.run(function(desk)
+    for n = 2, 5 do
+      desk:line("home.md", "New " .. tostring(n) .. ".txt")
+      desk:window(tostring(n) .. ".txt")
+      desk:line(tostring(n) .. ".txt", "Move " .. tostring(n))
+    end
+    desk:write("page/ctl", "column 1")
+    sees(desk, "1,2")
+    local ids: mut {string} = {}
+    for _, id in ipairs(desk.column_ids) do
+      ids[#ids + 1] = id
+    end
+    -- The person sees the columns 1 and 2. A program brings 3 and 4 into view, and then a swipe to the next column arrives.
+    desk:line("home.md", "echo column 4 > /mnt/acme/screens/main/ctl")
+    sees(desk, "3,4")
+    desk:write("page/ctl", "turn 1 " .. ids[1]!)
+    sees(desk, "2,3")
+    -- A program moves the last column to the front. The number that the person presses is that of the column 3 before.
+    desk:line("home.md", "echo move 5 1 > /mnt/acme/columns/ctl")
+    desk:wait("the column at the front", function(): true?
+      return if desk.column_ids[1] == ids[5] then true else nil end
+    end)
+    desk:write("page/ctl", "column " .. ids[4]!)
+    sees(desk, "4,5")
+    desk:ctl("2.txt", "move " .. ids[3]!)
+    desk:wait("the window in the third column", function(): true?
+      return if table.concat(desk.columns[4]!, " ") == desk:id_of("3.txt") .. " " .. desk:id_of("2.txt") then true else nil end
+    end)
+    desk:write(ids[3]! .. "/ctl", "swap " .. ids[1]!)
+    desk:wait("the two columns with their places changed", function(): true?
+      return if desk.column_ids[2] == ids[3] and desk.column_ids[4] == ids[1] then true else nil end
+    end)
+  end)
+end
+
 local function test_the_program_holds_the_view()
   Desk.run(function(desk)
     for _, name in ipairs({ "a.txt", "b.txt" }) do
@@ -256,6 +293,36 @@ local function test_the_program_holds_the_view()
     sees(again, "2,3")
     again:close()
   end, { width = 1000 })
+end
+
+local function test_a_new_column_takes_the_cursor_to_its_tag()
+  Desk.run(function(desk)
+    --- Returns the id of the part whose tag the program gave the cursor after the first `from` lines, or "".
+    local function cursor(from: integer): string
+      for i = from + 1, #desk.said do
+        local one = desk.said[i]!
+        if one.kind == "cursor" and one.to == nil then return one.id or "" end
+      end
+      return ""
+    end
+    for _, does in ipairs({ function() desk:press("page", "Newcol") end, function()
+      desk:line("home.md", "Newcol")
+    end }) do
+      local from = #desk.said
+      does()
+      desk:settle()
+      local id = cursor(from)
+      assert(id ~= "" and id == desk.column_ids[#desk.column_ids], id .. "\n" .. desk:picture())
+    end
+    -- A program that makes a column does not take the cursor of the person.
+    local from, before = #desk.said, #desk.columns
+    desk:line("home.md", "mkdir /mnt/acme/columns/another")
+    desk:wait("another column", function(): true?
+      return if #desk.columns > before then true else nil end
+    end)
+    desk:settle()
+    assert(cursor(from) == "", cursor(from))
+  end)
 end
 
 local function test_the_column_of_the_person_stays_when_the_page_gets_narrow()
@@ -447,7 +514,7 @@ local function test_a_closed_window_gives_the_place_back()
     assert(lost(a, "del") == home, desk:picture())
     -- A program closes a window where the person is not.
     local before = #desk.said
-    desk:line("home.md", "win write b.txt/ctl del")
+    desk:line("home.md", "echo del > " .. desk:at("b.txt") .. "/ctl")
     desk:wait("the end of b.txt", function(): true?
       return if desk:has("b.txt") == nil then true else nil end
     end)

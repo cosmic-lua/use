@@ -2,7 +2,7 @@
 ---
 ---     ADDRESS COMMAND
 ---
---- An address is a line `5`, lines `5,8`, the next match `/regex/`, the end `$`, the selection `.`, or `,` for the whole text. Without an address, a
+--- An address is a line `5`, lines `5,8`, the place after 12 characters `#12`, the next match `/regex/`, the end `$`, the selection `.`, or `,` for the whole text. Without an address, a
 --- command changes the selection, or the whole text if nothing is selected. An address alone selects that text.
 ---
 --- - `s/regex/text/` replaces the first match, `s2/regex/text/` the second one, and `s/regex/text/g` all matches. In the text, `&` is the match and
@@ -49,7 +49,7 @@ local record Command
   inner?: Command
 end
 
---- One end of an address: `line`, `next` (a match), `end` or `dot`.
+--- One end of an address: `line`, `character` (the place after so many), `next` (a match), `end` or `dot`.
 local record Point
   kind: string
   line: integer
@@ -100,6 +100,10 @@ local function point(words: string, at: integer): (Point | false, integer) | (ni
   local digits = words:match("^%d+", at)
   if digits ~= nil then
     return { kind = "line", line = math.tointeger(tonumber(digits)) or 0 }, at + #digits
+  end
+  local characters = words:match("^#(%d+)", at)
+  if characters ~= nil then
+    return { kind = "character", line = math.tointeger(tonumber(characters)) or 0 }, at + 1 + #characters
   end
   local one = words:sub(at, at)
   if one == "$" then return { kind = "end", line = 0 }, at + 1 end
@@ -202,6 +206,13 @@ local function range_of(text: string, one: Point, dot: Edit.Range): (Edit.Range)
       return nil, Failure.new("Edit: there is no match for /" .. pattern.source .. "/")
     end
     return { from = first.start, past = first.stop + 1 }
+  end
+  if one.kind == "character" then
+    local at = utf8.offset(text, one.line + 1)
+    if at == nil then
+      return nil, Failure.new("Edit: the text has no character " .. tostring(one.line))
+    end
+    return { from = at, past = at }
   end
   local from = 1
   for _ = 2, one.line do

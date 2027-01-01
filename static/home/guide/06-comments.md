@@ -31,7 +31,7 @@ Type `Comments` after the bar of any tag. The window `+Comments` lists the open 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.
 
-A script can use the same program. `Comments list practice/` prints the comments. `Comments add plan.md snacks "which ones?"` makes one, and `Comments answer plan.md#c1 "apples"` and `Comments close plan.md#c1` answer it and close it.
+A script can use the same program. `Comments list practice/` prints the comments. `Comments add plan.md snacks "which ones?"` makes one, and `Comments answer plan.md#k3x9a7bq "apples"` and `Comments close plan.md#k3x9a7bq` answer it and close it.
 
 Comments become useful when an agent works on them. This demo shows it with an agent that has fixed answers:
 

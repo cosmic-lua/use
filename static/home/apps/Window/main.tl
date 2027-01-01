@@ -1,5 +1,5 @@
 --- Goes to a window of this column by its letter: `Window b`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Window")
+Win.word("Window")

@@ -37,6 +37,25 @@ local function number(it: Page, n: integer): Browser.Point
   return it:at("n => its.middle(document.querySelector(`.numbers > [data-n=\"${n}\"]`))", n)
 end
 
+--- The cursor is in the tag of a new column, and a line there opens a file in it.
+local function test_type_in_a_new_column()
+  Page.run({}, function(it: Page)
+    more(it, 1)
+    it:is("the cursor", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+    it:type("New a.txt")
+    it:press("Enter")
+    it:window("a.txt")
+    it:is("its column", "its.order()", "home.md/a.txt")
+    -- A third column brings its place into view, and the cursor does not scroll the page.
+    more(it, 1)
+    seen(it, "the new column", "2,3")
+    it:is("the cursor again", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+    it:press("Control+,")
+    seen(it, "the new column goes out of view", "1,2")
+    it:is("and the cursor goes to a window", "document.activeElement.closest('.window') !== null", true)
+  end)
+end
+
 --- Columns change places by a drag, also those that were out of view.
 local function test_drag_a_column()
   Page.run({}, function(it: Page)
@@ -161,13 +180,13 @@ local function test_columns_out_of_view()
     -- What a program reports in a column out of view shows on its number.
     it:press("Control+1")
     seen(it, "the first again", "1,2")
-    it:put("asks.sh", "win state blocked Which; echo x; sleep 100")
-    it:line("home.md", "win run --column 3 sh asks.sh")
-    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+sh waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, true })
+    it:put("asks.sh", "echo waits Which > /mnt/acme/$winid/status; echo x; sleep 100")
+    it:starts("true; sh asks.sh", 3)
+    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+true waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, true })
     seen(it, "the view stays", "1,2")
     -- The handle of the window shows it too, and the tag has only the words and the time.
-    it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +sh waits for you.')])(its.window('+sh').querySelector('.handle'))", { "blocked", true })
-    it:line("home.md", "printf x; win state working 40% Push; sleep 100")
+    it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +true waits for you.')])(its.window('+true').querySelector('.handle'))", { "blocked", true })
+    it:line("home.md", "printf x; echo works 40% Push > /mnt/acme/$winid/status; sleep 100")
     it:is("a program that works", "its.window('+printf')?.querySelector('.handle').dataset.state", "working")
   end)
 end
@@ -324,6 +343,33 @@ local function test_the_tag_of_a_column()
   end)
 end
 
+--- The source keeps its place while the rendered text shows, also if the width changes in that time.
+local function test_the_source_keeps_its_place_for_another_width()
+  Page.run({}, function(it: Page)
+    local all: mut {string} = {}
+    for n = 1, 80 do
+      all[#all + 1] = "## Head " .. tostring(n) .. "\n\n" .. ("Some words of a paragraph that takes several lines. "):rep(8)
+    end
+    it:put("long.md", table.concat(all, "\n\n") .. "\n")
+    it:line("home.md", "win plumb long.md")
+    it:is("the text", "!!its.words('long.md', 'Head 80')", true)
+    it:command("long.md", "Edit")
+    it:is("the source", "its.field('long.md').checkVisibility({visibilityProperty: true})", true)
+    it:js("() => { its.field('long.md').scrollTop = 3000; }")
+    local FIRST <const> = "(it => { const {left, top} = it.getBoundingClientRect(), {offset} = document.caretPositionFromPoint(left + 40, top + 30); return it.value.slice(0, offset).split('## Head ').length; })(its.field('long.md'))"
+    it:still()
+    local before = it:get(FIRST)
+    assert(before is number and before > 5, tostring(before))
+    it:command("long.md", "View")
+    it:is("the rendered text", "its.window('long.md').querySelector('.body').checkVisibility({visibilityProperty: true})", true)
+    assert(it.page:resize(700, 700))
+    it:still()
+    it:command("long.md", "Edit")
+    it:is("the source again", "its.field('long.md').checkVisibility({visibilityProperty: true})", true)
+    it:is("the same first line", FIRST, before)
+  end)
+end
+
 --- A tag that gets another row while the person types lies over the text, and no letter below it moves. When the person leaves the tag, the covered lines show.
 local function test_a_long_tag_covers_the_text()
   Page.run({}, function(it: Page)
@@ -360,7 +406,7 @@ local function test_the_map()
     -- The view can move while the map is open. Escape goes to the active window.
     it:click(number(it, 1))
     seen(it, "the first columns", "1,2")
-    it:line("home.md", "sleep 3; win write page/ctl 'column 4'")
+    it:line("home.md", "sleep 3; echo 'do page column 4' > /mnt/acme/screens/main/ctl")
     it:hit("Map")
     it:is("the map again", MAP, 1)
     assert(Clock.sleep(Clock.seconds(5)))
@@ -370,7 +416,7 @@ local function test_the_map()
     it:is("the map", MAP, 1)
     it:click(it:at("() => its.middle(its.window('home.md'))"))
     it:is("into home.md", "[" .. MAP .. ", " .. INSIDE .. "[0], its.current()]", { 0, true, "home.md" })
-    it:line("home.md", "win write page/ctl map")
+    it:line("home.md", "echo 'do page map' > /mnt/acme/screens/main/ctl")
     it:is("a program does it", MAP, 1)
     it:still()
     it:hit("Map")

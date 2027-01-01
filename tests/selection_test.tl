@@ -36,6 +36,26 @@ local function test_select_all_in_a_tag()
   end)
 end
 
+--- The cursor goes to the output of a line that the person typed in a tag, unless they have typed something since.
+local function test_the_cursor_goes_to_the_output()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "echo hi")
+    it:text("+echo", "hi")
+    it:is("the cursor", "document.activeElement === its.field('+echo')", true)
+    it:js("history.back()")
+    it:is("one step back", "its.current()", "home.md")
+    it:line("home.md", "seq 1 3000; sleep 0.2; seq 3001 6000")
+    it:text("+seq", "6000")
+    it:is("the end of a long output", "(it => document.activeElement === it && it.scrollTop > 1000 && it.scrollHeight - it.scrollTop - it.clientHeight < 3)(its.field('+seq'))", true)
+    it:line("home.md", "while [ ! -e go ]; do sleep 0.05; done; echo late")
+    it:type("touch go")
+    it:press("Enter")
+    it:text("+while", "late")
+    it:pause()
+    it:is("the person went on in the tag", "document.activeElement === its.tag('home.md')", true)
+  end)
+end
+
 --- A click on a command leaves the cursor in the text. A drag from the command selects text of the tag.
 local function test_a_click_on_a_command_keeps_the_cursor()
   Page.run({}, function(it: Page)
@@ -122,7 +142,7 @@ end
 local function test_a_selection_stays_in_one_window()
   Page.run({}, function(it: Page)
     it:put("two.md", "# Two\n\nThe second text here.\n\nLast words.\n")
-    it:line("home.md", "win plumb two.md")
+    it:line("home.md", "plumb two.md")
     it:is("the text", "!!its.words('two.md', 'Last')", true)
     local from = ends(it, "home.md", "This page shows")
     it:drag(from, { x = 300, y = 690 }, function()
@@ -210,9 +230,9 @@ local function test_the_source_of_a_selection()
         for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('two'); if (at < 0 || ++k < n) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + 3); getSelection().removeAllRanges(); getSelection().addRange(range); return; } }]], n)
       it:is("the words", "its.held('a.md')", "two")
       it:command("a.md", "Edit")
-      it:is("their place " .. tostring(n), "(it => it && it.offsetHeight > 0 && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
+      it:is("their place " .. tostring(n), "(it => it && it.checkVisibility({visibilityProperty: true}) && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
       it:command("a.md", "View")
-      it:is("the rendered text again", "its.window('a.md').querySelector('.body').offsetHeight > 0", true)
+      it:is("the rendered text again", "its.window('a.md').querySelector('.body').hidden", false)
     end
   end)
 end
@@ -220,7 +240,7 @@ end
 --- The colored text below the field of a source stays at the same place as the field, and the browser's own find skips it.
 local function test_the_colored_text_follows_the_field()
   Page.run({}, function(it: Page)
-    it:sh("i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"The line $i.\"; echo; done > long.md; win plumb long.md")
+    it:sh("i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"The line $i.\"; echo; done > long.md; plumb long.md")
     it:command("long.md", "Edit")
     it:is("the field", "!!its.window('long.md').querySelector('.colored .typed')", true)
     it:is("the find of the browser", "(getSelection().removeAllRanges(), [find('The line 3.', false, false, true), its.window('long.md').querySelector('.under').contains(getSelection().anchorNode)])", { true, false })
@@ -235,14 +255,14 @@ end
 --- A selection over a table has no gaps between its cells. A part of a cell is only as wide as its words.
 local function test_a_selection_over_a_table()
   Page.run({}, function(it: Page)
-    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end.\\n' > p.md; win plumb p.md")
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end.\\n' > p.md; plumb p.md")
     it:window("p.md")
     it:is("a table", "!!its.window('p.md').querySelector('td')", true)
     local PICKED <const> = "[...its.window('p.md').querySelectorAll('.picked')].map(it => it.textContent)"
     it:js("() => { const body = its.window('p.md').querySelector('.body'); body.focus(); getSelection().selectAllChildren(body); }")
     it:is("all cells and all code", PICKED, { "code here", "what", "count", "render span", "render", "63", "none", "" })
     it:js("() => { its.window('p.md').querySelector('table').mine = true; }")
-    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end. More.\\n' | win write p.md/body")
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end. More.\\n' > " .. it:files("p.md") .. "/body")
     it:is("a longer text keeps the table", "[/More/.test(its.window('p.md').textContent), its.window('p.md').querySelector('table').mine]", { true, true })
     it:js("() => { const range = its.words('p.md', 'span'); getSelection().removeAllRanges(); getSelection().addRange(range); }")
     it:is("a word of a cell", "[its.held('p.md'), " .. PICKED .. ".length]", { "span", 0 })

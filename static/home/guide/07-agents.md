@@ -28,10 +28,12 @@ For this, run `cosmic machine --page 8100` in a terminal on your own computer. I
 
 ## give it work
 
-Type after the bar of the agent's tag and press Enter. Try these lines, one after the other:
+Type in the field at the bottom of the agent's window. Enter begins a new line there. Click `Send`, or press Cmd+Enter (Ctrl+Enter if you have no Mac). Try these messages, one after the other:
 
 - `Which of the things to bring does a cat like?`
 - `Add a section about the weather to the plan.`
+
+A busy agent reads your message at its next step. Cmd+Shift+Enter interrupts the agent, and it continues with your text. For one line, you can also type after the bar of the tag and press Enter.
 
 The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it. The agent sees that you did this.
 
@@ -55,8 +57,8 @@ The box with the letter, at the left of the tag, shows the state. Its lower edge
 
 The machine stores the conversation of each window as a session in the database of `cosmic agent`, also after you close the window. The id of the session is the id of the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
 
-- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a`.
-- `cosmic agent show --session k3x9a --full` shows session `k3x9a`.
+- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`.
+- `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.
 - `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT id, cwd, model FROM sessions"` lists the sessions of all folders.
 
 You can also ask an agent, such as `What did I ask about the weather last week?`. To delete all sessions, close the agents and run `rm ~/.local/share/cosmic/agent/sessions.db*`.

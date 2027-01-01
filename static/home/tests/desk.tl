@@ -35,7 +35,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
 
 --- A window or a column, as the page shows it.
 local record Part
@@ -55,6 +55,8 @@ local record Part
   mut says: string
   --- What the words in its tag are for (`mode`).
   mut mode?: string
+  --- The text in its field for messages.
+  mut draft?: string
   --- The last state of a window.
   mut state?: Host.State
   mut marked: {Host.Marked}
@@ -180,6 +182,8 @@ local class Desk
         part.full, part.body, part.on = true, part.body .. text, said.n
       elseif kind == "state" then
         part.state = said.state
+      elseif kind == "draft" then
+        part.draft = text
       elseif kind == "marks" then
         part.marked = assert(said.marked)
       elseif kind == "html" then
@@ -431,6 +435,23 @@ local class Desk
     return self:window(name).id
   end
 
+  --- Returns the folder of the files of a window or a column, or of the page (guide/acme.md).
+  function at(self, name: string): string
+    local id = self:id_of(name)
+    return "/mnt/acme/" .. (if id == "page" then "screens/main" else id end)
+  end
+
+  --- Runs `line` in a window of its own from the window `from`, or home.md, as a program does. It appears in the column `column`, if given.
+  function starts(self, line: string, column?: integer | string, from?: string)
+    local name = from or "home.md"
+    local lines = "from " .. self:id_of(name) .. "\n" .. (if column ~= nil then "column " .. tostring(column) .. "\n" else "" end) .. "run " .. line .. "\n"
+    self:put("starts", lines)
+    self:line(name, "cat ~/starts > /mnt/acme/new/ctl; rm ~/starts")
+    self:wait("the start of " .. line, function(): true?
+      return if self:file("starts") == nil then true else nil end
+    end)
+  end
+
   --- Waits until the program selects `text` in the window `name`.
   function selected(self, name: string, text: string)
     self:wait("the selection in " .. name .. " of: " .. text, function(): true?
@@ -452,6 +473,23 @@ local class Desk
     local id = self:id_of(name)
     local part = self:has(id)
     self:write(id .. "/ctl", (if part == nil then "" else "held " .. (if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end) .. "\n" end) .. line)
+  end
+
+  --- Types `text` in the field for messages of a window, and sends it with `Send`, or with Cmd+Shift+Enter if `now` is true.
+  function say(self, name: string, text: string, now?: boolean)
+    self:draft(name, text)
+    self:ctl(name, if now == true then "say now" else "say" end)
+  end
+
+  --- Types `text` in that field.
+  function draft(self, name: string, text: string)
+    local id = self:id_of(name)
+    self:wait("the field of " .. name, function(): true?
+      local part = self:has(id)
+      return if part ~= nil and part.state ~= nil and part.state!.input then true else nil end
+    end)
+    part_of(self.parts, id).draft = text
+    self:write(id .. "/draft", text)
   end
 
   --- Presses the command `word` in a tag, or a button in a body.
@@ -537,7 +575,7 @@ local class Desk
     end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, fresh = true }
+    local what: mut {string: Json.Value} = { tag = tag, from = at, to = at, fresh = true }
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
@@ -551,8 +589,9 @@ local class Desk
 
   --- Presses Enter behind the last word of a tag. `more` is the rest of the state, such as `"back":true` for Shift.
   function enter(self, name: string, more?: string)
-    local at = tostring(length(part_of(self.parts, self:id_of(name)).tag))
-    self:ctl(name, ('enter {"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(at, at, if more ~= nil then "," .. more else "" end))
+    local tag = part_of(self.parts, self:id_of(name)).tag
+    local at = tostring(length(tag))
+    self:ctl(name, ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(assert(Json.encode(tag)), at, at, if more ~= nil then "," .. more else "" end))
   end
 
   --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have

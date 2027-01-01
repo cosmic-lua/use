@@ -12,17 +12,17 @@ After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as yo
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
 
-You can add a key for any host. Click [Add a key for api.example.com](<!win write 12-connections.md/ctl "hidden api.example.com sk- Type a key of Example">) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!win write 12-connections.md/ctl hidden>). The line behind the first button is:
+You can add a key for any host. Click [Add a key for api.example.com](<!echo hidden api.example.com sk- Type a key of Example \> /mnt/acme/$FROMID/ctl>) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!echo hidden \> /mnt/acme/$FROMID/ctl>). The line behind the first button is:
 
 ```sh
-win write 12-connections.md/ctl "hidden api.example.com sk- Type a key of Example"
+echo hidden api.example.com sk- Type a key of Example > /mnt/acme/$FROMID/ctl
 ```
 
-It has the name of a window, the host, the start of a key, and the words in the field. A program then sends the header `authorization: Bearer key:api.example.com`.
+It has the host, the start of a key, and the words in the field. `FROMID` is the id of the window where you clicked. A program then sends the header `authorization: Bearer key:api.example.com`.
 
 ## your own network
 
-[Tailnet](<!win run Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. `Tailnet --help` explains how to join with a key or at another server.
+[Tailnet](<!Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. `Tailnet --help` explains how to join with a key or at another server.
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 

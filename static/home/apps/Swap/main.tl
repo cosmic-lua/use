@@ -1,5 +1,5 @@
 --- Exchanges the column with another one, `Swap 1`, or the window with another window: `Swap b` in its column, `Swap 3b` in column 3.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Swap")
+Win.word("Swap")

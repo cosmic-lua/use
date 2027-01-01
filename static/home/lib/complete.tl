@@ -8,6 +8,7 @@ local Html = require("cosmic.html")
 local Models = require("cosmic.agent.models")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
+local sys = require("cosmic.sys")
 
 local Shown = require("lib.shown")
 
@@ -26,6 +27,8 @@ local record Complete
   record Found
     word: string
     matches: mut {Match}
+    --- Why a folder that is there could not be listed.
+    failed?: string
   end
 
   --- The tag up to the cursor, and what is known about its window.
@@ -40,9 +43,6 @@ local record Complete
     --- The commands of this tag, and the names of the windows, as this window can write them.
     commands: {string}
     windows: {string}
-    --- If the line after the bar names the window that receives a text, the names and the ids of such windows.
-    links?: {string}
-    link_ids?: {string}
     --- The number of columns.
     columns: integer
     --- Returns the path of a name in the folder of this window. The `first` word of a tag names a file from the home folder instead.
@@ -67,6 +67,8 @@ local record Complete
     --- The tag as the completion left it. If `body` is true, the word is in the text of a console, and this is what the person typed.
     mut tag: string
     body: boolean
+    --- What to show in place of matches, if there are none because of an error. The next `Tab` asks again.
+    failed?: string
   end
 end
 
@@ -137,17 +139,21 @@ local function plain(names: {string}): mut {Complete.Match}
 end
 
 --- Returns the files and folders whose name starts with `word`. In a line of the shell, `quoted` is true, and a backslash goes before a space. Elsewhere
---- a space ends a name, so names with one are left out.
-local function files(asked: Complete.Asked, word: string, quoted: boolean, first?: boolean): mut {Complete.Match}
+--- a space ends a name, so names with one are left out. The second value says why the folder could not be listed. A folder that is missing has no matches, and that
+--- is no error.
+local function files(asked: Complete.Asked, word: string, quoted: boolean, first?: boolean): (mut {Complete.Match}, string?)
   local out: mut {Complete.Match} = {}
   local bare = if quoted then (word:gsub("\\(.)", "%1")) else word end
   local folder, start = bare:match("^(.*/)([^/]*)$")
   folder, start = folder or "", start or bare
   local path = asked.place(if folder == "" then "./" else folder end, first == true)
-  -- A folder that is missing or cannot be read has no matches.
-  local names, _ = Fs.list(path)
+  local names, why = Fs.list(path)
+  if names == nil then
+    if why.errno == sys.ENOENT or why.errno == sys.ENOTDIR then return out, nil end
+    return out, why.message
+  end
   local seen: mut {string} = {}
-  for _, name in ipairs(names or {}) do
+  for _, name in ipairs(names) do
     if name:sub(1, 1) ~= "." or start:sub(1, 1) == "." then seen[#seen + 1] = name end
   end
   for _, name in ipairs(begin_with(seen, start)) do
@@ -164,7 +170,13 @@ local function files(asked: Complete.Asked, word: string, quoted: boolean, first
     end
     out[#out + 1] = { text = text, shown = shown }
   end
-  return out
+  return out, nil
+end
+
+--- Returns the word and the files for it.
+local function in_folder(asked: Complete.Asked, word: string, quoted: boolean, first?: boolean): Complete.Found
+  local matches, failed = files(asked, word, quoted, first)
+  return { word = word, matches = matches, failed = failed }
 end
 
 --- Returns the numbers from 1 to `most`.
@@ -183,18 +195,13 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   local word = last_word(line)
   local lead = line:sub(1, #line - #word)
   local first = lead:find("%S") == nil
-  if bar ~= nil and first and asked.links ~= nil then
-    local there = begin_with(asked.links!, word)
-    if #there == 0 and word ~= "" then there = begin_with(asked.link_ids or {}, word) end
-    if #there > 0 or word == "" then return { word = word, matches = plain(there) } end
-  end
   -- `+` starts the name of a window, also after a folder.
   if Fs.basename(word):sub(1, 1) == "+" then
     local there = plain(begin_with(asked.windows, word))
     if #there > 0 then return { word = word, matches = there } end
   end
   if bar == nil and first and asked.named then
-    return { word = word, matches = files(asked, word, false, true) }
+    return in_folder(asked, word, false, true)
   end
   local command = lead:match("^%s*(%S+)%s+$") or ""
   local values: {string}? = nil
@@ -224,7 +231,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
     return { word = word, matches = plain(begin_with(values, word)) }
   end
   if bar ~= nil and asked.prose then
-    return { word = word, matches = if word == "" then {} else files(asked, word, false) end }
+    return if word == "" then { word = word, matches = {} } else in_folder(asked, word, false) end
   end
   -- After `|`, `;` or `&` the shell starts another command.
   local later = not first and lead:find("[|;&]%s*$") ~= nil
@@ -242,13 +249,13 @@ function Complete.find(asked: Complete.Asked): Complete.Found
       local found = begin_with(all, word)
       if #found > 0 then return { word = word, matches = plain(found) } end
     end
-    return { word = word, matches = files(asked, word, later or String.starts_with(word, "./")) }
+    return in_folder(asked, word, later or String.starts_with(word, "./"))
   end
   -- `Edit` and `Look` take a pattern.
   if command == "Look" or lead:find("^%s*Edit%s") ~= nil then
     return { word = word, matches = {} }
   end
-  return { word = word, matches = files(asked, word, lead:find("^%s*New%s") == nil) }
+  return in_folder(asked, word, lead:find("^%s*New%s") == nil)
 end
 
 --- Returns the start that all the matches share.
@@ -267,8 +274,10 @@ function Complete.shared(matches: {Complete.Match}): string
   return if #slashes % 2 == 1 then out:sub(1, -2) else out end
 end
 
---- Returns the matches as HTML, from the one in the tag on, so that this one is always in view. A press on one sends `Complete N`.
+--- Returns the matches as HTML, from the one in the tag on, so that this one is always in view. A press on one sends `Complete N`. If there
+--- are none, it returns the error.
 function Complete.list(going: Complete.Going): string
+  if going.failed ~= nil then return Html.raw(Html.escape(going.failed)) end
   local out: mut {string} = {}
   local count = #going.matches
   for i = 0, math.min(count, 12) - 1 do

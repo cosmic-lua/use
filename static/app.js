@@ -206,7 +206,7 @@ class Tag {
     const {mode, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
     const from = before.toString().length;
-    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
+    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
     if (fresh && !key && !mode && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
@@ -570,7 +570,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${columns.all[onto.dataset.n - 1]?.id ?? onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(); } });
@@ -666,7 +666,7 @@ const view = {
   /** Ends a move: the view stands still at its place. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
-  go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${n}`); },
+  go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${columns.all[n - 1].id}`); },
   /** Returns the window of `column` where the person was last. A scroll shows it before the program does. */
   last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
   /** After a scroll by the person, the column at the left side of the page is the first one. */
@@ -785,7 +785,7 @@ const view = {
       onto?.classList.remove('onto'); const one = document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button');
       onto = one && one !== numbers.children[n - 1] ? one : undefined; onto?.classList.add('onto');
     }, {signal});
-    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${to.dataset.n}`); }, {signal});
+    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${columns.all[to.dataset.n - 1].id}`); }, {signal});
     addEventListener('pointercancel', end, {signal});
   },
   /** Draws the numbers of the columns at the top of the page. */
@@ -1018,7 +1018,8 @@ function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
 addEventListener('keydown', event => {
   if (event.isComposing) return;
   const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
-  if (!does || at.matches('.secret, .label, .answer')) return;
+  if (!does || at.matches('.secret, .label, .answer') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
+  if (at.matches('.draft') && (does === 'Run' || does === 'Now')) { event.preventDefault(); current.send(does === 'Now'); return; }
   const owner = tag?.owner ?? (parts.has(current?.id) ? current : page);
   if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();
 }, true);
@@ -1087,7 +1088,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = status(this); this.says = made('says'); this.wave = new Wave();
-    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, edge(this));
+    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, this.writes(), edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     // If the person types, they continue without speech.
     for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
@@ -1203,7 +1204,8 @@ class Window {
       if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       // In a text that belongs only to the person, typing continues at the end, unless text is selected.
-      if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
+      if (this.input && !this.held) { this.draft.focus(); document.execCommand('insertText', false, event.key); }
+      else if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
       const {target} = event;
@@ -1223,6 +1225,22 @@ class Window {
       const at = this.under_mouse(event);
       if (at !== undefined) { event.preventDefault(); this.look(at, event); }
     });
+  }
+  /** Makes the field below the text, for messages to the program of the window. Enter breaks the line there, because a message can have several. */
+  writes() {
+    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.message = made('message', field, send);
+    Object.assign(field, {className: 'draft', rows: 1, ariaLabel: 'Message', placeholder: 'Message'}); Object.assign(send, {type: 'button', textContent: 'Send', title: `Send (${mac ? '⌘' : 'Ctrl+'}Enter)`});
+    this.message.hidden = true;
+    field.addEventListener('input', () => write(`${this.id}/draft`, field.value));
+    field.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); this.box.focus({preventScroll: true}); } });
+    // A press on the button leaves the cursor where it is, and the keyboard of a phone open.
+    send.addEventListener('mousedown', event => event.preventDefault()); send.addEventListener('click', () => this.send());
+    return this.message;
+  }
+  /** Sends the message. If `now` is true, the program stops its work for it. The page empties the field at once, so that the next letters belong to the next message. */
+  send(now) {
+    if (!this.draft.value.trim()) { this.draft.focus(); return; }
+    write(`${this.id}/ctl`, now ? 'say now' : 'say'); this.draft.value = '';
   }
   /** Reports a change in a block: the piece of the text, and its new content. */
   changed(part) {
@@ -1380,7 +1398,7 @@ class Window {
     this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
   }
   /** Returns the visible range of a selection. */
-  shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
+  shows(held) { return held.range && !held.range.collapsed && (this.rendered ? this.body : this.plain).contains(held.range.startContainer) ? held.range : this.find(held); }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
     if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
@@ -1467,7 +1485,8 @@ class Window {
   get height() {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
-    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 + (parseFloat(last.style.marginBottom) || 0) : 14; }
+    // Whole pixels, as in `scrollHeight`.
+    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? Math.round(last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + parseFloat(getComputedStyle(body).paddingBottom) + parseFloat(getComputedStyle(last).marginBottom)) : 14; }
     this.mirror();
     // Without a height of its own, the layer reports the height of its text, including empty lines at the end.
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
@@ -1526,6 +1545,8 @@ class Window {
   }
   /** Scrolls so that the text of `anchor` has its height again. */
   stay(anchor) {
+    // The field can have moved behind the rendered text, for another width.
+    if (!this.rendered) this.level();
     const {box} = this, its = this.place_of(anchor.at);
     if (its) box.scrollTop += its.top - box.getBoundingClientRect().top - anchor.y;
     if (!this.rendered) this.level();
@@ -1736,7 +1757,9 @@ class Window {
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
-    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign(); this.drawing.later();
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); const under = this.under.textContent, {last} = this;
+    if (this.colored) { this.mirror(); if (under !== this.visible.text && last?.text === text) this.color(last.at, last.units); }
+    this.found(); this.sign(); this.drawing.later();
   }
   /** Moves the selection and the marks with their words after a change of the text from `old` to `text`. The program sends the marks again if they are other ones. */
   slide(old, text) {
@@ -1808,6 +1831,8 @@ class Window {
   state({rendered, asks, free, fits, console, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
+    // The cursor goes to the field of a program that has just started, unless the person types in the tag.
+    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && document.activeElement === this.tag.element && !this.tag.line) this.draft.focus({preventScroll: true}); }
     this.markdown = markdown; this.input = input;
     this.fits = fits;
     this.free = free;
@@ -1816,6 +1841,8 @@ class Window {
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
     if (rendered) this.collapse(this.texts);
+    // If the text is the same as before, no message `html` comes.
+    if (turns) this.fit();
     if (this.drawing.sent.comments.length) this.drawing.draw(); else this.drawing.later();
     if (anchor) {
       if (!rendered && this.held && this.text.slice(this.held.start, this.held.end) === this.held.text) this.point(this.held.start, this.held.end);
@@ -1829,10 +1856,10 @@ class Window {
   }
   /** Returns whether the end of the text is almost visible, so that the window follows new text. */
   get near() { const {scrollHeight, scrollTop, clientHeight} = this.box; return scrollHeight - scrollTop - clientHeight <= Math.max(60, clientHeight / 3); }
-  /** Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll. */
+  /** Scrolls to the end if the window follows its text. If text is selected there, or the cursor is between its start and its end, the window does not scroll. */
   follow_end() {
     const {box} = this;
-    if (this.follows && !(this.fits && this.rendered) && this.prints && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && this.prints && !this.held?.text && (document.activeElement !== this.typed || [0, this.text.length].includes(this.cursor[1]))) box.scrollTop = box.scrollHeight;
   }
   /** Updates the element `is` to `next` if both have the same structure. The inputs keep their content while the program has not received the person's last change. */
   grown(is, next) {
@@ -1914,6 +1941,9 @@ function lay(rows, next) {
   if (map.on) map.fit();
   // An element that moves to another column loses the cursor.
   if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
+  // So does the tag of a column that is out of view now.
+  const left = columns.all.find(one => one.tag.element === document.activeElement);
+  if (left && !visible(left) && !map.on) { left.tag.element.blur(); if (current && visible(current)) current.box.focus({preventScroll: true}); }
   dragged?.again();
   if (rises && !map.on) view.rise(rises, high, low);
 }
@@ -2284,7 +2314,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
+const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'draft'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
@@ -2337,7 +2367,8 @@ const heard = {
   theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
-  focus(_, one) { if (one && map.on) map.came(one); else if (one) jump(one, () => {}); },
+  // A window that is active already is no step in the history.
+  focus(_, one) { if (one && map.on) map.came(one); else if (one === current) one?.again(); else if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {
@@ -2352,6 +2383,7 @@ const heard = {
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },
+  draft({text}, one) { if (one && one.draft.value !== text) one.draft.value = text; },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
   cursor({to, body}, one) {
@@ -2359,7 +2391,9 @@ const heard = {
     if (body) { if (one?.placed && document.activeElement === one.typed) { one.held = null; one.point(to, to); lit(); } return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
-    if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+    // The map shows no cursor.
+    if (one?.input && !finger && !map.on) { one.draft.focus({preventScroll: true}); return; }
+    if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   answer({how, text}, one) { one?.drawing.comments.open(how, text); },
@@ -2378,12 +2412,17 @@ const heard = {
 };
 /** Whether the next page resumes this machine. */
 let goes_on = crossOriginIsolated && !NEW;
-/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits. */
+/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits.
+ * That takes 0.5 s for 90 MB, and 6 s on a very busy computer. A program that computes adds 2 s. Without a saved machine, the next page loses what its
+ * programs did, and new windows. A worker that does not begin with it in 3 s did not load, or hangs. */
 addEventListener('pagehide', () => {
-  if (!goes_on) return;
-  const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
-  machine.postMessage({leaves: flag});
-  while (!Atomics.load(flag, 0) && performance.now() < until);
+  if (goes_on) {
+    const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
+    machine.postMessage({leaves: flag});
+    while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
+  }
+  // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
+  goes_on = false; machine.terminate();
 });
 // The machine has ended in a page that the browser restores from its cache.
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

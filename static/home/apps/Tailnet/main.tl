@@ -19,14 +19,14 @@ local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local Table = require("lib.table")
+local Win = require("lib.win")
 
 local NET <const> = "/net/tailnet"
-local own = Link.own
+local own = Win.own
 
 local type Object = {string: Json.Value}
 
@@ -140,9 +140,9 @@ end
 
 --- Follows the state and the buttons in this window.
 local function window()
-  local presses = assert(Link.follow(own))
+  local presses = Win.events()
   Poll.run(function()
-    assert(Link.write(own .. "/ctl", "view"))
+    assert(Win.write(own .. "/ctl", "view"))
     local shown, said, pressed = "", "", 0
     -- One at a time, or an older state could come last.
     local turn = Poll.lock("the window is drawn already")
@@ -153,7 +153,7 @@ local function window()
       if text == nil then text = "# Tailnet\n\n" .. code(why.message) .. "\n" end
       if text ~= shown then
         shown = text
-        assert(Link.write(own .. "/body", text))
+        assert(Win.write(own .. "/body", text))
       end
     end
     Poll.spawn(function()

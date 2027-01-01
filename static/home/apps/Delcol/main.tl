@@ -1,5 +1,5 @@
 --- Closes the column; its windows go to the next one: `Delcol`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Delcol")
+Win.word("Delcol")

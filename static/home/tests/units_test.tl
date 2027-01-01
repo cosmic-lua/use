@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local TEXT <const> = "# One\n\nThe file all_of/it.x is here, e.g. for you (see the last part). A second one, with `two words`. Third.\n\n- first item. More of it.\n  - nested one\n- second\n\n```lua\nlocal x = f(a, 1)\nreturn x\n```\n\n## Two\n\nEnd here.\n"
 local CODE <const> = "--- Adds one.\nlocal function add(a: integer): integer\n  local x = 1\n  if a > 1 then\n    x = Foo.bar(a, {1, 2})\n  end\n\n  return x\nend\n\nreturn add\n"
@@ -25,7 +25,7 @@ end
 
 local function test_clicks_select_words_sentences_and_paragraphs()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     desk:window("a.md")
     clicks(desk, "a.md", "all_of", { "all_of/it.x", "The file all_of/it.x is here, e.g. for you (see the last part).", "The file all_of/it.x is here, e.g. for you (see the last part). A second one, with `two words`. Third." })
     assert(clicked(desk, "a.md", "all_of", 5):find("End here.", 1, true) ~= nil, desk:held("a.md"))
@@ -38,7 +38,7 @@ end
 
 local function test_more_and_less_change_the_selection()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     desk:click("a.md", "two words", 2)
     local seen: mut {string} = { desk:held("a.md") }
     for _, way in ipairs({ "more", "more", "more", "less", "less", "less" }) do
@@ -53,7 +53,7 @@ end
 
 local function test_a_drag_after_two_clicks_takes_whole_words()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     desk:click("a.md", "second one", 2, "all_of")
     local held = desk:held("a.md")
     assert(held:sub(1, 11) == "all_of/it.x" and held:sub(-8) == "A second", held)
@@ -65,7 +65,7 @@ local LIST <const> = "# Top\n\nBefore it. Also this.\n\n## Part\n\nThese help:\n
 
 local function test_a_drag_adds_text_only_on_its_side()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb l.md")
+    desk:line("home.md", "plumb l.md")
     desk:window("l.md")
     local from = desk:place("l.md", "Aa one")
     --- Drags from `from` to `to` after `times` clicks, and checks the selection.
@@ -105,7 +105,7 @@ end
 
 local function test_taps_on_the_selection_select_more()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     --- Taps at `at`, and checks the selection.
     local function tap(at: string, wanted: string)
       desk:ctl("s.md", "tap " .. tostring(desk:place("s.md", at)))
@@ -129,7 +129,7 @@ end
 
 local function test_a_click_with_shift_takes_whole_units()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     --- Clicks with Shift at `at`, and checks the selection.
     local function reach(at: string, wanted: string)
       desk:ctl("s.md", "reach " .. tostring(desk:place("s.md", at)))
@@ -147,12 +147,12 @@ end
 
 local function test_clicks_select_parts_of_code_and_data()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.tl")
+    desk:line("home.md", "plumb a.tl")
     desk:window("a.tl")
     clicks(desk, "a.tl", "bar", { "bar", "x = Foo.bar(a, {1, 2})", "if a > 1 then\n    x = Foo.bar(a, {1, 2})\n  end" })
     assert(clicked(desk, "a.tl", "function", 4) == CODE:sub(CODE:find("local f", 1, true) or 0, (CODE:find("\n\nreturn add", 1, true) or 0) - 1), desk:held("a.tl"))
     clicks(desk, "a.tl", "{1", { "1, 2" })
-    desk:line("home.md", "win plumb a.json")
+    desk:line("home.md", "plumb a.json")
     desk:window("a.json")
     clicks(desk, "a.json", "a b", { "a", '"name": "a b"' })
     clicks(desk, "a.json", "[1", { "1, 2" })

@@ -11,10 +11,10 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Oauth = require("cosmic.oauth")
 local Own = require("lib.own")
 local Shape = require("cosmic.shape")
+local Win = require("lib.win")
 
 local record Service
   name: string
@@ -86,9 +86,9 @@ end
 --- Runs the window of the app that signs in to the service `name`. `about` returns the text for a person who is signed in, or "" for one who is not.
 function Services.window(name: string, about: function(token: string): (string) | (nil, Failure))
   local service = Services.named(name)
-  local own = Link.own
+  local own = Win.own
   local function show(text: string)
-    assert(Link.write(own .. "/body", text .. "\n"))
+    assert(Win.write(own .. "/body", text .. "\n"))
   end
   --- Shows the text for a person who is signed in. Returns false if nobody is.
   local function signed_in(): boolean
@@ -107,8 +107,8 @@ function Services.window(name: string, about: function(token: string): (string) 
     show("**" .. (if done == nil then "The sign-in did not finish.** " .. why.message .. "." else name .. " refused the new token.**" end) .. "\n\n[Try again](!again)")
   end
 
-  local events = assert(Link.follow(own))
-  assert(Link.write(own .. "/ctl", "view"))
+  local events = Win.events()
+  assert(Win.write(own .. "/ctl", "view"))
   if not signed_in() then start() end
   for event in events do
     if event["kind"] == "press" and (event["text"] == "again" or (event["text"] == "look" and not signed_in())) then
