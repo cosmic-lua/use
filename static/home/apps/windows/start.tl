@@ -183,8 +183,41 @@ function Start.get(window: Part): (true) | (nil, Failure)
   return true
 end
 
+--- Returns a name for a text: the words of its first line that has some, such as `some-words.md`. Returns "" if the text has no words.
+function Start.named(text: string): string
+  for line in text:gmatch("[^\n]+") do
+    -- The signs of typography are no letters, and the bytes of all other letters stay.
+    local words = line:gsub("\u{a0}", " "):gsub("'", ""):gsub("\u{2019}", ""):gsub("\xe2[\x80\x81].", " "):gsub("[^%w\x80-\xff]+", "-"):gsub("^%-+", "")
+    local out = ""
+    for word in words:gmatch("[^-]+") do
+      if out ~= "" and #out + #word > 40 then break end
+      out = out .. (if out ~= "" then "-" else "" end) .. word:lower()
+    end
+    if out ~= "" and #out <= 120 then return out .. ".md" end
+  end
+  return ""
+end
+
+--- Writes a name in the tag of a window without one, and a second `Put` stores the text there. Returns false if the text has no words.
+local function gives_name(window: Part, folder: string): boolean
+  local name = Start.named(window.body)
+  if name == "" then return false end
+  local first, free, count = name:sub(1, -4), name, 1
+  while Fs.lstat(Model.place(folder .. free)) ~= nil or Start.window_of(folder .. free) ~= nil do
+    count = count + 1
+    free = first .. "-" .. tostring(count) .. ".md"
+  end
+  local rest = if folder ~= "" then window.tag:gsub("^%s*%S+", "", 1) else window.tag end
+  going.retag(window, folder .. free .. " " .. String.trim(rest))
+  return true
+end
+
 function Start.put(window: Part): (true) | (nil, Failure)
   local name = Model.name_of(window)
+  -- The tag of a window that `New` opened in a folder begins with that folder.
+  if Model.by_person and (name == "" or (window.blank == true and String.ends_with(name, "/"))) and gives_name(window, name) then
+    return true
+  end
   if name == "" then
     return nil, Failure.new("Put: the tag contains no file name. Type one at its start")
   end
