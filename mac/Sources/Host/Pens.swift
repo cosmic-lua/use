@@ -154,8 +154,10 @@ public final class Pens {
   /// The pointer is down at a point of the text. A drag draws, or moves the selected mark or one of its ends. A click selects the mark there.
   public func begins(_ first: CGPoint) {
     let over = under(first), mine = all.first { $0.id != nil && $0.id == chosen }
-    // Between the ends of a small mark there is room to move it.
-    let near = min(reach, (mine?.room ?? 0) / 3), far = (mine?.ends ?? []).map { hypot($0.x - first.x, $0.y - first.y) }, end = far.indices.min { far[$0] < far[$1] }.flatMap { far[$0] < near ? $0 : nil }
+    // Between the ends of a small mark there is room to move it. Beside a flat box the ends still reach far along its long side.
+    let room = mine?.room ?? .zero, far = (mine?.ends ?? []).map { ($0.x - first.x, $0.y - first.y) }
+    let near = far.indices.filter { abs(far[$0].0) < min(reach, room.width) && abs(far[$0].1) < min(reach, room.height) && hypot(far[$0].0, far[$0].1) < reach }
+    let end = near.min { hypot(far[$0].0, far[$0].1) < hypot(far[$1].0, far[$1].1) }
     drag = Drag(over: over, from: end != nil || (over != nil && over?.id == chosen) ? mine : nil, end: end, trail: [first])
   }
   public func moves(_ to: CGPoint) {
@@ -188,6 +190,7 @@ public final class Pens {
   /// Takes what the person wrote at `words`. An empty text removes its mark.
   public func takes(_ text: String, _ words: Words) {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let mark = words.mark, text == mark.text?.trimmingCharacters(in: .whitespacesAndNewlines) { return }
     if let mark = words.mark { if text.isEmpty { _ = on.tells("erase \(mark.id)") } else if text != mark.text, var now = placed(mark) { now.text = text; now.lines = []; ask(now, ["id": mark.id, "kind": "text", "text": text]) } }
     else if !text.isEmpty { var new = Placed(.text, [words.at]); new.text = text; send(new) }
   }
