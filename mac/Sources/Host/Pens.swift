@@ -71,7 +71,7 @@ public final class Pens {
   public func set(_ marks: [Mark], _ tool: Message.Shape?) -> Bool {
     let other = tool != self.tool
     self.marks = marks; if !marks.contains(where: { $0.id == chosen }) { chosen = nil }
-    if other && tool == nil { chosen = nil; draws = nil; drag = nil }
+    if other && tool == nil { chosen = nil; draws = nil; drag = nil; rubbed = [] }
     self.tool = tool; changed(); return other
   }
   /// The program has done all calls up to the number `n`.

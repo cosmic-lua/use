@@ -304,7 +304,8 @@ local function phrases(near: Host.Near, marked: {integer: boolean}): {string}?
       all = more
       i = i + 1
     end
-    table.insert(out, all)
+    -- A picture that is the whole text of its window has no words.
+    if all ~= "" then table.insert(out, all) end
   end
   return if #out > 0 then out else nil end
 end
@@ -363,6 +364,9 @@ end
 function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (Drawing.Mark) | (nil, Failure)
   if its.kind == "comment" then
     return nil, Failure.new("stroke: a comment is not drawn. Write `comment` to `ctl`")
+  end
+  if its.kind == "erase" then
+    return nil, Failure.new("stroke: the eraser draws nothing. Write `erase` and the ids of the marks to `ctl`")
   end
   local was: Drawing.Mark? = nil
   for _, one in ipairs(marks) do

@@ -128,7 +128,7 @@ body { user-select: none; -webkit-user-select: none; }
 .under::highlight(c-heading), .c-heading { color: var(--c-heading); } .under::highlight(c-link), .c-link { color: var(--c-link); } .under::highlight(c-mark), .c-mark { color: var(--c-mark); } .under::highlight(c-quote), .c-quote { color: var(--c-quote); } .under::highlight(c-strong), .c-strong { color: var(--c-strong); } .c-added { color: var(--c-added); } .c-removed { color: var(--c-removed); }
 [hidden] { display: none !important; }
 /* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
-.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } :is(.drawing, .groups) > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .layer { position: absolute; z-index: 2; top: 0; left: 0; transform-origin: 0 0; }
 .ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
 .ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }

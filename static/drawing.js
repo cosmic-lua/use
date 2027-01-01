@@ -28,7 +28,7 @@ export class Drawing {
   waits = undefined; asked = [];
   constructor(one, write) {
     Object.assign(this, {one, write});
-    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.append(this.ink); this.comments = new Comments(this, write);
+    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.className = 'layer'; this.layer.append(this.ink); this.comments = new Comments(this, write);
     this.element = document.createElement('div'); this.element.className = 'drawing'; this.element.tabIndex = -1; this.element.append(this.layer);
     const {body, typed, element} = one, later = () => this.later();
     new MutationObserver(all => { if (all.some(({target, addedNodes, removedNodes}) => { const {comments} = this, nodes = [...addedNodes, ...removedNodes]; return !comments.element.contains(target) && !(nodes.length && nodes.every(one => one === comments.element)); })) later(); }).observe(body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden']});
@@ -228,13 +228,15 @@ export class Drawing {
     };
     this.chosen = undefined; at(event);
     addEventListener('pointermove', move => { if (move.pointerId === pointerId) for (const its of move.getCoalescedEvents?.().length ? move.getCoalescedEvents() : [move]) at(its); }, {signal});
-    addEventListener('pointerup', up => { if (up.pointerId !== pointerId) return; drag.abort(); at(up); if (gone.size) this.write(`erase ${[...gone].join(' ')}`); }, {signal});
+    addEventListener('pointerup', up => { if (up.pointerId !== pointerId) return; drag.abort(); at(up); if (gone.size && this.tool === 'erase') this.write(`erase ${[...gone].join(' ')}`); }, {signal});
     addEventListener('pointercancel', () => { drag.abort(); this.draw(); }, {signal});
   }
   /** Opens a field for a text at a point, or for the text of `mark`. */
   ask([x, y], mark) {
     const field = document.createElement('input'); Object.assign(field, {className: 'label', value: mark?.text ?? '', ariaLabel: 'Text on the window'});
-    Object.assign(field.style, {left: `${x - 5}px`, top: `${y - 20}px`}); this.field = field; this.layer.append(field); field.focus({preventScroll: true});
+    Object.assign(field.style, {left: `${x - 5}px`, top: `${y - 20}px`}); this.field = field; this.layer.append(field);
+    // At the right edge, the field moves to the left, so that the text does not scroll to it.
+    const {box} = this.one; field.style.left = `${Math.max(Math.min(x - 5, box.scrollLeft + box.clientWidth - field.offsetWidth), 0)}px`; field.focus({preventScroll: true});
     this.keeps = () => {
       const text = field.value.trim(); this.keeps = this.field = undefined; field.remove();
       if (text && !mark) this.send({kind: 'text', points: [x, y], text}); else if (text && text !== mark.text) this.ask_for({...mark, points: [x, y], text, lines: undefined}, {id: mark.id, kind: 'text', text}); else if (mark && !text) this.write(`erase ${mark.id}`);

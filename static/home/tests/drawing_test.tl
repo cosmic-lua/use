@@ -103,6 +103,11 @@ end
 local function test_a_stroke_beside_no_words_or_on_a_picture()
   local empty = assert(Drawing.taken({}, { kind = "box", points = { 1, 2, 30, 40 }, near = near("") }, ""))
   assert(empty.on.text == "")
+  local alone: Host.Near = { at = 0, text = "", words = { { from = 0, to = 0, x = 0, y = 0, w = 200, h = 100 } } }
+  local framed = assert(Drawing.taken({}, { kind = "box", points = { -5, -5, 210, 110 }, near = alone }, ""))
+  assert(framed.encloses == nil and framed.crosses == nil)
+  local none, why = Drawing.taken({}, { kind = "erase", path = "M1 2L3 4", near = alone }, "")
+  assert(none == nil and tostring(why):find("erase", 1, true) ~= nil)
   local at = Drawing.sent({ empty }, "")[1]!
   assert(at.points![2]![3] == 30 and at.on.wide == nil)
   -- A picture is a word, with its source. A mark on it and its words is only on the picture, because its size changes alone. One without a source is the whole text of its window.
