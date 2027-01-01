@@ -32,7 +32,7 @@ function Lines.tab(text: string): integer
     most = math.max(most, count)
   end
   if widest < Lines.TAB or code * 2 >= lines then return Lines.TAB end
-  return math.max(Lines.TAB, math.min((widest + 5) // 4 * 4, 40, 96 // most // 4 * 4))
+  return math.max(Lines.TAB, math.min(((widest + 5) // 4) * 4, 40, ((96 // most) // 4) * 4))
 end
 
 --- Returns the number of UTF-16 code units in the first `bytes` bytes of `text`. The page counts UTF-16 units, and a program counts bytes.

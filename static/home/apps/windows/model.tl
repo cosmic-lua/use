@@ -84,7 +84,7 @@ local record Part
   --- Set only for a column.
   windows?: mut {Part}
   mut body: string
-  --- The distance of its tab stops (`Lines.tab`), which the page has.
+  --- The distance of its tab stops ([`Lines.tab`]), which the page has.
   mut tab?: integer
   mut rendered: boolean
   --- The texts that a program marked in the body.
