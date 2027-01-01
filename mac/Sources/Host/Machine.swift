@@ -2,7 +2,7 @@ import Foundation
 
 /// The places on this computer that the app uses beside the machine.
 public struct Places: Sendable {
-  /// The folder with the disk of the machine, its cache and its builds.
+  /// The folder with the disk of the machine, and the keys.
   public var disk: URL
   /// The folder that the programs see as `/`.
   public var root: URL

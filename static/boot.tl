@@ -5,8 +5,8 @@
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
 --- The host gives the files that came with it in /use. It can set these variables. `DISK` is the folder with the disk of the machine, which another host than
---- the page sets. `PLAIN` is above. `PATH` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the
---- others that are the same in each host.
+--- the page sets. `PLAIN` is above. `PATH` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. Without
+--- `XDG_CACHE_HOME`, the cache is ~/.cache. This program sets the others that are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Draw`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -153,7 +153,7 @@ end
 
 assert(Fs.mkdirs(CACHE))
 -- Older versions of the apps kept these beside the disk: /use and /docs in volumes, and what programs can make again.
-local OLD <const>: {string: boolean} = { use = true, docs = true, builds = true, measures = true, carried = true }
+local OLD <const>: {string: boolean} = { use = true, docs = true, builds = true, cache = true, measures = true, carried = true }
 local disk = Env.get("DISK")
 if disk ~= nil then
   for _, name in ipairs(assert(Fs.list(disk))) do
@@ -208,5 +208,5 @@ namespace()
 assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
-env["XDG_CACHE_HOME"], env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = CACHE, CACHE .. "/builds", CACHE .. "/measures.db"
+env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = CACHE .. "/builds", CACHE .. "/measures.db"
 error(tostring(Proc.exec({ assert(Proc.executable()), Own.app("windows") }, { env = env })))
