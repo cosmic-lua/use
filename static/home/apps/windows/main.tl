@@ -136,7 +136,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -320,6 +320,7 @@ local function back(): boolean
       trail[math.tointeger(tonumber(n)) or 0] = Json.object_of(one) or {}
     end
   end
+  going.recently = Json.string_of(kept["active"]) or ""
   local ok = Files.lay(Json.string_of(kept["layout"]) or "")
   if ok == nil then
     for id in pairs(parts) do
@@ -439,6 +440,7 @@ Poll.run(function()
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
+  Files.told_active()
   Model.tell({ kind = "ready" })
   for _, part in ipairs(Commands.ordered()) do
     -- A press can have started it already.

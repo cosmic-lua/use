@@ -219,6 +219,12 @@ local function names(window: Part)
   Model.tell({ kind = "active", id = window.id })
 end
 
+--- Tells a new page which window was the active one. On a phone, only that one is in view.
+function Files.told_active()
+  local last = parts[going.recently]
+  if in_view(last) then names(last!) end
+end
+
 --- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
 --- layout since, the person gets no error: the host has the new layout.
 local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true, leaves = true }
@@ -253,8 +259,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     Model.worded("page", Model.page_tag)
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
-    -- The new page does not know which window was the active one. On a phone, only that one is in view.
-    if in_view(parts[going.recently]) then names(parts[going.recently]!) end
+    Files.told_active()
     Model.tell({ kind = "ready" })
     return true
   end
