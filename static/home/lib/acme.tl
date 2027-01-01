@@ -72,7 +72,7 @@ printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2w
 
 The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`.
 
-A program can say how it goes on: it writes that to `/prog/self/resume`, as [/prog/README](/prog/README) describes. If it reads what you type and ends with a failure or by `Stop`, its window stays one for it, and your next line starts it again in this way. The page does the same when it loads, for each program that ran before. `argv` is a line for the shell, so its first word can be an app. A program in Teal uses `Win.resumes` of [lib/win.tl](~/lib/win.tl).
+A program can say how it goes on: it writes that to `/prog/self/resume`, as [/prog/README](/prog/README) describes. If it reads what you type and ends with a failure or by `Stop`, its window stays one for it, and your next line starts it again in this way. The page does the same when it loads, for each program that ran before. `argv` is a line for the shell, so its first word can be an app. A program in Teal uses `Win.resumes` of [lib/win.tl](/use/lib/win.tl).
 
 `win` in a tag runs a shell on these files ([lib/shell.tl](/use/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
 
