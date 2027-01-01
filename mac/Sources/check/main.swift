@@ -452,7 +452,8 @@ open("apps/Flow/main.tl"); page.insert("""
 local Clock = require("cosmic.clock")
 local Win = require("lib.win")
 local State = require("lib.state")
-local function add(text: string) assert(Win.add(Win.own .. "/body", text)) end
+local function add(text: string) assert(Win.write(Win.own .. "/cons", text)) end
+assert(Win.write(Win.own .. "/consctl", "rawon"))
 Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
 State.working()
