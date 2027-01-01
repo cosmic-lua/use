@@ -12,6 +12,7 @@ local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
 local Service = require("cosmic.service")
+local State = require("lib.state")
 local String = require("cosmic.string")
 local Updates = require("lib.updates")
 
@@ -84,7 +85,7 @@ echo done Image pushed > /mnt/acme/$winid/status
 
 `waits` means that the program needs you. To show steps in the window of a script, run `todo '[x] Build' '[~] Push' '[ ] Test'`. The next `todo` replaces the list.
 
-In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
+In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They write to `status`.
 
 ## send a text to another window
 
@@ -108,7 +109,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 
 ## commands for ctl
 
-- `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
+- `get`, `put`, `undo`, `redo`, `stop`, `view` and `source` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
 - `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
 - `open FILE` and `new FILE` do what the lines in a tag do.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
@@ -231,8 +232,7 @@ local record Acme
     point: function(id: string, bytes: integer): (true) | (nil, Failure)
     --- Prints a text in the window `+Errors` of the folder of the window.
     errors: function(id: string, text: string)
-    report: function(id: string, state: string, says: string): (true) | (nil, Failure)
-    --- Shows a text at the right of the tag.
+    --- Takes a report of the program (lib/state.tl), or shows another text at the right of the tag.
     status: function(id: string, text: string): (true) | (nil, Failure)
     values: function(id: string): (string) | (nil, Failure)
     --- Returns the events of a window from now on.
@@ -252,9 +252,7 @@ end
 
 Acme.AT = "/mnt/acme"
 
---- The words for the states of a program, and those of lib/state.tl.
-local STATES <const>: {string: string} = { waits = "blocked", works = "working", done = "done", failed = "error", idle = "idle" }
---- The same, the most urgent first, for a column.
+--- The words for the states of a program (lib/state.tl), the most urgent first, for a column.
 local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
@@ -271,13 +269,6 @@ local SCREEN <const> = "main"
 
 --- Where `edit` begins, whatever the address is that the programs share.
 local START <const>: Edit.Range = { from = 1, past = 1 }
-
-local function state_word(state: string): string
-  for word, its in pairs(STATES) do
-    if its == state then return word end
-  end
-  return ""
-end
 
 --- Returns the number of characters in the first `bytes` bytes.
 local function characters(text: string, bytes: integer): integer
@@ -385,7 +376,7 @@ local class Files
         if id == window.id then where = tostring(i) .. Lines.letter(n) end
       end
     end
-    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", state_word(window.state) }, { "says", window.says }, { "rendered", window.rendered }, { "runs", window.runs }, { "ran", window.ran }, { "from", window.from }, { "tag", window.tag } })
+    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", State.word(window.state) }, { "says", window.says }, { "rendered", window.rendered }, { "runs", window.runs }, { "ran", window.ran }, { "from", window.from }, { "tag", window.tag } })
   end
 
   function index(self): string
@@ -412,7 +403,7 @@ local class Files
       local has: mut {string: boolean} = {}
       for _, id in ipairs(column.windows) do
         local window = self.page.window(id)
-        if window ~= nil then has[state_word(window.state)] = true end
+        if window ~= nil then has[State.word(window.state)] = true end
       end
       local first = ""
       for n = #URGENT, 1, -1 do
@@ -822,14 +813,10 @@ local class Files
     elseif name == "status" then
       return {
         read = reads(function(window: Acme.Window): string
-          return String.trim(state_word(window.state) .. " " .. window.says) .. "\n"
+          return String.trim(State.word(window.state) .. " " .. window.says) .. "\n"
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
-          local line = String.trim(data)
-          local word, rest = line:match("^(%l+)%s*(.*)$")
-          local state = STATES[word or ""]
-          if state ~= nil then return page.report(id, state, rest or "") end
-          return page.status(id, line)
+          return page.status(id, String.trim(data))
         end),
       }
     elseif name == "marks" then

@@ -67,7 +67,7 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     -- The person can undo what a program changed.
     desk:press(id, "Undo")
     reads(desk, id, "heLLo\nzwei")
-    is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works Pushing\n")
+    is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works 40% Pushing\n")
     -- No text for `data` deletes what is there.
     is(sh(desk, ("cd %s; echo '#5' > addr; echo -n , > data; echo '#5,#6' > addr; : > data; cat body"):format(id)), "heLLo\nzwei")
     -- `edit` takes commands too, all in one step, or says what it needs.
@@ -287,7 +287,9 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     desk:text("+sh", "hello\nYou said: ")
     -- What was refused leaves no empty window.
     local before = #desk:ids()
-    assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil and #desk:ids() == before, desk:picture())
+    assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil, desk:picture())
+    desk:settle()
+    assert(#desk:ids() == before, desk:picture())
     -- A message that the program cannot get any more fails at the end of the writer.
     assert(sh(desk, ("exec 3>> %s/body; echo x >&3; echo del > %s/ctl; exec 3>&-; echo $?"):format(id, id)):find("is closed\n1\n", 1, true) ~= nil)
     -- A character is not cut where a long text is.

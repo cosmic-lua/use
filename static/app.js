@@ -1457,7 +1457,7 @@ class Window {
   shows(held) { return held.range && !held.range.collapsed && (this.rendered ? this.body : this.plain).contains(held.range.startContainer) ? held.range : this.find(held); }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
-    if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
+    if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'source'); }
     this.letters += letters;
   }
   all() {
@@ -1548,7 +1548,7 @@ class Window {
   }
   /** Remembers the first line in view, for a change of the width. */
   lines() { const {box} = this, its = this.first(); this.line = its && {...its, box, y: spot(its.node, its.at).top - box.getBoundingClientRect().top}; }
-  /** Returns what must keep its height in view when `Edit` or `View` changes the form of the text: the selection or the cursor if it is in view, else the first line. */
+  /** Returns what must keep its height in view when `Source` or `View` changes the form of the text: the selection or the cursor if it is in view, else the first line. */
   anchor() {
     const {box, held, rendered, stays} = this, {top, bottom} = box.getBoundingClientRect();
     // Without a scroll in between, the way back is exact.

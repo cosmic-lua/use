@@ -149,7 +149,7 @@ local function test_do_begins_with_the_commands_of_the_tag()
   Desk.run(function(desk)
     local home = desk:window("home.md").id
     types(desk, home, "Do ")
-    assert(String.starts_with(listed(desk), ">Edit Get Del Left "), listed(desk))
+    assert(String.starts_with(listed(desk), ">Source Get Del Left "), listed(desk))
     types(desk, home, "")
     -- In the page, the commands of the window where the person was are first, and they are for that window.
     desk:line("home.md", "New plan.md")
@@ -276,4 +276,23 @@ local function test_no_word_that_the_host_lacks()
     assert(listed(last):find("Tailnet", 1, true) ~= nil, listed(last))
     last:close()
   end, { env = env })
+end
+
+local function test_help_of_a_word_with_a_list_ends_the_list()
+  for _, place in ipairs({ "page", "home.md" }) do
+    Desk.run(function(desk)
+      local id = if place == "page" then place else desk:window(place).id end
+      for word, line in pairs({ Do = "Do --help", Go = "Go  --help" }) do
+        types(desk, id, line)
+        desk:wait("the list", function(): true?
+          return if listed(desk) == "nothing fits" then true else nil end
+        end)
+        desk:enter(id)
+        desk:text("+" .. word, "Finds a ")
+        desk:wait("the end of the list", function(): true?
+          return if listed(desk) == "" then true else nil end
+        end)
+      end
+    end)
+  end
 end

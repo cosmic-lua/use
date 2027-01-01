@@ -1,5 +1,5 @@
---- `todo` shows a list of steps in this window, such as `todo '[x] Read' '[~] Write' '[ ] Test'`, in the place of the last one (lib/todo.tl). Without
---- words, it reads the steps from the standard input.
+--- Shows a list of steps in this window, in the place of the last one: `todo '[x] Read' '[~] Write' '[ ] Test'`. `[ ]` waits, `[~]` is in progress,
+--- `[x]` is done, and `[!]` needs you. Without words, it reads the steps from the standard input, one on each line (lib/todo.tl).
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")

@@ -56,6 +56,8 @@ local function test_a_text_begins_with_its_writer_and_its_time()
   local list = Shown.said("+A<b>", AT, "- one")
   assert(String.starts_with(list, "<p><b>+A&lt;b&gt;</b> " .. time .. "</p><ul>"), list)
   assert(Shown.said("you", "", "yes") == "<p><b>you</b> yes</p>\n", Shown.said("you", "", "yes"))
+  local old = Shown.said("you", "", "yes", "/n/dump/2026/1231/home/a b.md:3")
+  assert(old:find('^<p><b>you</b> <a [^>]*href="[^"]*/n/dump/2026/1231/home/a[^"]*b%.md:3"[^>]*>old text</a> yes</p>') ~= nil, old)
 end
 
 local function test_the_page_learns_the_times_of_comments()
@@ -128,7 +130,7 @@ end
 local function test_a_comment_follows_its_words_and_stays_after_a_reload()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")
-    desk:press("s.md", "Edit")
+    desk:press("s.md", "Source")
     assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
     desk:type("s.md", "Now:\n" .. TEXT:gsub("two cups ", ""))
     assert(talks(desk, "s.md", "you: enough?").comments![1]!.pale == true)
@@ -294,7 +296,7 @@ local function test_the_commands_know_whether_words_are_a_comment()
         return said.how == "comment" and said.jump == true
       end, after)
       local id, words = desk:window("s.md").id, "number " .. tostring(i)
-      desk:write(id .. "/tag", "s.md Edit Get Del | " .. words)
+      desk:write(id .. "/tag", "s.md Source Get Del | " .. words)
       desk:ctl("s.md", "key " .. word .. ' {"here":true,"fresh":true}')
       assert(desk:commented("s.md", words) == "two cups")
     end
@@ -351,8 +353,8 @@ local function test_a_comment_from_before_the_text_had_a_file()
     desk:select("+Plan", "first")
     desk:comment("+Plan", "why first?")
     desk:commented("+Plan", "why first?")
-    desk:write(desk:window("+Plan").id .. "/tag", "n#1.md Edit Get Del Put | ")
-    desk:window("+Plan").tag = "n#1.md Edit Get Del Put | "
+    desk:write(desk:window("+Plan").id .. "/tag", "n#1.md Source Get Del Put | ")
+    desk:window("+Plan").tag = "n#1.md Source Get Del Put | "
     desk:press("n#1.md", "Put")
     desk:wait("the file", function(): true?
       return if desk:file("n#1.md") ~= nil then true else nil end

@@ -257,7 +257,7 @@ picture("5-again")
 
 // The links of a rendered text.
 open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
-until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
+until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Source") == true && page.shown("own.md")?.contains("Links") == true }; settle()
 expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)
 expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
 page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.tl") != nil }
@@ -375,7 +375,7 @@ func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator
 /// Brings a window into view.
 func view(_ name: String) { page.views(name); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
-open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
+open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Source") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
 // Rendered texts: every kind of element, forms, folds, selections.
 let rendered = """
@@ -454,7 +454,7 @@ page.click(short_, in: "rich.md"); page.hovers(short_, in: "rich.md"); expect("t
 page.click(short_, in: "rich.md"); page.scroll("rich.md", to: (page.scrolled("rich.md") ?? 0) > 20 ? 0 : 60); settle(0.1); expect("and a scroll closes it", page.fullTime == nil, page.fullTime as Any)
 page.scroll("rich.md", to: 10_000); picture("9-end")
 page.click("bold", in: "rich.md", times: 2); until("a word is selected again") { page.selection("rich.md") == "bold" }; let part = page.held("rich.md")
-page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
+page.press("Source", in: "rich.md"); until("Source shows the source") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
 // The steps of an agent, and the state of a program that is longer than its room.
 open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find where requests and startup are recorded, which takes more words than a line of this narrow window has room for\n[!] Ask\n[ ] Report\n```\n\n```form\nName: Ada\nOn: [x]\n```\n\nThe end.\n", in: "steps.md"); settle(); page.press("View", in: "steps.md")
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
@@ -498,10 +498,10 @@ for style in [NSScroller.Style.overlay, .legacy] {
 page.press("Del", in: "apps/Flow/main.tl"); until("the window of its source closes", page.names) { page.tag("apps/Flow/main.tl") == nil }
 page.ticks(3, in: "steps.md"); until("a click on a sign sets the step to done", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[x] Report") == true }; until("and shows that") { page.steps("steps.md").signs.hasSuffix("\u{2713}") }
 page.ticks(0, in: "steps.md"); until("and another one sets it back", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[ ] Read the file") == true }
-page.press("Edit", in: "steps.md"); settle(); page.press("Put", in: "steps.md"); settle(); page.press("Del", in: "steps.md"); until("the window closes") { page.tag("steps.md") == nil }
+page.press("Source", in: "steps.md"); settle(); page.press("Put", in: "steps.md"); settle(); page.press("Del", in: "steps.md"); until("the window closes") { page.tag("steps.md") == nil }
 expect("and keeps the selected part", part != nil && page.held("rich.md") == part, page.held("rich.md") ?? [])
 page.press("View", in: "rich.md"); until("View keeps it too", page.held("rich.md") ?? []) { page.shown("rich.md")?.hasPrefix("A title") == true && page.held("rich.md") == part && page.selection("rich.md") == "bold" }
-page.press("Edit", in: "rich.md"); until("Edit shows the source again") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
+page.press("Source", in: "rich.md"); until("Source shows the source again") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
 
 // Code at the end of a line.
 open("code.md"); page.insert((1...40).map { "\(String(repeating: "x", count: $0)) with some more words before it and so near to the end of the line, the folder `/disk` and `cosmic test`.\n\n" }.joined()
@@ -524,7 +524,7 @@ expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md
 
 // The next windows need the room of these.
 for name in ["code.md", "folds.md", "pressed.md", "link.md"] where page.tag(name) != nil {
-  page.press("Edit", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
+  page.press("Source", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
 }
 page.press("Del", in: "+seq"); until("+seq closes", page.names) { page.tag("+seq") == nil }; settle()
 // They open in the column of the active window, and `trial.tl` is in another one.
@@ -594,7 +594,7 @@ until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md")
 page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
 until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
 page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
-page.press("Edit", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
+page.press("Source", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
 page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the sign", page.remarks("plan.md")) { page.remarks("plan.md") == ["▸3"] }; page.remark("sign", in: "plan.md"); until("and opens it again", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }
 page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
 page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
@@ -721,7 +721,7 @@ picture("marks"); page.grab("soup.md"); expect("a click selects a mark", page.ch
 page.grab("soup.md", from: "two", to: "Cook"); until("a drag moves it to other words", page.marks("soup.md")) { page.marks("soup.md").first?.hasPrefix("box Cook the") == true }; picture("chosen")
 page.press("Undo", in: "soup.md"); until("Undo takes the move back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
 page.key(53); page.key(53); until("two times Escape end the drawing", page.tool("soup.md") ?? "") { page.tool("soup.md") == nil && page.types(in: "soup.md") }
-page.press("Edit", in: "soup.md"); until("the marks are on the source too", page.marks("soup.md")) { page.shown("soup.md")?.contains("**") == true && page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
+page.press("Source", in: "soup.md"); until("the marks are on the source too", page.marks("soup.md")) { page.shown("soup.md")?.contains("**") == true && page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
 page.type("x\n", in: "soup.md"); expect("they move with a letter at once", page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]", page.marks("soup.md")); settle()
 page.type("s", in: "soup.md", after: "cup"); page.select("two** cupss ", in: "soup.md"); page.insert("", in: "soup.md"); until("a mark without its words is pale", page.marks("soup.md")) { page.marks("soup.md").first?.hasSuffix("pale") == true }; picture("pale")
 page.keys("cmd+z"); page.keys("cmd+z"); until("and fits them again when they are back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }

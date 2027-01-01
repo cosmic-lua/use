@@ -6,6 +6,10 @@ It is inside the page. It has cosmic and a shell, but no Python, no Node and no 
 
 To search the documentation, print `Host.docs("read a file")`, which lists the best matches for these words. `Host.docs("Fs.read")` explains one name with an example, `Host.docs("cosmic.fs")` a module of the list `Host.modules()`, and `Host.docs("shell")` a guide. The same pages are files in /docs, such as /docs/cosmic.fs.md:119. Use such an address to show the person a place there. The windows are files in /mnt/acme, as /mnt/acme/README describes: a program reads and writes them as any other file, for what `Window` has no function for. The clipboard of the person is the file /dev/snarf, and its images, its formatted text and its history are in /mnt/snarf, as /mnt/snarf/README describes.
 
+## Programs
+
+Each program that runs is a folder in /prog: `PID/status` is a JSON object with its words and the folder where it began, and the line `kill` in `PID/ctl` ends it. /cmd starts commands in this machine. For your own work use `Window.run` and `Window.try` instead. If the person shares the commands of their computer, those are in /n/cmd. /prog/README and /cmd/README describe all files.
+
 ## Git
 
 For a git repository, use cosmic:
@@ -30,5 +34,7 @@ The page can be a machine of the person's tailnet. `Fs.list("/net/tailnet/peers"
 The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. /use/apps/Measure/main.tl explains the tables and the kinds of record.
 
 Each conversation of an agent is a session in the SQLite file ~/.local/share/cosmic/agent/sessions.db, with every message, call and result as the model received it. This is so for each agent of the page, also Claude Code, and for `cosmic agent`. The id of the session is that of the conversation, not that of its window, so your session is `Env.get("agentid")`. The folder /mnt/agent has the conversations as files: `index` lists them, `ID/log` has all that happened, and `Fs.write("/mnt/agent/ID/cons", "words\n")!` asks that agent. `cosmic agent show --session k3x9a7bq --full` prints session k3x9a7bq. If the person changes the model, the session stays the same. To search or count, use `Host.history("SELECT ...")`: `sessions` lists the conversations, `messages` has the messages as JSON, and `requests` has the cost and the tokens. `Host.docs("cosmic.agent.sessions")` describes all tables. Never write to this file.
+
+/n/dump has the files of the person as they were on earlier days: ~/plan.md of 31 December is /n/dump/2026/1231/machine/plan.md. Look there if a file was deleted or changed by mistake. `Fs.list("/n/dump/2026")!` lists the days, and /n/dump/README describes it.
 
 The home folder is itself a SQLite file, ${DISK:-/disk}/machine.db. To find large or recent files in it, query its table `file` with `Sqlite.open(path)!`. Never write to it. /use/guide/11-your-page.md has examples.
