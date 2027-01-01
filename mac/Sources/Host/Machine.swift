@@ -4,9 +4,12 @@ import Foundation
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
+  /// The folder that the programs see as `/`.
+  public var root: URL
   /// The address of the `cosmic machine --page` that the person starts in a terminal (`Computer`).
   public var computer: String
-  public init(disk: URL, computer: String = "http://localhost:8100") { self.disk = disk; self.computer = computer }
+  /// Without `root`, that is a folder in `disk`.
+  public init(disk: URL, root: URL? = nil, computer: String = "http://localhost:8100") { self.disk = disk; self.root = root ?? disk.appendingPathComponent("root"); self.computer = computer }
 }
 
 /// Collects bytes, and returns each complete line of them.

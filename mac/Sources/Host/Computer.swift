@@ -19,7 +19,7 @@ public final class Computer: @unchecked Sendable {
   /// `parts` is the folder that `cmd/mac/main.tl` lays out. `cookie` is the folder of the file with the cookie. Without it, that is the folder of the disk.
   public init(_ places: Places, parts: URL, cookie its: URL? = nil) {
     ours = Set(((try? FileManager.default.contentsOfDirectory(atPath: parts.appendingPathComponent("home/services").path)) ?? []).filter { $0.hasSuffix(".tl") }.map { String($0.dropLast(3)) })
-    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); root = places.disk.appendingPathComponent("root")
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); root = places.root
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800

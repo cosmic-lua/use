@@ -130,6 +130,12 @@ final class Test: XCTestCase {
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
     app.terminate(); app.launch(); waits(work, 60)
     runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
+    // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
+    let open = app.descendants(matching: .any)["ready"]
+    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); sleep(1); picture("20d locked")
+    app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1); picture("20e opened")
+    let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && !text.contains("machine.db"), text)
+    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); sleep(1)
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
     app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
