@@ -105,7 +105,7 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(found) { background: var(--marked); }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
 ::highlight(new) { background: var(--new); }
-.gone { position: fixed; z-index: 5; background: var(--gone); pointer-events: none; }
+.gone { position: fixed; z-index: 5; background: color-mix(in srgb, var(--text) 30%, var(--paper)); pointer-events: none; }
 /* The field for a hidden text (app.js). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
