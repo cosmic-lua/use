@@ -51,6 +51,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
 local Pins = require("lib.pins")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
@@ -417,13 +418,15 @@ Poll.run(function()
   if String.trim(lines) ~= "" then
     Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
   end
-  local pipes = Poll.spawn(Edits.plumbing)
-  local serving: mut {Poll.Task} = {}
+  local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
+  for port, told in pairs(Edits.PORTS) do
+    serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
+  end
   for _, one in ipairs(Served.ALL) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
-      if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
+      if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
       Served.keep(one, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)
@@ -467,7 +470,7 @@ Poll.run(function()
   local unread = true
   local following = Poll.spawn(function()
     local files: mut {string} = {}
-    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }) do
+    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
       files[#files + 1] = name
       files[#files + 1] = Own.CAME .. "/" .. name
     end
@@ -532,6 +535,8 @@ Poll.run(function()
         going.keys()
         told_faults(found.faults)
       end
+      local rules = anew("plumbing.tl")
+      if rules ~= nil then told_faults(Plumb.read(rules).faults) end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
@@ -604,7 +609,6 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
-  pipes:cancel()
   for _, task in ipairs(serving) do
     task:cancel()
   end

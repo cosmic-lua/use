@@ -298,10 +298,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return Start.open(window, rest)
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
-    -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
-      Model.by_person = true
-    end
     Edits.plumb(from, rest)
     return true
   end,
