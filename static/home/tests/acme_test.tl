@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- The number of the last line that a test ran.
 local ran = 0
@@ -321,7 +321,8 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
+    -- New columns do not move the view. The active window can still change from the lines before.
+    is(sh(desk, "shows() { sed 's/,\"active.*//' screens/main/view; }; shows > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; shows | diff ~/v - && grep -c '\"first' ~/v"), "1\n")
   end)
 end
 
@@ -330,7 +331,15 @@ local function test_a_program_takes_the_place_that_the_person_selected()
     desk:line("home.md", "list.md")
     desk:select("list.md", "the hall")
     local id = desk:window("list.md").id
+    -- The selection has a file of its own, which leaves the address that the programs share as it is.
+    is(sh(desk, ("cd %s; echo '#2' > addr; cat rdsel; echo; cat addr; echo no > rdsel || echo refused"):format(id)):gsub("\n[^\n]*rdsel[^\n]*", ""), "the hall\n#2\nrefused\n")
     is(sh(desk, ("cd %s; echo addr=dot > ctl; cat addr; cat xdata; echo -n it > data; cat body"):format(id)), "#5,#13\nthe hallBook it now\n")
+    desk:select("list.md", "")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "")
+    sh(desk, ("echo '𝄞 é **zwei Brötchen** ü' > %s/body"):format(id))
+    desk:text("list.md", "zwei")
+    desk:select("list.md", "zwei Brötchen")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "zwei Brötchen")
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
