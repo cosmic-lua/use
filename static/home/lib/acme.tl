@@ -740,7 +740,9 @@ local class Files
           return self:lines(data, function(line: string): (true) | (nil, Failure)
             local word = String.trim(line)
             if word == "" then return true end
-            if word == "fieldon" or word == "fieldoff" then return page.field(id, word == "fieldon") end
+            if word == "fieldon" or word == "fieldoff" then
+              return page.field(id, word == "fieldon")
+            end
             if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
               return nil, Failure.new(word .. ": write holdon, holdoff, fieldon, fieldoff, keepon or keepoff")

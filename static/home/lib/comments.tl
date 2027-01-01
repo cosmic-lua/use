@@ -100,7 +100,7 @@ end
 --- Returns whether the program of the window `id` takes the lines of the person, as an agent does.
 local function talks(id: string): boolean
   local its, _ = Win.read(id .. "/consctl")
-  return its ~= nil and its:find("rawon", 1, true) ~= nil
+  return its ~= nil and its:find("fieldon", 1, true) ~= nil
 end
 
 --- Returns the comments, the newest first, and with `closed` also the closed ones. `where` is a folder, with all files below it, or one text. If it is "", these
