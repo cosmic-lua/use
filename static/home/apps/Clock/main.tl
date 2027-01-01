@@ -10,7 +10,7 @@ local Time = require("cosmic.time")
 local Win = require("lib.win")
 
 local own = Win.own
-local KEPT <const> = (Env.get("HOME") or "/home") .. "/clock.md"
+local KEPT <const> = (Env.get("HOME") or "/machine") .. "/clock.md"
 local FIRST <const> = "```form\nzone: America/Los_Angeles\nhours: (x) 12 ( ) 24\nseconds: [ ]\nminutes fast: 0\n```\n"
 
 --- Returns the values of the form.

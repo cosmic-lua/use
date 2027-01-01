@@ -22,7 +22,7 @@ local record Own
   BEGINS: {string: string}
 end
 
-Own.HOME = Env.get("HOME") or "/home"
+Own.HOME = Env.get("HOME") or "/machine"
 Own.CAME = "/use"
 Own.FACTOTUM = "/mnt/factotum"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }

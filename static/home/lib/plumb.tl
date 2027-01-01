@@ -26,7 +26,7 @@ Opens things by name: write a text to `send`, and the program for that kind of t
 
 ```sh
 cd /mnt/plumb
-echo '{"data": "plan.md:5", "wdir": "/home"}' > send
+echo '{"data": "plan.md:5", "wdir": "/machine"}' > send
 plumb plan.md:5                                        # does this for a name in the present folder
 echo '{"data": "make test", "dst": "run"}' > send      # goes to the port `run`, whatever the rules say
 cat rules
@@ -446,7 +446,7 @@ function Plumb.service(): Service.At
     if message == nil then return nil, wrong end
     local data = Json.string_of(message["data"])
     if data == nil or data == "" then
-      return nil, Failure.new('data: write the text, such as {"data": "plan.md:5", "wdir": "/home"}')
+      return nil, Failure.new('data: write the text, such as {"data": "plan.md:5", "wdir": "/machine"}')
     end
     local wdir, click = Json.string_of(message["wdir"]) or Own.HOME, Json.integer_of(message["click"])
     if message["click"] ~= nil and (click == nil or click < 0 or click > #data) then

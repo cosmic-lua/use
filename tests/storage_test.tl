@@ -59,7 +59,7 @@ local function test_keys_go_to_their_host_alone()
     it:type(KEY)
     it:press("Enter")
     it:is("no field of the key", "!!" .. SECRET, false)
-    it:line("home.md", "cat /mnt/factotum/ctl; echo; grep -rlE 'AIza[S]yA0|sk-ant-othe[r]' /home /tmp /use 2>/dev/null; echo searched")
+    it:line("home.md", "cat /mnt/factotum/ctl; echo; grep -rlE 'AIza[S]yA0|sk-ant-othe[r]' /machine /tmp /use 2>/dev/null; echo searched")
     it:text("+cat", "searched")
     it:is("the names of the keys, and no file with one", "(text => [text.includes('" .. HOST .. "'), text.includes('api.anthropic.com'), /}\\s+searched/.test(text)])(its.field('+cat').value)", { true, true, true })
     local count = 0
