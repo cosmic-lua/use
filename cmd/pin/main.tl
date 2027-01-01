@@ -61,7 +61,9 @@ end
 --- If GitHub does not answer, it asks again after the pause.
 local function wait(head: string): {string}
   while true do
-    local answered, answer = pcall(api, "-X", "GET", REPOSITORY .. "actions/runs", "-f", "head_sha=" .. head, "-f", "event=workflow_dispatch", "-F", "per_page=100")
+    local answered, answer = pcall(function(): string
+      return api("-X", "GET", REPOSITORY .. "actions/runs", "-f", "head_sha=" .. head, "-f", "event=workflow_dispatch", "-F", "per_page=100")
+    end)
     if answered then
       local state = Runs.read(answer, CHECKS)
       if #state.waits == 0 then return state.failed end
