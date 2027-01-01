@@ -528,3 +528,23 @@ public final class Watch: NSObject {
     if all.last != now { all.append(now) }
   }
 }
+
+extension Page {
+  /// Changes a rendered text at random, and returns the first difference from one that is drawn anew, or nil.
+  public static func changes() -> String? {
+    let look = Look(Style(), dark: false), size = NSRect(x: 0, y: 0, width: 600, height: 600), one = Sheet(look: look); one.frame = size
+    return Changes.fault(1...4, steps: 250, take: { one.draw($0, []) }, has: { one.looks }, wants: { let new = Sheet(look: look); new.frame = size; new.draw($0, []); return new.looks })
+  }
+}
+
+extension Sheet {
+  /// How the text looks: its words with their attributes, its lines, its fields and the places of its letters in the source.
+  fileprivate var looks: [String] {
+    layoutSubtreeIfNeeded(); let manager = layoutManager!, all = NSRange(location: 0, length: content.length), letters = letters; manager.ensureLayout(for: textContainer!); var out: [String] = []
+    textStorage!.enumerateAttributes(in: all) { its, range, _ in
+      out.append("\(range.location) \"\(content.substring(with: range))\" \(its.map { "\($0.key.rawValue): \(plain($0.value))" }.sorted().joined(separator: ", "))")
+    }
+    manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: textContainer!)) { box, used, _, glyphs, _ in out.append("line at \(glyphs.location): \(plain(box)), \(plain(used))") }
+    return out + fields.map { "field \($0.input) \(plain($0.view.frame))" } + ["places \(stride(from: 0, to: all.length, by: 3).map(letters.from))"]
+  }
+}
