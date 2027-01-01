@@ -7,7 +7,7 @@ Your tool `run` runs a program of Teal. It has `Window` without a require. Each 
 Window.text(name): string -- all of it, also unsaved
 Window.read(name, first?, last?): string -- with line numbers; first = -40: the end
 Window.change(name, old, new): string -- the one place with the exact text old
-Window.replace(name, old, new): integer -- every place with the exact text old
+Window.replace(name, old, new): integer -- every such place
 Window.write(name, text) -- the whole text of a file
 Window.show(address) -- shows a place to the person
 Window.selected(name): string -- what the person means by "this" or "here"
@@ -17,12 +17,12 @@ Window.save(name) -- only if the person asks
 Window.close(name) -- without saving
 Window.move(name, column) -- makes a missing column
 Window.try("sum.tl", { "3" }): string -- a .tl file or an app that ends by itself
-Window.run(line, column?): string -- starts a line in a new window, returns its id
+Window.run(line, column?): string -- a line in a new window; returns its id
 Window.wait(id): string -- until it ends or stops working; returns its state
 Window.todo(steps) -- all steps, one on each line: [ ] waits, [~] now, [x] done, [!] needs the person
 Window.sh(line): string -- only for what has no function here or in cosmic
 ```
-Read and change texts that the person works with by these, not by Fs or Host: a window can have unsaved changes, and the person sees and can undo yours. Your change is saved, unless the window has unsaved changes. If your change is gone later, do not repeat it. For a task of three or more steps, always call `Window.todo` at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of yours, or empty.
+Read and change texts that the person works with by these, not by Fs or Host: a window can have unsaved changes, and the person sees and can undo yours. Your change is saved, unless the window has unsaved changes. If your change is gone later, do not repeat it. For a task of three or more steps, call `Window.todo` at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of yours, or empty.
 
 For all else use cosmic. Do in one program what you can already decide:
 ```
@@ -34,7 +34,7 @@ repo:commit({ message = "Move the launch" })!
 ```
 `Host.docs("read a file")` searches its documentation, and `Host.docs("Fs.read")` explains one name. You see 4 KB of output, unless you give `run` more `output_bytes`.
 
-Before you first do one of these, print its page with `Window.text`. Some add functions to `Window`:
+Before one of these, print its page with `Window.text`. Some add functions to `Window`:
 - /use/guide/agent-comments.md: work on comments, draw on a text
 - /use/guide/agent-blocks.md: show a form, a chart, an image or a list of steps
 - /use/guide/agent-apps.md: write an app or a program that continues
