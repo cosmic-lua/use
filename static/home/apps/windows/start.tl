@@ -39,6 +39,14 @@ local trail <const> = Layout.trail
 local record Start
 end
 
+--- The folder with what the programs of the windows say of how they go on, by the id of the window ([`cosmic.proc.srv`]).
+local RESUMES <const> = "/prog/resume/"
+
+--- Forgets how the program of the window `id` goes on, because it has ended for good.
+local function forget(id: string)
+  local _, _ = Fs.write(RESUMES .. id, "")
+end
+
 --- Returns the folder of a window, which its name implies, as in Acme. Commands run in that folder, and relative names start there.
 function Start.folder_of(part: Part): string
   local name = Model.name_of(part)
@@ -254,11 +262,13 @@ end
 
 function Start.close(window: Part)
   local was = going.recently == window.id
+  local forgets = window.running ~= nil or window.resumes ~= nil
   Start.stop(window)
   Start.happened(window, { kind = "ended" })
-  Model.console_ends(window)
+  Model.console_ends(window, false)
   if window.waits == nil then Layout.take(assert(Layout.column_of(window).windows), window) end
   parts[window.id], sizes.windows[window.id] = nil, nil
+  if forgets then Poll.spawn(function() forget(window.id) end) end
   going.log(window, "del")
   if window.away == true then Layout.listed() end
   for _, one in ipairs(window.followers) do
@@ -297,7 +307,7 @@ end
 
 --- Returns true if the window shows the output of a program that has ended, and nobody changed that output.
 function Start.is_over(window: Part): boolean
-  return window.windows == nil and Model.prints(window) and window.running == nil and window.input ~= true and window.console == nil and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(Model.name_of(window)) == "+Errors")
+  return window.windows == nil and Model.prints(window) and window.running == nil and window.resumes == nil and window.input ~= true and window.console == nil and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(Model.name_of(window)) == "+Errors")
 end
 
 --- Finds a window by its id, its name or the file that it shows.
@@ -701,12 +711,37 @@ going.reported = function(window: Part, report: State.Report)
   going.stated(window)
 end
 
+--- Returns how the program of the window `id` goes on, or nil if it has not said so (/prog/README).
+function Start.resumes(id: string): Model.Resumes?
+  local text, _ = Fs.read(RESUMES .. id)
+  local read, _ = Json.decode_object(text or "")
+  local its = read or {}
+  local folder, words = Json.string_of(its["dir"]), Json.array_of(its["argv"])
+  if folder == nil or words == nil then return nil end
+  local out: mut {string} = {}
+  for i, one in ipairs(words) do
+    local word = Json.string_of(one) or ""
+    out[i] = if word:find("^[%w_./:@%%+,=-]+$") ~= nil then word else "'" .. word:gsub("'", "'\\''") .. "'" end
+  end
+  return { line = table.concat(out, " "), folder = folder }
+end
+
+--- Starts the program of `window` again there, as `its` says.
+function Start.again(window: Part, its: Model.Resumes)
+  window.resumes = nil
+  -- A program that ran in a shell goes on in one.
+  local inner = (window.ran or ""):match("^%S+") == "win" and not Own.has(its.line:match("^%S+") or "")
+  Start.shell(window, window.ran or its.line, nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
+end
+
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
 ---
---- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the line starts again in its own window `from`.
-function Start.shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean)
-  local line, cwd, cwd_before = typed, from.folder or Start.folder_of(from), from.folder or Start.folder_of(from)
-  while again ~= true do
+--- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the
+--- program of the window `from` starts again there by that line, and `typed` stays the line of the window.
+function Start.shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: Model.Resumes)
+  local line, cwd_before = typed, from.folder or Start.folder_of(from)
+  local cwd = if again ~= nil then again.folder else cwd_before end
+  while again == nil do
     local to, rest = Lines.moved(line)
     if to == nil then break end
     local path = Lines.path(Model.place(to, cwd .. "/"))
@@ -732,7 +767,8 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
       known = one
     end
   end
-  local window = if from.windows == nil and Model.prints(from) and apart ~= true and not moves and not quiet then from
+  local window = if again ~= nil then from
+    elseif from.windows == nil and Model.prints(from) and apart ~= true and not moves and not quiet then from
     elseif known ~= nil then known
     else Layout.made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
@@ -756,7 +792,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     window.tag = window.tag:gsub("^%s*%S+", (name:gsub("%%", "%%%%")), 1)
     Model.tagged(window)
   end
-  if again ~= true then going.ran(window, if window == from then typed else line end) end
+  if again == nil then going.ran(window, if window == from then typed else line end) end
   if window ~= from then from.output = window.id end
   if window.running ~= nil then Start.stop(window) end
   going.begun = window.id
@@ -768,8 +804,14 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if window.waits == nil then Model.tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
-  window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
+  window.asker = if again ~= nil then window.asker or from.id elseif from.windows == nil then from.id else "" end
   local env = Start.shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else from.id end)
+  env["COSMIC_RESUME"] = window.id
+  -- A shell that starts for a line of the person shows no prompt below that line.
+  if again ~= nil and again.line == "win" then
+    if again.inner ~= nil then env["INNER"] = again.inner! end
+    if window.cons ~= nil and #window.cons!.sent > 0 then env["TYPED"] = "1" end
+  end
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
@@ -778,7 +820,8 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
   local argv, there: mut {string}, string = { assert(Proc.executable()) }, cwd
-  local plain = Own.plain(line, Words.has(line:match("^%S+") or ""))
+  local runs = if again ~= nil then again.line else line end
+  local plain = Own.plain(runs, Words.has(runs:match("^%S+") or ""))
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
     local program = Own.app(plain[1]!)
@@ -789,17 +832,16 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
   else
-    argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(line) }
+    argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(runs) }
   end
+  if again == nil and (window.running ~= nil or window.resumes ~= nil) then forget(window.id) end
+  window.resumes = nil
   local started = Clock.monotonic_ns()
   local handle, why = Child.start(argv,
     { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", ends_with_parent = true, timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  Model.console_ends(window)
-  if window.ran ~= line then
-    window.cons = nil
-    window.input, window.console, window.folder = nil, nil, nil
-  end
+  Model.console_ends(window, again ~= nil or window.ran == line)
+  if window.ran ~= line then window.folder = nil end
   if window.console == nil then
     window.folder = if cwd:find("[%s|]") ~= nil then cwd else nil end
   end
@@ -866,9 +908,21 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     -- A program that `Stop` or `Del` ended (130), or that ends with this one, has not failed.
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
-    if window.running ~= handle then return end
+    -- What goes on after the next start of this program stays as it is.
+    if going.over or window.running ~= handle then return end
+    -- After a failure, and after `Stop`, a program that takes texts goes on with the next one.
+    local takes = window.input == true or window.console ~= nil
+    if takes and status ~= 0 then
+      window.wakes = nil
+      local its = Start.resumes(window.id)
+      if going.over or window.running ~= handle then return end
+      window.resumes = its
+    else
+      -- The window must not wait for this: the next line of the person can already come.
+      Poll.spawn(function() forget(window.id) end)
+    end
     window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
-    Model.console_ends(window)
+    Model.console_ends(window, window.resumes ~= nil)
     if parts[window.id] == nil then return end
     if window.old == true then Model.set_body(window, "") end
     local reported = window.report ~= nil
@@ -880,12 +934,13 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
       Model.told_status(window)
     end
     Start.happened(window, { kind = "ended" })
-    if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
+    if status ~= 0 and not (takes and status == 130) then
       Layout.appear(window)
       Model.add_output(window, "exit " .. tostring(status) .. "\n")
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.
+      if window.resumes ~= nil then forget(window.id) end
       parts[window.id] = nil
       if window.away == true then Layout.listed() end
       going.unkept = true
@@ -898,11 +953,11 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
       return
     end
     Model.stated(window)
+    -- A text can have come while the program ended.
+    if window.wakes == true then Model.console_wakes(window) end
   end)
 end
 
-going.starts = function(window: Part, line: string)
-  Start.shell(window, line, nil, nil, nil, true)
-end
+going.starts = Start.again
 
 return Start

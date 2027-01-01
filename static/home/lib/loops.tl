@@ -46,6 +46,8 @@ end
 local function environment(id: string): mut {string: string}
   local env = Env.all()
   env["FROM"], env["FROMID"], env["agentid"] = nil, Win.own, id
+  -- How this window goes on is not theirs to say.
+  env["COSMIC_RESUME"] = nil
   return env
 end
 
