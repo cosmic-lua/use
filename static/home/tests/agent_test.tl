@@ -708,8 +708,21 @@ end
 --- A text that comes before the new window is ready is a message too.
 local function test_a_text_for_an_agent_that_starts()
   Model.run(function(said) return "I heard " .. said end, function(desk, _)
-    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; echo at once >> /mnt/acme/$id/body")
-    desk:text("+OpenRouter2", "I heard at once")
+    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; { echo at once; echo; echo and more; } >> /mnt/acme/$id/body")
+    desk:text("+OpenRouter2", "I heard at once\n\nand more")
+  end)
+end
+
+--- A window whose words named nothing takes a line with other words.
+local function test_a_window_that_refused_its_words()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("home.md", "Agent opuss")
+    desk:text("+Agent", "no such conversation")
+    desk:over("+Agent")
+    desk:bar("+Agent", "Agent openrouter/maker/played")
+    desk:enter("+Agent")
+    desk:text("+Agent", "answers here")
+    assert(#model.told == 0, table.concat(model.told, "|"))
   end)
 end
 

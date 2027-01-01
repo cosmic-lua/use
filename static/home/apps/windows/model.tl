@@ -1170,7 +1170,7 @@ function Model.console_of(window: Part): Cons
     local file = window.running == nil and Fs.basename(window.holds or "+"):sub(1, 1) ~= "+"
     window.cons, window.console = Cons.new(file, window.rendered), #window.body
     window.updates = window.updates or Updates.new()
-    window.old, window.rendered = nil, false
+    window.old, window.rendered, window.early = nil, false, nil
     Model.stated(window)
     Model.offer(window)
   end

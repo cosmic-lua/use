@@ -61,6 +61,8 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
+  -- The next line in this window is a command again, and no text for this program.
+  assert(Win.write(own .. "/consctl", "rawoff"))
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
@@ -226,6 +228,8 @@ Poll.run(function()
     local _, _ = bell:try_send(true)
   end
   local events = Win.events()
+  -- First, so that what comes now is a text for the agent.
+  assert(Win.write(own .. "/consctl", "rawon"))
   Talks.wait()
   -- A window that ended is used again, and then it can have shown another conversation, for other words.
   local words <const> = table.concat(arg, " ")
@@ -248,7 +252,6 @@ Poll.run(function()
     end
     if effort == "" and company == "any" then effort = last.effort! end
   end
-  assert(Win.write(own .. "/consctl", "rawon"))
   assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   if before_restart == nil then words_in_tag() end
 
