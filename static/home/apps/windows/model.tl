@@ -196,6 +196,8 @@ local record Part
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
+  --- Whether the person opened the list of `Go` or `Do` in its tag with a key.
+  mut lists?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
   mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.

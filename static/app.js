@@ -372,7 +372,7 @@ class Tag {
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
     // The program shows the list when it gets the tag.
     if (what === 'Go' || what === 'Do') {
-      const {tag} = page;
+      const tag = owner.kind === 'window' ? this : page.tag; if (tag === this && owner.kind === 'window') this.does('lists', '');
       tag.mode = 'list'; tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
     }
     if (owner.kind !== 'window') return undefined;

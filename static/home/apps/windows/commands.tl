@@ -152,6 +152,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     going.nearest(window, true)
     return true
   end,
+  -- The person opened `Go` or `Do` with a key, so the tag has the list also if its program takes lines.
+  lists = function(window: Part): (true) | (nil, Failure)
+    window.lists = true
+    return true
+  end,
   -- For the apps in mac/ and ios/: a click on a time shows the full time in its place. Another click shows the time since then. The page shows it in a
   -- box (times.js).
   whole = function(_: Part, rest: string): (true) | (nil, Failure)
@@ -638,7 +643,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   end
   if chosen == "" and (from < bar or line == "") then return true end
   -- A program that takes lines gets all of them, also one that is a command here. Option executes it.
-  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil)
+  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil) and (going.picking == nil or going.picking!.id ~= part.id)
   if chosen == "" and part ~= nil and is_window and (runs or part.input ~= true or text_held ~= "") then
     -- A command for the text is not a comment on it. `Edit` can also be the first word of a comment.
     local words = Edits.text_command(line)
@@ -1343,6 +1348,7 @@ going.target = function(part: Part?, word: Words.Word): Part?
   if does == "windows" then
     return if part == nil or part.windows ~= nil then part else Layout.column_of(part) end
   end
+  if does == "pick" and part ~= nil and part.windows == nil then return part end
   if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" or word.does == "sort" then
@@ -1483,7 +1489,7 @@ going.picks = function(part: Part?)
   local line = Model.right_of(if part ~= nil then part.tag else Model.page_tag end)
   line = line:gsub("^%s+", "")
   local word, query = line:match("^(%a%a)%s+(.*)$")
-  local lists = (word == "Go" or word == "Do") and (part == nil or part.input ~= true) and not Own.mine(word!)
+  local lists = (word == "Go" or word == "Do") and (part == nil or part.input ~= true or part.lists == true) and not Own.mine(word!)
   local now = going.picking
   if now ~= nil and (not lists or now.id ~= id) then
     going.picking = nil
@@ -1502,7 +1508,7 @@ going.picks = function(part: Part?)
 end
 
 --- `pick WHAT` handles the list below `Go` and `Do`:
---- - `Go` or `Do`: lets the page write that word in its tag. If the list is there, takes the chosen line
+--- - `Go` or `Do`: lets the host write that word in the tag of the window, or of the page. If the list is there, takes the chosen line
 --- - `Go WORDS` or `Do WORDS`: takes the chosen line, or the best one for these words
 --- - a number: takes that line
 --- - `up`, `down`: chooses another line
@@ -1528,7 +1534,7 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
       return true
     end
     if query == "" then
-      Model.tell({ kind = "does", id = "page", how = word })
+      Model.tell({ kind = "does", id = if part ~= nil and part.windows == nil then part.id else "page" end, how = word })
       return true
     end
     local items = going.choices(word!)
@@ -1562,7 +1568,9 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     if right == "" or String.starts_with(right .. " ", list.word .. " ") then
       going.retag(its, tag .. back)
     end
-    going.mode(its, text == "end" or (its == nil and text ~= "gone"))
+    local keyed = its == nil or its.lists == true
+    if its ~= nil then its.lists = nil end
+    going.mode(its, text == "end" or (keyed and text ~= "gone"))
   end
   if text == "end" or text == "gone" then return true end
   if one == nil then
