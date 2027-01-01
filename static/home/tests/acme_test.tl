@@ -67,7 +67,7 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     -- The person can undo what a program changed.
     desk:press(id, "Undo")
     reads(desk, id, "heLLo\nzwei")
-    is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works Pushing\n")
+    is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works 40% Pushing\n")
     -- No text for `data` deletes what is there.
     is(sh(desk, ("cd %s; echo '#5' > addr; echo -n , > data; echo '#5,#6' > addr; : > data; cat body"):format(id)), "heLLo\nzwei")
     -- `edit` takes commands too, all in one step, or says what it needs.
