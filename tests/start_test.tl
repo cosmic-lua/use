@@ -45,7 +45,7 @@ local function test_a_reload_keeps_what_runs()
     assert(some >= 3, tostring(some))
     it:is("it goes on", COUNT .. " > " .. tostring(some + 2), true)
     it:restart()
-    it:is("Restart ends it", "its.tag('+sh')?.textContent.includes(' Stop ') ?? false", false)
+    it:is("Restart ends it", "!its.window('+sh') || its.over('+sh')", true)
   end)
 end
 
