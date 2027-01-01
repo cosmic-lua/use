@@ -75,8 +75,9 @@ end
 
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
---- Reads `content`, the text of the file.
-function Data.read(content: string): Data.Read
+--- Reads `content`, the text of the file. With `names`, a value of a field of that name can be a name that `local NAME = require("MODULE")`
+--- gives, and is the name of that module here.
+function Data.read(content: string, names?: string): Data.Read
   -- Teal takes each kind of line end for the same.
   local text = content:gsub("\r\n?", "\n")
   local at = 1
@@ -84,6 +85,8 @@ function Data.read(content: string): Data.Read
   local froms: mut {string: integer} = {}
   local lasts: mut {string: integer} = {}
   local fault: string? = nil
+  --- The modules, by their names in the file.
+  local modules: mut {string: string} = {}
 
   --- Returns the number of the line at `place`.
   local function line_of(place: integer): integer
@@ -201,6 +204,10 @@ function Data.read(content: string): Data.Read
     end
     local word = text:match("^%-?[%w_.]+[eEpP][+-]%d+", at) or text:match("^%-?[%w_.]+", at) or text:match(utf8.charpattern, at) or ""
     local number = if word:find("^%-?%.?%d") ~= nil then tonumber(word) else nil end
+    if names ~= nil and path:match("[^.]*$") == names and modules[word] ~= nil then
+      at = at + #word
+      return modules[word]
+    end
     if number == nil and word ~= "true" and word ~= "false" then
       refused((if word == "" then "a value is missing" else "`" .. word .. "` is no value" end) .. ". This file can hold only strings, numbers, true, false and tables")
       return nil
@@ -227,7 +234,14 @@ function Data.read(content: string): Data.Read
     return { lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
   end
   local const, is = "%s*<const>", "%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)"
-  while (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) ~= nil do
+  while true do
+    skip()
+    local from = at
+    if (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) == nil then
+      break
+    end
+    local name, module = text:sub(from, at - 1):match("^local%s+([%w_]+).-[\"']([%w_.]+)[\"']%s*%)$")
+    if name ~= nil and module ~= nil then modules[name] = module end
   end
   local its = "%s*:%s*[%a_{][%w_.:%s}]*="
   local name = words("local%s+([%a_][%w_]*)" .. its) or words("local%s+([%a_][%w_]*)" .. const .. its)
@@ -249,9 +263,9 @@ function Data.read(content: string): Data.Read
   return { value = if fault == nil then out else nil end, lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
 end
 
---- Reads the file `name` with the content `text`, and checks that it holds what `spec` says.
-function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>): Data.File
-  local read = Data.read(text)
+--- Reads the file `name` with the content `text`, and checks that it holds what `spec` says. `names` is that of [`Data.read`].
+function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>, names?: string): Data.File
+  local read = Data.read(text, names)
   local value = read.value
   if value == nil then
     return { name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") }, froms = read.froms }
