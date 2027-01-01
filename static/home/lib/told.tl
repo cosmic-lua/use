@@ -107,6 +107,20 @@ local function code(text: string): string
   return if String.trim(line) == "" then "" else "`" .. String.trim(line) .. "`" end
 end
 
+--- What a call is about, in the order in which it counts.
+local MAIN <const>: {string} = { "command", "code", "file_path", "path", "pattern", "query", "url" }
+
+--- Returns the tool and what its call is about in one line, or nil if the input has none of these.
+local function brief(name: string, input: {string: Json.Value}): string?
+  for _, key in ipairs(MAIN) do
+    local its = Json.string_of(input[key])
+    if its ~= nil and its:find("%S") ~= nil then
+      return name .. " " .. String.trim((its:gsub("%s+", " ")))
+    end
+  end
+  return nil
+end
+
 --- Returns the sign of an action, which opens its output.
 local function sign(one: Action, now: integer): string
   if not one.over then return if now - one.came >= SECOND then "●" else "·" end end
@@ -285,8 +299,9 @@ local class Told
         self.acted = self.acted + 1
         local its = self:here()
         -- The agent says in the title what a program of `run` is for.
-        local title = String.trim(((Json.string_of((Json.object_of(input) or {})["title"]) or ""):gsub("%s+", " ")))
-        local action: Action = { id = field("id"), title = if title ~= "" then title else code(call) end, began = at, came = Clock.now_ns(), over = false, out = "" }
+        local given = Json.object_of(input) or {}
+        local title = String.trim(((Json.string_of(given["title"]) or ""):gsub("%s+", " ")))
+        local action: Action = { id = field("id"), title = if title ~= "" then title else code(brief(field("name"), given) or call) end, began = at, came = Clock.now_ns(), over = false, out = "" }
         local last = its[#its]
         if last ~= nil and last.actions ~= nil then
           table.insert(last.actions!, action)
