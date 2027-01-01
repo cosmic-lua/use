@@ -182,42 +182,6 @@ local function test_lock()
   end, true)
 end
 
---- Makes the store of an older version of the page from the disk, which then goes. This runs in a worker, as only one can hold the files of a store.
-local OLDER <const> = [[() => new Promise((done, fails) => {
-  const at = location.origin, worker = new Worker(URL.createObjectURL(new Blob([`
-    import {Disk} from '${at}/disk.mjs'; import {PrivateFiles, loadProgram} from '${at}/host.mjs';
-    try {
-      const {module} = await loadProgram('${at}'), disk = await Disk.open('disk', {wait: 5000}), store = await PrivateFiles.open('machine', {key: new Uint8Array(32), module});
-      for (const {path, bytes} of disk.list()) {
-        const all = new Uint8Array(bytes.size), file = store.create(path.replace('/disk.db', '/machine.db'), 'file');
-        bytes.read(all, 0); file.write(all, 0);
-      }
-      await store.commit(); store.close(); disk.close();
-      await (await navigator.storage.getDirectory()).removeEntry('disk', {recursive: true});
-      postMessage('');
-    } catch (error) { postMessage(String(error.stack)); }`], {type: 'text/javascript'})), {type: 'module'});
-  worker.onmessage = ({data}) => { worker.terminate(); data ? fails(new Error(data)) : done(); };
-  worker.onerror = ({message}) => fails(new Error(message));
-})]]
-
---- The disk of an older version of the page moves once. What is left of its store, or comes again, then changes nothing.
-local function test_an_older_disk_moves()
-  Page.run({}, function(it: Page)
-    it:put("kept", "mine")
-    -- A page without the machine.
-    assert(it.page:go(it.url .. "disk.mjs"))
-    it:js(OLDER)
-    it:go()
-    assert(it:sh("cat kept") == "mine")
-    it:is("the store is gone", NAMES .. ".includes('machine')", false)
-    assert(it.page:go(it.url .. "disk.mjs"))
-    it:js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('machine', {create: true}); }")
-    it:go()
-    assert(it:sh("cat kept") == "mine")
-    it:is("what was left is gone", NAMES .. ".includes('machine')", false)
-  end)
-end
-
 --- A lock that finds no room says so, and the machine starts again with all files.
 local function test_a_lock_without_room()
   Page.run({}, function(it: Page)
@@ -241,15 +205,13 @@ local function test_a_lock_without_room()
   end)
 end
 
---- An app on a home screen: its manifest, and a start without a network. Its cache takes the place of those of the earlier desktop.
+--- An app on a home screen: its manifest, and a start without a network.
 local function test_the_app_starts_without_a_network()
   Page.run({}, function(it: Page)
     local manifest = assert(it.page:send("Page.getAppManifest"))
     assert(assert(Json.decode_object(assert(Json.string_of(manifest["data"]))))["start_url"] == "/?app")
     it:line("home.md", "echo one")
     it:text("+echo", "one")
-    -- What the earlier service workers kept goes.
-    it:js("async () => { for (const name of ['desk-0123456789', 'use-0123456789', 'voice']) await (await caches.open(name)).put('/', new Response('an earlier page')); }")
     it:reload()
     it:is("the files are kept", "[!!(await navigator.serviceWorker.getRegistration())?.active, (await caches.keys()).map(it => it.split(' ')[0])]", { true, Json.array({ "offline" }) })
     it.server:suspend()

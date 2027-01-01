@@ -30,7 +30,7 @@ A mark is a pointer to a text at a time: the path, the place, and the words ther
 ```sh
 cd /mnt/marks
 cat index                                    # a line for each open mark
-echo '{"path": "/home/plan.md", "on": {"quote": "two cups"}, "text": "which ones?"}' > new
+echo '{"path": "/machine/plan.md", "on": {"quote": "two cups"}, "text": "which ones?"}' > new
 echo 'the blue ones' >> k3x9a7bq/said        # answers as the person
 echo 'the blue ones' >> k3x9a7bq/as/+Claude  # answers as +Claude
 echo state closed > k3x9a7bq/ctl             # it goes to archive/
@@ -41,10 +41,10 @@ The windows show these marks. What you draw there between `Draw` and `Done` is o
 
 ## all marks
 
-- `index` has a line of JSON for each open mark, the oldest first. So `grep '"path":"/home/plan.md"' index` prints those on one text.
+- `index` has a line of JSON for each open mark, the oldest first. So `grep '"path":"/machine/plan.md"' index` prints those on one text.
 - `archive/` has the closed marks: a folder for each, and `archive/index` with their lines. If you open a mark again or answer it, it goes back to the others.
 - `new` takes one mark as JSON. If you keep the file open, a read then gives its id: `exec 3<> new; echo '{...}' >&3; read id <&3`.
-- `event` prints a line of JSON for each change, such as `{"id":"k3x9a7bq","op":"said","by":"+Claude","path":"/home/plan.md","text":"the blue ones"}`. `op` is `new`, `said`, `closed`, `open`, `mark` (drawn again) or `del`. A read waits for the next change. To miss nothing, open `event` before you read `index`.
+- `event` prints a line of JSON for each change, such as `{"id":"k3x9a7bq","op":"said","by":"+Claude","path":"/machine/plan.md","text":"the blue ones"}`. `op` is `new`, `said`, `closed`, `open`, `mark` (drawn again) or `del`. A read waits for the next change. To miss nothing, open `event` before you read `index`.
 
 ## one mark
 
@@ -64,7 +64,7 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/
 - `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write only what you know, such as `{"quote": "two cups"}`, `{"line": 12}` or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
 - `text` is the first text of the conversation, only in what you write to `new`.
 - `shapes` is the drawing, a list of shapes. A circle and an arrow that belong together are one mark.
-- `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/home/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). It stays while the mark is at the same point. In what you write it does nothing.
+- `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/machine/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). It stays while the mark is at the same point. In what you write it does nothing.
 - `by` is the name of the agent that made the mark. The person has none.
 - `at` is when it was made or drawn again, and `state` is `open` or `closed`.
 
@@ -79,7 +79,7 @@ A shape has these fields:
 - `points`, `pen` and the `box` of a point are the numbers of a drawing on the screen. Without them, a box or an arrow goes to its words.
 
 ```sh
-echo '{"path": "/home/plan.md", "shapes": [{"kind": "box", "on": {"quote": "two cups"}},
+echo '{"path": "/machine/plan.md", "shapes": [{"kind": "box", "on": {"quote": "two cups"}},
   {"kind": "arrow", "on": {"quote": "beans"}, "to": {"quote": "two cups"}}], "text": "buy these first"}' > new
 ```
 
@@ -393,7 +393,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     if draft == nil then return nil, wrong end
     local its_path = draft.path or ""
     if its_path:sub(1, 1) ~= "/" then
-      return nil, Failure.new("path: write the whole path of the text, such as /home/plan.md")
+      return nil, Failure.new("path: write the whole path of the text, such as /machine/plan.md")
     end
     its_path = Pins.path(its_path)
     local words = String.trim(draft.text or "")

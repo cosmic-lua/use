@@ -57,7 +57,7 @@ function called(args, env) {
   const word = args[args[1] === '--database' ? 3 : 1] ?? 'cosmic';
   if (!word.endsWith('.tl')) return word;
   const [, size, rest] = /^;(\d+):(.*)$/s.exec(env.COSMIC_VOLUMES ?? '') ?? [], folder = size ? new TextDecoder().decode(encoder.encode(rest).subarray(0, size)) : '';
-  return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
+  return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/machine\//, '');
 }
 /** Records what the host of the programs reports: the start and the end of each program. */
 function hosted({kind, at, ms, args, env, code, signal, idle, calls}) {
@@ -139,7 +139,7 @@ async function opens(parts, options) {
   const locked = NEW ? null : await passkey();
   if (locked) postMessage({kind: 'locked', id: locked.id});
   const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
-  const disk = NEW ? null : await opened(key, parts);
+  const disk = NEW ? null : await opened(key);
   keys = await Keys.open(NEW ? null : locked ? LOCKED_KEYS : KEYS, {...options, module: parts.module, cosmic: parts.cosmic, key, wait: 5000});
   return {disk, sealed: key && await derived(key)};
 }

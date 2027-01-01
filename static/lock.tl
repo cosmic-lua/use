@@ -1,5 +1,5 @@
 --- Encrypts the disk of a machine: `lock.tl FROM TO`. It copies the disk FROM to the new file TO, history included, and compares the files of both. The first 32
---- bytes of the standard input are the key, which is stored nowhere. Without them the copy is not encrypted. No other program can have the disk open.
+--- bytes of the standard input are the key, which is stored nowhere. No other program can have the disk open.
 ---
 --- With the folder of an app, `lock.tl FROM TO FOLDER`, it then writes `ready` and waits for the text of locked.json, names the copy FOLDER/locked.db, and writes
 --- FOLDER/locked.json. That file makes the copy valid, so the app opens the copy from then on, and deletes the original. With that text the app gets the key again
@@ -56,12 +56,11 @@ return function(argv: {string}): integer
     return 2
   end
   local key = read(32)
-  assert(#key == 32 or (key == "" and folder == nil), "the standard input has no key")
-  local opens = if key ~= "" then key else nil end
+  assert(#key == 32, "the standard input has no key")
   do
     local old <close> = assert(Volume.open(from, { exclusive = true }))
-    assert(old:copy(to, { key = opens }))
-    local new <close> = assert(Volume.open(to, { key = opens, exclusive = true }))
+    assert(old:copy(to, { key = key }))
+    local new <close> = assert(Volume.open(to, { key = key, exclusive = true }))
     assert(old:mount(OLD))
     assert(new:mount(NEW))
     compare("")

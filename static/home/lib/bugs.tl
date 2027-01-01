@@ -30,7 +30,7 @@ You or an agent can record something here when you notice it, and a program or a
 cd /mnt/bugs
 cat index                                         # a line of JSON for each open bug
 echo '{"text": "The table is cut off"}' > new
-echo '{"text": "Wrong sum", "about": [{"path": "/home/plan.md", "on": {"quote": "two cups"}}]}' > new
+echo '{"text": "Wrong sum", "about": [{"path": "/machine/plan.md", "on": {"quote": "two cups"}}]}' > new
 cp ~/shot.png k3x9a7bq/files/                     # attaches a file
 cp /mnt/snarf/image/png k3x9a7bq/files/shot.png   # attaches the image that you copied
 echo 'only in a narrow window' >> k3x9a7bq/said   # adds to it as the person
@@ -76,7 +76,7 @@ The bug that you read also has these:
 
 - `state` is `open` or `closed`, and `at` is when it was recorded.
 - `on` is complete for a file of this machine: `offset`, `line`, `quote`, `before` and `after`. So the words are still there if the text changes later.
-- `dump`, beside a `path`, is the path of that file as it was at that time, such as `/n/dump/2026/1231/home/plan.md`, if its disk keeps earlier files.
+- `dump`, beside a `path`, is the path of that file as it was at that time, such as `/n/dump/2026/1231/machine/plan.md`, if its disk keeps earlier files.
 - `from`, beside a `path`, is the login name of another machine, if the path is one there.
 - `said` is the conversation.
 - `files` has the `name` and the `size` of each attached file.
@@ -261,7 +261,7 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
   --- Returns what `ref` is about. `who` is the user of another machine, where the path is. Without it, the text is here, and the bug has it as it is now.
   local function about(ref: Bugs.Ref, who?: string): (Bugs.About) | (nil, Failure)
     if ref.path:sub(1, 1) ~= "/" then
-      return nil, Failure.new("path: write the whole path, such as /home/plan.md")
+      return nil, Failure.new("path: write the whole path, such as /machine/plan.md")
     end
     local its_path = Pins.path(ref.path)
     if who ~= nil then return { path = its_path, on = ref.on, from = who } end

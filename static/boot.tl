@@ -25,70 +25,6 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The folder for what programs can make again. No snapshot has it.
 local CACHE <const> = HOME .. "/.cache"
 
-local function text_of(path: string): string?
-  local text, _ = Fs.read(path)
-  return text
-end
-
---- Removes the copies that older versions made in the home folder, with the record of them in ~/.made. What the person changed stays. An app stays whole
---- if something in it is changed or new. If this is interrupted, the next start continues it.
-local function copies()
-  local made_at <const> = HOME .. "/.made"
-  local made, _ = Fs.walk(made_at)
-  if made == nil then return end
-  -- Older versions linked `lib` into the folder of each app.
-  local apps, _ = Fs.list(HOME .. "/apps")
-  for _, app in ipairs(apps or {}) do
-    local link = HOME .. "/apps/" .. app .. "/lib"
-    if Fs.readlink(link) == "../../lib" then assert(Fs.remove(link)) end
-  end
-  --- Returns true if a folder on the way to the file `name` is a link, so that the file is in another place.
-  local function elsewhere(name: string): boolean
-    local folder = Fs.dirname(name)
-    while folder ~= "." do
-      if Fs.readlink(HOME .. "/" .. folder) ~= nil then return true end
-      folder = Fs.dirname(folder)
-    end
-    return false
-  end
-  local function same(name: string): boolean
-    local mine = text_of(HOME .. "/" .. name)
-    return mine ~= nil and (mine == text_of(made_at .. "/" .. name) or mine == text_of(CAME .. "/" .. name))
-  end
-  local stays: mut {string: boolean} = {}
-  for _, app in ipairs(apps or {}) do
-    local files, _ = Fs.walk(HOME .. "/apps/" .. app, { skip = function(_: string, _: string, kind: Fs.Kind): boolean
-      if kind ~= "file" and kind ~= "dir" then stays[app] = true end
-      return false
-    end })
-    for _, file in ipairs(files or {}) do
-      if not same("apps/" .. app .. "/" .. file) then stays[app] = true end
-    end
-  end
-  local folders: mut {string: boolean} = {}
-  for _, name in ipairs(made) do
-    if stays[name:match("^apps/([^/]+)/") or ""] == true or String.starts_with(name, "practice/") or elsewhere(name) then
-      continue
-    end
-    if same(name) then assert(Fs.remove(HOME .. "/" .. name)) end
-    local folder = Fs.dirname(name)
-    while folder ~= "." do
-      folders[folder] = true
-      folder = Fs.dirname(folder)
-    end
-  end
-  local deepest: mut {string} = {}
-  for folder in pairs(folders) do
-    deepest[#deepest + 1] = folder
-  end
-  table.sort(deepest, function(a: string, b: string): boolean return a > b end)
-  for _, folder in ipairs(deepest) do
-    local left, _ = Fs.list(HOME .. "/" .. folder)
-    if left ~= nil and #left == 0 then assert(Fs.remove_tree(HOME .. "/" .. folder)) end
-  end
-  assert(Fs.remove_tree(made_at))
-end
-
 local record Names
   --- Runs the lines of the file at `path`. `depth` is the number of files that run it. An error in a line must not stop the start, because the person
   --- corrects the file in the page.
@@ -152,19 +88,7 @@ local function namespace()
 end
 
 assert(Fs.mkdirs(CACHE))
--- Older versions of the apps kept these beside the disk: /use and /docs in volumes, and what programs can make again.
-local OLD <const>: {string: boolean} = { use = true, docs = true, builds = true, cache = true, measures = true, carried = true }
 local disk = Env.get("DISK")
-if disk ~= nil then
-  for _, name in ipairs(assert(Fs.list(disk))) do
-    if OLD[name:match("^[^.]*") or ""] == true then
-      assert(Fs.remove_tree(disk .. "/" .. name))
-    end
-  end
-end
--- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
--- folders.
-if disk == nil then assert(Directory.bind(HOME, "/home")) end
 --- Returns whether the host can do `word`.
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
@@ -188,12 +112,6 @@ for name, at in pairs({ keys = "/mnt/factotum", dump = "/n/dump" }) do
     assert(Directory.mount(at, Net.unix("/dev/machine/" .. name)))
   end
 end
--- Older versions kept the history of the clipboard where a snapshot has it.
-for _, ending in ipairs({ "", "-journal" }) do
-  local before = HOME .. "/.local/share/cosmic/snarf.db" .. ending
-  if Fs.stat(before) ~= nil then assert(Fs.rename(before, CACHE .. "/snarf.db" .. ending)) end
-end
-copies()
 for _, name in ipairs({ "home.md", "practice" }) do
   if Fs.lstat(HOME .. "/" .. name) == nil then
     -- If this is interrupted, the next start makes the copy.
