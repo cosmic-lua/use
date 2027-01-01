@@ -286,11 +286,11 @@ local function test_the_rendered_text_keeps_the_colors()
     local function colored(of: string, after?: integer)
       desk:heard("colors", function(said): boolean return said.id == of end, after)
     end
-    desk:press("g.md", "Edit")
+    desk:press("g.md", "Source")
     colored(id)
     desk:press("g.md", "View")
     local before = #desk.said
-    desk:press("g.md", "Edit")
+    desk:press("g.md", "Source")
     -- The colors of a window that opens later come after those of this one.
     desk:line("home.md", "plumb a.tl")
     colored(desk:window("a.tl").id)
@@ -329,14 +329,14 @@ local function test_the_source_keeps_the_rendered_text()
       end
       return table.concat(out, "|")
     end
-    desk:press("g.md", "Edit")
+    desk:press("g.md", "Source")
     desk:text("g.md", "```big")
     local before = #desk.said + 1
     desk:line("home.md", "printf '```big\\nhello\\n```\\n\\none\\n\\nthree\\n' > " .. desk:at("g.md") .. "/body")
     desk:press("g.md", "View")
     desk:drawn("g.md", "three")
     assert(sent(before) == "<p>three</p>\n", sent(before))
-    desk:press("g.md", "Edit")
+    desk:press("g.md", "Source")
     desk:line("home.md", "plumb h.md")
     desk:drawn("h.md", "HI")
     desk:line("home.md", "rm ~/views/big.tl")
@@ -390,13 +390,13 @@ local function test_a_diff_has_a_heading_for_each_file()
   same("", "<span>There is no change.}")
 end
 
---- A file `.diff` and a block `diff` show in this way, and `Edit` shows the source.
+--- A file `.diff` and a block `diff` show in this way, and `Source` shows the source.
 local function test_a_diff_shows_its_colors()
   local patch = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-one\n+two\n"
   Desk.run(function(desk)
     desk:line("home.md", "plumb x.diff")
     desk:drawn("x.diff", '<span class="c-added">+two')
-    desk:press("x.diff", "Edit")
+    desk:press("x.diff", "Source")
     desk:text("x.diff", "+++ b/x")
     desk:line("home.md", "plumb d.md")
     desk:drawn("d.md", '<span class="c-removed">-one')

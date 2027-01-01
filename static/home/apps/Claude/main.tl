@@ -1,4 +1,5 @@
---- `Claude [MODEL] [EFFORT]` or `Claude ID` starts the app Agent with the agent service `claude`, which is the Claude Code of the person's computer. `Agent anthropic` uses the API of Anthropic with a key.
+--- Starts the Claude Code of your computer as an agent: `Claude [MODEL] [EFFORT]`. `Claude ID` shows the conversation with that id. `Agent anthropic`
+--- uses the API of Anthropic with your key.
 
 local App = require("lib.app")
 

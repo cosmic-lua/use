@@ -1,5 +1,5 @@
---- `win` runs a shell in a window, in the folder of the window where the line runs, and `win LINE` runs a line of the shell there (lib/shell.tl). The
---- command reads what the person types below its output.
+--- Opens a shell in a window, in the folder of the window where the line runs: `win`. `win LINE` runs one line of the shell there, and the command
+--- reads what you type below its output (lib/shell.tl).
 
 local Proc = require("cosmic.proc")
 local Shell = require("lib.shell")

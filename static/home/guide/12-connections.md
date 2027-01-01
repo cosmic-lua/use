@@ -26,7 +26,7 @@ It has the host, the start of a key, and the words in the field. `FROMID` is the
 
 ## your own network
 
-[Tailnet](<!Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. `Tailnet --help` explains how to join with a key or at another server.
+[Tailnet](<!Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. With an [auth key](<!Keys controlplane.tailscale.com>) of Tailscale in the store of your keys, it joins without your approval, and so can any program here. `Tailnet --help` explains how to join with a key or at another server.
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 

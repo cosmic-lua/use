@@ -90,11 +90,27 @@ local function test_a_comment_is_a_group_below_its_paragraph()
 end
 
 --- In the source, the group stands over empty lines that only the field has. The cursor, the keys and the text do not know them.
+--- The disk of the page keeps what the text was.
+local function test_a_comment_without_its_words_opens_the_old_text()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "plumb s.md")
+    it:window("s.md")
+    it:line("home.md", "Comments add s.md cups enough?")
+    it:is("the group", GROUPS, "you: enough?")
+    it:put("s.md", "# Soup\n\nCook the beans.\n")
+    it:command("s.md", "Get")
+    it:text("s.md", "old text")
+    it:click(it:part("s.md", ".group a", "old text"))
+    it:is("the old text is in a window", "its.all('.window').some(one => one.querySelector('.tag').textContent.includes('/machine/s.md') && one.querySelector('.body').innerText.includes('two cups'))", true)
+  end)
+end
+
 local function test_a_comment_is_below_its_line_in_the_source()
   Page.run({}, function(it: Page)
     it:put("s.md", "ab\nBuy two cups\nCook the beans\nlast")
     it:line("home.md", "plumb s.md")
-    it:command("s.md", "Edit")
+    it:command("s.md", "Source")
     it:is("the source", "its.field('s.md')?.value.length", 35)
     it:line("home.md", "Comments add s.md cups enough?")
     it:is("the group", GROUPS, "you: enough?")
@@ -222,7 +238,7 @@ local function test_a_change_leaves_the_words_of_a_new_comment()
     for _, source in ipairs({ false, true }) do
       -- The change comes while the person types.
       it:line("home.md", "sleep 4; printf '# Soup\\n\\nMore\\n\\nBuy **two** cups of beans.\\n\\n" .. (if source then "Now " else "" end) .. "Cook the beans.\\n' > " .. it:files("s.md") .. "/body")
-      if source then it:command("s.md", "Edit") end
+      if source then it:command("s.md", "Source") end
       it:is("the text", if source then "its.field('s.md').checkVisibility({visibilityProperty: true}) && its.field('s.md').value.includes('Cook') && its.tag('s.md').textContent.includes('View')" else "!!its.words('s.md', 'Cook')" end, true)
       if source then
         it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
@@ -250,7 +266,7 @@ local function test_a_group_at_a_collapsed_heading_of_the_source()
   Page.run({}, function(it: Page)
     it:put("s.md", "# Soup\nhidden body\n# Tea\nend\n")
     it:line("home.md", "plumb s.md")
-    it:command("s.md", "Edit")
+    it:command("s.md", "Source")
     it:is("the source", "its.field('s.md')?.value.includes('Tea') && !!its.window('s.md').querySelector('.sign')", true)
     it:line("home.md", "Comments add s.md Soup enough?")
     it:is("the group", GROUPS, "you: enough?")
@@ -275,7 +291,7 @@ local function test_a_program_reads_the_selection()
     it:is("the word", "its.held('s.md')", "cups")
     local rendered = it:sh("cd " .. it:files("s.md") .. "; cat rdsel")
     assert(rendered == "cups", rendered)
-    it:command("s.md", "Edit")
+    it:command("s.md", "Source")
     it:is("the source", "its.field('s.md')?.checkVisibility({visibilityProperty: true})", true)
     it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
     it:press("Shift+ArrowRight", 4)
