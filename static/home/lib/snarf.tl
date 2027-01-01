@@ -358,10 +358,10 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
   end
   -- For the services that boot.tl started before this program. In the trial branch alone.
   for variable, files in pairs({
-      SNARF_TEXT_SOCKET = function(path: string): Directory.File?
+      SNARF_TEXT_SOCKET = function(path: string, _: string): Directory.File?
         return if path == "" then form(ask, "text/plain") else nil end
       end,
-      SNARF_SOCKET = function(path: string): Directory.File?
+      SNARF_SOCKET = function(path: string, _: string): Directory.File?
         return at(ask, path)
       end,
   }) do
