@@ -8,7 +8,7 @@
   permissions: {contents: "read"},
 
   # The commit of cosmic that the apps have in them.
-  env: {COSMIC: "57d3ad7330d1ba8a3ceb4d93aa656f8bc0c20331"},
+  env: {COSMIC: "42c6af8bf72ed264ce6614a3689a1beb79d2225b"},
 
   jobs: {
     # The library and the database of cosmic, which need no Mac.
