@@ -1,5 +1,5 @@
---- `bin/cosmic cmd/pin/main.tl` moves bin/cosmic.pin to the newest prerelease of cosmic if the tests pass with it. The workflow `pin` runs this twice an
---- hour. It commits the pin to a branch `pin/COMMIT`, starts the workflows `site`, `mac` and `ios` there, and waits for them. If they pass, it merges the
+--- `bin/cosmic cmd/pin/main.tl` moves bin/cosmic.pin to the newest prerelease of cosmic if the tests pass with it. The workflow `pin` runs this after
+--- each change that lands here, and by a schedule. It commits the pin to a branch `pin/COMMIT`, starts the workflows `site`, `mac` and `ios` there, and waits for them. If they pass, it merges the
 --- branch and starts `site` and `mac` on main, because GitHub starts no workflow after a push with the token of a workflow. If one fails,
 --- this program fails and the branch stays, so the same prerelease is not tried again. After any other error it deletes the branch, and the next run
 --- tries again. It needs `gh` with a token that can write to the repository and start
