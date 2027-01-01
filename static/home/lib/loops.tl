@@ -57,29 +57,22 @@ local function author(): string
   return if window ~= nil then Fs.basename(window.name) else "+Agent" end
 end
 
---- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
-local lists: mut {string: string} = {}
-
 --- What the programs of the agent call by lib/window.tl.
 local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Context): Tools.Result} = {
-  -- The list is the file `files/todo` of the conversation, which its window shows and changes.
+  -- The lists are lines of the file `files/steps` of the conversation, each with the number of the line of `log` after which it came. Its window shows them.
   todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local id = context.session or ""
     local block = Todo.block(word(input, "steps"))
     if block == "" then
       return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
     end
-    local path = Talks.AT .. "/" .. id .. "/files/todo"
-    local there, _ = Fs.read(path)
-    local now = there or ""
-    if lists[id] ~= nil and lists[id] ~= now then
-      lists[id] = now
-      return bad("The person changed your todo list. It is now:\n\n" .. now .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
-    end
-    local ok, why = Fs.write(path, block)
-    if ok == nil then return bad(why) end
-    lists[id] = block
-    return good("")
+    local talk = Talks.AT .. "/" .. (context.session or "")
+    local log, unread = Fs.read(talk .. "/log")
+    if log == nil then return bad(unread) end
+    local last = Json.decode_object(log:match("([^\n]+)\n$") or "")
+    local there, _ = Fs.read(talk .. "/files/steps")
+    local line = if last ~= nil then Json.integer_of(last["line"]) or 0 else 0 end
+    local ok, why = Fs.write(talk .. "/files/steps", (there or "") .. assert(Json.encode({ line = line, text = block })) .. "\n")
+    return if ok == nil then bad(why) else good("") end
   end,
   comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
     local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)

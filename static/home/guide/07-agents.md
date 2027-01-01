@@ -52,11 +52,15 @@ An agent works on comments only when you say so. `Comments` gives it those on al
 
 ## see what it does
 
-The body of its window is the transcript. The programs that the agent ran are one line there. Click the line to see what each one was for. For a longer task, the agent also shows a list of its steps at the end: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change when it writes the list again.
+The body of its window is the transcript. What the agent did between two texts is one line there, such as `3 actions, 1 failed`, with the time that it took. Click the line to see each action. Before an action, `✓` is done, `✗` has failed, with the reason below it, and `●` is in progress. Click that sign to see the program and its whole output in the window `+Output`.
+
+For a longer task, the agent writes a list of steps, and its actions are below their step: `○` waits, `●` is in progress, `✓` is done and `?` needs you. The step of now is also above the field for your message. At the end, the list is one line, such as `3 steps done`. Only the agent changes the list: if you want other steps, tell it.
+
+The last line of each answer says when it ended and how long it took. Click the time to see the date.
 
 You can select words in the transcript and comment on them too. The next `Comments` gives them to this agent.
 
-The box with the letter, at the left of the tag, shows the state. It has one dot below the letter while the agent works, and two when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
+The box with the letter, at the left of the tag, shows the state. It has one dot below the letter while the agent works, and two when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows how many steps are done and how long the agent works, such as `2/3 54s`. If it does not work, that place shows how full its context is, from 10% on. Click it to see that after each answer, with the tokens and the price. You can also type `Context` in any tag, with the id of a conversation.
 
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
 - `Comments` gives the open comments to the agent.

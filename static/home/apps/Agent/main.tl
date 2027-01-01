@@ -37,7 +37,6 @@ local State = require("lib.state")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Talks = require("lib.talks")
-local Todo = require("lib.todo")
 local Told = require("lib.told")
 local Win = require("lib.win")
 
@@ -249,8 +248,8 @@ Poll.run(function()
   local held: mut {string} = {}
   --- Whether `told` has all that the log had at the start, and whether an answer to the person has ended since then.
   local ready, done = id == "", false
-  --- The list of steps of the agent, the list as the window shows it, and the number of texts that wait for their turn.
-  local steps, listed, waiting = "", "", 0
+  --- How many of the lists of steps in `files/steps` `told` has, in bytes, and the number of texts that wait for their turn.
+  local listed, waiting = 0, 0
   local before, reported = assert(Win.read(own .. "/body")), ""
 
   --- Returns the folder with the files of the conversation.
@@ -273,17 +272,21 @@ Poll.run(function()
     local said, _ = Fs.read(talk() .. "/status")
     local status = Json.decode_object(said or "")
     waiting = if status ~= nil then Json.integer_of(status["waiting"]) or 0 else 0 end
-    local list, _ = Fs.read(talk() .. "/files/todo")
-    steps = list or ""
   end
 
-  --- Writes the list of steps if the person changed it in the window.
-  local function clicked()
-    local shown = Todo.last(assert(Win.read(own .. "/body")), "now")
-    if shown == nil or listed == "" or shown.text == listed then return end
-    steps = shown.text
-    local kept_it, why = Fs.write(talk() .. "/files/todo", steps)
-    if kept_it == nil then note = "**" .. tostring(why) .. "**" end
+  --- Gives `told` the lists of steps that are new. Returns whether there were any.
+  local function lists(): boolean
+    if id == "" then return false end
+    local text, _ = Fs.read(talk() .. "/files/steps")
+    local more = (text or ""):sub(listed + 1):match("^.*\n") or ""
+    for line in more:gmatch("[^\n]+") do
+      local one = Json.decode_object(line)
+      if one ~= nil then
+        table.insert(told.written, { line = Json.integer_of(one["line"]) or 0, text = Json.string_of(one["text"]) or "" })
+      end
+    end
+    listed = listed + #more
+    return more ~= ""
   end
 
   --- Tells the state of the conversation, for the person and for other agents. A report wakes this program again, as an event.
@@ -291,31 +294,32 @@ Poll.run(function()
     local state: string = if needs ~= nil or #told.questions > 0 then "blocked" elseif told.works then "working" elseif told.why ~= nil and told.why ~= "stopped" then "error"
       elseif done and told.why == nil and Win.sender(told.asked) == nil then "done" else "idle" end
     local msg = ""
-    local progress: integer? = nil
     if state == "blocked" then
       msg = needs or "asks"
     elseif state == "error" then
       msg = told.why!
     elseif state == "working" then
-      local now = Todo.current(steps)
-      msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and now ~= nil then ", " else "" end) .. (now or "")
-      progress = if now ~= nil then Todo.percent(steps) else nil end
+      local share = told:share()
+      msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and share ~= "" then ", " else "" end) .. share
     end
-    local all = table.concat({ state, msg, tostring(progress) }, "\n")
+    -- How full the context is has its place in the tag when the agent does not work.
+    local full = if told.works then "" else told:full() end
+    local step = told:step()
+    local all = table.concat({ state, msg, full, step }, "\n")
     if all == reported then return end
     reported = all
-    State.tell(state, msg, progress)
+    State.tell(state, msg)
+    assert(Win.write(own .. "/status", if full ~= "" then "[" .. full .. "](<!Context>)" else "" end))
+    assert(Win.write(own .. "/ctl", String.trim("above " .. step)))
   end
 
   --- Shows what is new.
   local function show()
     if not ready then return end
-    clicked()
-    -- Nothing is in progress after the answer.
-    local list = if told.works then steps else Todo.rested(steps) end
-    listed = if told.works or Todo.percent(list) < 100 then list else "" end
+    -- Also those that came after the last line of the log.
+    told:catches(told.line + 1)
     local parts: mut {string} = {}
-    for _, part in ipairs({ heading(), told:text(), if listed ~= "" then "```todo now\n" .. listed .. "\n```" else "" end, note }) do
+    for _, part in ipairs({ heading(), told:text(), note }) do
       if part ~= "" then parts[#parts + 1] = part end
     end
     local now = table.concat(parts, "\n\n") .. (if told.works then "" else "\n\n" end)
@@ -358,6 +362,7 @@ Poll.run(function()
     local function takes(text: string): string
       local lines = text:match("^.*\n") or ""
       local worked = told.works
+      local _ = lists()
       for line in lines:gmatch("([^\n]*)\n") do
         told:take(line)
       end
@@ -586,6 +591,47 @@ Poll.run(function()
   local last, last_at = "", 0
   local gone: mut {string: boolean} = {}
 
+  --- Shows the code and the whole output of the action `call` in the window `+Output`.
+  local function output(call: string): (true) | (nil, Failure)
+    local log, unread = Fs.read(talk() .. "/log")
+    if log == nil then return nil, unread end
+    local title, program, said, began = "", "", "", ""
+    for line in log:gmatch("[^\n]+") do
+      if line:find(call, 1, true) == nil then continue end
+      local one = Json.decode_object(line)
+      if one == nil or Json.string_of(one["id"]) ~= call then continue end
+      local text = Json.string_of(one["text"]) or ""
+      if one["kind"] == "call" then
+        local input = Json.object_of(one["input"]) or {}
+        title, began = Json.string_of(input["title"]) or Json.string_of(one["name"]) or "", Json.string_of(one["at"]) or ""
+        program = Json.string_of(input["code"]) or (if one["input"] ~= nil then assert(Json.encode(one["input"]!, { layout = "expanded" })) else "" end)
+      elseif one["kind"] == "result" then
+        said = text
+      end
+    end
+    local name = Win.path("+Output", folder)
+    local there = Win.find(name)
+    local its = if there ~= nil then there.id else "" end
+    if its == "" then
+      local made, unmade = Win.make(name)
+      if made == nil then return nil, unmade end
+      its = made
+    end
+    --- Returns `text` in a fence that it does not have.
+    local function fenced(kind: string, text: string): string
+      local fence = "```"
+      while text:find(fence, 1, true) ~= nil do
+        fence = fence .. "`"
+      end
+      return fence .. kind .. "\n" .. text .. (if String.ends_with(text, "\n") then "" else "\n" end) .. fence
+    end
+    local at = began:match("^[%d-]+T[%d:]+")
+    local all = "**" .. title .. "**" .. (if at ~= nil then "\n\n```quiet\n" .. at .. "Z\n```" else "" end) .. "\n\n" .. fenced("lua", program) .. "\n\n" .. (if said == "" then "*no output*" else fenced("", said) end) .. "\n"
+    local wrote, unwrote = Win.write(its .. "/body", all)
+    if wrote == nil then return nil, unwrote end
+    return Win.write(its .. "/ctl", "view\nclean\nshow")
+  end
+
   --- Does what the press of a button or of a word in the tag says.
   local function presses(event: Event)
     local text = String.trim(word(event, "text"))
@@ -594,6 +640,18 @@ Poll.run(function()
       note = ""
       local decided, why = Fs.write(Talks.AT .. "/confirm", verdict .. " " .. id .. " " .. call .. "\n")
       if decided == nil then note = "**" .. tostring(why) .. "**" end
+      return
+    end
+    if verdict == "output" and call ~= nil then
+      local shown, why = output(call)
+      if shown == nil then note = "**" .. tostring(why) .. "**" end
+      return
+    end
+    if text == "Context" then
+      if id ~= "" then
+        local shown, why = Win.run("Context " .. id)
+        if shown == nil then note = "**" .. tostring(why) .. "**" end
+      end
       return
     end
     local what, value = text:match("^(%a+)%s*(%S*)$")
@@ -618,16 +676,15 @@ Poll.run(function()
   end
 
   if id ~= "" then Poll.spawn(follow) end
-  -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
+  -- The log has no line when a program of the agent writes the list of steps, and an action that goes on for a second gets its sign.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do
       if tries > 0 and not holding then
         tries = tries - 1
         hold()
       end
-      local list, _ = Fs.read(talk() .. "/files/todo")
-      if id ~= "" and (list or "") ~= steps then
-        steps = list or ""
+      if told.works and ready then
+        local _ = lists()
         ring()
       end
     end
@@ -665,7 +722,6 @@ Poll.run(function()
       elseif kind == "forgot" then
         in_turn(function() local _ = settle() end)
       end
-      -- The person can have changed the list of steps.
       ring()
     end
     bell:close()

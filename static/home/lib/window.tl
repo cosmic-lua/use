@@ -251,8 +251,8 @@ function Window.say(name: string, words: string)
   local _ = Host.use("say", { name = name, words = words })
 end
 
---- Shows the person the steps of the task as a list at the end of the transcript. Each line is a step after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is
---- done, `[!]` needs the person. The whole list replaces the one before. Raises with the new list if the person changed the one before.
+--- Shows the person the steps of the task as a list in the transcript, where it began. Each line is a step after its mark: `[ ]` waits, `[~]` is in progress,
+--- `[x]` is done, `[!]` needs the person. The whole list replaces the one before.
 function Window.todo(steps: string) local _ = Host.use("todo", { steps = steps }) end
 
 --- Runs the app or the file `program` with `args` in the folder of the agent, and returns what it printed, or what the checker says about it. If it failed, the
