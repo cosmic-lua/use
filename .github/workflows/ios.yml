@@ -6,8 +6,10 @@
 
   # Sends the app for the iPhone and the iPad (ios/) to TestFlight. The workflow `testflight` starts it each day, and a
   # person or an agent can. `test` uses the app in a simulator, `build` only compiles it, and
-  # both need no key and work for each branch.
+  # both need no key and work for each branch. A pull request that changes what the compiler reads gets `build`.
   "on": {
+    # Only the source that Xcode compiles and what makes it. Other changes of static/home cannot break the compile.
+    pull_request: {paths: ["ios/**", "cmd/ios/**", "cmd/mac/message.tl", "cmd/machine/**", "mac/Package.swift", "mac/Sources/Host/**", "mac/Sources/Inside/**", "site/commit.tl", "static/boot.tl", "static/home/lib/host.tl", "static/home/lib/own.tl", "static/home/tests/swift.tl", "bin/**", ".github/workflows/ios.yml", ".github/workflows/machine.yml"]},
     workflow_dispatch: {
       inputs: {
         what: {description: "upload: sign the app and send it to TestFlight; test: use it in a simulator; build: only compile it; builds: say what Apple did with the last ones", type: "choice", options: ["upload", "test", "build", "builds"], default: "upload"},
@@ -18,8 +20,8 @@
 
   permissions: {contents: "read"},
 
-  # Only one upload at a time. A run that GitHub never starts must not hold up the tests after it.
-  concurrency: {group: "ios-${{ inputs.what == 'upload' && 'upload' || github.run_id }}", "cancel-in-progress": false},
+  # Only one upload at a time. A run that GitHub never starts must not hold up the tests after it. A new push to a pull request stops the compile of the old one.
+  concurrency: {group: "ios-${{ inputs.what == 'upload' && 'upload' || github.event.pull_request.number || github.run_id }}", "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"},
 
   jobs: {
     builds: {
@@ -60,7 +62,7 @@
           uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
           with: {name: "machine", path: "o/machine"},
         },
-        {name: "compile", if: "inputs.what == 'build'", run: "bin/cosmic cmd/ios/main.tl build"},
+        {name: "compile", if: "inputs.what == 'build' || github.event_name == 'pull_request'", run: "bin/cosmic cmd/ios/main.tl build"},
         {name: "use it in a simulator", if: "inputs.what == 'test'", env: {DEVICE: "${{ inputs.device }}"}, run: "bin/cosmic cmd/ios/main.tl test \"$DEVICE\""},
         # A thread in the cloud reads logs, and cannot download an artifact.
         {
