@@ -46,11 +46,9 @@ local record Shown
   end
   --- The person's time zone, which is UTC until the page sends it, and the times that the person clicked to see in full.
   mut zone: Time.Zone
-  --- Whether the page sent the zone.
-  mut zoned: boolean
   whole: mut {string: boolean}
 end
-Shown.zone, Shown.zoned = Time.UTC, false
+Shown.zone = Time.UTC
 Shown.whole = {}
 
 local DAYS <const>: {string} = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }

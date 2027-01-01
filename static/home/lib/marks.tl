@@ -6,12 +6,10 @@
 
 local Bytes = require("lib.bytes")
 local Clock = require("cosmic.clock")
-local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Pins = require("lib.pins")
-local Poll = require("cosmic.poll")
 local Quote = require("lib.quote")
 local Rand = require("cosmic.rand")
 local Service = require("cosmic.service")
@@ -19,6 +17,7 @@ local Shape = require("cosmic.shape")
 local Sqlite = require("cosmic.sqlite")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
+local sys = require("cosmic.sys")
 
 --- The file `README`, which lists the files.
 local README <const> = [[
@@ -45,7 +44,7 @@ The windows show these marks. What you draw there between `Draw` and `Done` is o
 - `index` has a line of JSON for each open mark, the oldest first. So `grep '"path":"/home/plan.md"' index` prints those on one text.
 - `archive/` has the closed marks: a folder for each, and `archive/index` with their lines. If you open a mark again or answer it, it goes back to the others.
 - `new` takes one mark as JSON. If you keep the file open, a read then gives its id: `exec 3<> new; echo '{...}' >&3; read id <&3`.
-- `event` prints a line of JSON for each change, such as `{"id":"k3x9a7bq","op":"said","path":"/home/plan.md","by":"+Claude","text":"the blue ones"}`. `op` is `new`, `said`, `closed`, `open`, `mark` (drawn again) or `del`. A read waits for the next change. To miss nothing, open `event` before you read `index`.
+- `event` prints a line of JSON for each change, such as `{"id":"k3x9a7bq","op":"said","by":"+Claude","path":"/home/plan.md","text":"the blue ones"}`. `op` is `new`, `said`, `closed`, `open`, `mark` (drawn again) or `del`. A read waits for the next change. To miss nothing, open `event` before you read `index`.
 
 ## one mark
 
@@ -55,7 +54,9 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/
 - `said` has the conversation, a line of JSON for each text. What you write is one more text, and it opens a closed mark again.
 - `as/NAME` is `said` for the one called NAME. The name is a label, and nothing checks it.
 - `svg` is the drawing as a picture, for example to copy it. It has only the shapes that have numbers, and a mark without such shapes does not have this file.
-- `ctl` takes `state closed`, `state open` and `delete`. A deleted mark is gone with its conversation.
+- `ctl` takes `state closed` and `state open`.
+
+`rm -r ID` deletes a mark with its conversation.
 
 ## the fields
 
@@ -134,21 +135,6 @@ local record Drawn
   dump?: string
 end
 local DRAWN <const> = Shape.record_of("Drawn")
-
---- One line of `event`, and the one after it. A reader holds the last line that it had, so the lines that all readers have had are let go.
-local record Event
-  line: string
-  mut next?: Event
-end
---- What a line of `event` says: that the mark is new (`new`) or drawn again (`mark`), that `by` said `text` (`said`), or that it is `open`, `closed` or
---- deleted (`del`).
-local record Change
-  id: string
-  op: string
-  path: string
-  by?: string
-  text?: string
-end
 
 local function time_of(ns: integer): string
   return Time.format_rfc3339((ns // 1000000000) * 1000000000)
@@ -283,13 +269,13 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     return nil, old
   end
 
-  local last: Event = { line = "" }
-  local happened = Poll.notifier()
-  local function tell(its: Change)
-    local event: Event = { line = assert(Json.encode_any(its)) .. "\n" }
-    last.next = event
-    last = event
-    happened:notify_all()
+  local changes = Service.changes()
+  --- Says in `event` that the mark is new (`new`) or drawn again (`mark`), that `by` said `text` (`said`), or that it is `open`, `closed` or deleted (`del`).
+  local function tell(id: string, op: string, its_path: string, by?: string, text?: string)
+    local more: mut {string: Json.Value} = { path = its_path }
+    if by ~= nil then more["by"] = by end
+    if text ~= nil then more["text"] = text end
+    changes:tell(id, op, more)
   end
 
   --- Returns the mark in `row`, which has [`COLUMNS`].
@@ -339,32 +325,37 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       return db:run("INSERT INTO said (mark, made, author, text) VALUES (?1, ?2, ?3, ?4)", { id, now, given(by), words })
     end)
     if done == nil then return nil, why end
-    if was == "closed" then tell({ id = id, op = "open", path = its_path }) end
-    tell({ id = id, op = "said", path = its_path, by = by, text = words })
+    if was == "closed" then tell(id, "open", its_path) end
+    tell(id, "said", its_path, by, words)
     return true
   end
 
-  local function control(id: string, name: string, value: string): (true) | (nil, Failure)
+  --- Opens or closes the mark `id`.
+  local function set_state(id: string, value: string): (true) | (nil, Failure)
+    if value ~= "open" and value ~= "closed" then
+      return nil, Failure.new("write `state open` or `state closed`")
+    end
     local row, unread = db:one("SELECT path, state FROM marks WHERE id = ?1", { id })
     if row == nil then return nil, unread or Failure.new("the mark " .. id .. " was deleted") end
-    local its_path = row:text(1)
-    if name == "state" and (value == "open" or value == "closed") then
-      if row:text(2) == value then return true end
-      local set, unset = db:run("UPDATE marks SET state = ?2 WHERE id = ?1", { id, value })
-      if set == nil then return nil, unset end
-      tell({ id = id, op = value, path = its_path })
-      return true
-    elseif name == "delete" and value == "" then
-      local gone, why = db:transact(function(): (true) | (nil, Failure)
-        local cut, uncut = db:run("DELETE FROM said WHERE mark = ?1", { id })
-        if cut == nil then return nil, uncut end
-        return db:run("DELETE FROM marks WHERE id = ?1", { id })
-      end)
-      if gone == nil then return nil, why end
-      tell({ id = id, op = "del", path = its_path })
-      return true
-    end
-    return nil, Failure.new("write `state open`, `state closed` or `delete`")
+    if row:text(2) == value then return true end
+    local set, unset = db:run("UPDATE marks SET state = ?2 WHERE id = ?1", { id, value })
+    if set == nil then return nil, unset end
+    tell(id, value, row:text(1))
+    return true
+  end
+
+  --- Deletes the mark `id` with its conversation.
+  local function delete(id: string): (true) | (nil, Failure)
+    local row, unread = db:one("SELECT path FROM marks WHERE id = ?1", { id })
+    if row == nil then return nil, unread or Failure.system(sys.ENOENT, id) end
+    local gone, why = db:transact(function(): (true) | (nil, Failure)
+      local cut, uncut = db:run("DELETE FROM said WHERE mark = ?1", { id })
+      if cut == nil then return nil, uncut end
+      return db:run("DELETE FROM marks WHERE id = ?1", { id })
+    end)
+    if gone == nil then return nil, why end
+    tell(id, "del", row:text(1))
+    return true
   end
 
   --- Returns `id` if a new mark can have it, or a new id if `id` is nil.
@@ -421,7 +412,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       return db:run("INSERT INTO said (mark, made, author, text) VALUES (?1, ?2, ?3, ?4)", { name, now, given(draft.by), words })
     end)
     if added == nil then return nil, unadded end
-    tell({ id = name, op = "new", path = its_path, by = draft.by, text = if words ~= "" then words else nil end })
+    tell(name, "new", its_path, draft.by, if words ~= "" then words else nil end)
     return name
   end
 
@@ -436,7 +427,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     end
     if draft.text ~= nil then return nil, Failure.new("text: add it to the file said") end
     if #mark.said == 0 and #(draft.shapes or {}) == 0 then
-      return nil, Failure.new("shapes: the mark has no conversation, so draw something, or write `delete` to its ctl")
+      return nil, Failure.new("shapes: the mark has no conversation, so draw something, or delete it with rm -r")
     end
     local its, why = placed(draft, mark.path, mark)
     if its == nil then return nil, why end
@@ -444,34 +435,8 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     if set == nil then return nil, unset end
     -- Another program can delete the mark while this one reads the text, and make it again on another text.
     if db:changes() == 0 then return nil, Failure.new("the mark " .. id .. " was deleted") end
-    tell({ id = id, op = "mark", path = mark.path })
+    tell(id, "mark", mark.path)
     return true
-  end
-
-  --- Returns a file that reads as `reads` says. What one program writes until it closes the file goes to `takes` as one text, both with `>` and `>>`.
-  local function taking(reads: function(): (string) | (nil, Failure), takes: function(text: string): (true) | (nil, Failure)): Service.At
-    return Service.file({ mode = 0x180, open = function(_: Directory.How): Directory.Open
-      local text: string? = nil
-      local pieces: mut {string} = {}
-      return {
-        read = function(at: integer, count: integer): (string) | (nil, Failure)
-          if text == nil then
-            local now, why = reads()
-            if now == nil then return nil, why end
-            text = now
-          end
-          return text!:sub(at + 1, at + count)
-        end,
-        write = function(data: string): true
-          pieces[#pieces + 1] = data
-          return true
-        end,
-        close = function(whole: boolean): (true) | (nil, Failure)
-          if not whole or #pieces == 0 then return true end
-          return takes(table.concat(pieces))
-        end,
-      }
-    end })
   end
 
   --- Returns the files of the mark `id`. With `is_drawn`, its drawing can be shown as a picture.
@@ -482,7 +447,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       return lines(mark.said)
     end
     local parts: mut {string: Service.At} = {
-      mark = taking(function(): (string) | (nil, Failure)
+      mark = Service.posts(function(): (string) | (nil, Failure)
         local mark, why = mark_of(id)
         if mark == nil then return nil, why end
         return lines({ mark })
@@ -490,10 +455,10 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       ctl = Service.control(function(): string
         local row = db:one("SELECT state FROM marks WHERE id = ?1", { id })
         return if row ~= nil then "state " .. row:text(1) .. "\n" else "" end
-      end, function(name: string, value: string): (true) | (nil, Failure)
-        return control(id, name, value)
-      end),
-      said = taking(read_said, function(text: string): (true) | (nil, Failure)
+      end, { state = function(value: string): (true) | (nil, Failure)
+        return set_state(id, value)
+      end }),
+      said = Service.posts(read_said, function(text: string): (true) | (nil, Failure)
         return answer(id, nil, text)
       end),
       as = Service.folder({}, {
@@ -503,7 +468,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
           end)
         end,
         find = function(name: string): Service.At
-          return taking(read_said, function(text: string): (true) | (nil, Failure)
+          return Service.posts(read_said, function(text: string): (true) | (nil, Failure)
             return answer(id, String.as_utf8(name), text)
           end)
         end,
@@ -517,28 +482,6 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       end })
     end
     return Service.folder(parts)
-  end
-
-  --- Opens `event` for one program. It gives each change from now on. A read at the offset of the last one gives the same again, because that one was
-  --- cancelled as its reply came.
-  local function events(_: Directory.How): Directory.Open
-    local seen, left, gave, gave_at = last, "", "", -1
-    return { read = function(at: integer, count: integer): (string) | (nil, Failure)
-      if at == gave_at then left = gave .. left end
-      gave, gave_at = "", -1
-      while left == "" do
-        local after = seen.next
-        if after ~= nil then
-          seen, left = after, after.line
-        else
-          local woken, why = happened:wait()
-          if woken == nil then return nil, why end
-        end
-      end
-      gave, gave_at = left:sub(1, count), at
-      left = left:sub(count + 1)
-      return gave
-    end }
   end
 
   --- Returns a folder with the marks in `state`: `index` has a line for each, and each has its folder. `parts` are the other files. With `finds_all`,
@@ -561,6 +504,15 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
         if row == nil or not (finds_all or row:text(2) == state) then return nil end
         return files_of(id, #pictured(assert(DRAWN:decode_into(row:text(1))).shapes) > 0)
       end,
+      remove = function(id: string): (true) | (nil, Failure)
+        local row, unread = db:one("SELECT state FROM marks WHERE id = ?1", { id })
+        if row == nil and unread ~= nil then return nil, unread end
+        -- Another program can have opened a mark of `archive` again.
+        if row == nil or not (finds_all or row:text(1) == state) then
+          return nil, Failure.system(sys.ENOENT, id)
+        end
+        return delete(id)
+      end,
     })
   end
 
@@ -575,7 +527,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
         log:finish()
         return log
       end, function(): Service.Log? return nil end),
-      event = Service.file({ mode = 0x124, open = events }),
+      event = Service.file(changes:event()),
       archive = folder("closed", false, {}),
     }),
     close = function(): (true) | (nil, Failure) return db:close() end,

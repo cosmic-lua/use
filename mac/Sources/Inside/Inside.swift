@@ -28,16 +28,16 @@ public final class Inside: Carrier {
   }
   /// A line of services.json: a service that a person can sign in to, whose token programs send by its name.
   private struct Service: Decodable { let host: String, variable: String }
-  /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
+  /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public static func lock(_ places: Places, parts: URL, copy: String) throws -> Inside {
-    try Inside(["lock.tl", "/disk", copy], at: places, parts: parts, variables: ["PWD=/lock"], more: [("/lock", parts.appendingPathComponent("lock"))])
+    try Inside(["lock.tl", "/disk/machine.db", "/disk/\(copy)", "/disk"], at: places, parts: parts, variables: ["PWD=/lock"], more: [("/lock", parts.appendingPathComponent("lock"))])
   }
   private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], computer: Computer? = nil) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
     for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: its.root.appendingPathComponent(name), withIntermediateDirectories: true) }
-    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
+    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "COSMIC_COMPILED=/boot/compiled"] + more
     // The folder `boot` has the first program, and all programs of a start compiled (site/builds.tl).
     let places = [("/", its.root), ("/disk", its.disk), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + mounts
     // The host copies all of these.

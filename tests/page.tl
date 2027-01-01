@@ -40,8 +40,10 @@ local ITS <const> = [=[
     id: name => shown.find(id => names.get(id) === name),
     /** The ids of the columns. */
     columns: [],
+    /** The number of windows that each column shows at most, where it has its own. */
+    rows: [],
     /** Notes what the program of the windows says about them. */
-    told({kind, id, name, state, columns}) { if (kind === 'words') names.set(id, name); else if (kind === 'state') states.set(id, state); else if (kind === 'layout') { shown = columns.flatMap(it => it.windows.map(one => one.id)); its.columns = columns.map(it => it.id); } },
+    told({kind, id, name, state, columns}) { if (kind === 'words') names.set(id, name); else if (kind === 'state') states.set(id, state); else if (kind === 'layout') { shown = columns.flatMap(it => it.windows.map(one => one.id)); its.columns = columns.map(it => it.id); its.rows = columns.map(it => it.rows ?? null); } },
     /** Whether the window `name` is there and no program runs in it. The tag shows `Stop` only after a while, so that it does not flash, and loses it after the program told the end. */
     over: name => { const all = shown.filter(id => names.get(id) === name).map(id => states.get(id)); return all.length > 0 && all.every(it => it?.running === false) && !its.tag(name)?.textContent.includes(' Stop '); },
     current: () => { const it = document.querySelector('.window.current'); return it && its.name(it); },

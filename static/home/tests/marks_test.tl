@@ -3,6 +3,7 @@
 local Clock = require("cosmic.clock")
 local Conversations = require("cosmic.service.conversations")
 local Directory = require("cosmic.directory")
+local Entries = require("cosmic.service.entries")
 local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -54,6 +55,12 @@ end
 local function test_a_program_for_other_conversations_works_with_marks(tmp: string)
   served(tmp, function(at: string, plan: string)
     Conversations.check(at, assert(Json.encode({ path = plan, on = { quote = "two cups" }, text = "which ones?" })))
+  end)
+end
+
+local function test_marks_are_made_and_deleted_as_in_each_service(tmp: string)
+  served(tmp, function(at: string, plan: string)
+    Entries.check(at, { text = assert(Json.encode({ path = plan, on = { quote = "two cups" }, text = "which ones?" })), closes = "state closed" })
   end)
 end
 
@@ -131,8 +138,8 @@ local function test_a_closed_mark_is_in_the_archive(tmp: string)
     assert(sys.close(fd))
     assert(first(at .. "/index")["state"] == "open")
     assert(names(at .. "/archive") == "index" and Fs.read(at .. "/archive/index") == "" and Fs.stat(at .. "/archive/" .. id) == nil)
-    refused(at .. "/" .. id .. "/ctl", "closed\n", "state closed")
-    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
+    refused(at .. "/" .. id .. "/ctl", "closed\n", "no such command. Use state")
+    assert(Fs.remove_tree(at .. "/" .. id))
     assert(Fs.stat(at .. "/" .. id) == nil and Fs.read(at .. "/index") == "")
     -- Its id can come back, as after an `Undo`.
     assert(made(at, { id = id, path = plan, on = { offset = 20 }, text = "why?" }) == id)
@@ -215,7 +222,7 @@ local function test_event_has_each_change(tmp: string)
     assert(Fs.append(at .. "/" .. id .. "/said", "because\n"))
     assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\nstate closed\nstate open\n"))
     assert(Fs.write(at .. "/" .. id .. "/mark", '{"on":{"quote":"cups"}}'))
-    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
+    assert(Fs.remove_tree(at .. "/" .. id))
     assert(reader:join())
     assert(sys.close(fd))
     local ops: mut {string} = {}
@@ -248,7 +255,7 @@ local function test_a_mark_that_is_deleted_while_its_text_is_read_is_not_drawn(t
       why = tostring(refusal)
     end)
     while not asked do assert(Clock.sleep(Clock.ms(1))) end
-    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
+    assert(Fs.remove_tree(at .. "/" .. id))
     go:notify_all()
     assert(writer:join())
     assert(why:find("was deleted", 1, true) ~= nil, why)

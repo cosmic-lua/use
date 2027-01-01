@@ -383,5 +383,8 @@ local function test_the_event_file_tells_what_opens_and_closes()
     desk:text("+sh", '{"id":"' .. id .. '","op":"new"')
     sh(desk, ("echo del > %s/ctl"):format(id))
     desk:text("+sh", '{"id":"' .. id .. '","op":"del","name":"x.md"}')
+    local other = sh(desk, "exec 3<> new/ctl; echo name y.md >&3; cat <&3"):gsub("\n", "")
+    is(sh(desk, ("rm -r %s; ls -d %s"):format(other, other)):gsub("^.*: ", ""), "No such file or directory\n")
+    desk:text("+sh", '{"id":"' .. other .. '","op":"del","name":"y.md"}')
   end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
 end

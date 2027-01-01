@@ -47,16 +47,24 @@ COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
 `js/core.js`, run `bin/zig build` as above.
 
-The app for the Mac comes from TestFlight. To make and test it here, you need a Mac with Xcode, and the machine of the app from a checkout of cosmic. `check`
+The app for the Mac comes from TestFlight. To make and test it here, you need a Mac with Xcode, and the machine of the app from the release of cosmic. `check`
 tests its windows, and `sandbox` makes the app and opens it once, on a Mac that has never used it:
 
 ```sh
-(cd ../cosmic && bin/zig build native-host --prefix o/native)
-../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
+mkdir -p o/native
+curl -fsSL "$(sed -n '2s,cosmic$,native-host.tar.gz,p' bin/cosmic.pin)" | tar -xz -C o/native
+bin/cosmic cmd/machine/main.tl o/native
 bin/cosmic cmd/mac/main.tl check && bin/cosmic cmd/mac/main.tl sandbox
 ```
 
 After a change of the programs of the page, run `o/machine/cosmic cmd/machine/main.tl` before `check`. It compiles them again for the app.
+
+To test a change of cosmic in the app, make its machine from a checkout:
+
+```sh
+(cd ../cosmic && bin/zig build native-host --prefix o/native)
+../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
+```
 
 It keeps its files in its container, `~/Library/Containers/as.cosmic.app`. The keys and sign-ins of a person are in `keys.db` there, which is encrypted with a key in
 the keychain. `Lock` encrypts the disk with a key that only Touch ID or the password of this Mac gives.

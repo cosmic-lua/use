@@ -110,7 +110,7 @@ local function test_a_wrong_bug_is_refused(tmp: string)
     refused(at .. "/new", '{"text": "a", "about": [{"path": "plan.md"}]}', "the whole path")
     refused(at .. "/new", '{"text": "a", "about": [{"path": "' .. plan .. '", "on": {"quote": "ten cups"}}]}', "ten cups")
     assert(Fs.read(at .. "/index") == "")
-    refused(at .. "/" .. made(at, { text = "a" }) .. "/ctl", "closed\n", "state closed")
+    refused(at .. "/" .. made(at, { text = "a" }) .. "/ctl", "closed\n", "Use state")
   end)
 end
 

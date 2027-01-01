@@ -1,8 +1,9 @@
 --- Writes what the apps (mac/, ios/) take from cosmic to o/machine: the library that runs `cosmic machine` in the process of an app, and the database of cosmic
---- itself. It works on each system, and needs a checkout of cosmic in which `bin/zig build native-host --prefix NATIVE` made the library. The library
---- and the database must be from the same cosmic, so the cosmic of that checkout runs this program, from the root of this repository:
+--- itself. It works on each system. NATIVE is the folder in which `native-host.tar.gz` of a release of cosmic was unpacked, or to which `bin/zig build
+--- native-host --prefix NATIVE` in a checkout of cosmic installed the library. The library and the database must be from the same cosmic, so the cosmic of
+--- that release or checkout runs this program, from the root of this repository:
 ---
---- `../cosmic/bin/cosmic cmd/machine/main.tl NATIVE`
+--- `bin/cosmic cmd/machine/main.tl NATIVE`
 ---
 --- It also compiles the programs of a start there (site/builds.tl), and keeps that cosmic. After a change of the programs, `o/machine/cosmic
 --- cmd/machine/main.tl` compiles them again. An app with older ones works, but compiles the programs that changed at its first start, and `cmd/mac/main.tl check` then fails.
@@ -69,6 +70,6 @@ return function(argv: {string}): integer
     return 2
   end
   if argv[1] ~= nil then machine(argv[1]!) end
-  Builds.make("static", MACHINE .. "/compiled", { "mac/lock.tl" })
+  Builds.make("static", MACHINE .. "/compiled", { "static/lock.tl" })
   return 0
 end

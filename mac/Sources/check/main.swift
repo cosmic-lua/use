@@ -134,8 +134,9 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
-let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
-expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
+page.ask("home.md", "ls ~/.cache/cosmic/standalone 2> /dev/null; echo no more")
+until("the app has all programs of a start compiled", page.text("+ls") ?? "") { page.text("+ls") == "no more\n" || page.text("+ls") == "no more" }
+page.press("Del", in: "+ls"); until("the window of the list closes") { page.tag("+ls") == nil }; page.clear("home.md")
 picture("1-start")
 // The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
 page.ask("home.md", "cp -r /use/original/*.tl /use/original/themes ~"); settle(1); page.clear("home.md"); settle()
@@ -342,10 +343,13 @@ func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
   try! one.start(output: { said.output += String(decoding: $0, as: UTF8.self) }, errors: { said.errors += String(decoding: $0, as: UTF8.self) }, ended: { said.status = $0; end.signal() })
   one.write(seal.key); one.close(); end.wait(); return said
 }
-/// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
+/// The files of the open disk and their bytes. Its file alone is not enough, because the last changes can still be in the log beside it. Each page of it has a
+/// checksum, so only cosmic reads it. This program runs in the folder of the repository.
 func rows() -> Data {
-  let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3"); one.arguments = [disk.path + "/machine.db", ".dump"]; one.standardOutput = output
-  try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
+  ["SELECT * FROM file ORDER BY id", "SELECT id, hex(bytes) FROM piece ORDER BY id"].reduce(Data()) { all, ask in
+    let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "bin/cosmic"); one.arguments = ["sql", ask, disk.path + "/machine.db"]; one.standardOutput = output
+    try! one.run(); let more = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all + more
+  }
 }
 page.stop(); let rows_ = rows(), files = page.names
 let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)

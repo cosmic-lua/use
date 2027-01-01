@@ -9,7 +9,7 @@
   # both need no key and work for each branch. A pull request that changes what the compiler reads gets `build`.
   "on": {
     # Only the source that Xcode compiles and what makes it. Other changes of static/home cannot break the compile.
-    pull_request: {paths: ["ios/**", "cmd/ios/**", "cmd/mac/message.tl", "cmd/machine/**", "mac/Package.swift", "mac/Sources/Host/**", "mac/Sources/Inside/**", "site/commit.tl", "static/boot.tl", "static/home/lib/host.tl", "static/home/lib/own.tl", "static/home/tests/swift.tl", "bin/**", ".github/workflows/ios.yml", ".github/workflows/machine.yml"]},
+    pull_request: {paths: ["ios/**", "cmd/ios/**", "cmd/mac/message.tl", "cmd/machine/**", "mac/Package.swift", "mac/Sources/Host/**", "mac/Sources/Inside/**", "site/commit.tl", "static/boot.tl", "static/lock.tl", "static/home/lib/host.tl", "static/home/lib/own.tl", "static/home/tests/swift.tl", "bin/**", ".github/workflows/ios.yml", ".github/workflows/machine.yml"]},
     workflow_dispatch: {
       inputs: {
         what: {description: "upload: sign the app and send it to TestFlight; test: use it in a simulator; build: only compile it; builds: say what Apple did with the last ones", type: "choice", options: ["upload", "test", "build", "builds"], default: "upload"},
