@@ -75,6 +75,8 @@ body { user-select: none; -webkit-user-select: none; }
    the color of links if one is done, and orange if one needs the person, because it asks or failed. The words of the state are in the title. */
 :is(.numbers, .others, .line) > :is([data-state=working], [data-state=done], [data-state=blocked], [data-state=error]):not(:hover, .onto, .held) { border-color: var(--state); background: var(--state); color: var(--paper); font-weight: 600; }
 [data-state=working] { --state: var(--frame); } :is(.numbers, .others, .line) > [data-state=working]:not(:hover, .onto, .held) { color: var(--ink); } [data-state=done] { --state: var(--link); } :is([data-state=blocked], [data-state=error]) { --state: var(--gone); }
+/* Out of view, the colors are dimmer, so that the frame around what is in view stands out. */
+:is(.numbers, .others) > :is([data-state=working], [data-state=done], [data-state=blocked], [data-state=error]):not(.seen, :hover, .onto) { background: color-mix(in srgb, var(--state) 45%, var(--paper)); color: var(--ink); font-weight: 400; }
 .handle:is(:hover, .held) { border-color: var(--link); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
