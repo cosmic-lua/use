@@ -25,6 +25,7 @@ func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen }.
 for (n, names) in ["abcd", "xy"].enumerated() { strip.columns[2 + n].windows = names.map { .init(id: String($0), size: 100) }; strip.show(3, of: 2 + n, from: 0) }
 strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window moves, and the next one of its column comes into view", shown_(2) == ["b 200", "c 100", "d 100"] && shown_(3) == ["x 100", "y 50", "a 50"], (shown_(2), shown_(3)))
 strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
+var own = strip; own.columns[3].rows = 4; own.put(window: "c", into: 3, y: 0, room: 200, rows: 3); expect("a column with a number of its own shows that many", own.columns[3].windows.filter { $0.seen }.count == 4, own.columns[3].windows.map(\.id))
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 

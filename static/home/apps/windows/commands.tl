@@ -387,6 +387,15 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     Model.tell({ kind = "drawing", id = "page" })
     return true
   end,
+  -- `windows 5` is for this column, and `windows` gives it the number of the page again.
+  windows = function(column: Part, rest: string): (true) | (nil, Failure)
+    local n = math.tointeger(tonumber(rest))
+    if rest ~= "" and (n == nil or n < 1) then
+      return nil, Failure.new("windows: write a number, such as windows 3")
+    end
+    Layout.rows(column, n)
+    return true
+  end,
   map = function(_: Part, _: string): (true) | (nil, Failure)
     Model.tell({ kind = "map" })
     return true
@@ -1316,6 +1325,10 @@ end
 
 going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
+  -- The tag where the person types decides whether the number is for the page or for a column.
+  if does == "windows" then
+    return if part == nil or part.windows ~= nil then part else Layout.column_of(part) end
+  end
   if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" then

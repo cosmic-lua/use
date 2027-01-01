@@ -422,7 +422,7 @@ document.addEventListener('selectionchange', () => { const {activeElement: eleme
 
 /**
  * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows, as the program
- * says: `view.rows` of them, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
+ * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
  */
 class Parts {
   constructor(across) {
@@ -434,10 +434,10 @@ class Parts {
   /** The parts that share the space: the columns or the windows in view. */
   get seen() { return this.across ? view.seen : this.all.slice(this.at, this.at + this.fits); }
   /** The windows in view when the page does not show all of them, as the map does. */
-  get chosen() { const n = small.matches ? this.all.length : Math.min(this.all.length, view.rows), at = Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - n)); return this.all.slice(at, at + n); }
+  get chosen() { const n = small.matches ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows), at = Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - n)); return this.all.slice(at, at + n); }
   /** The place of the first window in view, and the number of windows in view. A phone has its own way to show one, and the map shows all. */
   get at() { return Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - this.fits)); }
-  get fits() { return this.whole ? this.all.length : Math.min(this.all.length, view.rows); }
+  get fits() { return this.whole ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows); }
   get whole() { return small.matches || document.documentElement.classList.contains('map'); }
   /** Returns the place of the view that has the window `one`. The view moves as little as possible. */
   to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
@@ -1956,7 +1956,7 @@ function lay(rows, next) {
   columns.all = rows.map(row => {
     const column = part(row, Column), {windows} = column, {all} = windows, now = row.windows.map(one => { const it = part(one, Window); if (it.how !== one.how) { it.how = one.how; fitted.push(it); } return it; });
     if (all.length !== now.length || all.some((one, n) => one !== now[n])) windows.all = now;
-    windows.moves = undefined; windows.first = parts.get(row.windows.find(({seen}) => seen)?.id);
+    windows.rows = row.rows; windows.moves = undefined; windows.first = parts.get(row.windows.find(({seen}) => seen)?.id);
     return column;
   });
   const shown = rows.filter(({seen}) => seen);
