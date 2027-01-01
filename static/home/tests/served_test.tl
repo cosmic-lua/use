@@ -79,7 +79,9 @@ local function test_a_comment_opens_its_old_text()
     local function html(): string?
       for i = #desk.said, 1, -1 do
         local all = desk.said[i]!.comments
-        if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then return all[1]!.says[1]!.html end
+        if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
+          return all[1]!.says[1]!.html
+        end
       end
       return nil
     end
