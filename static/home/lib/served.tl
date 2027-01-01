@@ -8,7 +8,6 @@ local Directory = require("cosmic.directory")
 local Dumps = require("lib.dumps")
 local Env = require("cosmic.env")
 local type Failure = require("cosmic.failure")
-local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
@@ -51,12 +50,12 @@ end
 
 --- Runs the program of `one` in the time zone `zone` until it ends. Returns the end of what it wrote about its errors, or nil if this task is cancelled.
 local function run(one: Served.One, zone: string): string?
-  local program = Own.path("services/" .. one.name .. ".tl")
+  local program = Own.CAME .. "/services/" .. one.name .. ".tl"
   local env = Env.all()
   -- A machine in a page does not know the zone, and the page does.
   env["TZ"] = zone
   -- After the first child with a process group of its own, each wait for any child wakes this program once a second.
-  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = env, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
+  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Own.CAME, env = env, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle
   local result, lost = held:wait()

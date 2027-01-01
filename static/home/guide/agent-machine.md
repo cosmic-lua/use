@@ -21,16 +21,16 @@ Only to clone from GitHub, push and open pull requests, use `Window.sh("cosmic g
 
 ## Keys and the network
 
-This machine contains only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the browser replaces the name with the key when the request leaves the machine. ~/guide/12-connections.md describes how a program asks for a key.
+This machine contains only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the browser replaces the name with the key when the request leaves the machine. /use/guide/12-connections.md describes how a program asks for a key. If /mnt/factotum exists, its README says how to list and add keys. Only the person can delete one, with the program `Keys`.
 
 The page can be a machine of the person's tailnet. `Fs.list("/net/tailnet/peers")!` lists the machines there, and your programs reach them by name, such as `Http.fetch("http://NAME")!`. If the page is not on a tailnet and the person wants it to be, use `Window.try("Tailnet", { "up" })` and give them the address that it prints. The state is in the files of `/net/tailnet`, which `Tailnet --help` explains. A connection that fails says only `Connection refused`, also if the name is unknown.
 
 ## What the machine records
 
-The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. ~/apps/Measure/main.tl explains the tables and the kinds of record.
+The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. /use/apps/Measure/main.tl explains the tables and the kinds of record.
 
 Each conversation of an agent is a session in the SQLite file ~/.local/share/cosmic/agent/sessions.db, with every message, call and result as the model received it. This is so for each agent of the page, also Claude Code, and for `cosmic agent`. The id of the session is that of the conversation, not that of its window, so your session is `Env.get("agentid")`. The folder /mnt/agent has the conversations as files: `index` lists them, `ID/log` has all that happened, and `Fs.write("/mnt/agent/ID/cons", "words\n")!` asks that agent. `cosmic agent show --session k3x9a7bq --full` prints session k3x9a7bq. If the person changes the model, the session stays the same. To search or count, use `Host.history("SELECT ...")`: `sessions` lists the conversations, `messages` has the messages as JSON, and `requests` has the cost and the tokens. `Host.docs("cosmic.agent.sessions")` describes all tables. Never write to this file.
 
 /n/dump has the files of the person as they were on earlier days: ~/plan.md of 31 December is /n/dump/2026/1231/machine/plan.md. Look there if a file was deleted or changed by mistake. `Fs.list("/n/dump/2026")!` lists the days, and /n/dump/README describes it.
 
-The home folder is itself a SQLite file, ${DISK:-/disk}/machine.db. To find large or recent files in it, query its table `file` with `Sqlite.open(path)!`. Never write to it. ~/guide/11-your-page.md has examples.
+The home folder is itself a SQLite file, ${DISK:-/disk}/machine.db. To find large or recent files in it, query its table `file` with `Sqlite.open(path)!`. Never write to it. /use/guide/11-your-page.md has examples.

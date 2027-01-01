@@ -15,9 +15,19 @@ local function asks(host: string, path: string, name: string, value: string): st
   return "local Http = require(\"cosmic.http\")\nlocal got, why = Http.request(\"GET\", \"https://" .. host .. path .. "\", { headers = { [\"" .. name .. "\"] = \"" .. value .. "\" }, timeout_ns = 9000000000 })\nprint(if got ~= nil then \"answered\" else tostring(why) end)\n"
 end
 
+--- Types `key` for `host` into the field that a program asks for.
+local function add_key(it: Page, host: string, key: string)
+  it:line("home.md", "echo hidden " .. host .. " sk- Type a key > " .. it:files("home.md") .. "/ctl")
+  it:is("the field", "!!document.querySelector('input.secret')", true)
+  it:click("input.secret")
+  it:type(key)
+  it:press("Enter")
+  it:is("no field", "!!document.querySelector('input.secret')", false)
+end
+
 --- A key stays outside the files that programs see, and goes to its own host alone.
 local function test_keys_go_to_their_host_alone()
-  local KEY <const>, OLD <const>, HOST <const> = "AIzaSyA0123456789abcdefghijk", "sk-ant-old0123456789", "generativelanguage.googleapis.com"
+  local KEY <const>, OTHER <const>, HOST <const> = "AIzaSyA0123456789abcdefghijk", "sk-ant-other0123456789", "generativelanguage.googleapis.com"
   Page.run({}, function(it: Page)
     local got: mut {string} = {}
     assert(it.page:answer("https://*", function(request: Browser.Request): Browser.Reply?
@@ -33,8 +43,7 @@ local function test_keys_go_to_their_host_alone()
       return { headers = HEADERS, body = "answered" }
     end))
     it:go()
-    it:put("keys.json", '{"anthropic":"' .. OLD .. '"}')
-    it:restart()
+    add_key(it, "api.anthropic.com", OTHER)
     it:line("home.md", "Gemini")
     local SECRET <const> = "its.window('+Gemini')?.querySelector('input.secret')"
     it:is("the field of the key", "!!" .. SECRET, true)
@@ -42,9 +51,17 @@ local function test_keys_go_to_their_host_alone()
     it:type(KEY)
     it:press("Enter")
     it:text("+Gemini", "answers here")
-    it:line("home.md", "cat keys.json; echo; grep -rlE 'AIza[S]yA0|sk-ant-ol[d]' /home /tmp /use 2>/dev/null; echo searched")
+    -- `Key` asks for another one. The person deletes the first one before that.
+    it:command("+Gemini", "Key")
+    it:click(it:part("+Gemini", "button.secret"))
+    it:is("the field of the next key", "!!" .. SECRET, true)
+    it:click(it:part("+Gemini", "input.secret"))
+    it:type(KEY)
+    it:press("Enter")
+    it:is("no field of the key", "!!" .. SECRET, false)
+    it:line("home.md", "cat /mnt/factotum/ctl; echo; grep -rlE 'AIza[S]yA0|sk-ant-othe[r]' /home /tmp /use 2>/dev/null; echo searched")
     it:text("+cat", "searched")
-    it:is("the names of the keys, and no file with one", "(text => [text.includes('key:" .. HOST .. "'), text.includes('key:api.anthropic.com'), /}\\s+searched/.test(text)])(its.field('+cat').value)", { true, true, true })
+    it:is("the names of the keys, and no file with one", "(text => [text.includes('" .. HOST .. "'), text.includes('api.anthropic.com'), /}\\s+searched/.test(text)])(its.field('+cat').value)", { true, true, true })
     local count = 0
     local function ask(host: string, path: string, name: string, value: string): string
       got = {}
@@ -57,12 +74,38 @@ local function test_keys_go_to_their_host_alone()
     end
     local function is(wanted: string, came: string) assert(came == wanted, came) end
     is(HOST .. " " .. KEY, ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST))
-    is("api.anthropic.com " .. OLD, ask("api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com"))
+    is("api.anthropic.com " .. OTHER, ask("api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com"))
     is("evil.example Bearer key:" .. HOST, ask("evil.example", "/", "authorization", "Bearer key:" .. HOST))
     is(HOST .. " key:" .. HOST, ask(HOST, "/v1/x", "x-title", "key:" .. HOST))
     assert(ask(HOST, "/away", "x-goog-api-key", "key:" .. HOST):find("evil", 1, true) == nil, table.concat(got, ", "))
     it:reload()
     is(HOST .. " " .. KEY, ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST))
+    -- Nothing takes the place of a key. The person deletes it first.
+    local refused = it:sh("echo 'key {\"proto\":\"header\",\"host\":\"" .. HOST .. "\",\"!key\":\"other\"}' > /mnt/factotum/ctl")
+    assert(refused:find("has a key already", 1, true) ~= nil, refused)
+    it:line("home.md", "Keys")
+    it:text("+Keys", HOST)
+    it:click(it:part("+Keys", "a, button", "Delete"))
+    it:click(it:part("+Keys", "button.secret"))
+    it:is("the key is gone", "its.text('+Keys').includes('api.anthropic.com')", false)
+    it:click(it:part("+Keys", "a, button", "Delete"))
+    it:click(it:part("+Keys", "button.secret"))
+    it:text("+Keys", "There are no keys")
+    -- While the window is open, a request waits for its key. `No key` refuses it, and the next one is asked for again.
+    for n = 1, 2 do
+      it:put("b.tl", asks("other.example", "/", "x-api-key", "key:other.example"))
+      it:line("home.md", "cosmic b.tl; echo refused " .. tostring(n))
+      it:is("the field", "!!its.window('+Keys').querySelector('input.secret')", true)
+      it:click(it:part("+Keys", "a, button", "No key"))
+      it:text("+cosmic", "refused " .. tostring(n))
+      it:over("+cosmic")
+    end
+    it:click(it:part("+Keys", "a, button", "GitHub"))
+    it:is("the app", "!!its.window('+GitHub')", true)
+    it:command("+Keys", "Del")
+    ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST)
+    -- The app GitHub can have asked its own host.
+    assert(table.concat(got, ", "):find(HOST, 1, true) == nil, table.concat(got, ", "))
   end, true)
 end
 
@@ -82,8 +125,7 @@ local function test_lock()
       return { headers = HEADERS, body = "fine" }
     end))
     it:go()
-    it:js("async () => { const file = await (await navigator.storage.getDirectory()).getFileHandle('keys.json', {create: true}), to = await file.createWritable(); await to.write('{\"api.anthropic.com\":\"sk-ant-REAL\"}'); await to.close(); }")
-    it:reload()
+    add_key(it, "api.anthropic.com", "sk-ant-REAL")
     it:put("ask.tl", asks("api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com"))
     local said = it:sh("cosmic ask.tl")
     assert(#signed == 1 and signed[1] == "sk-ant-REAL", said .. table.concat(signed, " "))
@@ -93,12 +135,12 @@ local function test_lock()
     -- The first time only creates the passkey, which a password manager may still have to store.
     it:line("page", "Lock")
     it:is("it says what comes next", "/The passkey is created/.test(document.body.innerText)", true)
-    it:is("it did not ask yet, and nothing changed", "[localStorage.asks, ..." .. NAMES .. "]", { "create ", "keys.json", "machine" })
+    it:is("it did not ask yet, and nothing changed", "[localStorage.asks, ..." .. NAMES .. "]", { "create ", "keys", "machine" })
     -- The ask fails: the passkey is not stored yet, or the person ends it.
     it:js("() => { localStorage.refuses = 'yes'; }")
     it:line("page", "Lock")
     it:is("not locked", "/Not locked/.test(document.body.innerText)", true)
-    it:is("nothing changed", NAMES, { "keys.json", "machine" })
+    it:is("nothing changed", NAMES, { "keys", "machine" })
     it:is("it made no other passkey", "localStorage.asks", "create get ")
     -- The page is left while it copies.
     it:js("() => { delete localStorage.refuses; }")
@@ -106,7 +148,7 @@ local function test_lock()
     it:is("a copy begins", NAMES .. ".includes('locked')", true)
     assert(it.page:reload())
     it:ready()
-    it:is("a cut lock is taken back", NAMES, { "keys.json", "machine" })
+    it:is("a cut lock is taken back", NAMES, { "keys", "machine" })
     assert(it:sh("sha256sum big kept") == sum)
     it:js("() => { delete localStorage.asks; globalThis.same = true; }")
     it:line("page", "Lock")
@@ -114,7 +156,7 @@ local function test_lock()
     it:ready()
     -- The lock that was cut short has made the passkey.
     it:is("it asked for the same passkey and did not load again", "[localStorage.asks, globalThis.same]", { "get ", true })
-    it:is("only the locked store", NAMES, { "keys.json", "locked", "locked.json" })
+    it:is("only the locked store", NAMES, { "keys-locked", "locked", "locked.json" })
     it:line("page", "Lock new")
     it:is("no other passkey for locked files", "[/locked already/.test(document.body.innerText), localStorage.asks]", { true, "get " })
     assert(it:sh("sha256sum big kept") == sum)
@@ -122,7 +164,7 @@ local function test_lock()
     it:js("() => { globalThis.second = open(location.href, 'second'); }")
     it:is("a second tab says why", "/open in another tab/.test(second.document.body?.innerText ?? '')", true)
     it:js("() => { second.close(); }")
-    it:is("the keys are sealed", "await (async () => { const text = await (await (await (await navigator.storage.getDirectory()).getFileHandle('keys.json')).getFile()).text(); return [text.startsWith('cosmic keys 1'), text.includes('REAL')]; })()", { true, false })
+    it:is("the keys are sealed", "await (async () => { const all = []; for await (const [, file] of (await (await navigator.storage.getDirectory()).getDirectoryHandle('keys-locked')).entries()) if (file.kind === 'file') all.push(await (await file.getFile()).text().catch(() => '')); return [all.length > 0, all.join('').includes('REAL')]; })()", { true, false })
     it:sh("cosmic ask.tl")
     assert(#signed == 2 and signed[2] == "sk-ant-REAL", table.concat(signed, " "))
     it:js("() => { delete localStorage.asks; }")
@@ -132,7 +174,7 @@ local function test_lock()
     it:js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('machine', {create: true}); localStorage.refuses = 'yes'; }")
     it:line("page", "Lock")
     it:is("it says", "document.body.innerText.split('\\n').filter(Boolean).slice(0, 2)", { "Locked", "Unlock" })
-    it:is("what was left is gone", NAMES, { "keys.json", "locked", "locked.json" })
+    it:is("what was left is gone", NAMES, { "keys-locked", "locked", "locked.json" })
     it:js("() => { delete localStorage.refuses; }")
     it:click("button:not([data-n])", { text = "Unlock" })
     it:ready()

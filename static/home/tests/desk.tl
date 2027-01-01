@@ -6,7 +6,7 @@
 ---       desk:text("+echo", "hi\n")
 ---     end)
 ---
---- Each desk has its own home folder, a copy of this one. A test waits for a result (`wait`, `window`, `text`), and never for a time. After `write` and
+--- Each desk has its own home folder and its own /use, a copy of this folder, which are bound as static/boot.tl does it. A test waits for a result (`wait`, `window`, `text`), and never for a time. After `write` and
 --- all that uses it, the program has finished that action, and what it said about it is here.
 ---
 --- If the variable DESK_CACHE names a folder where the test can write, all desks share there what they compile. Otherwise each desk compiles the
@@ -16,6 +16,8 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Defer = require("cosmic.defer")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
@@ -713,13 +715,13 @@ local function start(home: string, options: Desk.Options): Desk
   -- The program waits for its input beside its other tasks only if the pipe does not block.
   assert(sys.set_nonblocking(pipe.reader, true))
   local root = Fs.dirname(home)
-  local env: mut {string: string} = { HOME = home, CAME = root .. "/came", DOCS = root .. "/docs", XDG_CACHE_HOME = Desk.cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
+  local env: mut {string: string} = { HOME = home, DOCS = root .. "/docs", XDG_CACHE_HOME = Desk.cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
   -- A socket cannot be on a disk of cosmic.
   if options.disk == true then env["XDG_STATE_HOME"] = root .. "/state" end
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
-  local started = Test.cosmic({ home .. "/apps/windows/main.tl" }, { cwd = home, env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
+  local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
   local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
@@ -757,8 +759,9 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
     assert(Fs.mkdirs(root .. "/" .. name))
   end
   for _, name in ipairs(FILES) do
-    for _, folder in ipairs({ "home", "came" }) do
-      assert(Fs.copy_tree(name, root .. "/" .. folder .. "/" .. name))
+    assert(Fs.copy_tree(name, root .. "/came/" .. name))
+    if name == "home.md" or name == "practice" then
+      assert(Fs.copy_tree(name, root .. "/home/" .. name))
     end
   end
   for name, text in pairs(its.files or {}) do
@@ -769,6 +772,15 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
       assert(Fs.mkdirs(Fs.dirname(path)))
       assert(Fs.write(path, text))
     end
+  end
+  local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/use") end)
+  local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/original") end)
+  assert(Directory.bind(root .. "/came", "/use"))
+  -- The lines of the file `namespace`.
+  assert(Directory.bind("/use", "/original"))
+  for _, folder in ipairs({ "apps", "lib", "services", "views" }) do
+    assert(Fs.mkdirs(root .. "/home/" .. folder))
+    assert(Directory.bind(root .. "/home/" .. folder, "/use/" .. folder, { order = "before", creates = true }))
   end
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
   local desk = start(root .. "/home", its)
