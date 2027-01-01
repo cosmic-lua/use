@@ -26,7 +26,7 @@ local class Cons
   mut sent: mut {Sent}
   --- Whether Enter only breaks the line, and `Send` sends the whole draft (hold mode).
   mut hold: boolean
-  --- Whether the window has a field for messages, and the texts from there that the program has not read.
+  --- Whether the window has a field for messages, and the messages that the program has not read.
   field: boolean
   texts: mut {string}
   --- Whether the console stays after the program has ended. The next text then starts the program again.
@@ -71,13 +71,13 @@ local class Cons
     return { bytes = bytes, ends = ends and first.whole }
   end
 
-  --- Adds a text from the field.
+  --- Adds a message for a program whose window has a field.
   function put(self, text: string)
     self.texts[#self.texts + 1] = text
     self.news:notify_all()
   end
 
-  --- Takes at most `count` bytes of the first text from the field, and whether it ends there. Returns nil if there is none.
+  --- Takes at most `count` bytes of the first message, and whether it ends there. Returns nil if there is none.
   function next(self, count: integer): (string, boolean) | (nil)
     local first = self.texts[1]
     if first == nil then return nil end
