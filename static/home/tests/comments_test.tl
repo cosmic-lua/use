@@ -176,7 +176,7 @@ local function test_unsent_words_keep_a_closed_comment()
     assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
     local other = id_of(desk, "s.md", 1, "you: how many?")
     local before = #desk.said
-    desk:line("home.md", "echo delete > /mnt/marks/" .. other .. "/ctl")
+    desk:line("home.md", "rm -r /mnt/marks/" .. other)
     desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
     assert(comment(desk, "s.md", { id = other, draft = "t" }) == nil)
     local late = desk:heard("drawing", function(said): boolean

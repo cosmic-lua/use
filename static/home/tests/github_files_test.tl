@@ -3,6 +3,7 @@
 local Clock = require("cosmic.clock")
 local Conversations = require("cosmic.service.conversations")
 local Directory = require("cosmic.directory")
+local Entries = require("cosmic.service.entries")
 local Fs = require("cosmic.fs")
 local GithubFiles = require("lib.github_files")
 local FakeGithub = require("tests.fake_github")
@@ -467,6 +468,7 @@ local function test_it_is_a_service_with_conversations(tmp: string)
   local fake = FakeGithub.new()
   served(tmp, fake, function(_: string, pulls: string)
     Conversations.check(pulls, '{"head":"fix","title":"A fix","body":"Why."}')
+    Entries.check(pulls, { text = '{"head":"more","title":"More","body":"Why."}', stays = true })
   end)
 end
 

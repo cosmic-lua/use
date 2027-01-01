@@ -127,8 +127,8 @@ end
 --- Gives the host the `key` for the server `host` (message `keep` in home/lib/host.tl).
 local function give(host: string, key: string)
   local draw <const> = "/dev/draw/"
-  local new <close> = assert(Fs.open_read(draw .. "new"))
-  local id, none = new:read(64)
+  local ctl <close> = assert(Fs.open_read(draw .. "clone"))
+  local id, none = ctl:read(64)
   if id == nil or id == false then error("no screen: " .. tostring(none)) end
   assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
 end

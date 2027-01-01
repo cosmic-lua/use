@@ -347,7 +347,7 @@ local function test_a_program_draws()
     -- The person can move and remove a shape of it.
     desk:ctl("s.md", "erase " .. both[2]!.id)
     drawn(desk, "s.md", "two cups")
-    desk:line("home.md", "echo delete > /mnt/marks/" .. both[1]!.id .. "/ctl")
+    desk:line("home.md", "rm -r /mnt/marks/" .. both[1]!.id)
     drawn(desk, "s.md", "")
   end, { files = { ["s.md"] = TEXT } })
 end

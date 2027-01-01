@@ -972,8 +972,7 @@ end
 
 --- The lines of `ctl` that are one mutation.
 local CHANGES <const>: {string: string} = {
-  ["state closed"] = "closePullRequest", ["state open"] = "reopenPullRequest",
-  draft = "convertPullRequestToDraft", ready = "markPullRequestReadyForReview",
+  closed = "closePullRequest", open = "reopenPullRequest", draft = "convertPullRequestToDraft", ready = "markPullRequestReadyForReview",
 }
 
 --- Returns the folder of the pull request `number`.
@@ -991,14 +990,6 @@ local function pull_folder(copy: Copy, name: string, repo: Github.Repository, nu
     local done, why = copy:change_one(name, repo, number, mutation, input)
     if done == nil then return nil, for_person(why) end
     return true
-  end
-  --- Does the line `verb rest` of `ctl`, which is in [`CHANGES`].
-  local function mutate(rest: string, verb: string): (true) | (nil, Failure)
-    local mutation = CHANGES[if rest == "" then verb else verb .. " " .. rest end]
-    if mutation == nil then
-      return nil, Failure.new("use state closed, state open, draft or ready")
-    end
-    return change(mutation)
   end
   return Service.folder({
     status = text_file(told(function(detail: Detail, seen: integer): string
@@ -1031,16 +1022,27 @@ local function pull_folder(copy: Copy, name: string, repo: Github.Repository, nu
     ctl = Service.control(told(function(detail: Detail): string
       return (if detail.pull.open then "state open\n" else "state closed\n" end) .. (if detail.pull.draft then "draft\n" else "ready\n" end)
     end), {
-      state = mutate,
-      draft = mutate,
-      ready = mutate,
+      state = function(value: string): (true) | (nil, Failure)
+        if value ~= "closed" and value ~= "open" then
+          return nil, Failure.new("use: state closed, or state open")
+        end
+        return change(CHANGES[value]!)
+      end,
+      draft = Service.bare(function(verb: string): (true) | (nil, Failure)
+        return change(CHANGES[verb]!)
+      end),
+      ready = Service.bare(function(verb: string): (true) | (nil, Failure)
+        return change(CHANGES[verb]!)
+      end),
       merge = function(commit: string): (true) | (nil, Failure)
-        if commit:find("^%x*$") == nil then return nil, Failure.new("use merge or merge COMMIT") end
+        if commit:find("^%x*$") == nil then
+          return nil, Failure.new("use: merge, or merge COMMIT")
+        end
         local done, why = copy:merge(name, repo, number, commit)
         if done == nil then return nil, for_person(why) end
         return true
       end,
-      rerun = Service.bare(function(): (true) | (nil, Failure)
+      rerun = Service.bare(function(_: string): (true) | (nil, Failure)
         local done, why = copy:rerun(name, repo, number)
         if done == nil then return nil, for_person(why) end
         return true
