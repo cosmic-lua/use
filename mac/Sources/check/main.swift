@@ -461,7 +461,7 @@ open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find wh
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
 page.ask("steps.md", "printf now; sleep 0.1; echo works 40% Find where the requests and the startup are recorded, and more words than a tag has room for > /mnt/acme/$winid/status; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
-expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
+expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "works" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
 page.press("Del", in: "+printf")
 // The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
 open("apps/Flow/main.tl"); page.insert("""
@@ -472,7 +472,7 @@ local function add(text: string) assert(Win.write(Win.own .. "/cons", text)) end
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
-State.working()
+State.works()
 for _ = 1, 3 do
   for _ = 1, 30 do add("more words "); assert(Clock.sleep(Clock.ms(40))) end
   add("\\n\\n- a `thing`\\n\\n")

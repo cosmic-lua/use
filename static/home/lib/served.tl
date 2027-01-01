@@ -25,16 +25,17 @@ local record Served
   ALL: {One}
 end
 
-Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "dump", at = Dumps.AT }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
+Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "bugs", at = "/mnt/bugs" }, { name = "dump", at = Dumps.AT }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
 
 --- The first and the longest time between the end of a service and its next start. The time doubles after each run that was shorter than `LONG`.
 local SOON <const>, LATE <const>, LONG <const> = Clock.ms(500), Clock.seconds(60), Clock.seconds(30)
 
---- Returns the services that can run here: a home folder that is not on a disk of cosmic, as in a test, has no earlier texts.
+--- Returns the services that can run here: a home folder that is not on a disk of cosmic, as in a test, has no earlier texts. One that `namespace` mounts from
+--- another machine does not run here.
 function Served.here(): {Served.One}
   local out: mut {Served.One} = {}
   for _, one in ipairs(Served.ALL) do
-    if one.at ~= Dumps.AT or Dumps.able() then out[#out + 1] = one end
+    if (one.at ~= Dumps.AT or Dumps.able()) and not Own.mounts(one.at) then out[#out + 1] = one end
   end
   return out
 end

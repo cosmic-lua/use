@@ -386,7 +386,7 @@ local function steps(parts: {Tour.Part}, first: integer, press: function(timeout
       show("# " .. part.title .. ", " .. tostring(step) .. " of " .. tostring(#part.steps) .. ": " .. one.title .. "\n\n" .. ((one.text .. "\n\n" .. more):gsub("tour/", folder .. "/")))
     end
     says("*Watch.* [Stop](!stop)")
-    State.working(one.title)
+    State.works(one.title)
     bring(own)
     Tour.pause()
     Tour.pause()
@@ -395,7 +395,7 @@ local function steps(parts: {Tour.Part}, first: integer, press: function(timeout
     while press(0) ~= "" do end
     if narrow then bring(own) end
     says("**Now you.** " .. one.now .. (if narrow then " A press on its name, or a swipe, leads to the window." else "" end) .. "\n\n[Show me again](!again) " .. (if step > 1 then "[Back](!back) " else "" end) .. "[Skip](!next) [Stop](!stop)")
-    State.blocked("your turn")
+    State.waits("your turn")
     while true do
       local pressed = press(Clock.ms(250))
       if pressed == "again" then

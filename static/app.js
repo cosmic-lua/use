@@ -5,6 +5,7 @@
 import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
+import {picture as photo} from './screen.js';
 import {clipboard, copied} from './snarf.js';
 import './times.js';
 
@@ -1300,9 +1301,9 @@ class Window {
     if (press !== undefined) this.tag.press(press); else if (open !== undefined) write(`${this.id}/ctl`, `plumb ${open}`);
   }
   /** Takes the state that the program reported, and shows the words for it. The handle has the sign of the state (`view.signs`). */
-  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); }
+  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'works'); }
   /** Reports that the person has seen the result of the program. */
-  saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
+  saw() { if (this.now === 'done' || this.now === 'failed') this.tag.does('seen', ''); }
   /** Makes this window active. Only the active window has a selection. With `named`, the program has named it. */
   choose(named = false) {
     if (current !== this) current?.element?.classList.remove('current');
@@ -2337,6 +2338,11 @@ const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
+  screen({n, id}) {
+    const say = answer => write('page/screen', JSON.stringify({n, ...answer})), one = parts.get(id);
+    if (id && !one?.element.isConnected) say({error: 'this window is not on the page: a window opens with its first output'});
+    else photo(one?.element).then(data => say({data}), error => say({error: error.message}));
+  },
   restart() { goes_on = false; location.reload(); },
   // The page saves this machine as it closes.
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },

@@ -26,6 +26,7 @@ local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local type Pictures = require("lib.pictures")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
@@ -377,6 +378,8 @@ local record Going
   mut info?: string
   --- The clipboard as files.
   mut snarf?: Snarf.Served
+  --- The pictures of the page and of the windows.
+  mut pictures?: Pictures.Served
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
@@ -664,6 +667,25 @@ going.lists = function(name: string): boolean
   return name ~= "" and Folder.is(Model.place(name))
 end
 
+--- Returns true if the window shows a file of GitHub, where strangers write. A link of a stranger can name such a file with `..`, which means the folder above
+--- only after the system has followed the links before it. So the system reads such a path, and one that it cannot read counts as strange.
+function Model.is_strange(window: Part): boolean
+  local name = Model.name_of(window)
+  if going.lists(name) or name:find("/%+[^/]*$") ~= nil then return false end
+  local path: string? = Model.place(name)
+  if (path! .. "/"):find("/../", 1, true) ~= nil then
+    -- A new file is not there yet, but its folder is.
+    local file, _ = Fs.absolute(path!)
+    local folder, _ = Fs.absolute(Fs.dirname(path!))
+    path = file or folder
+    if path == nil then return true end
+  elseif Model.prints(window) then
+    return false
+  end
+  local real = path!:gsub("/[%./]*/", "/") .. "/"
+  return String.starts_with(real, "/mnt/github/") or String.starts_with(real, "/n/github/")
+end
+
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
 function Model.kind_of(name: string): string
   if going.lists(name) then return "markdown" end
@@ -908,7 +930,7 @@ function Model.drawn(window: Part, reach?: integer)
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local first = window.report
-  local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
+  local whole = if first ~= nil and first.state == "works" then Shown.settled(window.body) else window.body end
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
   -- A view gets no part of its block.
   if start ~= nil then
@@ -916,7 +938,9 @@ function Model.drawn(window: Part, reach?: integer)
     if fences % 2 == 1 then start = start:match("^(.*\n)```") end
   end
   if start ~= nil then whole = start end
-  local its = Shown.page(whole, { views = Model.views, view = function(name: string, text: string): string
+  -- A view can draw a button too, so its block shows as code.
+  local plain = Model.is_strange(window)
+  local its = Shown.page(whole, { plain = plain, views = if plain then {} else Model.views end, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
     if one == nil then

@@ -67,6 +67,15 @@ function Own.text(name: string): string
   return text or ""
 end
 
+--- Returns whether a line of the file `namespace` mounts something at `at` (static/boot.tl), such as the same service of another machine.
+function Own.mounts(at: string): boolean
+  if Env.get("PLAIN") == "1" then return false end
+  for line in Own.text("namespace"):gmatch("[^\n]+") do
+    if line:match("^%s*mount%s+%S+%s+([^%s#]+)") == at then return true end
+  end
+  return false
+end
+
 --- Calls `look` now, and again after each change of the files or folders `names`, until this task is cancelled. A name that is no full path is one in
 --- the home folder. Where the system cannot watch a file, it calls `look` each 300 ms.
 function Own.follow(names: {string}, look: function())
