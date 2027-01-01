@@ -51,6 +51,8 @@ local theme: Host.Theme = {
     c_emphasis = "#b969f3",
     c_quote = "#8a8a8a",
     c_mark = "#8a8a8a",
+    c_added = "#4db8ff",
+    c_removed = "#fe8c2c",
   },
 
   -- Fonts, the first one that your computer has: of a rendered text, and of tags, code and plain text. Plex and Plex Mono come with cosmic.

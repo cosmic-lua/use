@@ -65,4 +65,6 @@ To show an image in a Markdown text, write `![a plan](plan.png)`.
 
 An SVG image is text too. `Source` shows its source, and `View` shows the image, also before you save it.
 
+A file that ends with `.diff` or `.patch` shows each changed file with its added and removed lines. `Source` shows its source.
+
 Next: [Selecting and finding](04-selecting.md)

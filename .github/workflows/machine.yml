@@ -7,9 +7,6 @@
 
   permissions: {contents: "read"},
 
-  # The commit of cosmic that the apps have in them.
-  env: {COSMIC: "e8f9beb35e514c70c0d53c81a73da9c4701c2e26"},
-
   jobs: {
     # The library and the database of cosmic, which need no Mac.
     machine: {
@@ -20,15 +17,17 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
+        # The apps have the cosmic of bin/cosmic.pin in them. Its first line is the commit.
+        {id: "pin", run: "echo \"commit=$(head -n 1 bin/cosmic.pin)\" >> \"$GITHUB_OUTPUT\""},
         {
           id: "kept",
           uses: "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
-          with: {path: "o/machine", key: "machine-${{ env.COSMIC }}-${{ hashFiles('cmd/machine/main.tl') }}"},
+          with: {path: "o/machine", key: "machine-${{ steps.pin.outputs.commit }}-${{ hashFiles('cmd/machine/main.tl') }}"},
         },
         {
           if: "steps.kept.outputs.cache-hit != 'true'",
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
-          with: {repository: "cosmic-lua/cosmic", ref: "${{ env.COSMIC }}", path: "o/cosmic", "persist-credentials": false},
+          with: {repository: "cosmic-lua/cosmic", ref: "${{ steps.pin.outputs.commit }}", path: "o/cosmic", "persist-credentials": false},
         },
         {
           name: "build cosmic's host and its database",

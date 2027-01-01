@@ -15,6 +15,7 @@ local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Shown = require("lib.shown")
@@ -36,26 +37,24 @@ local columns <const> = Model.columns
 
 --- What acts on the text of a window.
 local record Edits
-  mut presses: Channel.Queue<Press>?
+  --- The texts for the plumber, in their order.
+  mut presses: Channel.Queue<Plumb.Message>?
   mut spoken: string
+  PORTS: {string: function(message: Plumb.Message)}
 end
 
---- A press that waits for the plumber.
-local record Press
-  text: string
-  window: string
-  person: boolean
-  --- The name at the mouse.
-  word?: string
-  --- The byte of the text that was clicked, if the page can search for the text instead.
-  at?: integer
-  --- The whole line that was clicked, in the output of a program.
-  line?: string
-end
 Edits.presses = nil
 
-function Edits.plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
-  local _, _ = assert(Edits.presses):try_send({ text = rest, window = from.waits or from.id, person = Model.by_person, at = at, word = word, line = line })
+--- Opens what `rest` names, as the rules of /mnt/plumb say (lib/plumb.tl). If the text names no file, the page can search for it after the byte `at`.
+--- `line` is the whole line that was clicked, in the output of a program. `click` is the number of bytes of `rest` before the click, if the rules choose the part of it.
+function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, click?: integer)
+  if String.trim(rest) == "" then return end
+  local its = parts[from.waits or from.id] or from
+  local message: mut {string: Json.Value} = { data = rest, src = its.id, from = Model.name_of(its), wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
+  if at ~= nil then message["at"] = at end
+  if click ~= nil then message["click"] = click end
+  if line ~= nil then message["line"] = line end
+  local _, _ = assert(Edits.presses):try_send(message)
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -298,7 +297,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   local cwd = window.folder or Start.folder_of(window)
   local env = Start.shell_env(cwd, window.id, window.id)
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
-    { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
+    { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", ends_with_parent = true, timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
   going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
@@ -506,80 +505,77 @@ function Edits.viewing()
   ended()
 end
 
---- Runs the plumber, which decides what each press means. If it ends without an answer, a press opens its text.
-function Edits.plumbing()
-  local PATH <const> = Own.app("plumber")
-  local running: Child.Handle? = nil
-  local lines: (function(): string?)? = nil
-  local source = ""
-  --- Sends `line` to the plumber and returns its answer. Returns nil and the output of the plumber if there is no answer.
-  local function said(line: string): (string) | (nil, string)
-    local text, _ = Fs.read(PATH)
-    local now = text or ""
-    if running == nil or source ~= now then
-      if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      local handle, why = Child.start({ assert(Proc.executable()), PATH }, { cwd = Own.CAME, stdin = "stream", stdout = "stream", stderr = "stdout", process_group = false, timeout_ns = Child.FOREVER })
-      if handle == nil then return nil, tostring(why) end
-      running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
-    end
-    local handle, each = assert(running), assert(lines)
-    if line == "" then return "" end
-    local _, _ = assert(handle.stdin_stream):write(line .. "\n")
-    local late = Poll.spawn(function()
-      if Clock.sleep(Clock.seconds(10)) ~= nil then
-        local _, _ = sys.kill(handle.pid, sys.SIGKILL)
-      end
-    end)
-    local printed: mut {string} = {}
-    while true do
-      local one = each()
-      if one == nil then break end
-      if one:match("^open ") ~= nil or one:match("^browse ") ~= nil or one:match("^run ") ~= nil or one == "" then
-        late:cancel()
-        return one
-      end
-      printed[#printed + 1] = one
-    end
-    late:cancel()
-    running, lines = nil, nil
-    return nil, table.concat(printed, "\n")
+--- Returns the window that a message comes from, or else the active column: the window can close while the plumber works. What follows is an act of the person,
+--- if the message does not say that it is `quiet`.
+local function source(message: Plumb.Message): Part
+  local from = parts[Json.string_of(message["src"]) or ""]
+  if from ~= nil and from.waits ~= nil then from = parts[from.waits!] end
+  Model.by_person = message["quiet"] ~= true
+  return from or Layout.active_column()
+end
+
+--- Shows what a message to the port `edit` names.
+local function edited(message: Plumb.Message)
+  local data, line, at = Json.string_of(message["data"]) or "", Json.string_of(message["line"]), Json.integer_of(message["at"])
+  local from = source(message)
+  local wdir = Json.string_of(message["wdir"])
+  if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)) and data:find("^[/~]") == nil then
+    local path = Lines.path(wdir .. "/" .. data) .. (if String.ends_with(data, "/") then "/" else "" end)
+    -- The name of a window such as +Errors works from each folder.
+    if data:sub(1, 1) ~= "+" or Fs.stat(path) ~= nil then data = path end
   end
-  -- Start the plumber before the first press, so that this press does not wait for the start.
-  local _, _ = said("")
+  local ok, unopened = Start.open(from, data)
+  if ok == nil and line ~= nil then
+    -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
+    local place_there = Lines.address(line, function(name: string): boolean
+      local its, _ = Fs.status(Model.place(name, Model.name_of(from)))
+      return its ~= nil and not its.is_dir
+    end, true)
+    if place_there ~= nil then
+      ok, unopened = Start.open(from, place_there)
+    end
+  end
+  if ok == nil and (at == nil or (not Edits.search(from, data, at) and data:find(":%d") ~= nil)) then
+    Start.trouble(from, tostring(unopened))
+  end
+end
+
+--- Sends each press to the plumber. If it does not take one, tells why, and opens the text of the press.
+function Edits.plumbing()
+  local patience: integer? = nil
   while true do
-    local press = assert(Edits.presses):receive()
-    if press == nil or press == false then break end
-    local from = parts[press.window] or Layout.active_column()
-    local line = assert(Json.encode({ text = press.text, word = press.word or press.text, window = from.id, name = Model.name_of(from), folder = from.folder or Start.folder_of(from) }))
-    local answer, why = said(line)
-    if answer == nil then Start.trouble(from, why) end
-    -- The window can close while the plumber works.
-    if parts[from.id] == nil then from = Layout.active_column() end
-    Model.by_person = press.person
-    local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
-    local ok, unopened: true?, Failure? = true, nil
-    if verb == "open" and what ~= nil then
-      ok, unopened = Start.open(from, what)
-    elseif verb == "browse" and what ~= nil then
-      Model.tell({ kind = "browse", text = what })
-    elseif verb == "run" and what ~= nil then
-      Start.shell(from, what)
-    end
-    if ok == nil and press.line ~= nil then
-      -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
-      local place_there = Lines.address(press.line!, function(name: string): boolean
-        local its, _ = Fs.status(Model.place(name, Model.name_of(from)))
-        return its ~= nil and not its.is_dir
-      end, true)
-      if place_there ~= nil then
-        ok, unopened = Start.open(from, place_there)
+    local message = assert(Edits.presses):receive()
+    if message == nil or message == false then break end
+    local ok, why = Plumb.send(message, patience)
+    -- The other presses do not wait again for a service that does not start.
+    patience = if ok == nil then 0 else nil end
+    if ok == nil then
+      -- If no rule fits, the page shows or searches what it can by itself.
+      if not Plumb.unfit(why) then Start.trouble(source(message), tostring(why)) end
+      local all: mut {string: Json.Value} = {}
+      for name, value in pairs(message) do
+        all[name] = value
       end
-    end
-    if ok == nil and (press.at == nil or (not Edits.search(from, press.text, press.at!) and press.text:find(":%d") ~= nil)) then
-      Start.trouble(from, tostring(unopened))
+      all["data"] = Plumb.part(Json.string_of(message["data"]) or "", Json.integer_of(message["click"]))
+      edited(all)
     end
   end
 end
+
+--- The ports that the page reads.
+Edits.PORTS = {
+  edit = edited,
+  web = function(message: Plumb.Message)
+    Model.tell({ kind = "browse", text = Json.string_of(message["data"]) or "" })
+  end,
+  run = function(message: Plumb.Message)
+    local from, line, wdir = source(message), Json.string_of(message["data"]) or "", Json.string_of(message["wdir"])
+    if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then
+      line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
+    end
+    Start.shell(from, line)
+  end,
+}
 
 --- Sets the line after the bar of a tag.
 function Edits.set_line(window: Part, line: string)
