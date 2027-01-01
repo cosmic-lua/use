@@ -44,13 +44,21 @@ local function test_each_service_explains_itself()
       local there = if to:sub(1, 2) == "~/" then Fs.stat(to:sub(3)) ~= nil else to:find("^/mnt/%l+/README$") ~= nil end
       assert(there, to)
     end
-    -- The app lists them, and finds one by its path, its first line or its text.
+    for _, name in ipairs({ "acme", "agent", "marks", "snarf" }) do
+      desk:line("home.md", "/mnt/" .. name .. "/README")
+      desk:text("/mnt/" .. name .. "/README", assert(heads:match("/mnt/" .. name .. "/README <==\n([^\n]*)")))
+      desk:press("/mnt/" .. name .. "/README", "Del")
+    end
+    -- The app lists them, and finds one by its name or by its text.
     desk:line("home.md", "Docs")
     desk:text("+Docs", "[/mnt/marks](/mnt/marks/README)")
-    desk:line("+Docs", "windows files click")
-    local acme = desk:text("/mnt/acme/README", "`outpoint` is the place itself")
-    desk:drawn(acme.id, "<h2")
     desk:line("+Docs", "outpoint holdoff")
     desk:text("+Docs", "[`/mnt/acme`](/mnt/acme/README)")
+    desk:line("+Docs", "snarf")
+    desk:drawn("/mnt/snarf/README", "<h2")
+    -- A word that a README also has does not hide the documentation.
+    desk:line("+Docs", "read a file")
+    local found = desk:text("+Docs", "[`Fs.read`]").body
+    assert(found:find("[`Fs.read`]", 1, true)! < (found:find("(/mnt/", 1, true) or #found), found)
   end, { docs = true })
 end

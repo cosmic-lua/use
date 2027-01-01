@@ -233,45 +233,46 @@ function Docs.names(): {Docs.Name}?
   return out
 end
 
---- The folders with a folder for each service, and how long a service can take to give its `README`: one on another computer can be out of reach.
+--- The folders with a folder for each service, and how long all services together can take to give their `README`: one on another computer can be out
+--- of reach.
 local SERVICES <const>, PATIENCE <const> = { "/mnt", "/n" }, Clock.seconds(3)
 
---- Returns the services with a `README`, those of this machine first. A service that two folders have counts once.
+--- Returns the services with a `README`, those of this machine first. `/n/NAME` is left out if it is the service `/mnt/NAME`.
 function Docs.services(): {Docs.Service}
-  local out: mut {Docs.Service} = {}
-  local seen: mut {string: boolean} = {}
+  local texts: mut {string: string} = {}
   Poll.within(function()
+    local reads: mut {Poll.Task} = {}
     for _, root in ipairs(SERVICES) do
-      local names, _ = Fs.list(root)
-      local sorted: mut {string} = {}
-      for _, name in ipairs(names or {}) do
-        sorted[#sorted + 1] = name
-      end
-      table.sort(sorted)
-      local texts: mut {string: string} = {}
-      local reads: mut {Poll.Task} = {}
-      for _, name in ipairs(sorted) do
-        reads[#reads + 1] = Poll.spawn(function()
-          local text, _ = Fs.read(root .. "/" .. name .. "/README")
-          if text ~= nil then texts[name] = text end
-        end)
-      end
-      local ends = Clock.monotonic_ns() + PATIENCE
-      for _, read in ipairs(reads) do
-        local _, _ = read:join(math.max(ends - Clock.monotonic_ns(), 0))
-        read:cancel()
-      end
-      for _, name in ipairs(sorted) do
-        local text = texts[name]
-        if text ~= nil and seen[text] == nil then
-          seen[text] = true
-          local folder = root .. "/" .. name
-          local one: Docs.Service = { folder = folder, address = folder .. "/README", about = String.trim(text:match("^[^\n]*") or ""), text = text }
-          out[#out + 1] = one
+      table.insert(reads, Poll.spawn(function()
+        local names, _ = Fs.list(root)
+        for _, name in ipairs(names or {}) do
+          table.insert(reads, Poll.spawn(function()
+            local folder = root .. "/" .. name
+            local text, _ = Fs.read(folder .. "/README")
+            if text ~= nil then texts[folder] = text end
+          end))
         end
-      end
+      end))
+    end
+    local ends = Clock.monotonic_ns() + PATIENCE
+    -- A folder adds its services before its own task ends.
+    local i = 1
+    while i <= #reads do
+      local read = reads[i]!
+      local _, _ = read:join(math.max(ends - Clock.monotonic_ns(), 0))
+      read:cancel()
+      i = i + 1
     end
   end)
+  local out: mut {Docs.Service} = {}
+  for folder, text in pairs(texts) do
+    if texts["/mnt/" .. Fs.basename(folder)] == text and not String.starts_with(folder, "/mnt/") then
+      continue
+    end
+    local about = String.trim(text:match("^[^\n]*") or "")
+    out[#out + 1] = { folder = folder, address = folder .. "/README", about = about, text = text }
+  end
+  table.sort(out, function(a: Docs.Service, b: Docs.Service): boolean return a.folder < b.folder end)
   return out
 end
 

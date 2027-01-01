@@ -61,17 +61,26 @@ local function row(name: string, address: string, about: string, code: boolean):
   return { "[" .. label .. "](" .. address .. ")", about }
 end
 
---- Returns the page for no words: the services, the guides, and the lists of everything else.
-local function start(services: {Docs.Service}): string
+--- The services with a `README`, and the task that reads them. Each look at the page for no words reads them again.
+local services: {Docs.Service} = {}
+local reading: Poll.Task? = nil
+local function read_services(): Poll.Task
+  local task = Poll.spawn(function() services = Docs.services() end)
+  reading = task
+  return task
+end
+
+--- Returns the page for no words: the guides, the services, and the lists of everything else.
+local function start(): string
   local guides = assert(Fs.read(Docs.ROOT .. "/guides.md"))
   local lines: mut {string} = {}
   for i, one in ipairs(services) do
     lines[i] = "- [" .. one.folder .. "](" .. one.address .. "): " .. one.about .. "\n"
   end
-  local listed = if #lines > 0 then "## Files of this machine\n\n" .. table.concat(lines) .. "\n" else "" end
+  local listed = if #lines > 0 then "\n## Files of this machine\n\n" .. table.concat(lines) else "" end
   return "Type words, such as `read a file`, or a name, such as `Fs.read`. Enter opens the first result.\n\n" ..
-    "[Modules](" .. Docs.ROOT .. "/modules.md) · [Commands](" .. Docs.ROOT .. "/help.md) · [Errors](" .. Docs.ROOT .. "/errors.md)\n\n" .. listed ..
-    "## Guides\n\n" .. (guides:match("\n(%- .*)$") or "")
+    "[Modules](" .. Docs.ROOT .. "/modules.md) · [Commands](" .. Docs.ROOT .. "/help.md) · [Errors](" .. Docs.ROOT .. "/errors.md)\n\n## Guides\n\n" ..
+    String.trim(guides:match("\n(%- .*)$") or "") .. "\n" .. listed
 end
 
 --- Returns the names that match `words`, best first: the whole name, then the start of the name or of its last part, then any part.
@@ -142,17 +151,20 @@ local function searched(words: string): {Docs.Name}
   return out
 end
 
---- Returns the services that have all of `words`: in their path and first line if `first` is true, and else only in the rest.
-local function serving(services: {Docs.Service}, words: string, first: boolean): {Docs.Name}
+--- Returns the services that `words` name, such as `acme`, if `by_its_name` is true, and else the others that have all the words in their text.
+local function serving(words: string, by_its_name: boolean): {Docs.Name}
   local out: mut {Docs.Name} = {}
   for _, one in ipairs(services) do
-    local head, whole = (one.folder .. " " .. one.about):lower(), (one.folder .. " " .. one.text):lower()
-    local in_head, in_whole = true, true
+    local text, name = one.text:lower(), one.folder:match("[^/]*$")
+    local is_named, has_all = false, true
     for word in words:lower():gmatch("%S+") do
-      in_head = in_head and head:find(word, 1, true) ~= nil
-      in_whole = in_whole and whole:find(word, 1, true) ~= nil
+      if word == name or word == one.folder then
+        is_named = true
+      elseif text:find(word, 1, true) == nil then
+        has_all = false
+      end
     end
-    if in_whole and in_head == first then
+    if has_all and is_named == by_its_name then
       out[#out + 1] = { name = one.folder, address = one.address, about = one.about }
     end
   end
@@ -173,10 +185,10 @@ end
 local function find(words: string, still: function(): boolean)
   best = ""
   if words == "" then
-    if shown == "" then show(start({})) end
-    local services = Docs.services()
+    show(start())
+    local _, _ = read_services():join()
     if not still() then return end
-    show(start(services))
+    show(start())
     State.idle()
     return
   end
@@ -197,13 +209,14 @@ local function find(words: string, still: function(): boolean)
   -- Show the names at once. The search takes longer.
   if #out > 0 then show(results()) end
   State.working("Searching")
-  local services = Docs.services()
-  add(serving(services, words, true))
+  local read = reading or read_services()
   local more = searched(words)
+  local _, _ = read:join()
   if not still() then return end
   State.idle()
+  add(serving(words, true))
   add(more)
-  add(serving(services, words, false))
+  add(serving(words, false))
   show(if #out > 0 then results() else "Nothing matches " .. words:gsub("[%p]", "\\%0") .. ". Try fewer or other words.\n" end)
 end
 

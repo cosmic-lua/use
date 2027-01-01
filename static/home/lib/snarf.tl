@@ -71,7 +71,7 @@ rm -r k3x9a7bq                     # deletes it from the history
 head -n 1 event                    # waits for the next copy
 ```
 
-The folder of a copy has the same files as the clipboard, but only to read. The same content is in the history once. If you copy it again, it moves to the end of the log and keeps its id. A window can show `log` and the texts of a copy.
+The folder of a copy has the same files as the clipboard, but only to read. The same content is in the history once. If you copy it again, it moves to the end of the log and keeps its id. A window can show `log`, the texts of a copy and this `README`.
 
 Every program and every agent in this machine can read and write the clipboard, and read the history. The answer to a hidden question, such as a key, is not kept. Your browser can ask you first, or want a press: then a button at the top right of the page says so. A window cannot show the clipboard itself, so use it with a command.
 ]]
@@ -371,12 +371,12 @@ local function at(ask: Ask, path: string): Directory.File?
   return nil
 end
 
---- Returns whether a window cannot show the file `path`, because it would wait for the host or for the next copy. It can show the history.
+--- Returns whether a window cannot show the file `path`, because it would wait for the host or for the next copy. It can show the history and the `README`.
 function Snarf.waits(path: string): boolean
   if path == Snarf.TEXT then return true end
   if not String.starts_with(path, Snarf.AT .. "/") then return false end
   local rest = path:sub(#Snarf.AT + 2)
-  return rest ~= "log" and not Snarfs.has(rest:match("^[^/]*") or "")
+  return rest ~= "log" and rest ~= "README" and not Snarfs.has(rest:match("^[^/]*") or "")
 end
 
 --- Serves both paths, in a task of [`Poll.run`]. `tell` sends a message to the host. The task that calls this must be the one that takes the lines of the
