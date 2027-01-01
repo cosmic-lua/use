@@ -178,7 +178,8 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     opens("b_(c", "https://a.example/b_(c)")
     opens("https://a.example/c", "https://a.example/c?q=1#d")
     opens("https://a.example/e", "https://a.example/e")
-    opens("7056", "https://github.com/cosmic-lua/cosmic/pull/7056")
+    desk:ctl("a.txt", "look " .. tostring(assert(body:find("7056", 1, true)) + 1))
+    desk:window("+cosmic-7056")
     opens("12/", "https://bugs.example.com/12")
     opens("BUG-13", "https://bugs.example.com/13")
     opens("ls(", "https://man.example.com/1/ls")
@@ -192,8 +193,9 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     -- Without a click, the whole text counts.
     desk:line("home.md", "plumb \"https://a.example/it's\"; plumb xBUG-15")
     desk:heard("browse", function(said): boolean return said.text == "https://a.example/it's" end)
-    -- A part of a name is no number of a pull request.
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#291", 1, true)) + 1))
+    desk:window("+use-291")
+    -- A part of another name is no number of a pull request.
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#333", 1, true)) + 1))
     desk:text("+plumb", "fits: xBUG-15")
   end, { files = { ["a.txt"] = body, ["plumbing.tl"] = (assert(Fs.read("plumbing.tl")):gsub("local plumbing: {Plumb.Rule} = {\n", function(all: string): string
@@ -280,9 +282,7 @@ local function test_the_plumber_as_files()
     -- The reader of a port gets all fields.
     prints("(read -r line < /mnt/plumb/image; echo \"$line\" > one) & echo '{\"data\": \"a.png\", \"dst\": \"image\", \"mine\": 5}' > msg; until cat msg > /mnt/plumb/send 2> /dev/null; do sleep 0.05; done; wait; cat one", '"mine":5')
     prints("echo '{\"data\": \"#12\"}' > /mnt/plumb/send; echo $?", "0\n")
-    desk:heard("browse", function(said): boolean
-      return said.text == "https://github.com/cosmic-lua/cosmic/pull/12"
-    end)
+    desk:window("+cosmic-12")
     prints("echo '{\"date\": \"#12\"}' > /mnt/plumb/send", "data: write the text")
     prints("echo '{\"data\": \"a\", \"click\": 2}' > /mnt/plumb/send", "click: write the number of bytes")
     prints("echo 'local a: T = { { match = \"(\", to = \"edit\" } } return a' > /mnt/plumb/rules", "plumbing.tl:1: 1.match: ")
@@ -370,7 +370,8 @@ local function test_rules_by_window_and_folder()
     opens("b.md", "plumb x-2", "https://a.example/other/2")
     opens("b.md", "cd proj; plumb y-3", "https://a.example/proj/3")
     -- The rules of /use come after those of work.tl.
-    opens("b.md", "plumb '#12'", "https://github.com/cosmic-lua/cosmic/pull/12")
+    desk:line("b.md", "plumb '#12'")
+    desk:window("+cosmic-12")
     -- A change of a file that is taken in counts at once.
     opens("b.md", "sed -i s/other/new/ work.tl; plumb x-4", "https://a.example/new/4")
     desk:line("home.md", table.concat({
@@ -384,9 +385,7 @@ local function test_rules_by_window_and_folder()
     -- A line that goes nowhere stops no other line.
     desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do
-      desk:heard("browse", function(said): boolean
-        return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n
-      end)
+      desk:window("+cosmic-" .. n)
     end
     desk:text("+printf", "fits: no-file")
     -- The windows tell an error in a file that is taken in.

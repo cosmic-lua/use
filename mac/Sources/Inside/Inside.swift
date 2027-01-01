@@ -14,33 +14,29 @@ public final class Inside: Carrier {
   /// What gives the programs the services of this computer. The host calls it as long as it is there.
   private let computer: Computer?
 
-  /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
-  /// files of /use. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
-  public convenience init(root: URL, parts: URL, disk: URL? = nil, plain: Bool = false, locked: Bool = false, computer: Computer? = nil, variables more: [String: String] = [:]) throws {
-    let services = try Service.all(in: parts.appendingPathComponent("home"))
-    // A program sends the name of a token, and the machine puts the token in its place.
-    let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
-      variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
-      places: [(disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services, computer: computer)
+  /// Returns what runs the programs of an app at `places`. `parts` is the folder that `cmd/mac/main.tl` or `cmd/ios/main.tl` lays out, with cosmic itself, the first
+  /// program and the files of /use. The programs reach the services of `computer`.
+  public static func carry(_ places: Places, parts: URL, computer: Computer? = nil) -> Carry {
+    Carry(machine: { plain, locked, more in
+      let services = try Service.all(in: parts.appendingPathComponent("home"))
+      // A program sends the name of a token, and the machine puts the token in its place.
+      let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
+      return try Inside(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
+        variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], services: services, computer: computer)
+    }, lock: { try lock(places, parts: parts, copy: $0) })
   }
-  /// Prepares the program that locks the disk in the folder `disk` (static/lock.tl). `copy` is the name of the copy that it makes.
-  public convenience init(locking disk: URL, copy: String, root: URL, parts: URL) throws {
-    try self.init(["lock.tl", "/disk/machine.db", "/disk/\(copy)", "/disk"], root: root, parts: parts, variables: ["PWD=/lock"], places: [("/lock", parts.appendingPathComponent("lock")), ("/disk", disk)])
+  /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
+  public static func lock(_ places: Places, parts: URL, copy: String) throws -> Inside {
+    try Inside(["lock.tl", "/disk/machine.db", "/disk/\(copy)", "/disk"], at: places, parts: parts, variables: ["PWD=/lock"], more: [("/lock", parts.appendingPathComponent("lock"))])
   }
-  /// Returns what runs the programs of an app with its disk in the folder `disk`. They reach the services of `computer`.
-  public static func carry(disk: URL, parts: URL, computer: Computer) -> Carry {
-    let root = disk.appendingPathComponent("root")
-    return Carry(machine: { try Inside(root: root, parts: parts, disk: disk, plain: $0, locked: $1, computer: computer, variables: $2) }, lock: { try Inside(locking: disk, copy: $0, root: root, parts: parts) })
-  }
-  private init(_ words: [String], root: URL, parts: URL, variables more: [String], places: [(String, URL)], services: [Service] = [], computer: Computer? = nil) throws {
+  private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], services: [Service] = [], computer: Computer? = nil) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
-    for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+    for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: its.root.appendingPathComponent(name), withIntermediateDirectories: true) }
     let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
     // The folder `boot` has the first program, and all programs of a start compiled (site/builds.tl).
-    let places = [("/", root), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places
+    let places = [("/", its.root), ("/disk", its.disk), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + mounts
     // The host copies all of these.
     var held: [UnsafeMutablePointer<CChar>] = []; defer { held.forEach { free($0) } }
     func text(_ one: String) -> UnsafePointer<CChar>? { let copy = strdup(one)!; held.append(copy); return UnsafePointer(copy) }

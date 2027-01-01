@@ -24,7 +24,7 @@ local record Served
   ALL: {One}
 end
 
-Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "marks", at = "/mnt/marks" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
+Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
 
 --- The first and the longest time between the end of a service and its next start. The time doubles after each run that was shorter than `LONG`.
 local SOON <const>, LATE <const>, LONG <const> = Clock.ms(500), Clock.seconds(60), Clock.seconds(30)

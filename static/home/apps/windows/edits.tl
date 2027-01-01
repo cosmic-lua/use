@@ -194,10 +194,10 @@ going.mode = function(part: Part?, takes: boolean)
 end
 
 --- Begins to take words for the text.
-going.asks = function(window: Part, comment: boolean, id?: string)
+going.asks = function(window: Part, comment: boolean)
   local line = going.typing(window)
   if line.how == "look" then going.found(window, "") end
-  line:ask(Model.after_bar(window), comment, id)
+  line:ask(Model.after_bar(window), comment)
 end
 
 --- Ends the search or the words, and brings back the line from before. If `takes` is true, the cursor goes to the text.
@@ -573,7 +573,8 @@ Edits.PORTS = {
     if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then
       line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
     end
-    Start.shell(from, line)
+    -- In `from` it would take the place of the text that the person reads.
+    Start.shell(from, line, true)
   end,
 }
 

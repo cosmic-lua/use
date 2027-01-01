@@ -62,6 +62,14 @@ local function test_the_marks_are_files()
   end)
 end
 
+--- The pull requests of GitHub are files too. Their `README` needs no sign-in.
+local function test_the_pull_requests_are_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "until head -n 1 /mnt/github/README 2> /dev/null; do sleep 0.1; done")
+    desk:text("+until", "The pull requests of GitHub")
+  end)
+end
+
 --- A comment keeps the text that it is on. If the words are deleted, the comment leads to them, and so does the list. The history of the clipboard is in no
 --- snapshot.
 local function test_a_comment_opens_its_old_text()

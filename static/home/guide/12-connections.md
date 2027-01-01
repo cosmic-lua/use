@@ -8,6 +8,17 @@ Click [GitHub](<!GitHub>) to sign in. It shows a code, which you enter at github
 
 After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as you. [cosmic git](/docs/help/git.md) lists all commands. You can clone a public repository without a sign-in. A program can use the API of GitHub too, with the variable `GITHUB_TOKEN`.
 
+Click [Pulls](<!Pulls>) for the open pull requests. Click a number there, or hold Cmd and click one in any text, such as #7285, to open the pull request in a window: its text, its checks, the conversation and the diff. There, `Send` adds a comment (a line that you type after the bar is one too), and the tag has `Merge` and the other actions.
+
+The same pull requests are files. [/mnt/github](/mnt/github/README) lists them all, and explains how to read, answer and merge one:
+
+```sh
+cd /mnt/github/cosmic-lua/use/pull
+cat index
+plumb 266/changes.diff
+echo 'Good.' >> 266/said
+```
+
 ## keys
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
@@ -54,7 +65,7 @@ Type `Lock` in the tag at the top and press Enter. The first time, this only cre
 - If this browser already uses a passkey for the page, `Lock` uses the same one. If that passkey is gone and the files are not locked, `Lock new` creates another one.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
-- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey, so the first `Lock` locks the files at once. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of the Mac. Your keys stay in the keychain of the Mac.
+- In the apps for the Mac, the iPhone and the iPad, Touch ID, Face ID or the password of the device takes the place of the passkey, so the first `Lock` locks the files at once. Only that device can open the files: a backup on another Mac or a new iPhone does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of a Mac. Your keys stay in the keychain of the device.
 
 ## speed
 

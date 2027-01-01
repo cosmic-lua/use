@@ -21,9 +21,9 @@ public struct Vault {
   public var record: Data? { get throws { FileManager.default.fileExists(atPath: file("locked.json").path) ? try Data(contentsOf: file("locked.json")) : nil } }
   /// Deletes copies that are not finished, and the open disk after a locked one has replaced it. If that was interrupted, the next start repeats it.
   public func clean() throws {
-    for name in (try? FileManager.default.contentsOfDirectory(atPath: places.disk.path)) ?? [] where name.hasPrefix(Self.copy) { try FileManager.default.removeItem(at: file(name)) }
-    if try record == nil { return }
-    for name in ["machine.db", "machine.db-wal", "machine.db-shm", "machine.db-journal"] where FileManager.default.fileExists(atPath: file(name).path) { try FileManager.default.removeItem(at: file(name)) }
+    let all = (try? FileManager.default.contentsOfDirectory(atPath: places.disk.path)) ?? [], locked = try record != nil
+    // The database has more files beside it, such as those of its locks.
+    for name in all where name.hasPrefix(Self.copy) || locked && name.hasPrefix("machine.db") { try FileManager.default.removeItem(at: file(name)) }
   }
   /// Copies the open disk to a locked one (static/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
   public func lock(key: Data, record: Data, by carry: Carry) throws {

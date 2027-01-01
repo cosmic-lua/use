@@ -589,8 +589,7 @@ local class Desk
 
   --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
   --- the body.
-  --- `answers` is the id of a comment, if a host without a field for answers asked for an answer to it.
-  function line(self, name: string, words: string, asking?: boolean, answers?: string)
+  function line(self, name: string, words: string, asking?: boolean)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -603,9 +602,7 @@ local class Desk
     local tag = String.trim(old:match("^[^|]*") or "") .. " | " .. words
     -- The page shows what the person types at once. The program does not send it back.
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
-    if asking == true then
-      self:ctl(id, "words " .. assert(Json.encode({ id = answers or Json.null })))
-    end
+    if asking == true then self:ctl(id, "words") end
     self:write(id .. "/tag", tag)
     local at = length(tag)
     local what: mut {string: Json.Value} = { tag = tag, from = at, to = at, fresh = true }

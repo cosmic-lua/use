@@ -4,10 +4,9 @@
 --- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
---- The host can set these variables. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
---- is above. `PATH` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
---- are the same in each host.
+--- The host gives the files that came with it in /use. It can set these variables. `DISK` is the folder with the disk of the machine, which another host than
+--- the page sets. `PLAIN` is above. `PATH` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the
+--- others that are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Draw`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -25,27 +24,6 @@ local sys = require("cosmic.sys")
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The folder for what programs can make again. No snapshot has it.
 local CACHE <const> = HOME .. "/.cache"
-
---- Puts the files in the folder `from` at /use, as they are now.
-local function lay(from: string)
-  local use <const> = CACHE .. "/use"
-  assert(Fs.mkdirs(use))
-  assert(Directory.bind(use, CAME))
-  local names = assert(Fs.walk(from))
-  local wanted: mut {string: boolean} = {}
-  for _, name in ipairs(names) do
-    wanted[name] = true
-    local text = assert(Fs.read(from .. "/" .. name))
-    local path = CAME .. "/" .. name
-    if Fs.read(path) ~= text then
-      assert(Fs.mkdirs(Fs.dirname(path)))
-      assert(Fs.write(path, text))
-    end
-  end
-  for _, name in ipairs(assert(Fs.walk(CAME))) do
-    if wanted[name] ~= true then assert(Fs.remove(CAME .. "/" .. name)) end
-  end
-end
 
 local function text_of(path: string): string?
   local text, _ = Fs.read(path)
@@ -176,23 +154,23 @@ local function keys()
 end
 
 assert(Fs.mkdirs(CACHE))
-local given = Env.get("USE_FILES")
-if given ~= nil then
-  lay(given)
-  -- The root folder of the page takes new folders, and that of another host does not (lib/docs.tl).
-  assert(Fs.mkdirs(CACHE .. "/docs"))
-  assert(Directory.bind(CACHE .. "/docs", "/docs"))
+-- Older versions of the apps kept /use and /docs in volumes on the disk.
+local disk = Env.get("DISK")
+for _, name in ipairs(if disk == nil then {} else assert(Fs.list(disk)) end) do
+  if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
+    assert(Fs.remove(disk! .. "/" .. name))
+  end
 end
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders.
-if given == nil then assert(Directory.bind(HOME, "/home")) end
+if disk == nil then assert(Directory.bind(HOME, "/home")) end
 --- Returns whether the host can do `word`.
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
 -- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
 -- files. `cosmic machine` serves those of the tailnet in another host.
-if given == nil and able("Tailnet") then
+if disk == nil and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
