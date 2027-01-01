@@ -39,7 +39,7 @@ local function test_each_service_explains_itself()
       local head = assert(heads:match("==> /mnt/" .. name .. "/README <==\n([^\n]*)"), heads)
       assert(head:find("^[A-Z][^#]+%.$") ~= nil, head)
     end
-    -- Their links lead to files of the home folder, or to each other.
+    -- Their links lead to files in /use, or to each other.
     for to in all:gmatch("%]%(([~/][^)]*)%)") do
       local there = if to:sub(1, 5) == "/use/" then Fs.stat(to:sub(6)) ~= nil else to:find("^/mnt/%l+/README$") ~= nil end
       assert(there, to)
