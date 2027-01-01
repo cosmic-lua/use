@@ -208,7 +208,7 @@ local function gives_name(window: Part, folder: string): boolean
     free = first .. "-" .. tostring(count) .. ".md"
   end
   local rest = if folder ~= "" then window.tag:gsub("^%s*%S+", "", 1) else window.tag end
-  going.retag(window, folder .. free .. " " .. String.trim(rest))
+  going.retag(window, folder .. free .. " " .. (rest:gsub("^%s+", "")))
   return true
 end
 
