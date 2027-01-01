@@ -573,7 +573,8 @@ Edits.PORTS = {
     if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then
       line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
     end
-    Start.shell(from, line)
+    -- In `from` it would take the place of the text that the person reads.
+    Start.shell(from, line, true)
   end,
 }
 
