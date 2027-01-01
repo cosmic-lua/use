@@ -39,6 +39,7 @@ local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
 local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
+local Dumps = require("lib.dumps")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
@@ -338,9 +339,9 @@ going.drawn = function(window: Part)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
   local times: mut {string} = {}
-  local comments = sheet:talks(function(its: Pins.Said): string
+  local comments = sheet:talks(function(its: Pins.Said, old?: string): string
     times[#times + 1] = its.at
-    return Shown.said(its.by or "you", its.at, its.text)
+    return Shown.said(its.by or "you", its.at, its.text, old)
   end)
   window.said = times
   going.remarked(window)
@@ -422,12 +423,16 @@ Poll.run(function()
   for port, told in pairs(Edits.PORTS) do
     serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
   end
-  for _, one in ipairs(Served.ALL) do
+  for _, one in ipairs(Served.here()) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
       if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
-      Served.keep(one, function(why: string, rest: integer)
+      -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
+      while one.at == Dumps.AT and not Shown.zoned do
+        if Clock.sleep(Clock.ms(20)) == nil then return end
+      end
+      Served.keep(one, Shown.zone.name, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)
     end)

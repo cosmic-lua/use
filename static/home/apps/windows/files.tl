@@ -281,6 +281,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
         if Json.encode_any(going.layout()) ~= was then going.shows() end
       end
     end
+    Shown.zoned = Shown.zoned or said["zone"] ~= nil
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or Shown.zone.name)
     if zone ~= nil and zone.name ~= Shown.zone.name then
       Shown.zone = zone
