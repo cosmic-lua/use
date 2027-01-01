@@ -1955,7 +1955,8 @@ function lay(rows, next) {
     return column;
   });
   const shown = rows.filter(({seen}) => seen);
-  if (view.mine === next || !columns.all.includes(view.first)) view.mine = undefined;
+  // A column that closed meanwhile gets no answer.
+  if (view.mine === next || !columns.all.some(({id}) => id === view.mine) || !columns.all.includes(view.first)) view.mine = undefined;
   if (!view.mine) { view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size); }
   for (const column of columns.all) column.windows.lay();
   for (const one of fitted) one.fit();
