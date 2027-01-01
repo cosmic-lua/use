@@ -36,10 +36,8 @@ local class Computer
 
   --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
   function start(self, anew?: boolean): string
-    local sockets <const> = self.home .. "/.local/state/cosmic/srv"
-    assert(Fs.mkdirs(sockets))
     self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_service").run())' })
-    local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--socket", sockets, "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
+    local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site, "--service", "claude", "--service", self.home .. "/echo.sock", "--service", self.home .. "/still.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
     for _, word in ipairs(self.more) do
       words[#words + 1] = word
     end
@@ -70,7 +68,7 @@ local function sign_in(it: Page, at: string)
   it:ready()
 end
 
---- The page of a computer: the sign-in with a passkey, Claude Code of that computer, and a socket of it as a file.
+--- The page of a computer: the sign-in with a passkey, Claude Code of that computer, and its services.
 local function test_the_page_of_a_computer()
   Page.run({}, function(it: Page)
     it:passkeys()
@@ -81,6 +79,7 @@ local function test_the_page_of_a_computer()
     local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil, claude = nil }
     -- A server that answers what it gets.
     local echo = assert(Net.listen(Net.unix(home .. "/echo.sock")))
+    local still = assert(Net.listen(Net.unix(home .. "/still.sock")))
     local serving = Poll.spawn(function()
       while true do
         local conn, _ = echo:accept()
@@ -115,12 +114,23 @@ local function test_the_page_of_a_computer()
     it:line("+Claude", "who are you")
     it:text("+Claude", "claude/sonnet answers here, with low effort")
     it:text("+Claude", "sonnet with low, told nothing.")
-    it:line("home.md", "ls /run")
-    it:text("+ls", "echo.sock")
+    -- A service that does not serve files is a socket for programs.
+    it:put("says.tl", [[
+local Net = require("cosmic.net")
+local conn <close> = assert(Net.connect(Net.unix("/srv/echo")))
+assert(conn:write("as it is"))
+local got = conn:read(100)
+print("got " .. tostring(got))
+]])
+    assert(it:sh("cosmic says.tl") == "got as it is")
+    -- The list of the services asks none of them: the program of the windows would wait for one that never answers.
+    it:line("home.md", "/n/")
+    it:text("/n/", "still/")
+    it:command("/n/", "Del")
     it:line("home.md", "ls /n; cat /n/notes/today; echo rain > /n/notes/today; cat /n/notes/today")
     it:text("+ls", "notes")
     it:text("+ls", "a sunny day\nrain")
-    it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "notes" } })
+    it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "claude", "echo", "notes", "still" } })
     it:line("home.md", "echo /n/secret*; until ls -d /mnt/agent/new 2> /dev/null; do sleep 0.1; done")
     it:text("+echo", "/n/secret*\n/mnt/agent/new")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
@@ -152,7 +162,7 @@ end))
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
-    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "mine", "notes" } })
+    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "claude", "echo", "mine", "notes", "still" } })
     it:line("home.md", "tail -n 1 /n/mine/today")
     it:text("+tail", "from the page")
     it:line("+Claude", "recall")
@@ -162,6 +172,7 @@ end))
     named:close()
     other:close()
     assert(echo:close())
+    assert(still:close())
   end, true)
 end
 

@@ -1,4 +1,4 @@
---- The windows of a conversation of /mnt/agent (static/home/apps/Agent), in the page of `cosmic machine --page`. The agent is a service at a socket of the
+--- The windows of a conversation of /mnt/agent (static/home/apps/Agent), in the page of `cosmic machine --page`. The agent is a service of the
 --- computer.
 
 local AgentService = require("cosmic.agent.service")
@@ -31,7 +31,7 @@ local function test_an_idle_window_shows_what_another_program_sends()
     local port = assert(free.address.port)
     assert(free:close())
     local cosmic = assert(Fs.absolute("bin/cosmic"))
-    local computer <close> = assert(Child.start({ cosmic, "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--socket", home .. "/echo.sock" }, {
+    local computer <close> = assert(Child.start({ cosmic, "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--service", home .. "/echo.sock" }, {
       cwd = home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "", PATH = Env.get("PATH") or "" },
     }))

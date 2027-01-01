@@ -2,19 +2,15 @@
 ---
 ---     services/agent.tl [ID]
 ---
---- The window that shows a conversation runs its agent (lib/loops.tl). If there is none, this program starts itself again with the id for that. Each socket of
---- the computer (`cosmic machine --page --socket`) is an agent service, at /n/NAME, but for `computer`. Its first use mounts it, so one that starts later is
---- found too.
+--- The window that shows a conversation runs its agent (lib/loops.tl). If there is none, this program starts itself again with the id for that. A service of
+--- the computer (`cosmic machine --page --service NAME`), at /n/NAME, can be an agent service too.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
-local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Files = require("cosmic.agent.files")
 local Fs = require("cosmic.fs")
 local Loops = require("lib.loops")
-local Machine = require("cosmic.machine")
-local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -55,19 +51,14 @@ local function loop(talk: string): (true) | (nil, Failure)
   return true
 end
 
-local mounts: mut {string: Directory.Served} = {}
 --- Returns the folder with the files of the agent service `name`.
 local function service(name: string): (string) | (nil, Failure)
-  if mounts[name] == nil then
-    local path = Machine.sockets()[name]
-    if path == nil or name == "computer" then
-      return nil, Failure.new("there is no agent service " .. name .. " at this machine: start one on the computer, and open the page of `cosmic machine --page`")
-    end
-    local mount, why = Directory.mount("/n/" .. name, Net.unix(path))
-    if mount == nil then return nil, why end
-    mounts[name] = mount
+  local folder <const> = "/n/" .. name
+  -- /n/agent is this program.
+  if name == "agent" or Fs.stat(folder) == nil then
+    return nil, Failure.new("there is no agent service " .. name .. " at this machine: start one on the computer, and open the page of `cosmic machine --page 8100 --service " .. name .. "`")
   end
-  return "/n/" .. name
+  return folder
 end
 
 local id <const> = arg[1]

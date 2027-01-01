@@ -728,7 +728,7 @@ code = door; page.browse(signs); until("the right code opens it, and the app ask
 page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one", page.says) { page.says == "hello" }
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
-// The sockets of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.
+// The services of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.
 func echoes(_ path: String, _ bytes: Data) -> Data {
   let file = computer.connect(path); if file < 0 { return Data("errno \(-file)".utf8) }
   Thread { bytes.withUnsafeBytes { all in var at = 0; while at < all.count { let done = write(file, all.baseAddress! + at, all.count - at); if done <= 0 { break }; at += done } }; shutdown(file, SHUT_WR) }.start()
@@ -736,13 +736,9 @@ func echoes(_ path: String, _ bytes: Data) -> Data {
   while case let n = read(file, &room, room.count), n > 0 { got.append(contentsOf: room[..<n]) }
   close(file); return got
 }
-let many = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), run = disk.appendingPathComponent("root/run"), person = out.appendingPathComponent("person/echo.sock").path
-expect("the machine has the names of the sockets", FileManager.default.fileExists(atPath: run.appendingPathComponent("echo.sock").path) && FileManager.default.fileExists(atPath: run.appendingPathComponent("computer.sock").path))
-expect("a socket carries all bytes, and the end of each direction", echoes("/run/echo.sock", many) == many)
-expect("and so does any other Unix socket of the computer", echoes("/run/computer" + person, many) == many)
-expect("where nothing listens, nothing comes", echoes("/run/computer/nobody.sock", Data("a".utf8)).isEmpty)
-expect("a name that is not there is refused", computer.connect("/run/nobody.sock") < 0)
-// The services of the computer, as files. A name that a program of the machine has in /srv is not one of the computer.
+let many = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+expect("a service carries all bytes, and the end of each direction", echoes("/srv/echo", many) == many)
+// A name that a program of the machine has in /srv is not one of the computer.
 let srv = disk.appendingPathComponent("root/srv")
 page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
 expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
@@ -751,16 +747,11 @@ try! Data("1".utf8).write(to: srv.appendingPathComponent("mine")); let looked = 
 expect("and so for any other program that listens there", computer.connect("/srv/mine") == -ENOENT && FileManager.default.fileExists(atPath: srv.appendingPathComponent("mine").path) && FileManager.default.fileExists(atPath: srv.appendingPathComponent("notes").path))
 try! FileManager.default.removeItem(at: srv.appendingPathComponent("mine"))
 // As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
-let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer), parts: root), others = out.appendingPathComponent("other/root/run")
-try! FileManager.default.createDirectory(at: others, withIntermediateDirectories: true)
-FileManager.default.createFile(atPath: others.appendingPathComponent("computer.sock").path, contents: nil); symlink("/run/computer/a.sock", others.appendingPathComponent("a.sock").path)
-expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECONNREFUSED)
-until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
-// The same for a service.
-let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root), gone = out.appendingPathComponent("third/root/srv")
-try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true); FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil)
-expect("no sign-in, no service", third.connect("/srv/notes") == -ECONNREFUSED)
-until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == [] }
+let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer), parts: root), gone = out.appendingPathComponent("other/root/srv")
+try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/srv/notes", gone.appendingPathComponent("a").path)
+expect("no sign-in, no service", other.connect("/srv/notes") == -ECONNREFUSED)
+until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == ["a"] }
 
 // The Claude Code of this computer.
 page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet answers here, with low effort") == true }

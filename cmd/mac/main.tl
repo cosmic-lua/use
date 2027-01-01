@@ -165,15 +165,14 @@ local function computer(): (Child.Handle, Child.Handle, string)
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
-  local sockets = out .. "/person/.local/state/cosmic/srv"
-  assert(Fs.mkdirs(sockets))
+  assert(Fs.mkdirs(out .. "/person"))
   local options: Child.Options = {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }
   local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person", "--socket", sockets, "--service", out .. "/services/notes.sock" }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/person/echo.sock", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, claude, line
   end
