@@ -11,7 +11,6 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
 local Fs = require("cosmic.fs")
-local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
 local Host = require("lib.host")
 local Html = require("cosmic.html")
@@ -37,11 +36,9 @@ local View = require("lib.view")
 local Words = require("lib.words")
 --- The limits of this program, in one record because a Lua function can have only 200 locals.
 local record Most
-  --- The size in bytes of the program output that a window keeps, of a text that gets colors, and of the part of a text that is searched for names that
-  --- a person can say.
+  --- The size in bytes of the program output that a window keeps and of a text that gets colors.
   body: integer
   colors: integer
-  said: integer
   --- The changes of a text that `Undo` can take back, and their size in bytes.
   steps: integer
   steps_bytes: integer
@@ -190,10 +187,6 @@ local record Part
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
   mut rest?: string
-  --- The microphone status, shown beside `status`.
-  mut talks?: string
-  --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
-  mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
@@ -210,21 +203,6 @@ local record Part
   mut outlined?: boolean
   --- The marks that are drawn on the window.
   mut sheet?: Sheet.Sheet
-end
-
---- Speech in progress, and its destination: the body, or the line after the bar.
-local record Saying
-  window: Part
-  in_body: boolean
-  --- The text before the spoken words and the text after them.
-  before: string
-  after: string
-  --- The original body, for `Undo`.
-  was: string
-  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
-  mut now: string
-  prose: boolean
-  names: Heard.Names
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -294,8 +272,6 @@ local record Going
   mut target: function(part: Part?, word: Words.Word): Part?
   --- Sends the page the shortcuts, and the names of the words of which the person has an own version.
   mut keys: function()
-  --- The last text of words.tl without an error.
-  mut words: string
   --- The last theme without an error.
   mut theme?: Host.Theme
   --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
@@ -347,8 +323,6 @@ local record Going
   mut turn: function(words: string): (true) | (nil, Failure)
   --- Brings a column, or the column of a window, into view.
   mut bring: function(id: string)
-  --- The speech in progress.
-  mut saying?: Saying
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
   --- Shows a comment in the window of its text.
   mut comments: function(id: string): (true) | (nil, Failure)
@@ -438,14 +412,14 @@ end
 
 local HOME <const> = Env.get("HOME") or "/home"
 Model.HOME = HOME
-local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
+local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 Model.MOST = MOST
 
 local parts: mut {string: Part} = {}
 Model.parts = parts
 local columns: mut {Part} = {}
 Model.columns = columns
-Model.page_tag = "Back Newcol Tidy List Map Talk Draw | "
+Model.page_tag = "Back Newcol Tidy List Map Draw | "
 local going: Going = {
   starts = function(_: Part, _: string) end,
   remarked = function(_: Part, _?: boolean)
@@ -470,7 +444,7 @@ local going: Going = {
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
-  end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
+  end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: string): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
@@ -569,7 +543,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Talk = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -996,27 +970,19 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 function Model.told_status(window: Part)
-  local status, talks = window.finds or window.status or "", window.talks or ""
-  -- During speech, there is space only for its buttons.
-  local sends = window.listens
-  if sends ~= nil then
-    status = ""
-    if talks ~= Heard.STATES["writing"] then
-      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
-    end
-  end
+  local status = window.finds or window.status or ""
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
   if going.completing ~= nil and going.completing!.id == window.id then
-    Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "", listens = false })
+    Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "" })
     return
   end
-  local worked = if first ~= nil and sends == nil then State.worked(first, Clock.now_ns()) else nil end
+  local worked = if first ~= nil then State.worked(first, Clock.now_ns()) else nil end
   local right: mut {string} = {}
-  for _, one in ipairs({ status, talks, worked or "" }) do
+  for _, one in ipairs({ status, worked or "" }) do
     if one ~= "" then right[#right + 1] = one end
   end
-  Model.tell({ kind = "status", id = window.id, html = Shown.line(table.concat(right, " · ")), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.told(first) else "" end, listens = sends ~= nil })
+  Model.tell({ kind = "status", id = window.id, html = Shown.line(table.concat(right, " · ")), work = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else "" end })
 end
 
 --- Tells the page the state of a window if that state changed.

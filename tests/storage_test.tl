@@ -170,7 +170,7 @@ local function test_the_app_starts_without_a_network()
     it:line("home.md", "echo one")
     it:text("+echo", "one")
     -- What the earlier service workers kept goes.
-    it:js("async () => { for (const name of ['desk-0123456789', 'use-0123456789']) await (await caches.open(name)).put('/', new Response('an earlier page')); }")
+    it:js("async () => { for (const name of ['desk-0123456789', 'use-0123456789', 'voice']) await (await caches.open(name)).put('/', new Response('an earlier page')); }")
     it:reload()
     it:is("the files are kept", "[!!(await navigator.serviceWorker.getRegistration())?.active, (await caches.keys()).map(it => it.split(' ')[0])]", { true, Json.array({ "offline" }) })
     it.server:suspend()

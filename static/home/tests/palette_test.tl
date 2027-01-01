@@ -7,7 +7,7 @@ local Palette = require("lib.palette")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Returns the texts of the best of `names`, with spaces between them.
 local function best(query: string, names: {string}): string
@@ -157,7 +157,7 @@ local function test_do_begins_with_the_commands_of_the_tag()
     desk:write(plan .. "/tag", (desk.parts[plan]!.tag:gsub(" |", " date |")))
     desk:ctl(plan, "held {}")
     types(desk, "page", "Do ")
-    assert(listed(desk):find("Del .*date Back Newcol Tidy List Map Talk Draw") ~= nil and listed(desk):find("Undo", 1, true) == nil, listed(desk))
+    assert(listed(desk):find("Del .*date Back Newcol Tidy List Map Draw") ~= nil and listed(desk):find("Undo", 1, true) == nil, listed(desk))
     types(desk, "page", "Do del")
     assert(listed(desk) == ">Del Delcol", listed(desk))
     desk:ctl("page", "pick 1")
@@ -237,13 +237,15 @@ local function test_no_word_that_the_host_lacks()
       assert(desk_.page_tag:match("^(.-) *|") == wanted, desk_.page_tag)
     end
     tag(desk, "Back Newcol Tidy List Map")
-    types(desk, "page", "Do Ta")
-    assert(listed(desk):find("Talk", 1, true) == nil and listed(desk):find("Tailnet", 1, true) == nil, listed(desk))
+    types(desk, "page", "Do Dra")
+    assert(listed(desk):find("Draw", 1, true) == nil, listed(desk))
+    types(desk, "page", "Do Tailn")
+    assert(listed(desk):find("Tailnet", 1, true) == nil, listed(desk))
     types(desk, "page", "Do Loc")
     assert(String.starts_with(listed(desk), ">Do Lock") or String.starts_with(listed(desk), ">Lock"), listed(desk))
     desk:ctl("page", "leaves")
-    desk:ctl("page", "talk")
-    assert((desk.refused or ""):find("Talk: this app cannot do that yet", 1, true) ~= nil, desk.refused)
+    desk:ctl("page", "draw")
+    assert((desk.refused or ""):find("Draw: this app cannot do that yet", 1, true) ~= nil, desk.refused)
     desk:ctl("home.md", "draw")
     assert((desk.refused or ""):find("Draw: this app cannot do that yet", 1, true) ~= nil, desk.refused)
     -- A program can still begin a drawing in a window, and end it.
@@ -252,24 +254,24 @@ local function test_no_word_that_the_host_lacks()
       assert(desk.refused == nil, desk.refused)
     end
     -- An app of the person with such a name is one like any other.
-    desk:put("apps/Talk/main.tl", "print('mine')\n")
-    types(desk, "page", "Do Tal")
-    assert(String.starts_with(listed(desk), ">Talk"), listed(desk))
+    desk:put("apps/Draw/main.tl", "print('mine')\n")
+    types(desk, "page", "Do Dra")
+    assert(String.starts_with(listed(desk), ">Draw"), listed(desk))
     desk:ctl("page", "leaves")
-    assert(Fs.remove(desk.home .. "/apps/Talk/main.tl"))
+    assert(Fs.remove(desk.home .. "/apps/Draw/main.tl"))
     desk:ctl("page", "lock")
     desk:heard("lock", function(): boolean return true end)
     desk:ctl("page", "word Lock new")
     desk:heard("lock", function(said): boolean return said.name == "new" end)
     desk:ctl("page", "lock now")
     assert(desk.refused ~= nil and tostring(desk.refused):find("no other word than new", 1, true) ~= nil, tostring(desk.refused))
-    -- A later version of the host can listen.
-    env["ABLE"] = "Lock Talk"
+    -- A later version of the host can draw.
+    env["ABLE"] = "Draw Lock"
     local again = Desk.again(desk)
-    tag(again, "Back Newcol Tidy List Map Talk")
-    env["ABLE"] = "Draw Lock Talk Tailnet"
+    tag(again, "Back Newcol Tidy List Map Draw")
+    env["ABLE"] = "Draw Lock Tailnet"
     local last = Desk.again(again)
-    tag(last, "Back Newcol Tidy List Map Talk Draw")
+    tag(last, "Back Newcol Tidy List Map Draw")
     types(last, "page", "Do Tailn")
     assert(listed(last):find("Tailnet", 1, true) ~= nil, listed(last))
     last:close()

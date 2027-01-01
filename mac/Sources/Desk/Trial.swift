@@ -81,8 +81,6 @@ extension Page {
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
-  /// The height of the tag of a window.
-  public func tagHeight(_ name: String) -> Double? { (named(name)?.bar.frame.height).map { Double($0) } }
   /// The color of the letters of `words` in the text of a window, as the name of its kind.
   public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
   public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.view.marks.map { one.view.content.substring(with: $0) } }
@@ -187,8 +185,6 @@ extension Page {
   public func take(_ n: Int) { list.take(n) }
   /// Presses an arrow key without a modifier, or Tab.
   public func arrow(_ how: Selector) { (window?.firstResponder as? NSTextView)?.doCommand(by: how) }
-  /// Deletes the line in the tag of a window.
-  public func empties(_ name: String) { named(name)?.tag_.enters("") }
   /// Whether the text of a window has the keyboard.
   public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
   /// The font of the first letter of `words` in the text of a window.
@@ -196,11 +192,6 @@ extension Page {
     guard let view = named(name)?.view else { return nil }; let at = view.content.range(of: words).location
     return at == NSNotFound ? nil : (view.textStorage!.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.fontName
   }
-  /// Whether the microphone is in use.
-  public var listens: Bool { talk.live }
-  /// The number of dots in the sound wave of a window, and the words that are marked as spoken.
-  public func waves(_ name: String) -> Int { named(name).map { $0.wave.isHidden ? 0 : $0.wave.count } ?? 0 }
-  public func spoken(_ name: String) -> String? { named(name).flatMap { one in one.view.spoken.map { one.view.content.substring(with: $0) } ?? one.tag_.spoken.map { one.tag_.content.substring(with: $0) } } }
   /// Whether the tags of all columns in view are in sight, each directly above the first window.
   public var topped: Bool {
     strip.seen.allSatisfy { n in
@@ -228,7 +219,6 @@ extension Page {
     guard let last = rows.lastIndex(of: true), let above = rows[..<last].lastIndex(of: false), let letters = rows[..<above].lastIndex(of: true) else { return [] }
     return [Double(above - letters) / Double(scale), Double(last - above) / Double(scale)]
   }
-  public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }

@@ -1,4 +1,4 @@
---- What the host can do. Some words need it: `Lock` and `Draw`, `Talk`, and `Tailnet`. A host names those that it has as the words of the first program
+--- What the host can do. Some words need it: `Lock`, `Draw` and `Tailnet`. A host names those that it has as the words of the first program
 --- (static/boot.tl), and that program puts them in the variable `ABLE`. Tags, the lists of `Do` and Tab offer no others.
 
 local Env = require("cosmic.env")
@@ -13,16 +13,20 @@ local record Able
   end
 end
 
-local WORDS <const>: {string} = { "Draw", "Lock", "Talk", "Tailnet" }
+local WORDS <const>: {string} = { "Draw", "Lock", "Tailnet" }
+
+--- Returns true if `word` needs something of the host.
+local function listed(word: string): boolean
+  for _, one in ipairs(WORDS) do
+    if one == word then return true end
+  end
+  return false
+end
 
 --- Returns true if `word` needs something that this host does not have. Without `ABLE`, as in a test, it has all.
 local function missing(word: string): boolean
   local able = Env.get("ABLE")
-  if able == nil then return false end
-  for _, one in ipairs(WORDS) do
-    if one == word then return (" " .. able .. " "):find(" " .. word .. " ", 1, true) == nil end
-  end
-  return false
+  return able ~= nil and listed(word) and (" " .. able .. " "):find(" " .. word .. " ", 1, true) == nil
 end
 
 --- Returns true if `word` does nothing here, because this host lacks what it needs. An app of the person with that name needs nothing of the host.
@@ -57,7 +61,8 @@ function Able.tag(tag: string, gone: {string}): Able.Tag
   end
   local before = " " .. table.concat(lacking, " ") .. " " .. table.concat(words, " ") .. " "
   for _, one in ipairs(gone) do
-    if before:find(" " .. one .. " ", 1, true) ~= nil then continue end
+    -- No host needs to have a word that is not in the list any more.
+    if not listed(one) or before:find(" " .. one .. " ", 1, true) ~= nil then continue end
     if Able.lacks(one) then
       lacking[#lacking + 1] = one
     else
