@@ -25,7 +25,8 @@ local ITS <const> = [=[
   const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
   const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
   // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
-  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; }); } };
+  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
+  const names = new Map(), states = new Map(); let shown = [];
   globalThis.its = {
     all, middle,
     /** Whether nothing has moved for a tenth of a second. */
@@ -35,6 +36,10 @@ local ITS <const> = [=[
     /** The windows of each column. */
     order: () => all('.column').map(it => [...it.querySelectorAll('.window')].map(its.name).join('+')).join('/'),
     window: name => all('.window').find(it => its.name(it) === name),
+    /** Notes what the program of the windows says about them. */
+    told({kind, id, name, state, columns}) { if (kind === 'words') names.set(id, name); else if (kind === 'state') states.set(id, state); else if (kind === 'layout') shown = columns.flatMap(it => it.windows.map(one => one.id)); },
+    /** Whether the window `name` is there and no program runs in it. The tag shows `Stop` only after a while, so that it does not flash. */
+    over: name => { const all = shown.filter(id => names.get(id) === name).map(id => states.get(id)); return all.length > 0 && all.every(it => it?.running === false); },
     current: () => { const it = document.querySelector('.window.current'); return it && its.name(it); },
     /** The tag of a window, of the page ("page") or of a column ("column 1"). */
     tag: name => name === 'page' ? document.querySelector('.page > .line .tag') : name.startsWith('column ') ? all('.column > .line .tag')[name.slice(7) - 1] : its.window(name)?.querySelector('.tag'),
@@ -178,7 +183,7 @@ local class Page
 
   --- Waits until the program in the window `name` has ended. The next line with the same command then uses that window.
   function over(self, name: string)
-    self:is("the end of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.includes(' Stop ')", false)
+    self:is("the end of " .. name, "its.over(" .. assert(Json.encode(name)) .. ")", true)
   end
 
   --- Runs `line` in the shell, and returns all that it printed. The tag of the page is always in view, and its output leaves the windows of the first
@@ -190,7 +195,7 @@ local class Page
     self:is("the end of " .. line, "its.all('textarea').some(it => it.value.includes(" .. assert(Json.encode(last)) .. "))", true)
     local text = assert(Json.string_of(self:get("last => its.all('textarea').map(it => it.value).find(it => it.includes(last)).split(last)[0]", last)))
     -- The windows change their sizes at its end.
-    self:is("the end", "its.all('.window').some(it => it.querySelector('textarea')?.value.includes(" .. assert(Json.encode(last)) .. ") && it.querySelector('.tag').textContent.includes(' Stop '))", false)
+    self:is("the end", "its.all('.window').filter(it => it.querySelector('textarea')?.value.includes(" .. assert(Json.encode(last)) .. ")).every(it => its.over(its.name(it)))", true)
     return String.trim(text)
   end
 
