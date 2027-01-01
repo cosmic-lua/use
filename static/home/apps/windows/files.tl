@@ -503,6 +503,10 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   return true
 end
 
+going.writes = function(path: string, data: string): (true) | (nil, Failure)
+  return Files.write(path, data, false)
+end
+
 --- Decodes the call in a line. Returns an empty table if there is none.
 function Files.called(line: string): {string: Json.Value}
   local call, _ = Json.decode_object(line)

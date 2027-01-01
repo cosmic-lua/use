@@ -395,11 +395,47 @@ local function test_a_click_on_the_words_of_a_comment_opens_it()
     desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 2))
     local _, count = desk:picture():gsub("%+Comment ", "")
     assert(count == 1, desk:picture())
+    desk:press("s.md:3+Comment", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("s.md:3+Comment") == nil then true else nil end
+    end)
+    -- Its words are selected now, and a click on them opens it again.
+    desk:selected("s.md", "two cups")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 2))
+    desk:text("s.md:3+Comment", "enough?")
     -- Its name has the line of the words, also after a change of the text.
     desk:type("s.md", "New\n" .. desk:window("s.md").body)
     desk:text("s.md:4+Comment", "enough?")
     desk:press("s.md:4+Comment", "Del")
     talks(desk, "s.md", "you: enough?")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_suggested_edit_is_applied_in_one_step()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:press("s.md", "Edit")
+    desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'we are six'; echo made]])
+    desk:text("+Comments", "made")
+    talks(desk, "s.md", "you: we are six")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "> two cups\n\n**instead:**\n\n> three cups\n\n**you:** we are six")
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md", "three cups")
+    talks(desk, "s.md", "")
+    desk:press("s.md", "Undo")
+    assert(desk:window("s.md").body == TEXT, desk:window("s.md").body)
+    -- It refuses after the words have changed.
+    desk:line("home.md", [[Comments suggest s.md 'two cups' ''; echo more]])
+    desk:text("+Comments", "more")
+    talks(desk, "s.md", "you: I suggest this edit.")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "**instead:** nothing")
+    local changed = TEXT:gsub("two cups", "2 cups")
+    desk:type("s.md", changed)
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md:3+Comment", "the words have changed")
+    assert(desk:window("s.md").body == changed)
   end, { files = { ["s.md"] = TEXT } })
 end
 

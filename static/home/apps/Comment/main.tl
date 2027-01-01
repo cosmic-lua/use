@@ -4,7 +4,8 @@
 ---     Comment on MARK    the same for a new one, which begins with the first message. MARK is JSON as /mnt/marks/new takes it
 ---
 --- What the person types in the window is a part of the conversation in /mnt/marks/ID/said. A message that names an agent, such as `+Claude`, goes to that
---- agent too, and its answer comes here. `Close` in the tag closes the comment, and `Del` only the window.
+--- agent too, and its answer comes here. `Close` in the tag closes the comment, and `Del` only the window. If the comment suggests
+--- an edit, `Apply` makes it in the text and closes the comment.
 
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
@@ -16,6 +17,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Quote = require("lib.quote")
 local Shape = require("cosmic.shape")
+local State = require("lib.state")
 local String = require("cosmic.string")
 local Win = require("lib.win")
 
@@ -38,9 +40,17 @@ local function page(words: string, item?: Comments.Found, note: string): string
   local out: mut {string} = { "> " .. words:gsub("\n", "\n> ") }
   local last: mut {string} = {}
   if item ~= nil then
+    if item.edit == "" then
+      out[#out + 1] = "**instead:** nothing. The words go away."
+    elseif item.edit ~= nil then
+      out[#out + 1] = "**instead:**\n\n> " .. item.edit!:gsub("\n", "\n> ")
+    end
     for _, one in ipairs(item.says) do
       out[#out + 1] = said(one.by or "you", one.text)
       if one.at ~= "" then last[1] = one.at end
+    end
+    if not item.deleted and item.link ~= "" then
+      last[#last + 1] = "[in the text](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)"
     end
     if item.deleted then last[#last + 1] = "the words are deleted" end
     if item.deleted and item.old ~= nil then
@@ -142,8 +152,11 @@ local function show(known: string, new?: Pins.New)
   local events, every = Win.events(), Win.every()
   Win.resumes()
   draw()
+  -- It waits for the person, so `Del` ends it at once.
+  State.idle()
   local name = assert(Win.read(own .. "/tag")):match("^%S+") or ""
-  assert(Win.write(own .. "/ctl", "tag " .. name .. " Del Close"))
+  local first = item()
+  assert(Win.write(own .. "/ctl", "tag " .. name .. " Del " .. (if first ~= nil and first.edit ~= nil then "Apply " else "" end) .. "Close"))
   Poll.spawn(function()
     for event in every do
       local op = event["op"]
@@ -156,6 +169,15 @@ local function show(known: string, new?: Pins.New)
     for event in events do
       if event["kind"] ~= "press" then continue end
       local word = String.trim(Json.string_of(event["text"]) or "")
+      if word == "Apply" and id ~= "" then
+        local ok, why = Win.act("page", "apply " .. id)
+        if ok == nil then
+          note = tostring(why)
+          draw()
+          continue
+        end
+        word = "Close"
+      end
       if word == "Close" then
         if id ~= "" then
           local ok, why = Pins.set(id, "closed")

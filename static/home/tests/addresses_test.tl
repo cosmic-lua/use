@@ -13,14 +13,24 @@ local function comment(desk: Desk, name: string, about: string, words: string)
   desk:select(name, "")
 end
 
---- Shows the comments in the window `+Comments`, and returns the addresses there, by the words of the comment, when `count` comments are there.
+--- Prints the exact address of each comment, as the window of one links it, after its words.
+local WHERE <const> = [[
+local Comments = require("lib.comments")
+for _, one in ipairs(assert(Comments.find("", "/", false))) do print(one.says[1]!.text .. "\t" .. one.link .. ":" .. one.lines .. one.fragment) end
+print("end")
+]]
+
+--- Returns the addresses of the comments, by the words of the comment.
 local function addresses(desk: Desk, count: integer): {string: string}
-  desk:line("home.md", "Comments")
-  local text = desk:text("+Comments", tostring(count) .. " open comment").body
+  desk:line("home.md", "Where")
+  local text = desk:text("+Where", "end\n").body
   local out: mut {string: string} = {}
-  for to, words in text:gmatch("%]%(<([^!>][^>]*)>%).-%*%*you%*%* %S+\n\n> ([^\n]+)\n") do
+  local found = 0
+  for words, to in text:gmatch("([^\n]*)\t([^\n]*)\n") do
     out[words] = to
+    found = found + 1
   end
+  assert(found == count, text)
   return out
 end
 
@@ -58,7 +68,7 @@ local function test_the_address_of_a_short_comment_finds_its_word_again()
       local held = assert(w.held)
       assert(held["start"] == start + 6 * #above and held["text"] == "window", tostring(i) .. ": " .. to .. " is at " .. tostring(held["start"]))
     end
-  end, { files = { ["w.md"] = WORDS } })
+  end, { files = { ["w.md"] = WORDS, ["apps/Where/main.tl"] = WHERE } })
 end
 
 local function test_an_address_names_the_lines_of_a_block()
@@ -71,9 +81,11 @@ local function test_an_address_names_the_lines_of_a_block()
       assert(to:find("/w.md:" .. words:match("%S+$")! .. "#", 1, true) ~= nil, words .. ": " .. to)
     end
     desk:press("w.md", "Source")
+    desk:line("home.md", "Comments")
+    desk:text("+Comments", "3 open comments")
     desk:follow("+Comments", "w.md:6")
     desk:selected("w.md", "a quoted window")
-  end, { files = { ["w.md"] = WORDS } })
+  end, { files = { ["w.md"] = WORDS, ["apps/Where/main.tl"] = WHERE } })
 end
 
 local function test_an_address_whose_words_are_gone_says_so()
@@ -85,7 +97,7 @@ local function test_an_address_whose_words_are_gone_says_so()
     desk:type("s.md", "One a. Six f. Three c.\n")
     desk:ctl("home.md", "plumb " .. to)
     desk:text("+Errors", "s.md:1: the text no longer contains the words of that address")
-  end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
+  end, { files = { ["s.md"] = "One a. Two b. Three c.\n", ["apps/Where/main.tl"] = WHERE } })
 end
 
 local function test_a_click_on_a_line_of_grep_goes_to_that_line()

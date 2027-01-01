@@ -22,6 +22,7 @@ local Palette = require("lib.palette")
 local Past = require("lib.past")
 local Poll = require("cosmic.poll")
 local Settings = require("lib.settings")
+local Quote = require("lib.quote")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local Start = require("apps.windows.start")
@@ -137,14 +138,19 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     end
     local at = Lines.byte(window.body, Start.numbers(rest)[1] or 0) + 1
     local line = if Model.prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
-    if at >= dot.from and at < dot.past then
-      Edits.plumb(window, String.trim(text), dot.past - 1, line)
-      return true
-    end
+    local chosen = at >= dot.from and at < dot.past
     for _, one in ipairs(going.sheet(window).marks) do
-      if one.kind == "comment" and one.closed ~= true and one.on.from <= at and at < one.on.past then
+      if one.kind ~= "comment" or one.closed == true or at < one.on.from or at >= one.on.past then
+        continue
+      end
+      -- After a comment was shown, its words are selected. Another selection there is what the person means.
+      if not chosen or (dot.from == one.on.from and dot.past == one.on.past) then
         return going.comments(one.id)
       end
+    end
+    if chosen then
+      Edits.plumb(window, String.trim(text), dot.past - 1, line)
+      return true
     end
     if Units.name(window.body, at) ~= "" then
       local all = Units.between(window.body, at)
@@ -1037,6 +1043,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "comment" then return going.comments(rest) end
+    if word == "apply" then return going.applies(rest) end
     if word == "docs" then
       -- `docs` waits until the files of the documentation are written.
       return Docs.ready()
@@ -1228,8 +1235,8 @@ local function show(window: Part, id: string): (true) | (nil, Failure)
   return nil, Failure.new("there is no comment " .. id)
 end
 
---- Shows the comment `id` in the window of its text, which opens if it has none.
-going.comments = function(id: string): (true) | (nil, Failure)
+--- Returns the window of the text that the comment `id` is on. It opens if there is none.
+local function window_of(id: string): (Part) | (nil, Failure)
   if Sheet.ALL.all[id] == nil then
     local ok, why = Sheet.ALL:look(id)
     if ok == nil then return nil, why end
@@ -1250,7 +1257,28 @@ going.comments = function(id: string): (true) | (nil, Failure)
     window = shown()
   end
   if window == nil then return nil, Failure.new(path .. ": no window shows it") end
+  return window
+end
+
+--- Shows the comment `id` in the window of its text.
+going.comments = function(id: string): (true) | (nil, Failure)
+  local window, why = window_of(id)
+  if window == nil then return nil, why end
   return show(window, id)
+end
+
+--- Makes the edit that the comment `id` suggests in the text that it is on, in one step for `Undo`.
+going.applies = function(id: string): (true) | (nil, Failure)
+  local window, why = window_of(id)
+  if window == nil then return nil, why end
+  local mark = Sheet.ALL.all[id]!
+  if mark.edit == nil then return nil, Failure.new("this comment suggests no edit") end
+  local body, quote = window.body, mark.on.quote
+  local found = Quote.find(body, mark.on)
+  if found == nil or body:sub(found.from, found.past - 1) ~= quote then
+    return nil, Failure.new("the words have changed, so the edit does not fit any more")
+  end
+  return going.writes(window.id .. "/body", body:sub(1, found.from - 1) .. mark.edit! .. body:sub(found.past))
 end
 
 --- `comment WHAT` makes a comment, or changes the one with the `id`. This is for the host: a program writes to /mnt/marks. WHAT is JSON:

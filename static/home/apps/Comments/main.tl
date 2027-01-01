@@ -3,6 +3,8 @@
 ---     Comments [WHERE]               shows the comments in this window
 ---     Comments list [--all] [WHERE]  prints them, with --all also the closed ones
 ---     Comments add NAME TEXT WORDS   makes a comment on TEXT, some words of the text NAME
+---     Comments suggest NAME TEXT NEW [WORDS]
+---                                    suggests NEW in the place of TEXT
 ---     Comments answer ID WORDS       adds an answer
 ---     Comments close ID [WORDS]      closes a comment, with a last answer
 ---     Comments open ID               opens it again
@@ -117,12 +119,15 @@ if verb == "list" then
 elseif verb == "add" and #arg >= 4 then
   local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 4))
   if ok == nil then fails(why) end
+elseif verb == "suggest" and #arg >= 4 then
+  local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 5), nil, arg[4]!)
+  if ok == nil then fails(why) end
 elseif verb == "answer" and #arg >= 3 then
   change(arg[2]!, table.concat(arg, " ", 3))
 elseif (verb == "close" or verb == "open") and #arg >= 2 then
   change(arg[2]!, table.concat(arg, " ", 3), verb == "close")
-elseif #arg <= 1 and verb ~= "add" and verb ~= "answer" and verb ~= "close" and verb ~= "open" then
+elseif #arg <= 1 and verb ~= "add" and verb ~= "suggest" and verb ~= "answer" and verb ~= "close" and verb ~= "open" then
   Poll.run(function() show(verb) end)
 else
-  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID")
+  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments suggest NAME TEXT NEW [WORDS], Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID")
 end

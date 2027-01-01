@@ -353,6 +353,9 @@ local record Going
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
   --- Shows a comment in the window of its text.
   mut comments: function(id: string): (true) | (nil, Failure)
+  mut applies: function(id: string): (true) | (nil, Failure)
+  --- Writes a text to a path of a window, as a program does (files.tl).
+  mut writes: function(path: string, data: string): (true) | (nil, Failure)
   --- Makes or changes a comment.
   mut comment: function(window: Part, rest: string, field?: boolean): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
@@ -505,7 +508,9 @@ local going: Going = {
   end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(_: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
+  comments = function(_: string): (true) | (nil, Failure) return true end, applies = function(_: string): (true) | (nil, Failure)
+    return true
+  end, writes = function(_: string, _: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)

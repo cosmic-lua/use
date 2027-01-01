@@ -31,6 +31,8 @@ local record Comments
     fragment: string
     --- The address of the text as it was when the comment was made, or nil if it was not kept.
     old?: string
+    --- The words that it suggests instead, or "" to delete the others.
+    edit?: string
     says: {Pins.Said}
   end
 end
@@ -181,7 +183,7 @@ function Comments.find(where: string, folder: string, closed: boolean, agent?: s
       found = {
         id = mark.id, name = if named ~= "" then seen_from(named, folder) else shown!.window end, link = named, closed = mark.state == "closed",
         words = on.quote, deleted = deleted, lines = if its.body ~= nil then Lines.between(body, from, math.max(past - 1, from)) else tostring(on.line) end,
-        fragment = if deleted then "" else Fragment.make(body, from, past - 1, true) end, old = Pins.old(mark), says = mark.said,
+        fragment = if deleted then "" else Fragment.make(body, from, past - 1, true) end, old = Pins.old(mark), edit = mark.edit, says = mark.said,
       },
     }
   end
@@ -236,9 +238,12 @@ function Comments.change(name: string, words: string, closed?: boolean, by?: str
 end
 
 --- Adds a comment with `words` on the first place of the text `name` that has `text`. Returns its id. `by` is the agent
---- that writes, if this program does it for one.
-function Comments.add(name: string, folder: string, text: string, words: string, by?: string): (string) | (nil, Failure)
-  if String.trim(words) == "" then return nil, Failure.new("write some words") end
+--- that writes, if this program does it for one. `edit` is what it suggests instead of `text`.
+function Comments.add(name: string, folder: string, text: string, words: string, by?: string, edit?: string): (string) | (nil, Failure)
+  if String.trim(words) == "" then
+    if edit == nil then return nil, Failure.new("write some words") end
+    words = "I suggest this edit."
+  end
   local all, why = windows()
   if all == nil then return nil, why end
   local its = shown_as(all, name, folder)
@@ -248,7 +253,11 @@ function Comments.add(name: string, folder: string, text: string, words: string,
   local from, last = body:find(text, 1, true)
   local on = if from ~= nil and last ~= nil then Quote.at(body, from - 1, last + 1) else nil end
   if on == nil then return nil, Failure.new(name .. " does not contain the text " .. text) end
-  return Pins.make({ path = path, by = by or Comments.author(), on = on, text = words })
+  -- `Apply` puts the new words in the place of these ones, so they must be the same.
+  if edit ~= nil and on.quote ~= text then
+    return nil, Failure.new("begin and end the words to replace with a letter or a sign, and not with a space or a line break")
+  end
+  return Pins.make({ path = path, by = by or Comments.author(), on = on, text = words, edit = edit })
 end
 
 --- Returns the text of comments for an agent or a script.
@@ -256,6 +265,9 @@ function Comments.listed(found: {Comments.Found}): string
   local out: mut {string} = {}
   for _, item in ipairs(found) do
     local rows: mut {string} = { item.name .. "#" .. item.id .. (if item.closed then " (closed)" else "" end) .. " at " .. item.name .. ":" .. item.lines .. " on " .. assert(Json.encode(item.words)) .. (if item.deleted then ", which is deleted" else "" end) .. (if item.old ~= nil then ", old text in " .. item.old! else "" end) }
+    if item.edit ~= nil then
+      rows[#rows + 1] = "  suggests instead: " .. assert(Json.encode(item.edit))
+    end
     for _, said in ipairs(item.says) do
       rows[#rows + 1] = "  " .. (said.by or "the person") .. (if said.at ~= "" then ", " .. said.at else "" end) .. ": " .. said.text:gsub("\n", "\n  ")
     end
