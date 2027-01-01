@@ -664,14 +664,17 @@ going.lists = function(name: string): boolean
   return name ~= "" and Folder.is(Model.place(name))
 end
 
---- Returns true if `name` is a file of /mnt/github, where strangers write. The names of its path decide, so that no service can keep this waiting.
-function Model.is_strange(name: string): boolean
+--- Returns true if the window shows a file of /mnt/github, where strangers write. A link of a stranger can name such a file with `..`, which means the folder
+--- above only after the system has followed the links before it. So the system reads such a path, and one that it cannot read counts as strange.
+function Model.is_strange(window: Part): boolean
+  local name = Model.name_of(window)
   if going.lists(name) then return false end
-  local out: mut {string} = {}
-  for part in Model.place(name):gmatch("[^/]+") do
-    if part == ".." then out[#out] = nil elseif part ~= "." then out[#out + 1] = part end
+  local path = Model.place(name)
+  if (path .. "/"):find("/../", 1, true) == nil then
+    return not Model.prints(window) and String.starts_with((path:gsub("/[%./]*/", "/")), "/mnt/github/")
   end
-  return Fs.within("/" .. table.concat(out, "/"), "/mnt/github")
+  local real, _ = Fs.absolute(path)
+  return real == nil or Fs.within(real, "/mnt/github")
 end
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
@@ -927,7 +930,7 @@ function Model.drawn(window: Part, reach?: integer)
   end
   if start ~= nil then whole = start end
   -- A view can draw a button too, so its block shows as code.
-  local plain = not Model.prints(window) and Model.is_strange(Model.name_of(window))
+  local plain = Model.is_strange(window)
   local its = Shown.page(whole, { plain = plain, views = if plain then {} else Model.views end, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)

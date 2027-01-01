@@ -263,7 +263,7 @@ local function drawing(ways?: Shown.Ways, short?: boolean): Markdown.Draw
         end
       end
       local first = anchor(node)
-      if ways ~= nil and ways.plain == true and first:find(" data-press=", 1, true) ~= nil then
+      if ways ~= nil and ways.plain == true and first:find('^<a href="[^"]*" data%-press=') ~= nil then
         return all(node.kids)
       end
       return around(first, all(node.kids), "</a>")

@@ -30,7 +30,7 @@ end
 local one = Service.folder({
   status = text(pull),
   ["body.md"] = text(function(): string return "It **opens**. See #7.\n" end),
-  ["strange.md"] = text(function(): string return "A stranger [*x*](!Merge) ![y](!Merge) [z](&#33;Merge) [w][r] [link](https://x.y)\n\n[r]: !Merge\n\n```steps\n[step](!Merge)\n```\n" end),
+  ["strange.md"] = text(function(): string return "A stranger [*x*](!Merge) ![y](!Merge) [z](&#33;Merge) [w][r] [link](https://x.y \" data-press=\")\n\n[r]: !Merge\n\n```steps\n[step](!Merge)\n```\n" end),
   ["changes.diff"] = text(function(): string return "diff --git a/door b/door\n--- a/door\n+++ b/door\n@@ -1 +1 @@\n-shut\n+open\n" end),
   said = Service.posts(function(): string return said end, function(words: string): (true) | (nil, Failure)
     if words == "no" then return nil, Failure.new("the sign-in *ended*") end
@@ -118,14 +118,14 @@ end
 local function test_a_file_from_github_has_no_buttons()
   Desk.run(function(desk)
     desk:put("own.md", "[own](!Close)\n")
-    desk:line("home.md", "plumb own.md")
+    desk:line("home.md", "mkdir a +d; ln -s /tmp a/there; ln -s /tmp +d/there; plumb own.md")
     desk:drawn("own.md", 'data-press="Close"')
     desk:line("home.md", "until cat /mnt/github/README 2> /dev/null; do sleep 0.1; done")
     desk:text("+until", "The pull requests.")
-    for _, name in ipairs({ "/mnt/github/o/r/pull/12/strange.md", "/tmp/..//mnt/./github/o/r/pull/12/strange.md" }) do
+    for _, name in ipairs({ "/mnt/github/o/r/pull/12/strange.md", "/mnt/.//github//o/r/pull/12/strange.md", "~/a/there/../mnt/github/o/r/pull/12/strange.md", "~/+d/there/../mnt/github/o/r/pull/12/strange.md" }) do
       desk:line("home.md", "plumb " .. name)
-      local html = desk:drawn(name, "stranger").html
-      assert(html:find("data-press", 1, true) == nil and html:find('"!', 1, true) == nil and html:find("<form", 1, true) == nil, html)
+      local html = desk:drawn((name:gsub("^~/", "")), "stranger").html
+      assert(html:find(' data%-press="%S') == nil and html:find('"!', 1, true) == nil and html:find("<form", 1, true) == nil, html)
       assert(html:find("[step](!Merge)", 1, true) ~= nil and html:find('href="https://x.y"', 1, true) ~= nil, html)
     end
   end, { files = { ["services/github.tl"] = GITHUB } })
