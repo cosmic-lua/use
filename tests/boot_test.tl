@@ -84,7 +84,7 @@ local function test_the_copies_of_an_older_version_go()
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])
-    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/github.tl\n./code/marks.tl\n./home.md\n" ..
+    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/github.tl\n./code/marks.tl\n./code/plumb.tl\n./home.md\n" ..
       "./kept.md\n./lib/line.tl\n./practice/form.md\n./practice/plan.md\n./themes/day-night.tl\n"
     assert(out:sub(1, #wanted) == wanted, out)
     assert(out:find(".made: No such file", 1, true) ~= nil, out)
