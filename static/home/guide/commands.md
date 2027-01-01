@@ -4,7 +4,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of a window
 
-- `Edit`, `View`: show the source, or the rendered text.
+- `Source`, `View`: show the source, or the rendered text.
 - `Get`, `Put`: load the file, or save it.
 - `Undo`, `Redo`: reverse the last change, or make it again.
 - `Del`: close the window.
@@ -29,7 +29,6 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## in the tag of a column
 
 - `New`: open an empty window in the same folder.
-- `Sort`: sort the windows by name.
 - `Swap 1`: exchange the column with column 1.
 - `Delcol`: close the column. Its windows move to the column beside it.
 
@@ -49,7 +48,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
-- `Comments`: give the open comments on all windows to the agent. `Comments practice/` gives it those on the files of that folder.
+- `Work`: give the open comments on all windows to the agent. `Work practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
 ## apps

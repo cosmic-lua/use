@@ -82,7 +82,7 @@ assert(Win.write("columns/layout", before))
 
 A code block with the name `form`, `meter` or `chart` is drawn in Markdown.
 
-Open [practice/form.md](~/practice/form.md). It has a form and a button. Change the values, click `Show the values`, and click `Edit` to see how the form is written.
+Open [practice/form.md](~/practice/form.md). It has a form and a button. Change the values, click `Show the values`, and click `Source` to see how the form is written.
 
 A button in the same window gets the values. A line of the shell gets them as variables, and an app gets them as `values` in the event.
 

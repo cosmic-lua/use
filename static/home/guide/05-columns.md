@@ -12,7 +12,7 @@ Each tag starts with a small box, the **handle**. It has the number of the colum
 - Hold Cmd and scroll up or down over a column to go through its windows. The window that you reach grows.
 - Drag the line between two columns, or the upper edge of a window, to change the sizes.
 
-The tag of a column has its own commands. `New` opens an empty window, `Sort` sorts the windows by name, and `Delcol` closes the column. Its windows move to the column beside it.
+The tag of a column has its own commands. `New` opens an empty window, and `Delcol` closes the column. Its windows move to the column beside it.
 
 ## more windows than you see
 

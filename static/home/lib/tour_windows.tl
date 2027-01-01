@@ -17,10 +17,10 @@ local part: Tour.Part = {
   steps = {
     {
       title = "click a command",
-      text = "The line at the top of a window is its **tag**. It has the name of the window, and then words that are **commands**. I click `Edit` in the tag of `tour/plan.md`, and the window shows the source of its text.",
+      text = "The line at the top of a window is its **tag**. It has the name of the window, and then words that are **commands**. I click `Source` in the tag of `tour/plan.md`, and the window shows the source of its text.",
       show = function()
         Tour.plan()
-        Tour.press(PLAN, "Edit")
+        Tour.press(PLAN, "Source")
       end,
       now = "Click `View` in the tag of [tour/plan.md](~/tour/plan.md). The text is rendered again.",
       done = function(): boolean return Tour.rendered(PLAN) end,

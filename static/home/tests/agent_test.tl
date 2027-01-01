@@ -428,7 +428,7 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     return "Changed."
   end, function(desk, model)
     -- Without comments, the model is not asked.
-    desk:press("+OpenRouter", "Comments")
+    desk:press("+OpenRouter", "Work")
     desk:text("+OpenRouter", "There are no open comments on the open windows")
     assert(#model.told == 0, desk:picture())
     desk:select("home.md", "text or a file")
@@ -437,7 +437,7 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     desk:line("home.md", "Comments add practice/plan.md snacks 'which ones?'; echo made")
     desk:over("+Comments")
     -- Typed with a folder, the word gives it those on the files there. Without one, those on the windows.
-    desk:line("+OpenRouter", "Comments ./")
+    desk:line("+OpenRouter", "Work ./")
     desk:text("+OpenRouter", "Changed.")
     local told = model.told[1]!
     assert(told:find('home%.md#%w+ at home%.md:3 on "text or a file"') ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
@@ -449,9 +449,9 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     assert(all:find("%+OpenRouter, 20[^\n]*: I say only that now%.") ~= nil and all:find("%+OpenRouter, 20[^\n]*: Which day%?") ~= nil, all)
     -- A sentence that begins with the word is a message.
     local asked = #model.told
-    desk:line("+OpenRouter", "Comments are fine")
+    desk:line("+OpenRouter", "Work is fine")
     desk:wait("the message", function(): true?
-      return if #model.told > asked and model.told[asked + 1]!:find("Comments are fine", 1, true) ~= nil then true else nil end
+      return if #model.told > asked and model.told[asked + 1]!:find("Work is fine", 1, true) ~= nil then true else nil end
     end)
     -- The change can be undone after a new start, and the words of the agent stay.
     local again = Desk.again(desk)
@@ -472,10 +472,10 @@ local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that
     desk:comment("+OpenRouter", "which beans?")
     desk:commented("+OpenRouter", "which beans?")
     local asked = #model.told
-    desk:press("+OpenRouter2", "Comments")
+    desk:press("+OpenRouter2", "Work")
     desk:text("+OpenRouter2", "no open comments")
     assert(#model.told == asked, desk:picture())
-    desk:press("+OpenRouter", "Comments")
+    desk:press("+OpenRouter", "Work")
     desk:wait("the comment", function(): true?
       return if #model.told > asked and model.told[asked + 1]!:find("which beans?", 1, true) ~= nil then true else nil end
     end)
@@ -607,7 +607,7 @@ local function test_the_start_of_an_agent_keeps_the_typed_line()
       return if desk:file("at") == "after" then true else nil end
     end)
     desk:settle()
-    assert(desk:window("+OpenRouter").tag:find(" Comments Model Effort Key | typed " .. place, 1, true) ~= nil, desk:picture())
+    assert(desk:window("+OpenRouter").tag:find(" Work Model Effort Key | typed " .. place, 1, true) ~= nil, desk:picture())
   end
   Model.serves(function(said) return "Heard: " .. said end, function(env)
     Desk.within(function(desk)
@@ -638,7 +638,7 @@ local function test_enter_is_for_the_tag_that_the_person_saw()
     return "Heard: " .. said
   end, function(desk, _)
     desk:line("+OpenRouter", "first")
-    desk:commands("+OpenRouter", "Del Stop Comments Model Effort Key")
+    desk:commands("+OpenRouter", "Del Stop Work Model Effort Key")
     desk:bar("+OpenRouter", "go")
     local tag = desk:window("+OpenRouter").tag
     local seen, at = tag:gsub(" Stop", ""), tostring(#tag - #" Stop")
