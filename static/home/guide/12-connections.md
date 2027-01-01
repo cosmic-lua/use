@@ -19,13 +19,15 @@ plumb 266/changes.diff
 echo 'Good.' >> 266/said
 ```
 
+Other people write these texts, so a button in one of these files shows only as its words.
+
 ## keys
 
-The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
+The browser stores each key outside the machine. In the apps for the Mac, the iPhone and the iPad, the app does this. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
 
-[Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. While the window is open, a request that needs a missing key waits, and the window asks you for the key.
+[Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. In the page, while the window is open, a request that needs a missing key waits, and the window asks you for the key. In the apps such a request does not wait: type `Keys api.example.com` in a tag first, with the host that needs the key.
 
-Programs also find the list as a file: `cat /mnt/factotum/ctl`. In the apps for the Mac and the iPhone there is no such file yet, and no `Keys`.
+Programs also find the list as a file: `cat /mnt/factotum/ctl`.
 
 An app can also show a field for a key in its own window. Click [Add a key for api.example.com](<!echo hidden api.example.com sk- Type a key of Example \> /mnt/acme/$FROMID/ctl>) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!echo hidden \> /mnt/acme/$FROMID/ctl>). The line behind the first button is:
 
@@ -85,7 +87,7 @@ Type `Lock` in the tag at the top and press Enter. The first time, this only cre
 - If this browser already uses a passkey for the page, `Lock` uses the same one. If that passkey is gone and the files are not locked, `Lock new` creates another one.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
-- In the apps for the Mac, the iPhone and the iPad, Touch ID, Face ID or the password of the device takes the place of the passkey, so the first `Lock` locks the files at once. Only that device can open the files: a backup on another Mac or a new iPhone does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of a Mac. Your keys stay in the keychain of the device.
+- In the apps for the Mac, the iPhone and the iPad, Touch ID, Face ID or the password of the device takes the place of the passkey, so the first `Lock` locks the files at once. Only that device can open the files: a backup on another Mac or a new iPhone does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of a Mac. Your keys are in an encrypted file of their own, and its key is in the keychain of the device.
 
 ## speed
 

@@ -16,7 +16,7 @@ final class App: UIResponder, UIApplicationDelegate {
     #else
     let seal = Enclave(after: App.active)
     #endif
-    let session = Session(folders.last, of: folders, seal: seal, able: ["Draw", "Lock", "Screen"]) { name in
+    let session = Session(folders.last, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Screen"]) { name in
       let root = folders.folder(name), places = Places(disk: root.appendingPathComponent("disk"), root: root)
       return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(places, parts: parts), nap: Nap(places, build: App.build, safe: Closed(name, build: App.build)))
     }
@@ -34,8 +34,6 @@ final class App: UIResponder, UIApplicationDelegate {
   func application(_: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {
     let one = UISceneConfiguration(name: nil, sessionRole: session.role); one.delegateClass = Scene.self; return one
   }
-  /// The person has locked the device. The keychain closes a few seconds later, and then a sign-in that changes could not be stored.
-  func applicationProtectedDataWillBecomeUnavailable(_: UIApplication) { Self.page.sleeps() }
   func applicationWillTerminate(_: UIApplication) { Self.page.session.close() }
 }
 

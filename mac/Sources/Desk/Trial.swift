@@ -8,8 +8,10 @@ extension Page {
   public func text(_ name: String) -> String? { named(name)?.text }
   /// Forgets the key of the disk, as an app that starts.
   public func forgets() { session.forgets() }
-  /// The person gives a key.
-  public func gives(_ key: String, for host: String) { session.keep(key, for: host) }
+  /// What a window asks for above its text: the words of the field for a key, or those of the button that deletes one.
+  public func asked(_ name: String) -> String? { let one = named(name)?.secret; return (one as? NSButton)?.title ?? (one as? NSTextField)?.placeholderString }
+  /// The person types a key there and presses Enter, or presses the button.
+  public func gives(_ key: String? = nil, in name: String) { guard let one = named(name)?.secret else { return }; if let key { one.stringValue = key }; one.sendAction(one.action, to: one.target) }
   /// The rows of the tag of a window, or of the page, and whether its background holds them all.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }

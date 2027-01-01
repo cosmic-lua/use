@@ -27,7 +27,7 @@ final class WindowView: Plain, Owner {
   private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
   private let under = Plain()
-  private var secret: NSSecureTextField?
+  private(set) var secret: NSControl?
 
   private(set) var state = Message.State()
   var name = ""
@@ -458,20 +458,21 @@ final class WindowView: Plain, Owner {
 
   // MARK: Keys, files
 
-  /// Asks for the key that a program needs. The app keeps the key, and no program receives it.
+  /// Asks for the key that a program needs, or whether to delete one (`Session.answers`).
   private func ask(_ asks: Message.Ask?) {
     secret?.removeFromSuperview(); secret = nil; needsLayout = true
     guard let asks, let look = page?.look else { return }
-    let field = NSSecureTextField(); field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field
-    field.placeholderString = asks.prompt; field.target = self; field.action = #selector(given)
-    addSubview(field); secret = field; window?.makeFirstResponder(field)
+    let field: NSControl
+    if asks.forget == true { field = NSButton(title: "Delete the key for \(asks.host)", target: self, action: #selector(given)) } else {
+      let secret = NSSecureTextField(); secret.textColor = look.text; secret.backgroundColor = look.field
+      secret.placeholderString = asks.prompt; secret.target = self; secret.action = #selector(given); field = secret
+    }
+    field.font = look.mono; addSubview(field); secret = field; if asks.forget != true { window?.makeFirstResponder(field) }
   }
   @objc private func given() {
-    guard let secret, let asks = state.asks else { return }
-    let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
-    secret.stringValue = ""
-    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = asks.wrong; return }
-    page?.session.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+    guard let asks = state.asks else { return }
+    let field = secret as? NSSecureTextField, words = page?.session.answers(asks, in: id, field?.stringValue)
+    field?.stringValue = ""; if let words { field?.placeholderString = words }
   }
 
   // The signs of open sections show only below the mouse.

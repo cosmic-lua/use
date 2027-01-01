@@ -65,7 +65,7 @@ public final class Page: NSView, Owner, Stage {
   private var layouts = 0
 
   public init(_ name: String, of folders: Folders, seal: Seal, pass: Seal, environment: @escaping (_ name: String) -> Environment) {
-    session = Session(name, of: folders, seal: seal, able: ["Draw", "Lock", "Screen"], environment: environment); self.pass = pass
+    session = Session(name, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Screen"], environment: environment); self.pass = pass
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -151,7 +151,7 @@ public final class Page: NSView, Owner, Stage {
     case .did:
       speed.did(seen, it.took ?? 0); windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
-    case .ready, .keep, .restart, .switch, .lock, .snarf: break
+    case .ready, .restart, .switch, .lock, .snarf: break
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .screen: answers(it)
     case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
