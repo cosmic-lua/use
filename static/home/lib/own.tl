@@ -52,7 +52,7 @@ function Own.keep(company: string, key?: string): (true) | (nil, Failure)
   end
   local text, bad = Json.encode(rows)
   if text == nil then return nil, bad end
-  return Fs.save(Own.KEYS, text .. "\n")
+  return Fs.save(Own.KEYS, text .. "\n", 0x180)
 end
 
 --- Returns the path of the file `name`: the person's version, or the original if the person deleted theirs or `PLAIN=1` is set.
