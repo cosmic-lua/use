@@ -21,7 +21,7 @@ public struct Changes {
         let has = has(), wants = wants(Message(ahead: change.ahead, blocks: its.all, from: 1, kind: .html), open)
         if has == wants { continue }
         let n = zip(has, wants).prefix { $0 == $1 }.count, line = { (all: [String]) in n < all.count ? all[n] : "nothing" }
-        return "seed \(seed), change \(step), open folds \(open.sorted()): shows \(line(has)) and not \(line(wants))\nbefore: \(was.map(\.html))\nfrom \(change.from ?? 0), gone \(change.gone ?? 0): \((change.blocks ?? []).map(\.html))"
+        return "seed \(seed), change \(step), open folds \(open.sorted()): shows \(line(has)) and not \(line(wants))\nfrom \(change.from ?? 0), gone \(change.gone ?? 0): \((change.blocks ?? []).map(\.html))\nbefore: \(was.map(\.html))"
       }
     }
     return nil
