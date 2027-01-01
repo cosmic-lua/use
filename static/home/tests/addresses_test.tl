@@ -4,7 +4,7 @@ local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Makes a comment on `about` in the window `name`.
 local function comment(desk: Desk, name: string, about: string, words: string)
@@ -141,7 +141,7 @@ end
 
 local function test_a_person_can_change_what_a_word_opens()
   Desk.run(function(desk)
-    desk:line("home.md", "cp /original/plumbing.tl . && echo copied")
+    desk:line("home.md", "cp /use/original/plumbing.tl . && echo copied")
     desk:text("+cp", "copied")
     desk:line("home.md", "sed -i 's/^local plumbing.*/&\\n  { match = \"bug-([0-9]+)\", to = \"run\", data = \"echo number %1 of %0\" },/' plumbing.tl; plumb bug-12")
     desk:text("+echo", "number 12 of bug-12")
@@ -381,7 +381,11 @@ local function test_rules_by_window_and_folder()
     }, "; "))
     desk:text("+echo", "1.rules: plumbing.tl takes in itself")
     desk:text("+echo", "1.to: a rule with `rules` can have no other field")
-    desk:text("+echo", "`w` is no value")
+    desk:text("+echo", "`work` is no original")
+    -- The next line goes to this window again once this one has ended.
+    desk:text("+echo", "exit 1")
+    desk:line("b.md", "echo 'local w = require(\"use.plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules")
+    desk:text("+echo", "write `require(\"original.plumbing\")`")
     -- A line that goes nowhere stops no other line.
     desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do
@@ -393,7 +397,7 @@ local function test_rules_by_window_and_folder()
     desk:text("+Errors", "work.tl:1")
   end, { files = { ["proj/a.log"] = "one\n", ["b.md"] = "two\n",
     ["plumbing.tl"] = [[local work = require("work")
-local usual = require("use.plumbing")
+local usual = require("original.plumbing")
 local p: T = { { rules = work }, { rules = usual } } return p]],
     ["work.tl"] = [[local p: T = {
       { match = "x-(.)", from = ".*\\.log", to = "web", data = "https://a.example/log/%1" },

@@ -46,11 +46,8 @@ end
 --- Where the API of a model answers that the other computer has a key for, or "".
 local played = ""
 
---- Where the other computer serves only its conversations.
-local address = ""
-
---- Runs `does` with a desk that has the other computer at /n/mack. `/n/neo` is the same one, and answers from the call of `wakes` on, until what that returns is closed.
-local function far(does: function(desk: Desk, wakes: function(): Directory.Served), runs?: function(body: function()))
+--- Runs `does` with a desk that has the other computer at /n/mack, and with the address of that one. `/n/neo` is the same one, and answers from the call of `wakes` on, until what that returns is closed.
+local function far(does: function(desk: Desk, wakes: function(): Directory.Served, address: string), runs?: function(body: function()))
   local run = runs or Poll.run
   run(function()
     local dir <const> = assert(Fs.mkdtemp("far-"))
@@ -74,7 +71,7 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
     local port = assert(free.address.port)
     assert(free:close())
     local _serves <close> = assert(Directory.listen(Net.tcp("127.0.0.1", port), agents.at))
-    address = "tcp://127.0.0.1:" .. tostring(port)
+    local address <const> = "tcp://127.0.0.1:" .. tostring(port)
     local _mack <close> = assert(Directory.listen(Net.unix(dir .. "/mack.sock"), whole))
     local _here <close> = assert(Directory.mount("/n/mack", Net.unix(dir .. "/mack.sock")))
     local _later <close> = assert(Directory.mount("/n/neo", Net.unix(dir .. "/neo.sock")))
@@ -89,7 +86,7 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
     Desk.within(function(desk)
       does(desk, function(): Directory.Served
         return assert(Directory.listen(Net.unix(dir .. "/neo.sock"), whole))
-      end)
+      end, address)
     end)
   end)
 end
@@ -249,7 +246,7 @@ end
 
 --- The line of the guide: the mount is made in the line that starts the app.
 local function test_a_mount_in_the_same_line()
-  far(function(desk)
+  far(function(desk, _, address)
     begun("hello")
     desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agent pi")
     desk:text("+mount", "The conversations of pi")
@@ -344,7 +341,7 @@ end
 
 --- Where only /n/pi/mnt/agent is mounted, /n does not list pi.
 local function test_a_mount_of_the_agents_alone()
-  far(function(desk)
+  far(function(desk, _, address)
     local id = begun("hello")
     desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agents list")
     desk:text("+mount", id .. "\tpi\tclaude/opus\tidle\thello")

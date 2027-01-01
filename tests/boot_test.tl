@@ -64,15 +64,15 @@ local function test_programs_run_from_use()
     -- A version before kept these files in volumes.
     put(root .. "/disk/use.db", "")
     put(root .. "/disk/docs.db-wal", "")
-    local out = start(root, [[cd; ls; ls apps; cp -r /original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
-      echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /original/lib/win.tl && echo same
-      cat /original/namespace > namespace; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
+    local out = start(root, [[cd; ls; ls apps; cp -r /use/original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
+      echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /use/original/lib/win.tl && echo same
+      cp /use/own/namespace .; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
     assert(out == "apps\nhome.md\nlib\npractice\nservices\nviews\n-- MINE\n-- new\nsame\n", out)
     -- The files of a new version, and a folder more in the namespace. A line with an error stops nothing.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
     assert(Fs.lstat(root .. "/disk/use.db") == nil and Fs.lstat(root .. "/disk/docs.db-wal") == nil, "the old volumes are still there")
     local heard: mut {string} = {}
-    out = start(root, "cd; tail -n 1 /use/apps/Counter/main.tl /original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
+    out = start(root, "cd; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("List Map |", 1, true) ~= nil, heard[1])
@@ -85,7 +85,7 @@ local function test_the_copies_of_an_older_version_go()
     local root <const> = assert(Fs.mkdtemp("boot-"))
     laid(root)
     -- The home folder of a version before, which had another text in some files.
-    local _ = start(root, [[cd; rm -r apps lib services views home.md; for to in . .made; do mkdir -p $to; cp -r /original/* $to; echo old > $to/lib/gone.tl; echo old > $to/agent.md; done
+    local _ = start(root, [[cd; rm -r apps lib services views home.md; for to in . .made; do mkdir -p $to; cp -r /use/original/* $to; echo old > $to/lib/gone.tl; echo old > $to/agent.md; done
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])

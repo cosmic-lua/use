@@ -1,8 +1,8 @@
--- How cosmic looks. Change a value in ~/theme.tl and press Put: it applies at once. A value that you leave out is the one that came with cosmic.
+-- How cosmic looks. To change it, run `cp /use/own/theme.tl ~`, which begins a file that takes in this one, and write your values there.
 --
 -- This file can hold only one table of values. cosmic reads it and never runs it. [`Host.Theme`] in lib/host.tl says what each value can be.
 --
--- Other themes are in /use/themes. `cp /original/themes/acme.tl ~/theme.tl` puts one on, and `rm ~/theme.tl` brings the original back.
+-- Other themes are in /use/themes. `cp /use/original/themes/acme.tl ~/theme.tl` puts one on, and `rm ~/theme.tl` brings this one back.
 -- If you cannot see the page any more, open it with ?plain at the end of its address.
 
 local Host = require("lib.host")

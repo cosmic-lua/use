@@ -36,21 +36,34 @@ end
 local FILE_NAME <const> = "settings.tl"
 local FILE_SHAPE <const> = Shape.record_of("Settings.File"):strict()
 
---- Returns the errors in the person's settings.
-function Settings.faults(): {string}
-  return Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec):sorted()
-end
-
 --- The last settings in /use without an error.
 local first: Data.File? = nil
 
---- Returns the settings, which have all values. If the person's file has an error, they are those that came with cosmic.
-function Settings.now(): Settings.File
+--- Returns the original settings.
+local function original(): Data.File
   local came = Data.file(FILE_NAME, Own.original(FILE_NAME), FILE_SHAPE.spec)
   if #came.faults > 0 and first ~= nil then came = first! end
   first = came
+  return came
+end
+
+--- Returns the person's file, or the original if there is none, and that it has each value of `came`.
+local function read(came: Data.File): Data.File
   local mine = Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec)
-  return assert(FILE_SHAPE:into(if #mine.faults == 0 then Data.over(came.values, mine.values) else came.values end))
+  if #mine.faults == 0 then mine:complete(came.values, "original.settings") end
+  return mine
+end
+
+--- Returns the errors in the person's settings.
+function Settings.faults(): {string}
+  return read(original()):sorted()
+end
+
+--- Returns the settings, which have all values. If the person's file has an error, they are the original ones.
+function Settings.now(): Settings.File
+  local came = original()
+  local mine = read(came)
+  return assert(FILE_SHAPE:into(if #mine.faults == 0 then mine.values else came.values end))
 end
 
 --- Writes the value `name` of `whose`, such as `model` of `agent`. The rest of the file stays as it is, with its comments. Returns nil and a Failure if
@@ -58,9 +71,13 @@ end
 function Settings.set(whose: string, name: string, value: string | integer): (true) | (nil, Failure)
   local fault = Settings.faults()[1]
   if fault ~= nil then return nil, Failure.new(fault) end
-  local new, why = Data.set(FILE_NAME, Own.text(FILE_NAME), { whose, name }, value)
+  -- A person who has no file gets one that takes in the original.
+  local mine = Own.HOME .. "/" .. FILE_NAME
+  local text, unread = Fs.read(if Fs.stat(mine) ~= nil then mine else Own.CAME .. "/own/" .. FILE_NAME end)
+  if text == nil then return nil, unread end
+  local new, why = Data.set(FILE_NAME, text, { whose, name }, value)
   if new == nil then return nil, why end
-  return Fs.write(Own.HOME .. "/" .. FILE_NAME, new)
+  return Fs.write(mine, new)
 end
 
 return Settings

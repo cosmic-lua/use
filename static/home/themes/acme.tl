@@ -1,10 +1,13 @@
--- The colors of Acme in Plan 9. Every other value comes from /use/theme.tl.
+-- The colors of Acme in Plan 9. Every other value comes from /use/original/theme.tl.
 
 local Host = require("lib.host")
+local came = require("original.theme")
 
 local theme: Host.Theme = {
+  ...came,
   scheme = "light",
   colors = {
+    ...came.colors!,
     top = "#eaffff",
     column = "#eaffff",
     tag = "#eaffff",
@@ -38,7 +41,7 @@ local theme: Host.Theme = {
     c_added = "#0059b3",
     c_removed = "#a63a00",
   },
-  sizes = { round = 0 },
+  sizes = { ...came.sizes!, round = 0 },
 }
 
 return theme

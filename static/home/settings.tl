@@ -1,4 +1,5 @@
--- The number of columns in view and of windows in view in each of them, and how a new column and a new agent begin. A value that you leave out is the one that came with cosmic.
+-- The number of columns in view and of windows in view in each of them, and how a new column and a new agent begin.
+-- To change them, run `cp /use/own/settings.tl ~`, which begins a file that takes in this one, and write your values there.
 --
 -- This file can hold only one table of values. cosmic reads it and never runs it.
 
