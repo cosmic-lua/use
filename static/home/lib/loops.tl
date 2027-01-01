@@ -26,12 +26,17 @@ local Worker = require("cosmic.agent.worker")
 local record Loops
   --- The database of `cosmic agent`, which has the conversations.
   DB: string
+  --- The program for the tool `run` that prints agent.md.
+  READS: string
 end
+
+Loops.READS = [[print(require("lib.window").text("~/agent.md"))]]
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
 
 --- What an agent service is told of this machine. The model of an API has agent.md itself.
-local WINDOWS <const> = "This is the machine of the person's page of text windows. Before your first call in a conversation, read ~/agent.md there: it describes the windows, " ..
+local WINDOWS <const> = "This is the machine of the person's page of text windows. Your first call in a conversation is `" .. Loops.READS ..
+  "` with output_bytes 65536. It prints the instructions for agents: they describe the windows, " ..
   "how to change texts so that the person sees it, and what lib.window has. Your window is the one that shows this conversation. "
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
@@ -45,10 +50,10 @@ local function word(input: Tools.Object, name: string): string
 end
 
 --- Returns the variables for the programs of the agent. FROM and FROMID tell the program of the window who started it, and the programs of the agent come
---- from its window.
-local function environment(): mut {string: string}
+--- from its window. `agentid` is the id of the conversation.
+local function environment(id: string): mut {string: string}
   local env = Env.all()
-  env["FROM"], env["FROMID"] = nil, Win.own
+  env["FROM"], env["FROMID"], env["agentid"] = nil, Win.own, id
   return env
 end
 
@@ -115,7 +120,7 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     -- A little before the program itself ends, so that its output is not lost.
     local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
     local settings = Talks.settings(context.session or "") or {}
-    local env = environment()
+    local env = environment(context.session or "")
     -- What starts another agent of this kind.
     env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
     -- `todo` in this line prints its list, which the agent then shows.
@@ -148,6 +153,8 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     mine[#mine + 1] = tool
     theirs[#theirs + 1] = tool
   end
+  -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window.
+  local modules <const> = { "cosmic", Own.base(Own.app("Agent")) }
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
@@ -157,8 +164,10 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     cwd = cwd,
     leaves = leaves,
     tools = theirs,
+    -- Also those of its folder.
+    modules = { modules[1]!, modules[2]!, "." },
     worker = function(): Worker.Set
-      return Worker.new(nil, { env = environment(), timeout_ns = Child.FOREVER })
+      return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
     api = function(_: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
       local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
@@ -166,9 +175,8 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
       local system = systems[id] or Own.text("agent.md")
       systems[id] = system
       return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = system, tools = mine,
-        -- The programs of the model can load the modules of cosmic, and those that this program can load, such as lib.window.
-        modules = { "cosmic", Own.base(Own.app("Agent")) },
-        where = "Your id is " .. id .. ", and your conversation is /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it." }
+        modules = modules,
+        where = "The id of your conversation is " .. id .. ", and its files are in /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it." }
     end,
   }, ready)
 end

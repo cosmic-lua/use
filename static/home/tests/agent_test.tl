@@ -7,6 +7,7 @@ local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Loops = require("lib.loops")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
@@ -703,6 +704,32 @@ local function test_a_conversation_without_a_window()
     desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
     desk:text("+echo", "over")
     assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
+  end)
+end
+
+--- The line that an agent of a service is told for its first call prints the instructions, also in another folder than the home folder.
+local function test_the_first_call_of_an_agent_elsewhere()
+  Poll.run(function()
+    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+      local listed = assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "tools/list" }))))
+      local function runs(code: string): string
+        local input: {string: Json.Value} = { code = code, title = "a test", output_bytes = 65536 }
+        return assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "run", arguments = input } }))))
+      end
+      local read = runs(Loops.READS)
+      if read:find("You work with a person", 1, true) == nil then return turn:reply(read) end
+      return turn:reply(tostring(listed:find("output_bytes 65536", 1, true) ~= nil) .. runs('print(require("lib.window").sh("echo [$winid $agentid]; pwd"))'))
+    end, tools = { "machine" } }, sockets .. "/kept.db"))
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
+    Desk.within(function(desk)
+      desk:line("home.md", "practice/plan.md")
+      desk:line("practice/plan.md", "Claude opus")
+      desk:line("practice/+Claude", "one")
+      desk:text("practice/+Claude", "practice\\n")
+      desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
+      desk:text("practice/+Claude", "true{")
+    end, { agents = true, env = { COSMIC_SOCKETS = sockets } })
   end)
 end
 
