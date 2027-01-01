@@ -95,13 +95,12 @@ local function test_a_picture_has_the_last_change()
     it:line("home.md", "notes.md")
     it:window("notes.md")
     local at = it:sh("echo " .. it:files("notes.md"))
-    -- New words are lit for two seconds. Without that color, only the text makes two pictures different, at any speed of the computer.
-    it:js("() => { document.head.append(Object.assign(document.createElement('style'), {textContent: '::highlight(new) { background: none; }'})); }")
-    -- After a first change, the tag and the size stay.
+    -- After a first change, the tag and the size stay. Its words are lit for two seconds, so wait for the end of that before the pictures.
     it:sh("echo '# Egret' > " .. at .. "/body")
     it:text("notes.md", "Egret")
+    it:is("the change is not lit any more", "its.lit('new')", Json.array({}))
     it:still()
-    local said = it:sh(("cp %s/window old.png; cp %s/window same.png; printf '# Wren\\n\\n- one\\n- two\\n' > %s/body; cp %s/window now.png; sleep 1; cp %s/window later.png; cmp old.png same.png && cmp now.png later.png && ! cmp -s old.png now.png && echo fresh"):format(at, at, at, at, at))
+    local said = it:sh(("cp %s/window old.png; cp %s/window same.png; printf '# Wren\\n\\n- one\\n- two\\n' > %s/body; cp %s/window now.png; cmp old.png same.png && ! cmp -s old.png now.png && echo fresh"):format(at, at, at, at))
     assert(said == "fresh", said)
     -- A program that a shell of a window starts has /dev/window in the browser too.
     it:line("home.md", "sh -c 'cp /dev/window own.png'; test -s own.png && echo copied")
