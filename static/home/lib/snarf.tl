@@ -109,13 +109,21 @@ function Snarf.keep(how: Snarfs.How, forms: {string: string})
   end
 end
 
+--- The task that keeps the newest copy. It ends after those of the copies before.
+local keeping: Poll.Task? = nil
+
+--- Does [`Snarf.keep`] in a task of its own, in the order of the calls. What the person types next does not wait for a slow disk.
+function Snarf.kept(how: Snarfs.How, forms: {string: string})
+  keeping = Poll.spawn(function() Snarf.keep(how, forms) end)
+end
+
 --- Adds what the person copied or pasted in a window to the history. `text` is what the host writes to `page/copied`.
 function Snarf.copied(text: string): (true) | (nil, Failure)
   local said, why = Json.decode_object(text)
   if said == nil then return nil, why end
   local forms, broken = forms_of(said)
   if forms == nil then return nil, broken end
-  Snarf.keep(if said["how"] == "paste" then "paste" else "copy" end, forms)
+  Snarf.kept(if said["how"] == "paste" then "paste" else "copy" end, forms)
   return true
 end
 
@@ -376,6 +384,7 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
       text:close()
       forms:close()
       pruning:cancel()
+      if keeping ~= nil then local _, _ = keeping!:join() end
       Snarfs.close()
     end,
   }
