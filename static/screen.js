@@ -18,20 +18,24 @@ async function styles() {
   }));
   // An image has no mouse, and the page can have one.
   const css = all.join('\n').replace(/::highlight\(([\w-]+)\)/g, ' .lit-$1').replace(/\((any-)?(hover|pointer): ?[a-z]+\)/g, asks => matchMedia(asks).matches ? '(min-width: 0)' : '(max-width: 0)');
-  return `${css}
-    .lit-selected { background: var(--pick); color: var(--text); } .empty-field { color: var(--soft); }
+  // A link in an image leads nowhere, so the browser gives it no line.
+  return `a[href] { text-decoration-line: underline; }
+${css}
+    .lit-selected { background: var(--pick); } .typed .lit-selected { color: var(--text); } .empty-field { color: var(--soft); }
     *, ::before, ::after { animation: none !important; transition: none !important; scrollbar-width: none !important; scrollbar-gutter: auto !important; }`;
 }
 
-/** Returns the highlighted parts of each text node. A later part lies over an earlier one. */
+/** Returns the highlighted and selected parts of each text node. A later part lies over an earlier one. */
 function highlights() {
   const found = new Map(), add = (node, from, to, name) => { if (from < to) { if (!found.has(node)) found.set(node, []); found.get(node).push({from, to, name}); } };
-  for (const [name, ranges] of [...CSS.highlights ?? []].sort(([, a], [, b]) => a.priority - b.priority)) for (const range of ranges) {
+  const mark = (range, name) => {
     const {startContainer: start, startOffset: from, endContainer: end, endOffset: to} = range;
-    if (start === end && start.nodeType === Node.TEXT_NODE) { add(start, from, to, name); continue; }
+    if (start === end && start.nodeType === Node.TEXT_NODE) return add(start, from, to, name);
     const walk = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
     for (let node; (node = walk.nextNode());) if (range.intersectsNode(node)) add(node, node === start ? from : 0, node === end ? to : node.length, name);
-  }
+  };
+  for (const [name, ranges] of [...CSS.highlights ?? []].sort(([, a], [, b]) => a.priority - b.priority)) for (const range of ranges) mark(range, name);
+  const chosen = getSelection(); if (!chosen.isCollapsed) mark(chosen.getRangeAt(0), 'selected');
   return found;
 }
 /** Returns `text` as nodes, with its `parts` in elements. */
@@ -46,12 +50,12 @@ function texts(text, parts = []) {
   });
 }
 
-/** Returns a field for a text as an element that can be scrolled. */
-function field(node) {
+/** Returns a field for a text as an element that can be scrolled, `grows` points higher. */
+function field(node, grows) {
   const it = document.createElement('div'), {value, selectionStart: from, selectionEnd: to} = node, its = getComputedStyle(node);
   it.className = node.className; it.hidden = node.hidden;
   for (const name of ['font', 'padding', 'border', 'color', 'background', 'white-space', 'overflow-wrap', 'box-sizing', 'flex']) it.style.setProperty(name, its.getPropertyValue(name));
-  Object.assign(it.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px`});
+  Object.assign(it.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight + grows}px`});
   if (value) it.append(...texts(value, from < to && node === document.activeElement ? [{from, to, name: 'selected'}] : []));
   else if (node.placeholder) { const words = document.createElement('span'); words.className = 'empty-field'; words.textContent = node.placeholder; it.append(words); }
   return it;
@@ -64,20 +68,20 @@ function image(node, twin) {
   twin.src = canvas.toDataURL(); Object.assign(twin.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px`});
   return twin;
 }
-/** Returns a copy of `node` with what the page holds beside its elements: what is typed, chosen and scrolled. `lit` has the highlights, and `whole` says that
-  the window `node` counts also if it is not in view. */
-function copy(node, lit, whole = false) {
+/** Returns a copy of `node` with what the page holds beside its elements: what is typed, chosen and scrolled. `lit` has the highlights. `grows` is for the one
+  window of a picture, also if it is not in view: the text in the copy is so many points higher than now. */
+function copy(node, lit, grows) {
   if (node.nodeType === Node.TEXT_NODE) { const all = document.createDocumentFragment(); all.append(...texts(node.data, lit.get(node))); return all; }
   if (node.nodeType !== Node.ELEMENT_NODE || node.matches('head, script, template')) return document.createDocumentFragment();
-  const area = node instanceof HTMLTextAreaElement, twin = area ? field(node) : node.cloneNode(false);
+  const area = node instanceof HTMLTextAreaElement, twin = area ? field(node, grows ?? 0) : node.cloneNode(false);
   // Nobody sees what is in these, and the copy is made faster without it.
   if (node.hidden) return twin;
-  if (!whole && node.matches('.window')) { const {left, right, top, bottom} = node.getBoundingClientRect(); if (right <= 0 || left >= innerWidth || bottom <= 0 || top >= innerHeight || node.matches('.off')) return twin; }
+  if (grows === undefined && node.matches('.window')) { const {left, right, top, bottom} = node.getBoundingClientRect(); if (right <= 0 || left >= innerWidth || bottom <= 0 || top >= innerHeight || node.matches('.off')) return twin; }
   if (node instanceof HTMLImageElement) return image(node, twin);
   if (node instanceof HTMLInputElement) { if (/^(checkbox|radio)$/.test(node.type)) twin.toggleAttribute('checked', node.checked); else twin.setAttribute('value', node.value); return twin; }
-  if (node.matches(':popover-open')) twin.removeAttribute('popover');
-  if (!area) for (const child of node.childNodes) twin.append(copy(child, lit));
-  const {scrollLeft: left, scrollTop: top, clientWidth: wide, clientHeight: high} = node;
+  if (node.matches(':popover-open')) { twin.removeAttribute('popover'); twin.style.zIndex = 2147483647; }
+  if (!area) for (const child of node.childNodes) twin.append(copy(child, lit, grows));
+  const {scrollLeft: left, clientWidth: wide, clientHeight: high} = node, top = grows && node.matches('.body, .typed, .under') ? Math.max(0, Math.min(node.scrollTop, node.scrollHeight - high - grows)) : node.scrollTop;
   // The bars are not in the picture, but the text keeps its width.
   if (wide && (node.offsetWidth > wide || node.offsetHeight > high)) {
     const its = getComputedStyle(node), px = name => parseFloat(its.getPropertyValue(name)) || 0, right = node.offsetWidth - wide - px('border-left-width') - px('border-right-width'), below = node.offsetHeight - high - px('border-top-width') - px('border-bottom-width');
@@ -94,7 +98,7 @@ function copy(node, lit, whole = false) {
 function alone(window, lit, {width, height}) {
   const off = window.matches('.off'); let twin;
   if (off) window.classList.remove('off');
-  try { twin = copy(window, lit, true); } finally { if (off) window.classList.add('off'); }
+  try { twin = copy(window, lit, height - window.offsetHeight); } finally { if (off) window.classList.add('off'); }
   Object.assign(twin.style, {position: 'fixed', left: 0, top: 0, width: `${width}px`, height: `${height}px`, flex: 'none', maxHeight: 'none', translate: 'none'});
   for (let node = window.parentElement; node; node = node.parentElement) { const around = node.cloneNode(false); around.style.transform = 'none'; around.append(twin); twin = around; }
   twin.classList.remove('map');
@@ -103,7 +107,9 @@ function alone(window, lit, {width, height}) {
 
 /** Returns a picture as PNG in base64, of the element `window` or of the page. It has one pixel for each point of the page. */
 export async function picture(window) {
-  const css = await styles(), root = document.documentElement, lit = highlights();
+  const css = await styles();
+  if (window && !window.isConnected) throw new Error('this window is closed');
+  const root = document.documentElement, lit = highlights();
   const size = window ? {width: window.offsetWidth, height: window.matches('.off') ? window.parentElement.clientHeight : window.offsetHeight} : {width: innerWidth, height: innerHeight};
   if (!size.width || !size.height) throw new Error('the page has no size now');
   const twin = window ? alone(window, lit, size) : copy(root, lit);

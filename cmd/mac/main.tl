@@ -262,7 +262,7 @@ local function sandbox()
   run({ "/usr/bin/open", app }, 1)
   -- The machine keeps this file from its first start on.
   local until_ns = Clock.monotonic_ns() + Clock.seconds(60)
-  while Fs.stat(its .. "/Application Support/use/use.db") == nil do
+  while Fs.stat(its .. "/Application Support/use/carried") == nil do
     assert(Clock.monotonic_ns() < until_ns, "the machine did not start in the sandbox")
     assert(Clock.sleep(Clock.ms(200)))
   end

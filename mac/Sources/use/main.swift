@@ -4,58 +4,14 @@ import Host
 import Inside
 import Security
 
-/// Keeps the keys of an environment in the person's keychain, by the id of the app and the name of the environment, where the programs of the machine cannot
-/// read them.
-final class Keychain: Keys {
-  private let its: [CFString: Any]
-  init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: (Bundle.main.bundleIdentifier ?? "as.cosmic.app") + (name.isEmpty ? "" : "~\(name)")] }
-  func all() -> [String: String] {
-    var found: CFTypeRef?
-    guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }
-    var out: [String: String] = [:]
-    for host in items.compactMap({ $0[kSecAttrAccount] as? String }) {
-      var data: CFTypeRef?
-      if SecItemCopyMatching(its.merging([kSecAttrAccount: host, kSecReturnData: true]) { $1 } as CFDictionary, &data) == errSecSuccess, let data = data as? Data { out[host] = String(decoding: data, as: UTF8.self) }
-    }
-    return out
-  }
-  func keep(_ key: String?, for host: String) throws {
-    let one = its.merging([kSecAttrAccount: host]) { $1 }
-    guard let key else {
-      let status = SecItemDelete(one as CFDictionary)
-      if status != errSecSuccess, status != errSecItemNotFound { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-      return
-    }
-    let data = [kSecValueData: Data(key.utf8)]
-    var status = SecItemUpdate(one as CFDictionary, data as CFDictionary)
-    if status == errSecItemNotFound { status = SecItemAdd(one.merging(data) { $1 } as CFDictionary, nil) }
-    if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-  }
-}
-
-/// Keeps the key of the machine of an environment that the app saved when it closed.
-final class Closed: Safe {
-  private let its: [CFString: Any]
-  init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use saved machine" + (name.isEmpty ? "" : "~\(name)"), kSecAttrAccount: Closed.build] }
+final class App: NSObject, NSApplicationDelegate {
   /// The signature of this app, which is another one for each version.
-  static let build: String = {
+  private static let build: String = {
     var code: SecCode?, still: SecStaticCode?, about: CFDictionary?
     guard SecCodeCopySelf([], &code) == errSecSuccess, let code, SecCodeCopyStaticCode(code, [], &still) == errSecSuccess, let still, SecCodeCopySigningInformation(still, [], &about) == errSecSuccess,
       let sum = (about as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else { return UUID().uuidString }
     return sum.map { String(format: "%02x", $0) }.joined()
   }()
-  func put(_ key: Data) throws {
-    SecItemDelete(its as CFDictionary)
-    let status = SecItemAdd(its.merging([kSecValueData: key]) { $1 } as CFDictionary, nil)
-    if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-  }
-  func take() -> Data? {
-    var found: CFTypeRef?; defer { SecItemDelete(its as CFDictionary) }
-    return SecItemCopyMatching(its.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess ? found as? Data : nil
-  }
-}
-
-final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
   /// The programs of the machine work in this app, so macOS must not slow it down while other windows cover it.
   private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
@@ -63,7 +19,7 @@ final class App: NSObject, NSApplicationDelegate {
     let bundle = Bundle.main.resourceURL!, folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use"))
     let desk = Desk(folders.last, of: folders, seal: Enclave(), pass: Passkey(), fonts: bundle.appendingPathComponent("fonts")) { name in
       let places = Places(disk: folders.folder(name)), computer = Computer(places, parts: bundle, cookie: folders.folder(""))
-      return Environment(name: name, places: places, computer: computer, keys: Keychain(name), carry: Inside.carry(disk: places.disk, parts: bundle, computer: computer), nap: Nap(places, build: Closed.build, safe: Closed(name)))
+      return Environment(name: name, places: places, computer: computer, keys: Keychain(name), carry: Inside.carry(places, parts: bundle, computer: computer), nap: Nap(places, build: Self.build, safe: Closed(name, build: Self.build)))
     }
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }

@@ -23,8 +23,9 @@ local plumbing: {Plumb.Rule} = {
   -- An address in a text or in code ends before a quote, and before a bracket that has no partner in it. An apostrophe in a word stays, as in /it's.
   { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|'\\w|\\((?:[^\\s\"'`<>()]|'\\w)*\\)|\\[(?:[^\\s\"'`<>\\[\\]]|'\\w)*\\]|\\{(?:[^\\s\"'`<>{}]|'\\w)*\\})*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|'\\w|\\((?:[^\\s\"'`<>()]|'\\w)*\\)|\\[(?:[^\\s\"'`<>\\[\\]]|'\\w)*\\]|\\{(?:[^\\s\"'`<>{}]|'\\w)*\\})", to = "web" },
   { match = "^(?:https?://|mailto:).+", to = "web" },
-  -- A pull request number, such as #7056.
-  { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
+  -- A pull request, such as cosmic-lua/use#266 or only #7056. In a folder of /mnt/github, a number is one of that repository.
+  { match = "(?:^|[(\\[<\"'`*,])([\\w.-]+/[\\w.-]+#[0-9]+)\\b", to = "run", data = "Pulls %1" },
+  { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "run", data = "Pulls %1" },
   { is = "file", to = "edit" },
   -- A file in code or in a link, such as `a.md` in `(a.md)`.
   { match = "[^\\s\"'`<>()\\[\\]{}=,;|]*[^\\s\"'`<>()\\[\\]{}=,;|.][^\\s\"'`<>()\\[\\]{}=,;|]*", is = "file", to = "edit" },
