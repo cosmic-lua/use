@@ -121,10 +121,15 @@ local class Kept is Tailnet.State
     return self.values["page." .. name] or ""
   end
 
-  function choose(self, choices: {string: string}): (true) | (nil, Failure)
+  --- Changes the choices, and leaves it to [`store`] to keep them.
+  function set(self, choices: {string: string})
     for name, value in pairs(choices) do
       self.values["page." .. name] = value
     end
+  end
+
+  function choose(self, choices: {string: string}): (true) | (nil, Failure)
+    self:set(choices)
     return self:store()
   end
 end
@@ -447,12 +452,15 @@ local class Page is Files.Control
       local fine, why = TailKey.parse_public("machine", key)
       if fine == nil then return nil, why end
     end
-    local stored, unstored = kept:choose({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end })
-    if stored == nil then return nil, unstored end
+    kept:set({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end,
+      keyless = if how.authkey == "" then "yes" else "" end })
+    -- No wait comes before the join starts: another command in between could leave, and this would join again.
     local begun, why = join(how.authkey)
     if begun == nil then return nil, why end
-    -- Another command can end this join.
     local mine = lent
+    local stored, unstored = kept:store()
+    if stored == nil then return nil, unstored end
+    -- Another command can end this join.
     while not mine.over and not joined and login == "" and trouble == "" do
       local slept, cancelled = Clock.sleep(Clock.ms(50))
       if slept == nil then return nil, cancelled end
@@ -524,7 +532,7 @@ end
 --- Joins the tailnet if an earlier page was on it, and leads the connections of the programs.
 local function begin()
   Poll.spawn(listen)
-  if kept:chosen("on") == "yes" then assert(join()) end
+  if kept:chosen("on") == "yes" then assert(join(if kept:chosen("keyless") == "yes" then "" else nil end)) end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", WAYS), { backlog = 1024 }))
   Poll.spawn(function()
     while true do
