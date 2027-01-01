@@ -510,7 +510,7 @@ local at = Env.get("HOME")! .. "/plan.md"
 Fs.write("/mnt/marks/new", Json.encode({ path = at, by = "+Me", shapes = { { kind = "box", on = { quote = "mine" } } } })! .. "\n")!
 local marks = Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!
 print("marks " .. tostring(#marks))
-Fs.write("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')! .. "/ctl", "delete\n")!
+Fs.remove_tree("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')!)!
 print("left " .. tostring(#Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!))
 Window.close(id)]])
   end, function(desk, model)
@@ -813,7 +813,7 @@ local function test_a_conversation_without_a_window()
   end, function(desk, _)
     desk:line("+OpenRouter", "who")
     desk:text("+OpenRouter", "It is [" .. desk:window("+OpenRouter").id .. "]")
-    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r x id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
+    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
     desk:line("home.md", "sh ask.sh")
     desk:text("+sh", "It is []")
     -- The same conversation after its window is gone.
