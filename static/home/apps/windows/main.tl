@@ -226,7 +226,7 @@ local function back(): boolean
         -- Older versions had the guide and the programs in the home folder.
         local moved, _ = Start.got(Own.CAME .. "/" .. named, part.order)
         if moved ~= nil then
-          data, part.tag = moved, part.tag:gsub("^%s*", function(): string return Own.CAME .. "/" end, 1)
+          data, part.tag = moved, Own.CAME .. "/" .. String.trim(part.tag) .. " "
         end
       end
       -- The pages of the documentation are not written yet.

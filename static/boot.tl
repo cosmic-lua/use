@@ -209,9 +209,9 @@ copies()
 for _, name in ipairs({ "home.md", "practice" }) do
   if Fs.lstat(HOME .. "/" .. name) == nil then
     -- If this is interrupted, the next start makes the copy.
-    assert(Fs.remove_tree(HOME .. "/.new"))
-    assert(Fs.copy_tree(CAME .. "/" .. name, HOME .. "/.new"))
-    assert(Fs.rename(HOME .. "/.new", HOME .. "/" .. name))
+    assert(Fs.remove_tree(HOME .. "/.use-first"))
+    assert(Fs.copy_tree(CAME .. "/" .. name, HOME .. "/.use-first"))
+    assert(Fs.rename(HOME .. "/.use-first", HOME .. "/" .. name))
   end
 end
 -- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.

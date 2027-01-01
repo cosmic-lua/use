@@ -1446,7 +1446,7 @@ going.choices = function(word: string, part?: Part): {Palette.Item}
     if name ~= "" then open_now[Model.place(name)] = true end
     all[#all + 1] = { text = if name ~= "" then Start.short(Model.place(name)) else String.trim(Model.left_of(one.tag)) end, note = tostring(Layout.index_of_part(columns, Layout.column_of(one))) .. Lines.letter(Layout.index_of_part(Layout.column_of(one).windows!, one)), does = one.id }
   end
-  for _, root in ipairs(if folder == HOME or String.starts_with(folder, HOME .. "/") then { HOME, Own.CAME } else { folder, HOME, Own.CAME } end) do
+  for _, root in ipairs(if folder == HOME or String.starts_with(folder, HOME .. "/") or String.starts_with(folder .. "/", Own.CAME .. "/") then { HOME, Own.CAME } else { folder, HOME, Own.CAME } end) do
     for _, name in ipairs(Palette.files(root)) do
       local path = root .. "/" .. name
       if open_now[path] ~= true then all[#all + 1] = { text = Start.short(path), does = path } end
