@@ -1,0 +1,30 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "pin",
+
+  # Moves bin/cosmic.pin to the newest prerelease of cosmic, if the tests pass with it (cmd/pin/main.tl). GitHub can start a scheduled run late.
+  "on": {
+    schedule: [{cron: "11,41 * * * *"}],
+    workflow_dispatch: {},
+  },
+
+  permissions: {contents: "write", actions: "write"},
+
+  # A run waits for the tests of a prerelease, and no other one starts meanwhile.
+  concurrency: {group: "pin", "cancel-in-progress": false},
+
+  jobs: {
+    move: {
+      if: "github.ref == 'refs/heads/main'",
+      "runs-on": "ubuntu-24.04",
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          # The newest main, also if this run waited for another one that moved the pin.
+          with: {ref: "main", "persist-credentials": false},
+        },
+        {name: "move the pin", env: {GH_TOKEN: "${{ github.token }}"}, run: "bin/cosmic cmd/pin/main.tl"},
+      ],
+    },
+  },
+}

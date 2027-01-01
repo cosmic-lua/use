@@ -138,11 +138,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local at = Lines.byte(window.body, Start.numbers(rest)[1] or 0) + 1
     local line = if Model.prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      Edits.plumb(window, String.trim(text), dot.past - 1, nil, line)
+      Edits.plumb(window, String.trim(text), dot.past - 1, line)
       return true
     end
-    local name = Units.name(window.body, at)
-    if name ~= "" then Edits.plumb(window, name, at, Units.dotted(window.body, at), line) end
+    if Units.name(window.body, at) ~= "" then
+      local all = Units.between(window.body, at)
+      Edits.plumb(window, window.body:sub(all.from, all.past - 1), at, line, at - all.from)
+    end
     return true
   end,
   -- `next` and `previous` select another occurrence of the selection.
@@ -302,10 +304,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return Start.open(window, rest)
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
-    -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
-      Model.by_person = true
-    end
     Edits.plumb(from, rest)
     return true
   end,

@@ -60,12 +60,13 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
+- `Pulls`: list the open pull requests at GitHub. `Pulls cosmic-lua/use` lists those of one repository, and `Pulls cosmic-lua/use#266` opens one, to read, answer and merge it.
 - `Keys`: list, add and delete the keys of your services. `Keys api.example.com` asks for the key of that host.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
 - `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
 - `Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
-- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The app `plumber` decides what opens ([Your page](11-your-page.md)).
+- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The rules in /mnt/plumb/rules decide what opens ([Your page](11-your-page.md)).
 - `todo '[x] Read' '[ ] Write'`: show a list of steps.
 - `Counter`, `Demo`: examples. `Demo` uses the app `Script` in place of an agent.
 
