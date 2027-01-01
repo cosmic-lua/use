@@ -20,7 +20,7 @@ public final class Inside: Carrier {
       // A program sends the name of a token, and the machine puts the token in its place.
       let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-      return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
+      return try Inside(["machine", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
         variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], computer: computer)
     }, keys: {
       try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
