@@ -1,10 +1,10 @@
 # A conversation with an agent in this window, out of files alone: /mnt/acme has what the person types, and /mnt/agent has the agent. For the trial.
 #
-#     sh chat.sh                  begins one with Claude Code of the computer
-#     sh chat.sh claude/haiku     does the same with a model
-#     sh chat.sh echo             does the same with a service that only says your words again
-#     sh chat.sh claude 'tools none'   sets more than the model
-#     sh chat.sh ID               goes on with one of /mnt/agent/index
+#     sh /use/chat.sh                  begins one with Claude Code of the computer
+#     sh /use/chat.sh claude/haiku     does the same with a model
+#     sh /use/chat.sh echo             does the same with a service that only says your words again
+#     sh /use/chat.sh claude 'tools none'   sets more than the model
+#     sh /use/chat.sh ID               goes on with one of /mnt/agent/index
 #
 # Enter breaks the line, and Send in the tag sends the text.
 cd /mnt/acme/$winid
