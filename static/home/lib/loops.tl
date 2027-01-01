@@ -133,17 +133,16 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
 local systems: mut {string: string} = {}
 
 --- Returns the first text for each agent, by an API or elsewhere. Claude Code gets it as the instructions of an MCP server, of which it reads 4,096 characters:
---- these are what cosmic says of the tools, this text and [`place`].
+--- these are what cosmic says of the tools, [`place`] and this text.
 local function told(id: string): string
   local text = systems[id] or Own.text("agent.md")
   systems[id] = text
   return text
 end
 
---- Returns what follows: which agent this is.
+--- Returns which conversation this is. It has no window, because another one can show the conversation later, and the cache of the model would then miss.
 local function place(id: string, dir: string): string
-  return "Your conversation is /mnt/agent/" .. id .. (if Win.own ~= "" then ", and your window is /mnt/acme/" .. Win.own else "" end) ..
-    ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
+  return "Your conversation is /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
 end
 
 --- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
@@ -169,7 +168,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     tools = tools,
     -- Also those of its folder.
     modules = { modules[1]!, modules[2]!, modules[3]!, "." },
-    instructions = function(): string return told(id) .. "\n" .. place(id, cwd) end,
+    instructions = function(): string return place(id, cwd) .. "\n\n" .. told(id) end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
