@@ -543,7 +543,7 @@ function Files.acme_page(): Acme.Page
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
       local first = State.first(one.records or {})
-      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, raw = one.input == true, keeps = one.cons ~= nil and one.cons!.keeps }
+      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true, keeps = one.cons ~= nil and one.cons!.keeps }
     end,
     dot = function(id: string): (Edit.Range) | (nil, Failure)
       -- This asks the host, which knows the selection of this moment.
@@ -659,7 +659,7 @@ function Files.acme_page(): Acme.Page
         if window == nil or cons == nil or cons ~= first then
           return nil, Failure.new("the window " .. id .. " is closed, or its program has ended")
         end
-        if cons.raw then
+        if cons.field then
           local text, ends = cons:next(count)
           if text ~= nil then return text, ends end
           local ok, why = cons.news:wait()
@@ -710,11 +710,11 @@ function Files.acme_page(): Acme.Page
         return true
       end)
     end,
-    raw = function(id: string, raw: boolean): (true) | (nil, Failure)
+    field = function(id: string, field: boolean): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
-        if (window.input == true) == raw then return true end
-        if raw then
-          local _ = Model.console_raw(window)
+        if (window.input == true) == field then return true end
+        if field then
+          local _ = Model.console_field(window)
           window.input = true
         else
           -- A read that waits for a text ends.
@@ -738,7 +738,7 @@ function Files.acme_page(): Acme.Page
           return nil, Failure.new("this window has no output point: no program reads its cons")
         end
         if window.input == true then
-          return nil, Failure.new("a window has no output point after rawon: its program shows the texts itself")
+          return nil, Failure.new("a window has no output point after fieldon: its program shows the texts itself")
         end
         local cons = Model.console_of(window)
         window.console = bytes

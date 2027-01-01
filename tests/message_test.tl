@@ -8,7 +8,7 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 --- A program that repeats each message.
 local ECHO <const> = [[
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
 print("ready\n")
 for text in Win.texts() do print("- heard " .. text:sub(1, -2):gsub("\n", "/")) end
