@@ -90,7 +90,7 @@ local shell: {string} = {}
 --- Returns the names of the commands of the shell.
 function Complete.shell(): ({string}) | (nil, Failure)
   if #shell > 0 then return shell end
-  local result, why = Child.run({ assert(Proc.executable()), "sh", "-c", "help" }, { stdout = "capture", stderr = "capture", timeout_ns = Clock.seconds(20) })
+  local result, why = Child.run({ assert(Proc.executable()), "sh", "-c", "help" }, { stdout = "capture", stderr = "capture", process_group = false, timeout_ns = Clock.seconds(20) })
   if result == nil then return nil, why end
   local out: mut {string} = { "cosmic" }
   -- `help` lists the names in indented lines.

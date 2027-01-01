@@ -165,6 +165,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     close(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
   }
 
+  /// Tells the program what the person copied or pasted now, for the history of the clipboard.
+  func kept(_ how: String) { if let its = Snarf.kept(how) { write("page/copied", its) } }
   /// Writes `data` to `path`, as a program does.
   /// `lines` is the number of lines that the person has ended in a text for a program, and `at` the cursor in a text with closed sections.
   func write(_ path: String, _ data: String, lines: Int = 0, at: Int? = nil) {
@@ -213,7 +215,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .switch: opens(it.name ?? "")
     case .map: show_map()
     // The app does not say that it can do these (`able`).
-    case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break
+    case .lock, .drawing: break
 
     case .layout:
       let rows = it.columns ?? []; if mine == it.id || !rows.contains(where: { $0.id == mine }) { mine = nil }
@@ -254,6 +256,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    case .snarf: write("page/snarf", Snarf.answer(it))
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)

@@ -62,7 +62,7 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
   -- The next line in this window is a command again, and no text for this program.
-  assert(Win.write(own .. "/consctl", "rawoff"))
+  assert(Win.write(own .. "/consctl", "fieldoff"))
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
@@ -228,7 +228,7 @@ Poll.run(function()
   end
   local events = Win.events()
   -- First, so that what comes now is a text for the agent.
-  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/consctl", "fieldon"))
   Talks.wait()
   -- A window that ended is used again, and then it can have shown another conversation, for other words.
   local words <const> = table.concat(arg, " ")
@@ -565,9 +565,9 @@ Poll.run(function()
   local function comments(where: string): boolean
     local settings = if id ~= "" then Talks.settings(id) else nil end
     local dir = if settings ~= nil then settings["dir"] or Own.HOME else folder end
-    local found, unread = Comments.find(where, dir, own)
+    local found, _ = Comments.find(where, dir, false, own)
     if found == nil then return false end
-    local text = Comments.listed(found, unread)
+    local text = Comments.listed(found)
     if text == "" then
       note = "There are no open comments " .. (if where ~= "" then "in " .. where else "on the open windows" end) .. "."
     else

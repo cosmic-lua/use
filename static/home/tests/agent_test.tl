@@ -14,7 +14,7 @@ local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
@@ -437,8 +437,9 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     assert(plan ~= "" and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
     assert(desk:commented("home.md", "nice words") == "text windows")
-    assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
-    assert(desk:file("practice/plan.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>Which day%?') ~= nil)
+    desk:line("home.md", "Comments list --all .; echo end")
+    local all = desk:text("+Comments", "Which day?").body
+    assert(all:find("%+OpenRouter, 20[^\n]*: I say only that now%.") ~= nil and all:find("%+OpenRouter, 20[^\n]*: Which day%?") ~= nil, all)
     -- A sentence that begins with the word is a message.
     local asked = #model.told
     desk:line("+OpenRouter", "Comments are fine")
@@ -493,6 +494,12 @@ print("quiet " .. Window.wait(quiet))
 Window.write("practice/plan.md", "another\n")
 print(Window.text("~/plan.md"), pcall(Window.move, "~/plan.md", "two words"))
 Window.move("~/plan.md", "4")
+local at = Env.get("HOME")! .. "/plan.md"
+Fs.write("/mnt/marks/new", Json.encode({ path = at, by = "+Me", shapes = { { kind = "box", on = { quote = "mine" } } } })! .. "\n")!
+local marks = Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!
+print("marks " .. tostring(#marks))
+Fs.write("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')! .. "/ctl", "delete\n")!
+print("left " .. tostring(#Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!))
 Window.close(id)]])
   end, function(desk, model)
     desk:line("home.md", "echo open plan.md > /mnt/acme/$winid/ctl")
@@ -502,7 +509,7 @@ Window.close(id)]])
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Seen: ")
     local told = model.told[#model.told]!
-    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "a new app\n\ta new app\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
+    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "marks 1\n", "left 0\n", "a new app\n\ta new app\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
       assert(told:find(want, 1, true) ~= nil, want .. " is not in:\n" .. told)
     end
     assert(desk:file("plan.md") == "the cat and the dog\nmine\n", desk:file("plan.md"))

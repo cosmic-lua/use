@@ -510,7 +510,7 @@ function Layout.told(part: Part)
     Model.drawn(part)
     going.remarked(part, true)
     local sheet = going.sheet(part)
-    if #sheet.marks > 0 or sheet.tool ~= nil then going.drawn(part, false) end
+    if #sheet.marks > 0 or sheet.tool ~= nil then going.drawn(part) end
   end
 end
 

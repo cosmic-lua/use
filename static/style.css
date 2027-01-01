@@ -59,12 +59,10 @@ body { user-select: none; -webkit-user-select: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* Asks for a press before a program uses the clipboard (snarf.js). */
+.snarf { margin: 0; border: 0; background: none; color: var(--link); cursor: pointer; }
 /* The tag has the words of a comment. */
 .asking > .line::after { content: 'comment'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
-/* The sound wave of a window that listens (talk.js). Its dots are in the free space above the words of the tag. */
-.window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 8px; color: color-mix(in srgb, var(--link) 45%, var(--tag)); pointer-events: none; }
-/* During speech, the status is one short word and its buttons, which stay in view. */
-.listens > .line > .status { max-width: none; }
 /* What a program says about its work. The handle shows the state itself. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
 /* The number of a column, the letter of a window out of view and the handle of a window show the state of the programs and keep their place and size: filled if a program waits for the
@@ -103,8 +101,6 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(held) { background: var(--pick); }
 :is(th, td).picked { background: var(--pick); } code.picked { background: color-mix(in srgb, var(--text) 13%, var(--pick)); } :is(th, td).picked code.picked { background: color-mix(in srgb, var(--text) 13%, transparent); } .picked::highlight(held), .picked ::highlight(held) { background: transparent; }
 ::highlight(marked) { background: var(--marked); }
-/* The words that speech recognition writes now. They can still change. */
-::highlight(spoken) { background: color-mix(in srgb, var(--link) 16%, transparent); }
 /* All matches of the words after `Look`. The current one is the selection. */
 ::highlight(found) { background: var(--marked); }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */

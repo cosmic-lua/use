@@ -25,7 +25,7 @@
 --- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them
 --- - `layout.tl`: the columns, the sizes and places of the windows, and the view
 --- - `start.tl`: opens, stores and closes windows, and runs programs in them
---- - `edits.tl`: presses, searches, typed and spoken text, and the edit commands
+--- - `edits.tl`: presses, searches, typed text, and the edit commands
 --- - `commands.tl`: the lines of `ctl`, and the commands and lists of the tags
 --- - `files.tl`: what the host and other programs read and write
 ---
@@ -37,12 +37,11 @@ local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
+local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
-local Drawing = require("lib.drawing")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
-local Heard = require("lib.heard")
 local Json = require("cosmic.json")
 local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
@@ -51,11 +50,13 @@ local Line = require("lib.line")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
+local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Served = require("lib.served")
 local Start = require("apps.windows.start")
@@ -73,7 +74,29 @@ local columns <const> = Model.columns
 local places <const> = Layout.places
 local trail <const> = Layout.trail
 
-local function keep()
+--- The turn of a store. While one waits for the disk, other tasks run, and one of them can ask for the next store.
+local turn <const> = Poll.lock("the page is being stored")
+
+--- A window as it was at the start of a store: its record without the name of the file of its text, and that text.
+local record Snapshot
+  id: string
+  record: mut {string: Json.Value}
+  body?: string
+end
+
+--- Returns the lines of a history as they are now. A later line changes the table of `past` itself.
+local function lines_of(past: Past.Lines?): Json.Value
+  local out: mut {Json.Value} = {}
+  if past ~= nil then
+    for _, line in ipairs(past.lines) do
+      out[#out + 1] = line
+    end
+  end
+  return Json.array(out)
+end
+
+--- Stores the state. All of it is from one moment, because the windows can change while this waits for the disk.
+local function store()
   local function places_out(): Json.Value
     local out: mut {string: Json.Value} = {}
     for name, where in pairs(places) do
@@ -90,36 +113,39 @@ local function keep()
   end
   local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
-  local files: mut {string: boolean} = { ["page.json"] = true }
-  local ok, why: true?, Failure? = true, nil
+  local snapshots: mut {Snapshot} = {}
   for id, part in pairs(parts) do
-    if ok == nil then break end
     -- A program ends with the machine, so store its window only if it contains text.
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local file: string? = nil
-    if body ~= nil then
-      file, why = Kept.follow(id, body)
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+      column = part.windows ~= nil,
+      -- Only a record that counts in the text changes with each change of it.
+      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
+    all[#all + 1] = id
+    snapshots[#snapshots + 1] = { id = id, record = record, body = body }
+  end
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local files: mut {string: boolean} = { ["page.json"] = true }
+  local ok, why: true?, Failure? = true, nil
+  for _, one in ipairs(snapshots) do
+    if one.body ~= nil then
+      local file: string? = nil
+      file, why = Kept.follow(one.id, one.body!)
       if file == nil then
         ok = nil
         break
       end
+      one.record["text"], files[file] = file, true
     end
-    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
-      column = part.windows ~= nil, text = file or Json.null,
-      -- Only a record that counts in the text changes with each change of it.
-      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
-    all[#all + 1] = id
-    files[id .. ".json"] = true
-    if file ~= nil then files[file] = true end
-    ok, why = Kept.record(id, assert(Json.encode(record)))
+    files[one.id .. ".json"] = true
+    ok, why = Kept.record(one.id, assert(Json.encode(one.record)))
+    if ok == nil then break end
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
-  if ok ~= nil then
-    ok, why = Kept.write("page.json", assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
-  end
+  if ok ~= nil then ok, why = Kept.write("page.json", page) end
   if ok ~= nil then
     Kept.only(files)
     going.full = false
@@ -130,6 +156,15 @@ local function keep()
     going.full = true
     Start.trouble(Layout.in_view(#columns), "The page is not stored, and its next start will show an older state: " .. tostring(why))
   end
+end
+
+--- Stores the state, after the store that is under way. The end of the program does not interrupt it.
+local function keep()
+  Poll.shielded(function()
+    assert(turn:acquire())
+    local _ <close> = Defer.new(function() turn:release() end)
+    store()
+  end)
 end
 going.keep = keep
 
@@ -187,13 +222,17 @@ local function back(): boolean
   going.past = lines_in(kept["past"])
   -- The commands in the tag of older stored pages.
   Model.page_tag = Model.page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
-  if kept["began"] == "with Map" then
-    Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy List Map ", "Back Newcol Tidy List Map Talk ")
-  elseif kept["began"] ~= "with Talk" and kept["began"] ~= "with Draw" then
-    Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map Talk ")
-  end
-  if kept["began"] ~= "with Draw" then
-    Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map Talk) ", "%1 Draw ")
+  local began = Json.string_of(kept["began"])
+  if began ~= "without Talk" then
+    if began ~= "with Map" and began ~= "with Talk" and began ~= "with Draw" then
+      Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
+    end
+    Model.page_tag = Model.page_tag:gsub("^[^|]*", function(left: string): string
+      return (left:gsub("%f[%S]Talk%s+", ""))
+    end)
+    if began ~= "with Draw" then
+      Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map) ", "%1 Draw ")
+    end
   end
   local gone: mut {string} = {}
   for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
@@ -282,14 +321,15 @@ end
 going.sheet = function(window: Part): Sheet.Sheet
   local name, sheet = going.held(window), window.sheet or Sheet.new(window.id)
   window.sheet = sheet
-  sheet:look(name, if name == "" then "" else Model.place(name) end, window.body)
+  -- A text that is in no file is in /mnt/acme.
+  sheet:look(name, if name == "" or Model.prints(window) then Sheet.own(window.id) else Pins.path(Model.place(name)) end, window.body)
   return sheet
 end
-going.drawn = function(window: Part, done: boolean)
+going.drawn = function(window: Part)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
   local times: mut {string} = {}
-  local comments = sheet:talks(function(its: Drawing.Said): string
+  local comments = sheet:talks(function(its: Pins.Said): string
     times[#times + 1] = its.at
     return Shown.said(its.by or "you", its.at, its.text)
   end)
@@ -297,11 +337,19 @@ going.drawn = function(window: Part, done: boolean)
   going.remarked(window)
   Model.tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
   Model.offer(window)
-  if done then Start.happened(window, { kind = "drawing" }) end
 end
-Sheet.on(function(id: string, done: boolean)
+Sheet.on(function(id: string)
   local window = parts[id]
-  if window ~= nil then going.drawn(window, done) end
+  if window ~= nil then going.drawn(window) end
+end, function(path: string)
+  -- A window without a file can go while the service is away, or at a new start.
+  local ended = path:match("^" .. Acme.AT .. "/(%w+)/body$")
+  if ended ~= nil and parts[ended] == nil then Sheet.ended(ended) end
+  for _, window in pairs(parts) do
+    if window.sheet ~= nil and (window.sheet!.path == path or Sheet.own(window.id) == path) then
+      local _ = going.sheet(window)
+    end
+  end
 end)
 
 Poll.run(function()
@@ -325,6 +373,10 @@ Poll.run(function()
   local theme_faults = going.dress(themed)
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
+  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+    Start.trouble(Layout.active_column(), text)
+  end)
+  going.snarf = snarfed
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -346,6 +398,9 @@ Poll.run(function()
   if filed == nil then
     Start.trouble(Layout.in_view(#columns), Acme.AT .. ": " .. tostring(unfiled))
   end
+  if snarfed == nil then
+    Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
+  end
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
@@ -366,6 +421,7 @@ Poll.run(function()
       end)
     end)
   end
+  serving[#serving + 1] = Poll.spawn(function() Sheet.ALL:follow() end)
   Poll.spawn(function()
     -- Write the documentation when the start of the page is over, or at once if one of them shows it.
     local readers: mut {Part} = {}
@@ -394,7 +450,7 @@ Poll.run(function()
         -- but a change does not wait for longer than 2 seconds.
         rest = math.min(math.max(Clock.ms(500), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
-        if going.full then assert(Clock.sleep(Clock.seconds(5))) end
+        if going.full and Clock.sleep(Clock.seconds(5)) == nil then break end
       end
     end
   end)
@@ -402,7 +458,7 @@ Poll.run(function()
   -- Whether one of its files can have changed since it read them.
   local unread = true
   local following = Poll.spawn(function()
-    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }
+    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }
     -- The person can have an own version of a word.
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
@@ -412,9 +468,6 @@ Poll.run(function()
       going.stir()
     end)
   end)
-  -- The files with the marks of the windows, what follows them, and whether one of them can have changed since it was read.
-  local sheeted, unsheeted = "", true
-  local sheeting: Poll.Task? = nil
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -443,40 +496,11 @@ Poll.run(function()
       stirred = false
       reads, unread = unread, false
       Edits.addressed()
-      local paths: mut {string} = {}
-      -- The file with the marks of each window, or "", by the id of the window.
-      local at: mut {string: string} = {}
+      -- The text or the name can have changed without the marks, as after a change in a form.
       for _, one in ipairs(Commands.ordered()) do
-        local name = if one.windows == nil and one.waits == nil then going.held(one) else "" end
-        local path = if name == "" then "" else Model.place(name) .. ".marks.svg" end
-        at[one.id] = path
-        if path ~= "" then paths[#paths + 1] = path end
-      end
-      table.sort(paths)
-      local sheets = table.concat(paths, "\0")
-      if sheets ~= sheeted then
-        sheeted, unsheeted = sheets, true
-        if sheeting ~= nil then sheeting!:cancel() end
-        sheeting = if #paths == 0 then nil else Poll.spawn(function()
-          Own.follow(paths, function()
-            unsheeted = true
-            going.stir()
-          end)
-        end) end
-      end
-      local looks = unsheeted
-      unsheeted = false
-      for _, one in ipairs(Commands.ordered()) do
-        if one.windows ~= nil or one.waits ~= nil then continue end
-        local sheet = one.sheet
-        -- The text or the name can have changed without the sheet, as after a change in a form.
-        if sheet == nil or sheet.late or looks or sheet.of ~= one.body or sheet.path ~= at[one.id] then
-          sheet = going.sheet(one)
+        if one.windows == nil and one.waits == nil then
+          local _ = going.sheet(one)
         end
-        local fault = sheet!:tend()
-        if fault ~= nil then Start.trouble(one, tostring(fault)) end
-        -- Marks that moved are stored after a rest, so look again.
-        if sheet!.moved ~= nil and sheet!.unread == nil then stirred = true end
       end
       local mine = if reads then table.concat(Own.own(), " ") else owned end
       if mine ~= owned then
@@ -497,16 +521,6 @@ Poll.run(function()
         told_faults(found.faults)
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
-      local words = anew("words.tl")
-      if words ~= nil then
-        local faults = Heard.own({}, words)
-        told_faults(faults)
-        if #faults == 0 then
-          going.words = words
-        elseif going.words == "" then
-          going.words = Own.original("words.tl")
-        end
-      end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
         going.view:settle()
@@ -577,6 +591,7 @@ Poll.run(function()
   end
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
+  if going.snarf ~= nil then going.snarf!.close() end
   pipes:cancel()
   for _, task in ipairs(serving) do
     task:cancel()
@@ -586,7 +601,6 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
-  if sheeting ~= nil then sheeting!:cancel() end
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

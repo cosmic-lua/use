@@ -3,7 +3,6 @@
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
 import ImageIO
-import AVFoundation
 import Desk
 import Host
 import Inside
@@ -28,6 +27,30 @@ strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window mo
 strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
+
+// The clipboard as files, in a clipboard that no other program uses.
+let board = NSPasteboard.withUniqueName()
+func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
+  let asks = json(["kind": "snarf", "n": 7, "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
+  return try! JSONSerialization.jsonObject(with: Data(Snarf.answer(it, board).utf8)) as! [String: Any]
+}
+func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
+func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+_ = snarf("copy", ["forms": ["text/plain": coded("übër"), "text/html": coded("<b>übër</b>")]])
+expect("a copy has both forms for other programs", board.string(forType: .string) == "übër" && board.string(forType: .html) == "<meta charset='utf-8'><b>übër</b>", board.types ?? [])
+expect("a read gives a form as it was written", form("text/html") == Data("<b>übër</b>".utf8), snarf("read"))
+expect("the types are those of the web", Set(snarf("types")["types"] as? [String] ?? []) == ["text/plain", "text/html"], snarf("types"))
+let dot = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+board.clearContents(); board.setData(dot.tiffRepresentation, forType: .tiff)
+expect("a TIFF is a PNG too", form("image/png").flatMap { NSBitmapImageRep(data: $0) }?.pixelsWide == 3, snarf("types"))
+board.clearContents(); board.setData(NSAttributedString(string: "rich").rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
+expect("a rich text is HTML too", form("text/html").map { String(decoding: $0, as: UTF8.self) }?.contains("rich") == true, snarf("types"))
+board.clearContents(); expect("an empty clipboard adds nothing to the history", Snarf.kept("paste", board) == nil)
+board.setString("wren", forType: .string)
+expect("the history keeps what is pasted", Snarf.kept("paste", board) == #"{"forms":{"text/plain":"d3Jlbg=="},"how":"paste"}"#, Snarf.kept("paste", board) ?? "")
+board.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+expect("the history leaves out a password", Snarf.kept("paste", board) == nil)
+board.releaseGlobally()
 
 // The marks.
 let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"picture":true,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
@@ -434,7 +457,7 @@ local Clock = require("cosmic.clock")
 local Win = require("lib.win")
 local State = require("lib.state")
 local function add(text: string) assert(Win.write(Win.own .. "/cons", text)) end
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
 State.working()
@@ -535,7 +558,7 @@ page.end("+win", "\u{4f60}"); until("and comes after it", typed_()) { typed_().h
 page.end("+win", ""); page.pastes("; echo two\r\necho three\r\n", in: "+win"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 // The field for messages to a program, such as an agent.
-page.ask("home.md", "cd /mnt/acme/$winid; echo rawon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
+page.ask("home.md", "cd /mnt/acme/$winid; echo fieldon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
 page.say("one", in: "+cd"); page.enter(); page.say("two", in: "+cd"); settle(); expect("Enter breaks the line in it", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
 page.keys("cmd+enter"); until("Cmd+Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none")
 page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag("+cd") == nil }; settle()
@@ -615,104 +638,15 @@ page.motion = false; page.types("Delcol"); page.enter(); until("where a line can
 page.press("Show 2 Columns", in: nil)
 settle(); page.points(nil)
 
-// Speech. The sound comes from a file, which `say` writes.
-final class Spoken: Sound {
-  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?, lost: @MainActor () -> Void = {}
-  nonisolated init() {}
-  private let file = out.appendingPathComponent("said.aiff")
-  func ready() async throws {
-    if let fault { throw Fault(fault) }
-    if waits { await withCheckedContinuation { waiting = $0 }; return }
-    let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
-    try say.run(); say.waitUntilExit()
-  }
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
-    started += 1; stopped = false; self.lost = lost
-    let sound = try AVAudioFile(forReading: file)
-    while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }
-  }
-  func stop() { stopped = true }
-}
-/// Stands for the speech recognition of macOS, which a virtual Mac does not have. It hears the words of `spoken`, one more with each piece of sound.
-/// With `waits` it starts when `waiting` goes on, and with `fault` it fails after the first words.
-final class Hears: Ears {
-  nonisolated(unsafe) var waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?
-  nonisolated init() {}
-  func ready() async throws -> String? { nil }
-  func hear() async throws -> Hearing {
-    if waits { await withCheckedContinuation { waiting = $0 } }
-    let fault = fault, all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
-    nonisolated(unsafe) var count = 0
-    return Hearing(take: { _ in count += 1; if let fault, count == 4 { out.finish(throwing: Fault(fault)) }; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
-  }
-}
-let spoken = Spoken(), hears = Hears()
-/// Lets macOS hear the words, if it can.
-func own() { if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { page.hear(spoken, hears) } }
-if #available(macOS 26, *), Recognizer.isAvailable {} else { print("     this Mac has no speech recognition: a stand-in hears the words") }
-own()
-spoken.words = "The quick brown fox jumps over the lazy dog."
-open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
-let quietTag = page.tagHeight("said.md")
-page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
-if page.status("said.md").contains("Load the model") {
-  settle(); expect("the offer stays", page.status("said.md").contains("Load the model"), page.status("said.md"))
-  page.press("Load_speech", in: "said.md"); until("the model loads", page.status("said.md"), within: 240) { page.status("said.md").contains("ready") }; page.press("Talk", in: "said.md")
-}
-until("a wave shows the sound", page.status("said.md")) { page.waves("said.md") > 0 }; expect("the tag keeps its height", page.tagHeight("said.md") == quietTag, "\(page.tagHeight("said.md") ?? 0)"); until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
-until("the words that can change are marked", page.spoken("said.md") ?? "") { page.spoken("said.md")?.lowercased().hasPrefix("the quick") == true }; picture("speech")
-page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
-settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")
-expect("the microphone is off, and nothing is marked", spoken.stopped && page.spoken("said.md") == nil && page.waves("said.md") == 0)
-page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md") ?? "") { page.text("said.md") == "Hear: " }
-let speak = { page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("words arrive again", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true } }
-speak(); page.insert("!", in: "said.md"); expect("typing ends the speech", !page.listens && spoken.stopped); settle()
-expect("and the words and the letter stay", page.text("said.md")?.lowercased().contains("quick brown") == true && page.text("said.md")?.contains("!") == true, page.text("said.md") ?? "")
-page.press("Undo", in: "said.md"); settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
-speak(); page.keys("escape"); expect("Escape stops the microphone", spoken.stopped); until("and the words stay", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
-settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
-speak(); MainActor.assumeIsolated { spoken.lost() }; until("a microphone that goes away ends the speech") { !page.listens && spoken.stopped }; settle()
-expect("and the words so far stay", page.text("said.md")?.lowercased().contains("quick brown") == true, page.text("said.md") ?? ""); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
-spoken.fault = "allow the microphone"; let began_ = spoken.started; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a fault before the sound shows its reason", page.status("said.md")) { page.status("said.md").contains("allow the microphone") }
-settle(1); expect("and the reason stays", page.status("said.md").contains("allow the microphone") && !page.listens && spoken.started == began_, page.status("said.md"))
-spoken.fault = nil; speak(); page.press("Talk", in: "said.md"); until("a later Talk works", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
-settle(); expect("and no reason is left", !page.status("said.md").contains("allow"), page.status("said.md")); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
-spoken.words = "A purple elephant."
-let before_ = spoken.started; page.press("Talk", in: "home.md"); until("the microphone starts") { spoken.started > before_ }; expect("no words are there yet", page.tag("home.md")?.lowercased().contains("purple") == false)
-page.enter(in: "home.md"); expect("Enter during speech stops the microphone", spoken.stopped)
-
-spoken.words = "The quick brown fox jumps over the lazy dog."
-until("and runs the words, once the last ones are there", "\(page.names)") { !page.listens && page.tag("+a") != nil }; settle()
-spoken.waits = true; let sounds = spoken.started; page.press("Talk", in: "said.md"); until("a person waits for the sound") { spoken.waiting != nil }
-page.enter(in: "said.md"); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; until("Enter before the sound starts ends the speech") { !page.listens }; settle(0.5); expect("and the sound never starts", spoken.started == sounds)
-page.hear(spoken, hears); hears.waits = true; page.press("Talk", in: "said.md"); until("a person waits for the recognition") { hears.waiting != nil }
-page.press("Talk", in: "said.md"); hears.waiting?.resume(); hears.waiting = nil; hears.waits = false; until("a stop then ends the speech") { !page.listens }; settle(0.5); expect("and the microphone never starts", spoken.started == sounds)
-page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); hears.fault = "it broke"; page.press("Talk", in: "said.md"); until("a recognition that fails says why", page.status("said.md")) { !page.listens && page.status("said.md").contains("it broke") }
-settle(); expect("and the words so far stay", page.text("said.md")?.contains("The quick") == true && spoken.stopped, page.text("said.md") ?? ""); hears.fault = nil; own()
-page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
-spoken.words = "The quick brown fox jumps over the lazy dog."
-// The words go to the last cursor in the window, however the person starts the speech, and also from another window.
-page.adds("Talk", in: "said.md"); settle()
-for (way, starts) in [("a click on Talk in its tag", { page.clicks("Talk", in: "said.md") }), ("a click on Talk at the top", { page.clicks("Talk", in: nil) }), ("Option+Space", { page.keys("alt+space") }), ("a click on Talk from another window", { page.line("home.md", ""); page.clicks("Talk", in: "said.md") })] as [(String, () -> Void)] {
-  page.select(page.text("said.md")!, in: "said.md"); page.insert("Here: ><", in: "said.md"); settle(); page.put(cursor: 7, in: "said.md"); starts()
-  until("after \(way) the words go to the cursor", [page.text("said.md") ?? "", page.tag("said.md") ?? ""]) { page.text("said.md")?.lowercased().contains(/^here: >\s?the quick brown.*<$/) == true }
-  page.keys("escape"); until("and they end") { !page.listens }; settle()
-}
+// The cursor after a click on a command, and a paste.
+open("said.md"); page.insert("Hear: ", in: "said.md"); settle()
 page.adds("Less", in: "said.md"); settle(); page.put(cursor: 2, in: "said.md"); let rest_ = page.rest("said.md"); page.clicks("Less", in: "said.md"); settle(); expect("a click on a command leaves the cursor in the text", page.types(in: "said.md") && page.rest("said.md") == rest_, page.rest("said.md") ?? "")
 page.line("home.md", ""); page.clicks("Less", in: "said.md"); settle(); expect("and brings it there from another window", page.types(in: "said.md") && page.rest("said.md") == rest_, page.rest("said.md") ?? "")
-page.line("said.md", ""); page.clicks("Talk", in: "said.md"); until("after the cursor was in the tag, the words go there", page.tag("said.md") ?? "") { page.tag("said.md")?.lowercased().contains("| the quick") == true }
-page.keys("escape"); until("and they end there") { !page.listens }; settle(); page.empties("said.md"); page.put(cursor: 6, in: "said.md")
-spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); until("the tag of a rendered text offers Talk", page.tag("home.md") ?? "") { page.offers("Talk", in: "home.md") == true }; page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
-page.enter(); until("and Enter runs them there, though the cursor was in another window", page.names) { page.text("+echo")?.lowercased().hasPrefix("purple") == true }; settle()
-spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
-page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
-page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; settle()
-page.press("View", in: "+Plan"); until("the text is rendered again", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.pastes("Pasted *words*", in: "+Plan"); until("a paste in a rendered text of the person goes to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.hasSuffix("\n\nPasted *words*") == true }; settle()
 page.pastes("a pasted\nremark\n", in: "home.md"); until("a paste in another rendered text goes to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix("| a pasted remark") == true }; page.line("home.md", ""); page.escape(); settle()
-let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
-map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
+let all = page.names
+map(); page.press("Lock", in: nil); until("Lock ends the machine and the map", page.maps) { page.names.isEmpty && !page.maps }
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
 
 // Pictures. Each frame has a color of its own.
