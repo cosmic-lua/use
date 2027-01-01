@@ -7,7 +7,7 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 
 local PAGE <const>, WHOLE <const> = "await (await import('/screen.js')).picture()", "{x: 0, y: 0, width: innerWidth, height: innerHeight}"
 
---- How many of 10,000 pixels may look different, because the browser draws a few letters in an image a part of a pixel away.
+--- How many of 1,000 squares may look different, because the browser draws a few letters in an image a part of a pixel away.
 local MOST <const> = 3
 
 --- How a picture differs from a screenshot of the browser.
@@ -15,7 +15,7 @@ local record Compared
   --- How many points the picture is wider and higher.
   wider: integer
   higher: integer
-  --- How many of 10,000 pixels look different.
+  --- How many of 1,000 squares look different.
   other: integer
 end
 
@@ -30,13 +30,18 @@ local function same(it: Page, picture: string, box: string, most?: integer)
       return {width, height, data: to.getImageData(0, 0, width, height).data};
     };
     const {x, y, width, height} = ]] .. box .. [[, mine = await pixels(]] .. picture .. [[, 0, 0), real = await pixels(shot, Math.round(x), Math.round(y), mine);
-    let other = 0;
-    for (let n = 0; n < mine.data.length; n += 4) if ([0, 1, 2].some(c => Math.abs(mine.data[n + c] - real.data[n + c]) > 60)) other++;
-    return {wider: mine.width - Math.round(width), higher: mine.height - Math.round(height), other: Math.ceil(40000 * other / mine.data.length)};
+    // The light of a square of 8 by 8 pixels. The browser can smooth letters in an image in another way, which changes their pixels and not their light.
+    const light = ({data, width}, x, y) => { let sum = 0; for (let n = 0; n < 64; n++) { const at = 4 * ((y + (n >> 3)) * width + x + n % 8); sum += data[at] + data[at + 1] + data[at + 2]; } return sum / 192; };
+    let other = 0, all = 0;
+    const both = new OffscreenCanvas(500, 300), on = both.getContext('2d'); for (const [n, it] of [mine, real].entries()) { const one = new OffscreenCanvas(it.width, it.height); one.getContext('2d').putImageData(new ImageData(it.data, it.width, it.height), 0, 0); on.drawImage(one, 0, n * 150); }
+    const seen = navigator.userAgent + ' ' + new Uint8Array(await (await both.convertToBlob()).arrayBuffer()).toBase64();
+    for (let y = 0; y + 8 <= mine.height; y += 8) for (let x = 0; x + 8 <= mine.width; x += 8) { all++; if (Math.abs(light(mine, x, y) - light(real, x, y)) > 12) other++; }
+    return {wider: mine.width - Math.round(width), higher: mine.height - Math.round(height), other: Math.ceil(1000 * other / all), seen};
   }]], Codec.base64(assert(it.page:screenshot())))
   local facts = assert(Json.object_of(got))
+  print("TRIAL " .. tostring(Json.string_of(facts["seen"])))
   local found: Compared = { wider = assert(Json.integer_of(facts["wider"])), higher = assert(Json.integer_of(facts["higher"])), other = assert(Json.integer_of(facts["other"])) }
-  assert(found.wider == 0 and found.higher == 0 and found.other <= (most or MOST), ("%d wider, %d higher, %d of 10,000 pixels differ"):format(found.wider, found.higher, found.other))
+  assert(found.wider == 0 and found.higher == 0 and found.other <= (most or MOST) - 99, ("%d wider, %d higher, %d of 1,000 squares differ"):format(found.wider, found.higher, found.other))
 end
 
 --- A picture shows what the browser shows (screen.js), and a program reads it as a file.
