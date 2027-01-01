@@ -87,7 +87,9 @@ end
 local function lines_of(past: Past.Lines?): Json.Value
   local out: mut {Json.Value} = {}
   if past ~= nil then
-    for _, line in ipairs(past.lines) do out[#out + 1] = line end
+    for _, line in ipairs(past.lines) do
+      out[#out + 1] = line
+    end
   end
   return Json.array(out)
 end
