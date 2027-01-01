@@ -80,6 +80,6 @@ You can also ask an agent, such as `What did I ask about the weather last week?`
 
 ## change how it works
 
-The file [agent.md](~/agent.md) has the first text that each new agent gets, also Claude Code. Add your own preferences there. Keep the file below 3,500 characters, because Claude Code does not read more. The pages for details, such as [agent-apps.md](agent-apps.md), are beside this one, and an agent reads them when it needs them.
+The file [agent.md](~/agent.md) has the first text that each new agent gets, also Claude Code. Add your own preferences there. Keep the file below 3,500 characters, because Claude Code reads only the start of a longer one. For longer preferences, write a file of their own and name it there. The pages for details, such as [agent-apps.md](agent-apps.md), are beside this one, and an agent reads them when it needs them.
 
 Next: [Several agents](08-several-agents.md)

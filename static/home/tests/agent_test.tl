@@ -794,7 +794,7 @@ local function test_the_first_text_of_an_agent_elsewhere()
         return assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "run", arguments = input } }))))
       end
       if #first > 4096 or first:find("You work with a person", 1, true) == nil then return turn:reply(tostring(#first) .. first) end
-      return turn:reply(first:match("Your conversation is .*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
+      return turn:reply(first:match("Your conversation is [^\n]*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
     end, tools = { "machine" } }, sockets .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
     Desk.within(function(desk)
@@ -803,8 +803,7 @@ local function test_the_first_text_of_an_agent_elsewhere()
       desk:line("practice/+Claude", "one")
       desk:text("practice/+Claude", "practice\\n")
       desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
-      desk:text("practice/+Claude", "Your conversation is /mnt/agent/" .. talk_of(desk, "practice/+Claude") .. ", and your window is /mnt/acme/" ..
-        desk:window("practice/+Claude").id .. ". Your folder is ")
+      desk:text("practice/+Claude", "Your conversation is /mnt/agent/" .. talk_of(desk, "practice/+Claude") .. ". Your folder is ")
     end, { env = { COSMIC_SOCKETS = sockets } })
   end)
 end
