@@ -453,7 +453,9 @@ local class Files
       return self.page.tag(id, rest .. (if window.name ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end))
     elseif word == "tag" then
       -- Words without a bar leave what is after the bar, where a person can write meanwhile.
-      if rest:find("|", 1, true) == nil then return self.page.tag(id, rest .. " " .. (window.tag:match("|.*$") or "| ")) end
+      if rest:find("|", 1, true) == nil then
+        return self.page.tag(id, rest .. " " .. (window.tag:match("|.*$") or "| "))
+      end
       return self.page.tag(id, rest .. (if String.ends_with(rest, "|") then " " else "" end))
     elseif word == "cleartag" then
       return self.page.tag(id, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ")
