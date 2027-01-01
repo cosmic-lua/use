@@ -47,7 +47,7 @@ cat image                                              # waits for texts that a 
 ## the fields
 
 - `data` is the text.
-- `click`, after a click, is the number of bytes of `data` before it. `data` is then all that stands between two spaces, such as `(see:a.md:5)`. A rule takes its part around the click, and the reader gets only that part.
+- `click`, after a click, is the number of bytes of `data` before it. `data` is then all that stands between two spaces, such as `[see](a.md:5)`. A rule takes its part around the click, and the reader gets only that part.
 - `wdir` is the folder to which a name in the text is relative.
 - `src` is the id of the window that it comes from. A file opens beside it.
 - `dst` is the port. If you write it, no rule is asked.

@@ -162,6 +162,9 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     "ls(1)",
     "mailto:w@a.example,",
     "https://a.example/it's",
+    "f('https://a.example/f?a[1]=x')",
+    "https://a.example/{id}/x.",
+    "[https://a.example/g](https://a.example/h)",
   }, "\n")
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.txt")
@@ -179,6 +182,11 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     opens("BUG-13", "https://bugs.example.com/13")
     opens("ls(", "https://man.example.com/1/ls")
     opens("w@a", "mailto:w@a.example")
+    opens("https://a.example/it", "https://a.example/it's")
+    opens("a[1]", "https://a.example/f?a[1]=x")
+    opens("{id}", "https://a.example/{id}/x")
+    opens("https://a.example/g", "https://a.example/g")
+    opens("https://a.example/h", "https://a.example/h")
     -- Without a click, the whole text counts.
     desk:line("home.md", "plumb \"https://a.example/it's\"")
     desk:heard("browse", function(said): boolean return said.text == "https://a.example/it's" end)
@@ -194,7 +202,7 @@ end
 
 --- A click opens a file or a page of the documentation that stands in code or in a link.
 local function test_a_click_finds_a_file_in_code()
-  local body = 'run(open("proj/a.md:2")); [b](b.md), c=proj/c.md;'
+  local body = 'run(open("proj/a.md:2")); [b](b.md), c=proj/c.md; f(..)'
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.txt")
     desk:window("a.txt")
@@ -203,8 +211,13 @@ local function test_a_click_finds_a_file_in_code()
       desk:window(name)
     end
     desk:selected("proj/a.md", "two")
+    -- Two dots in code are no folder.
+    desk:ctl("a.txt", "look " .. tostring((assert(body:find("..)", 1, true)))))
+    desk:line("home.md", "plumb d.md")
+    desk:window("d.md")
+    assert(desk:has("/") == nil and desk:has("../") == nil and desk:has("..") == nil, desk:picture())
     assert(desk:has("+Errors") == nil, desk:picture())
-  end, { files = { ["a.txt"] = body, ["proj/a.md"] = "one\ntwo\n", ["b.md"] = "two\n", ["proj/c.md"] = "three\n" } })
+  end, { files = { ["a.txt"] = body, ["proj/a.md"] = "one\ntwo\n", ["b.md"] = "two\n", ["proj/c.md"] = "three\n", ["d.md"] = "four\n" } })
 end
 
 --- Without its service, each press opens its text, and the person gets the reason.

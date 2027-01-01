@@ -12,14 +12,14 @@
 local Plumb = require("lib.plumb")
 
 local plumbing: {Plumb.Rule} = {
-  -- An address in a text or in code ends before a quote or an open bracket.
-  { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|\\([^\\s\"'`<>()]*\\))*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|\\([^\\s\"'`<>()]*\\))", to = "web" },
+  -- An address in a text or in code ends before a quote, and before a bracket that has no partner in it. An apostrophe in a word stays, as in /it's.
+  { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|'\\w|\\([^\\s\"'`<>()]*\\)|\\[[^\\s\"'`<>\\[\\]]*\\]|\\{[^\\s\"'`<>{}]*\\})*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|'\\w|\\([^\\s\"'`<>()]*\\)|\\[[^\\s\"'`<>\\[\\]]*\\]|\\{[^\\s\"'`<>{}]*\\})", to = "web" },
   { match = "^(?:https?://|mailto:).+", to = "web" },
   -- A pull request number, such as #7056.
   { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
   { is = "file", to = "edit" },
   -- A file in code or in a link, such as a.md in [the plan](a.md).
-  { match = "[^\\s\"'`<>()\\[\\]{}=,;|]+", is = "file", to = "edit" },
+  { match = "[^\\s\"'`<>()\\[\\]{}=,;|]*[^\\s\"'`<>()\\[\\]{}=,;|.][^\\s\"'`<>()\\[\\]{}=,;|]*", is = "file", to = "edit" },
   { match = "\\w+(?:\\.\\w+)*", is = "docs", to = "edit" },
   { to = "edit" },
 }
