@@ -91,7 +91,7 @@ local function test_to_leave_ends_a_join_that_waits_for_the_page(tmp: string)
       while #kept == 0 do assert(Clock.sleep(Clock.ms(10))) end
       assert(Fs.write(at .. "/ctl", leave))
       assert(up:join())
-      assert(failed ~= "", "the join did not fail")
+      assert(failed:find("another command ended this join", 1, true) ~= nil, failed)
       slow = false
       local count = #kept
       -- A node that still joined would keep its new keys, or tell of its trouble.
@@ -117,5 +117,21 @@ local function test_a_state_that_is_not_stored(tmp: string)
       now, health = state(at)
     end
     assert(now == "Starting" and health:find("^the last try to join failed") ~= nil, health)
+  end)
+end
+
+--- `authkey=` with no key asks for the approval of a person. The next page must know that, until an `up` without it.
+local function test_the_choice_of_no_key_is_kept(tmp: string)
+  local kept: mut {Object} = {}
+  with_node(tmp, function(keep: Object): string?
+    kept[#kept + 1] = keep
+    return nil
+  end, function(at: string)
+    for _, case in ipairs({ { " authkey=", "yes" }, { "", "" } }) do
+      local first = #kept + 1
+      local _, _ = Fs.write(at .. "/ctl", UP .. case[1]!)
+      assert(kept[first]!["page.keyless"] == case[2], assert(Json.encode(kept[first]!)))
+      assert(Fs.write(at .. "/ctl", "down"))
+    end
   end)
 end

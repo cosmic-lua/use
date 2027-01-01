@@ -532,7 +532,9 @@ end
 --- Joins the tailnet if an earlier page was on it, and leads the connections of the programs.
 local function begin()
   Poll.spawn(listen)
-  if kept:chosen("on") == "yes" then assert(join(if kept:chosen("keyless") == "yes" then "" else nil end)) end
+  if kept:chosen("on") == "yes" then
+    assert(join(if kept:chosen("keyless") == "yes" then "" else nil end))
+  end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", WAYS), { backlog = 1024 }))
   Poll.spawn(function()
     while true do
