@@ -48,6 +48,8 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
     let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
+  /// Opens or closes a fold, by its number.
+  func turn(_ fold: Int) { open.formSymmetricDifference([fold]); make() }
   /// Says whether the program of the window works. The last steps then show the present one.
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with pictures again, because one came.
@@ -361,7 +363,7 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
         page.full = Full(full, time: from.location, at: self.convert(box, to: owner), in: owner, self.look)
       }
     }
-    if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
+    if let fold = face.fold { return { [weak self] in self?.turn(fold); owner.page?.room() } }
     return nil
   }
   /// A tap in another part of the text removes the selection, unless this touch made it.
