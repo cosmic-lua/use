@@ -6,10 +6,10 @@
 
 local Clock = require("cosmic.clock")
 local Directory = require("cosmic.directory")
-local type Drawing = require("lib.drawing")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Quote = require("lib.quote")
 local Rand = require("cosmic.rand")
@@ -20,47 +20,9 @@ local String = require("cosmic.string")
 local Time = require("cosmic.time")
 
 local record Marks
-  enum Kind
-    "box"
-    "arrow"
-    "text"
-    "pen"
-  end
-  enum State
-    "open"
-    "closed"
-  end
-  --- One shape of a drawing. It has a point of its own, so it stays with its words if others move.
-  record Shape
-    kind: Kind
-    on: Quote.Point
-    --- The end of an arrow.
-    to?: Quote.Point
-    --- The corners of a box, the ends of an arrow, or the place of a text, on the screen where it was drawn. They belong to the `box` of the points.
-    points?: {number}
-    --- The lines of a pen, as in the attribute `d` of an SVG path.
-    pen?: string
-    --- The words of a text that is drawn.
-    text?: string
-  end
-  --- A mark, as each line of JSON has it.
-  record Mark
-    id: string
-    path: string
-    state: State
-    --- When it was made or drawn again. Its points are in the text of that time.
-    at: string
-    --- Who made it. The person has no name.
-    by?: string
-    on: Quote.Point
-    --- The drawing. It is empty if nothing is drawn.
-    shapes: {Shape}
-    --- The conversation. A text without `by` is of the person.
-    said: {Drawing.Said}
-  end
   --- What a program writes for a shape. Without `on`, it is at the point of its mark, or at that of the first shape if the mark has none.
   record Sketch
-    kind: Kind
+    kind: Pins.Kind
     on?: Quote.Spot
     to?: Quote.Spot
     points?: {number}
@@ -72,13 +34,13 @@ local record Marks
   record Draft
     id?: string
     path?: string
-    state?: State
+    state?: Pins.State
     at?: string
     by?: string
     on?: Quote.Spot
     shapes?: {Sketch}
     text?: string
-    said?: {Drawing.Said}
+    said?: {Pins.Said}
   end
   --- The service. `close` closes its database.
   record Open
@@ -101,7 +63,7 @@ local COLUMNS <const> = "id, path, state, made, author, drawn"
 --- The part of a mark that its row has as JSON.
 local record Drawn
   on: Quote.Point
-  shapes: {Marks.Shape}
+  shapes: {Pins.Shape}
 end
 local DRAWN <const> = Shape.record_of("Drawn")
 
@@ -140,15 +102,15 @@ end
 --- Returns the point that `spot` means in the text at `path`.
 local function point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Failure)
   local offset, quote = spot.offset, spot.quote
-  if quote ~= nil and String.trim(quote) == "" then quote = nil end
   if offset ~= nil and offset < 0 then return nil, Failure.new("the offset is below 0") end
   if spot.box ~= nil and #spot.box! ~= 4 then
     return nil, Failure.new("a box has 4 numbers: x y width height")
   end
   if offset ~= nil and quote ~= nil and spot.before ~= nil and spot.after ~= nil then
-    -- A window knows its unsaved text, and this program does not.
+    -- A window knows its unsaved text, and this program does not. It can also have no words, as an empty text.
     return { offset = offset, line = spot.line, quote = quote, before = spot.before!, after = spot.after!, box = spot.box }
   end
+  if quote ~= nil and String.trim(quote) == "" then quote = nil end
   if offset == nil and quote == nil and spot.line == nil then
     return nil, Failure.new('say where the mark is, such as "on": {"quote": "two cups"}, "on": {"line": 12} or "on": {"offset": 120}')
   end
@@ -184,7 +146,7 @@ local function is_path(pen: string): boolean
 end
 
 --- Returns the shape that `sketch` means. Without a point of its own, it is at `beside`.
-local function shape(sketch: Marks.Sketch, path: string, beside: Quote.Spot?): (Marks.Shape) | (nil, Failure)
+local function shape(sketch: Marks.Sketch, path: string, beside: Quote.Spot?): (Pins.Shape) | (nil, Failure)
   local kind, points, pen, its_on = sketch.kind, sketch.points, sketch.pen, sketch.on or beside
   if points ~= nil and #points ~= (if kind == "text" then 2 else 4 end) then
     return nil, Failure.new("points: a text has 2 numbers, and a box or an arrow has 4")
@@ -220,7 +182,7 @@ local function drawn(draft: Marks.Draft, path: string): (Drawn) | (nil, Failure)
   local beside = draft.on or (if first ~= nil then first.on else nil end)
   local on, unplaced = point(path, beside or {})
   if on == nil then return nil, unplaced end
-  local shapes: mut {Marks.Shape} = {}
+  local shapes: mut {Pins.Shape} = {}
   for i, sketch in ipairs(draft.shapes or {}) do
     local one, why = shape(sketch, path, beside)
     if one == nil then return nil, why end
@@ -235,8 +197,8 @@ local function given(value?: string): Sqlite.Param
 end
 
 --- Returns the shapes that have numbers. Only a window knows where the others are.
-local function pictured(shapes: {Marks.Shape}): {Marks.Shape}
-  local out: mut {Marks.Shape} = {}
+local function pictured(shapes: {Pins.Shape}): {Pins.Shape}
+  local out: mut {Pins.Shape} = {}
   for _, one in ipairs(shapes) do
     if one.points ~= nil or one.pen ~= nil then out[#out + 1] = one end
   end
@@ -244,26 +206,11 @@ local function pictured(shapes: {Marks.Shape}): {Marks.Shape}
 end
 
 --- Returns the drawing of `mark` as an SVG.
-local function svg(mark: Marks.Mark): (string) | (nil, Failure)
-  local Draw = require("lib.drawing")
+local function svg(mark: Pins.Mark): (string) | (nil, Failure)
+  local Drawing = require("lib.drawing")
   -- The text can be gone. The mark is then drawn without its words, as after a deletion.
   local text, _ = Fs.read(mark.path)
-  local body = text or ""
-  local function place(its: Quote.Point): Drawing.Place
-    local found = Quote.find(body, its)
-    local from = if found ~= nil then found.from else math.min(its.offset, #body) + 1 end
-    local past = if found ~= nil then found.past else from end
-    return { from = from, past = past, text = its.quote, box = its.box }
-  end
-  local out: mut {Drawing.Mark} = {}
-  for i, one in ipairs(pictured(mark.shapes)) do
-    -- Two elements of an SVG cannot have the same id.
-    out[i] = {
-      id = mark.id .. (if i > 1 then "-" .. tostring(i) else "" end), kind = one.kind, on = place(one.on), to = if one.to ~= nil then place(one.to!) else nil end,
-      points = one.points, path = one.pen, text = one.text,
-    }
-  end
-  return Draw.write(out, body, Fs.basename(mark.path))
+  return Drawing.picture(Drawing.of({ id = mark.id, path = mark.path, state = "open", at = mark.at, on = mark.on, shapes = pictured(mark.shapes), said = {} }, text or ""), Fs.basename(mark.path))
 end
 
 --- Opens the marks in the database file `path`, in a task of [`Poll.run`]. Makes the file if it is missing.
@@ -289,9 +236,9 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
   end
 
   --- Returns the mark in `row`, which has [`COLUMNS`].
-  local function read_mark(row: Sqlite.Row): Marks.Mark
+  local function read_mark(row: Sqlite.Row): Pins.Mark
     local id, its = row:text(1), assert(DRAWN:decode_into(row:text(6)))
-    local said = assert(db:map("SELECT made, author, text FROM said WHERE mark = ?1 ORDER BY number", { id }, function(one: Sqlite.Row): Drawing.Said
+    local said = assert(db:map("SELECT made, author, text FROM said WHERE mark = ?1 ORDER BY number", { id }, function(one: Sqlite.Row): Pins.Said
       return { at = time_of(one:integer(1)), by = one:as_text(2), text = one:text(3) }
     end))
     return {
@@ -301,7 +248,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
   end
 
   --- Returns the mark `id`.
-  local function mark_of(id: string): (Marks.Mark) | (nil, Failure)
+  local function mark_of(id: string): (Pins.Mark) | (nil, Failure)
     local one, why = db:map("SELECT " .. COLUMNS .. " FROM marks WHERE id = ?1", { id }, read_mark)
     if one == nil then return nil, why end
     if one[1] == nil then return nil, Failure.new("the mark " .. id .. " was deleted") end
@@ -526,7 +473,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
 
   --- Returns a folder with the marks in `state`: `index` has a line for each, and each has its folder. `parts` are the other files. With `finds_all`,
   --- the folders of the other marks are there too, and only the listing leaves them out.
-  local function folder(state: Marks.State, finds_all: boolean, parts: mut {string: Service.At}): Service.At
+  local function folder(state: Pins.State, finds_all: boolean, parts: mut {string: Service.At}): Service.At
     parts["index"] = Service.file({ read = function(): (string) | (nil, Failure)
       local marks, why = db:map("SELECT " .. COLUMNS .. " FROM marks WHERE state = ?1 ORDER BY number", { state }, read_mark)
       if marks == nil then return nil, why end

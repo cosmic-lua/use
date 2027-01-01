@@ -90,7 +90,7 @@ local record Win
   sender: function(text: string): (string, string, string) | (nil)
   --- Returns the full path of `name` in `folder`, or in the present folder.
   path: function(name: string, folder?: string): string
-  --- Returns the events of all windows: `new`, `del`, `put`, `focus`, `state`, `move`, `comment`, `undo` and `redo` as `op`.
+  --- Returns the events of all windows: `new`, `del`, `put`, `focus`, `state`, `move`, `undo` and `redo` as `op`.
   every: function(): function(): Event?
 end
 
