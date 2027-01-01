@@ -112,12 +112,12 @@ Sandbox, so it cannot start Claude Code. It uses the `cosmic machine --page 8100
 ## Move to a new cosmic
 
 Two files name the cosmic: [`bin/cosmic.pin`], a prerelease, and `COSMIC` in [`.github/workflows/machine.yml`], its commit. Only the first needs the
-prerelease to exist. So start when the full test run of cosmic starts, so that most checks are done when it ends:
+prerelease to exist. Start when the full test run of cosmic starts, so that most checks are done when it ends:
 
 1. Open a draft pull request that sets `COSMIC` to the commit that the run tests. Its workflow `mac` builds that cosmic in the job
    `machine` (12 to 17 minutes) and keeps it for later pushes. A push before this job ends starts it again.
 2. Build the same commit in a checkout of cosmic (`bin/zig build boot -Dboot-cores=all`), and run the checks above with `COSMIC_TOOL` set to the
-   absolute path of its [`bin/cosmic`]. Push the changes that they ask for. The workflow `site` can fail until step 3, because it uses the old pin.
+   absolute path of `../cosmic/bin/cosmic`. Push the changes that they ask for. The workflow `site` can fail until step 3, because it uses the old pin.
 3. When the prerelease is out, run `bin/cosmic release pin --commit COMMIT bin/cosmic.pin`, merge `main`, and push both at once. If the test run
    failed, there is no prerelease of that commit: start again with the next one.
 
