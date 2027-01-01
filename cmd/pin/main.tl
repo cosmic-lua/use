@@ -48,35 +48,38 @@ local function delete(name: string)
   local _ = api("-X", "DELETE", REPOSITORY .. "git/refs/heads/" .. name)
 end
 
---- Makes the branch `name` from main, with the text `pin` in bin/cosmic.pin.
-local function make(name: string, pin: string, commit: string)
+--- Makes the branch `name` from main, with the text `pin` in bin/cosmic.pin. Returns its commit.
+local function make(name: string, pin: string, commit: string): string
   local main = api(REPOSITORY .. "git/ref/heads/main", "--jq", ".object.sha")
   local old = api("-X", "GET", REPOSITORY .. "contents/" .. PIN, "-f", "ref=" .. main, "--jq", ".sha")
   local _ = api("-X", "POST", REPOSITORY .. "git/refs", "-f", "ref=refs/heads/" .. name, "-f", "sha=" .. main)
-  local _ = api("-X", "PUT", REPOSITORY .. "contents/" .. PIN, "-f", "branch=" .. name, "-f", "sha=" .. old, "-f", "message=Move cosmic to " .. commit,
-    "-f", "content=" .. Codec.base64(pin))
+  return api("-X", "PUT", REPOSITORY .. "contents/" .. PIN, "-f", "branch=" .. name, "-f", "sha=" .. old, "-f", "message=Move cosmic to " .. commit,
+    "-f", "content=" .. Codec.base64(pin), "--jq", ".commit.sha")
 end
 
---- Waits until the run of each workflow in [`CHECKS`] on `branch` has ended. Returns the addresses of those that did not pass. If GitHub does
---- not answer, it asks again after the pause.
-local function wait(branch: string): {string}
+--- Waits until the run of each workflow in [`CHECKS`] that tests the commit `head` has ended. Returns the addresses of those that did not pass.
+--- If GitHub does not answer, it asks again after the pause.
+local function wait(head: string): {string}
   while true do
-    local answered, state = pcall(function(): Runs.State
-      return Runs.read(api("-X", "GET", REPOSITORY .. "actions/runs", "-f", "branch=" .. branch, "-f", "event=workflow_dispatch", "-F", "per_page=100"), CHECKS)
-    end)
-    if answered and #state.waits == 0 then return state.failed end
+    local answered, answer = pcall(api, "-X", "GET", REPOSITORY .. "actions/runs", "-f", "head_sha=" .. head, "-f", "event=workflow_dispatch", "-F", "per_page=100")
+    if answered then
+      local state = Runs.read(answer, CHECKS)
+      if #state.waits == 0 then return state.failed end
+    else
+      print(answer)
+    end
     assert(Clock.sleep(PAUSE))
   end
 end
 
 --- Tests `pin` on a new branch `branch`, and merges it if all tests pass. Returns the addresses of the runs that did not pass.
 local function try(branch: string, pin: string, commit: string): {string}
-  make(branch, pin, commit)
+  local head = make(branch, pin, commit)
   for workflow, inputs in pairs(CHECKS) do
     start(workflow, branch, inputs)
   end
   print("testing " .. branch)
-  local failed = wait(branch)
+  local failed = wait(head)
   if #failed == 0 then
     local _ = api("-X", "POST", REPOSITORY .. "merges", "-f", "base=main", "-f", "head=" .. branch, "-f", "commit_message=Move cosmic to " .. commit)
   end
@@ -99,13 +102,14 @@ return function(argv: {string}): integer
   end
   local tried, failed = pcall(try, branch, newest, commit)
   if not tried then
-    local _, _ = pcall(delete, branch)
-    error(failed, 0)
+    local deleted, _ = pcall(delete, branch)
+    error(tostring(failed) .. (if deleted then "" else "\nThe branch " .. branch .. " is still there. Delete it, or this prerelease is not tried again." end), 0)
   end
   if #failed > 0 then
     print("cosmic " .. commit .. " needs a change here. These did not pass:\n" .. table.concat(failed, "\n"))
     return 1
   end
+  -- If one of these fails, no later run starts it: start it by hand.
   start("site.yml", "main", {})
   start("mac.yml", "main", {})
   -- Those of earlier prereleases that failed have no more use.
