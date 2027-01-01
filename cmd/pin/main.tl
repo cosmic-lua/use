@@ -124,7 +124,7 @@ return function(argv: {string}): integer
   start("site.yml", "main", {})
   start("mac.yml", "main", {})
   -- Those of earlier prereleases that failed have no more use.
-  for name in api(REPOSITORY .. "git/matching-refs/heads/pin", "--jq", ".[].ref"):gmatch("refs/heads/(pin/%S+)") do
+  for name in api(REPOSITORY .. "git/matching-refs/heads/pin/", "--jq", ".[].ref"):gmatch("refs/heads/(%S+)") do
     delete(name)
   end
   print("the pin is now " .. commit)
