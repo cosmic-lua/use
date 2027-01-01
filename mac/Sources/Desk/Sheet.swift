@@ -5,7 +5,7 @@ import Host
 /// the source: `letters` knows both.
 class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
-  private struct Part { var node: Node, place: Paper.Place, paper: Paper }
+  private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper }
   private var parts: [Part] = [], rendered = Rendered(), works = false, sections: [Section] = []
   /// The free space for comments: below the paragraphs of an element, by their numbers.
   private var spaces: [Int: [Int: Double]] = [:]
@@ -39,26 +39,13 @@ class Sheet: Reader {
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
-  /// Returns the element that has the letter `at`, and the number of the paragraph below which a comment on it stands, or -1 for below the whole element.
-  func paragraph(_ at: Int) -> (part: Int, line: Int)? {
-    var start = 0
-    for (n, part) in parts.enumerated() {
-      let past = start + part.paper.text.length; if at >= past { start = past; continue }
-      let lines = part.paper.lines.filter { !$0.free }; guard let k = lines.firstIndex(where: { NSLocationInRange(at - start, $0.range) }) else { return nil }
-      return (n, part.node.has("block") || lines[k].boxes.contains { $0.kind != .quote } ? -1 : k)
-    }
-    return nil
-  }
-  /// The first element in sight.
-  var firstPart: Int? { parts.firstIndex { $0.paper.text.length > 0 } }
+  /// Returns the place of a comment on the letter `at`, and that of one on the whole text.
+  func paragraph(_ at: Int) -> Seat? { parts.paragraph(at) }
+  var head: Seat? { parts.head }
   /// Makes free space below paragraphs, by their element and their number.
   func space(_ new: [Int: [Int: Double]]) { if spaces != new { spaces = new; make() } }
   /// Returns the last letter of a paragraph, and that of the free space below it.
-  func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? {
-    guard parts.indices.contains(n) else { return nil }
-    let start = parts[..<n].reduce(0) { $0 + $1.paper.text.length }, all = parts[n].paper.lines, own = all.indices.filter { !all[$0].free }; guard let at = k < 0 ? own.last : own.indices.contains(k) ? own[k] : nil else { return nil }
-    return (start + NSMaxRange(all[at].range) - 1, at + 1 < all.count && all[at + 1].free ? start + all[at + 1].range.location : nil)
-  }
+  func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? { parts.ends(n, k) }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
     let mine = times.filter { time, said in short[time] != said && parts.contains { $0.paper.times.contains(time) } }

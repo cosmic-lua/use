@@ -117,12 +117,9 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if Line.words(line) ~= nil then going.seeks(window, "") end
     return true
   end,
-  -- `words WHAT` begins to take the words in the tag for the text. WHAT is JSON: `comment`, if they are a comment in any case, and the `id` of the comment
-  -- that they answer.
-  words = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, why = Json.decode_object(rest)
-    if what == nil then return nil, why end
-    going.asks(window, what["comment"] == true, Json.string_of(what["id"]))
+  -- `words` begins to take the words in the tag for the text.
+  words = function(window: Part, _: string): (true) | (nil, Failure)
+    going.asks(window, false)
     going.mode(window, false)
     return true
   end,
@@ -593,8 +590,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
       going.mode(window, true)
       return true
     end
-    local id = if asking then going.typing(window).answers else nil end
-    local its: mut {string: Json.Value} = if id ~= nil then { words = line, id = id } else { words = line, text = text_held } end
+    local its: mut {string: Json.Value} = { words = line, text = text_held }
     for _, place_of in ipairs({ "start", "end" }) do
       local at = if held ~= nil then held[place_of] else nil end
       if at ~= nil then its[place_of] = at end

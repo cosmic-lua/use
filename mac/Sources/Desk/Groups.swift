@@ -13,8 +13,6 @@ final class Groups {
   private var wanted: String?
   /// The group with the cursor that has got a new text. Its field stays in view.
   fileprivate weak var grown: Group?
-  /// The space above a group, and below the last one of a line.
-  private static let above: CGFloat = 6, below: CGFloat = 10
   init(_ owner: WindowView) { self.owner = owner }
 
   /// Takes the comments from the program.
@@ -27,21 +25,7 @@ final class Groups {
   /// The groups and signs that a window shows, for the tests.
   var visible: [Group] { all.compactMap { shown[$0.id] }.filter { $0.sign.superview != nil } }
 
-  /// The place of a comment: a paragraph of the rendered text, or a line of the source.
-  private enum Place: Hashable { case part(Int, Int), line(Int), end }
-  private func place(_ one: Remark) -> Place? {
-    let body = owner.body, view = owner.view; if one.on.lost { return nil }
-    if !owner.rendered {
-      let past = min(one.on.to, body.content.length), rest = body.content.range(of: "\n", range: NSRange(location: past, length: body.content.length - past)).location
-      if rest == NSNotFound { return body.parts.contains { $0.hides(body.content.length) } ? nil : .end }
-      return body.parts.contains { $0.hides(rest) } ? nil : .line(rest)
-    }
-    let sheet = owner.sheet; var at: Int?
-    if one.on.picture == true, let box = one.on.to > one.on.from ? owner.pictures.first(where: { $0.range.location == one.on.from })?.box : owner.picture { at = view.letter(at: NSPoint(x: box.midX, y: box.midY)) }
-    else if one.on.to <= one.on.from { return sheet.firstPart.map { .part($0, -1) } }
-    else { at = sheet.letters.shows(one.on.range).map { NSMaxRange($0) - 1 } }
-    return at.flatMap(sheet.paragraph).map { .part($0.part, $0.line) }
-  }
+  private func place(_ one: Remark) -> Seat? { let sheet = owner.sheet; return owner.seat(one, closed: owner.body.parts, letters: owner.rendered ? sheet.letters : nil, head: sheet.head, paragraph: sheet.paragraph) }
 
   /// Makes room for the groups, and puts them and the signs there.
   func place() {
@@ -53,24 +37,22 @@ final class Groups {
     for one in all { let its = shown[one.id] ?? Group(self, one, look); shown[one.id] = its; its.fill(one, look, wide: wide) }
     for (id, one) in shown where !all.contains(where: { $0.id == id }) { one.leave(); shown[id] = nil }
     // The comments of each line, in the order of their words.
-    var lines: [Place: [Group]] = [:]
+    var lines: [Seat: [Group]] = [:]
     for one in all.sorted(by: { $0.on.from < $1.on.from }) { if let at = place(one) { lines[at, default: []].append(shown[one.id]!) } else { shown[one.id]!.leave() } }
-    let high = lines.mapValues { all in all.contains { !$0.folded } ? all.reduce(Self.below) { $0 + ($1.folded ? 0 : $1.frame.height + Self.above) } : 0 }
-    var parts: [Int: [Int: Double]] = [:], rooms: [Int: CGFloat] = [:], foot: CGFloat = 0
-    for (at, high) in high where high > 0 { switch at { case .part(let n, let k): parts[n, default: [:]][k] = Double(high / look.size); case .line(let end): rooms[end] = high; case .end: foot = high } }
+    let rooms = Rooms(lines.mapValues { $0.filter { !$0.folded }.map(\.frame.height) }, size: look.size)
     let top = owner.top
-    if owner.rendered { owner.sheet.space(parts) } else { owner.body.make(rooms: rooms, foot: foot) }
+    if owner.rendered { owner.sheet.space(rooms.parts) } else { owner.body.make(rooms: rooms.lines, foot: rooms.foot) }
     late = false
     for (at, its) in lines { put(its, at, view, look) }
     if owner.top != top { owner.top = top }
     if let one = grown, one.superview != nil {
-      let foot = one.answer.convert(one.answer.bounds, to: view).maxY, past = owner.seen.maxY; if foot > past { owner.top += Double(foot - past + Self.below) }
+      let foot = one.answer.convert(one.answer.bounds, to: view).maxY, past = owner.seen.maxY; if foot > past { owner.top += Double(foot - past + Rooms.below) }
     }
     grown = nil
     if let wanted, let one = shown[wanted], !one.folded, one.superview != nil { self.wanted = nil; focus(one) }
   }
   /// Puts the signs at the end of a line, and the open groups below it.
-  private func put(_ all: [Group], _ at: Place, _ view: Reader, _ look: Look) {
+  private func put(_ all: [Group], _ at: Seat, _ view: Reader, _ look: Look) {
     let manager = view.layoutManager!, origin = view.textContainerOrigin, length = view.content.length; var x = look.pad, middle = origin.y + view.lineHeight / 2, y = origin.y + view.lineHeight
     func line(_ last: Int, free: Int?) {
       let glyph = manager.glyphIndexForCharacter(at: last), used = manager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
@@ -87,17 +69,19 @@ final class Groups {
     case .end:
       if length > 0, view.content.character(at: length - 1) != 10 { line(length - 1, free: nil) } else { y = origin.y + view.textHeight - view.foot; middle = y - view.lineHeight / 2 }
     }
-    y += Self.above
+    y += Rooms.above
     for one in all {
       if one.sign.superview !== view { view.addSubview(one.sign) }
       let wide = one.sign.wide, tall = look.mono.pointSize * 1.4
       one.sign.frame = NSRect(x: min(x + 6, view.bounds.width - wide), y: (middle - tall / 2).rounded(), width: wide, height: tall); x += wide + 4
       if one.folded { one.removeFromSuperview(); continue }
       if one.superview !== view { view.addSubview(one) }
-      one.setFrameOrigin(NSPoint(x: look.pad, y: y.rounded())); y += one.frame.height + Self.above
+      one.setFrameOrigin(NSPoint(x: look.pad, y: y.rounded())); y += one.frame.height + Rooms.above
     }
   }
 
+  /// Whether a group or its sign is at a point of the text.
+  func holds(_ point: NSPoint) -> Bool { shown.values.contains { [$0, $0.sign].contains { $0.superview === owner.view && $0.frame.contains(point) } } }
   func say(_ id: String, _ what: [String: Any]) { owner.page?.write("\(owner.id)/ctl", "comment \(json(what.merging(["id": id]) { $1 }))") }
   func choose() { owner.choose() }
   func leave() { owner.window?.makeFirstResponder(owner.view) }
@@ -106,7 +90,7 @@ final class Groups {
   func open(_ id: String, _ text: String?) { if let text { shown[id]?.takes(text) } else if let one = shown[id], !one.folded, one.superview != nil { focus(one) } else { wanted = id; again() } }
   private func focus(_ one: Group) {
     owner.window?.makeFirstResponder(one.answer); let seen = owner.seen
-    if one.frame.maxY > seen.maxY { owner.top += Double(min(one.frame.maxY - seen.maxY + Self.below, one.frame.minY - seen.minY - 40)) } else if one.frame.minY < seen.minY { owner.top += Double(one.frame.minY - seen.minY - 40) }
+    if one.frame.maxY > seen.maxY { owner.top += Double(min(one.frame.maxY - seen.maxY + Rooms.below, one.frame.minY - seen.minY - 40)) } else if one.frame.minY < seen.minY { owner.top += Double(one.frame.minY - seen.minY - 40) }
   }
 }
 

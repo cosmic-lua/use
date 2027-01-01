@@ -1575,7 +1575,7 @@ class Window {
   /** Whether the tag has the words that the person types for the body. */
   get asking() { return this.tag.mode === 'comment' || this.tag.mode === 'words'; }
   /** Makes the tag ready for words for the text, which begin with `text`. The program returns the previous line afterwards. */
-  begin(text = '', cursor = true) { if (!this.asking) this.tag.mode = 'words'; this.tag.does('words', '{}'); this.tag.put(text, cursor); }
+  begin(text = '', cursor = true) { if (!this.asking) this.tag.mode = 'words'; this.tag.does('words', ''); this.tag.put(text, cursor); }
   /** Returns the places of the shown words in the source. */
   places() {
     if (!this.rendered) this.mirror();

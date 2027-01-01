@@ -48,13 +48,36 @@ class Text: UITextView, NSLayoutManagerDelegate {
     typingAttributes = attributes; setNeedsDisplay()
   }
   /// Is called before `length` units replace the part `range` of the text.
-  func changes(_ range: NSRange, _ length: Int) {}
+  func changes(_ range: NSRange, _ length: Int) {
+    if !rooms.isEmpty { rooms = Dictionary(rooms.map { ($0.key < range.location ? $0.key : max($0.key + length - range.length, 0), $0.value) }) { $0 + $1 } }
+  }
+
+  /// The free space below lines of the text, by the position of the last letter of each, and below the whole text.
+  private(set) var rooms: [Int: CGFloat] = [:], foot: CGFloat = 0
+  /// Makes free space, which the text itself does not know.
+  func make(rooms new: [Int: CGFloat], foot: CGFloat) {
+    let other = Set(rooms.keys).union(new.keys).filter { rooms[$0] != new[$0] && $0 < storage.length }; if other.isEmpty && foot == self.foot { return }
+    let top = contentOffset; rooms = new; textContainerInset.bottom += foot - self.foot; self.foot = foot
+    // iOS takes the new height of its text only after an edit.
+    storage.beginEditing(); for at in other { storage.edited(.editedAttributes, range: content.paragraphRange(for: NSRange(location: at, length: 0)), changeInLength: 0) }; storage.endEditing()
+    contentOffset = top; setNeedsLayout(); setNeedsDisplay()
+  }
+  /// The free space below the line with the letters `range`.
+  private func room(_ range: NSRange) -> CGFloat { rooms.isEmpty ? 0 : rooms.first { NSLocationInRange($0.key, range) }?.value ?? 0 }
+  /// Returns the line with the letter `at`, as wide as the text and without the free space above and below it.
+  func line(of at: Int) -> CGRect {
+    var box = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: at), effectiveRange: nil).offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
+    box.size.height = min(box.height, lineHeight); return box
+  }
+  // The cursor is not higher than the letters beside it.
+  override func caretRect(for position: UITextPosition) -> CGRect { var box = super.caretRect(for: position); if !rooms.isEmpty, box.height > lineHeight { box.size.height = lineHeight }; return box }
 
   /// Whether the letters `range`, a line, take no space.
   func hides(_ range: NSRange) -> Bool { false }
   func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>, lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange line: NSRange) -> Bool {
-    if hides(manager.characterRange(forGlyphRange: line, actualGlyphRange: nil)) { rect.pointee.size.height = 0; used.pointee.size.height = 0; baselineOffset.pointee = 0; return true }
-    rect.pointee.size.height = lineHeight; used.pointee.size.height = lineHeight
+    let letters = manager.characterRange(forGlyphRange: line, actualGlyphRange: nil)
+    if hides(letters) { rect.pointee.size.height = 0; used.pointee.size.height = 0; baselineOffset.pointee = 0; return true }
+    rect.pointee.size.height = lineHeight + room(letters); used.pointee.size.height = lineHeight
     baselineOffset.pointee = ((lineHeight - look.mono.ascender + look.mono.descender) / 2 + look.mono.ascender).rounded()
     return true
   }
@@ -70,21 +93,28 @@ class Text: UITextView, NSLayoutManagerDelegate {
   var textHeight: CGFloat {
     layoutManager.ensureLayout(for: textContainer)
     let extra = layoutManager.extraLineFragmentRect
-    return max(extra.height > 0 ? extra.minY + lineHeight : layoutManager.usedRect(for: textContainer).maxY, lineHeight)
+    return max(extra.height > 0 ? extra.minY + lineHeight : layoutManager.usedRect(for: textContainer).maxY, lineHeight) + foot
   }
 
   /// Returns the position of the letter at `point` of this view, or nil if there is none.
   func letter(at point: CGPoint) -> Int? {
-    guard storage.length > 0 else { return nil }
-    let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
-    let at = layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer))
+    guard storage.length > 0 else { return nil }; let at = nearest(point)
     return boxes(NSRange(location: at, length: 1)).contains { $0.insetBy(dx: -4, dy: -4).contains(point) } ? at : nil
   }
+  /// Returns the position of the letter that is nearest to `point`.
+  func nearest(_ point: CGPoint) -> Int {
+    if storage.length == 0 { return 0 }
+    return layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top), in: textContainer))
+  }
+  /// Is called when the view has another width.
+  func widened() {}
   /// Returns the rectangles of a part of the text in this view, one for each line.
   func boxes(_ range: NSRange) -> [CGRect] {
     guard NSMaxRange(range) <= storage.length, range.length > 0 else { return [] }
     let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil); var out: [CGRect] = []
     layoutManager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer) { [textContainerInset] box, _ in out.append(box.offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)) }
+    // The space below a line does not belong to its words.
+    for (at, room) in rooms where at < storage.length { let foot = line(of: at).maxY + room; for n in out.indices where abs(out[n].maxY - foot) < 1 { out[n].size.height = max(out[n].height - room, 0) } }
     return out
   }
   /// Draws behind the words that `range` shows. `origin` is the place of the text in this view.

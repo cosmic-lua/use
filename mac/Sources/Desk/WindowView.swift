@@ -372,7 +372,7 @@ final class WindowView: Plain, Owner {
     } else { begin(letters.split(whereSeparator: \.isNewline).joined(separator: " ")) }
   }
   /// Makes the tag ready for words, which begin with `text`. The program returns the previous line afterwards.
-  func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", "{}"); tag_.enters(text) }
+  func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", ""); tag_.enters(text) }
   /// The cursor has left the tag.
   func leftTag() {
     left_ = true; needsLayout = true

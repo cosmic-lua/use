@@ -5,7 +5,7 @@ import UIKit
 /// The colors, fonts and sizes of the windows, from the person's theme.tl.
 struct Look {
   let style: Style, dark: Bool
-  let top, tag, column, paper, line, ink, text, soft, link, field, pick, marked, new, gone: UIColor
+  let top, tag, column, paper, line, ink, text, soft, link, field, pick, marked, new, gone, pen: UIColor
   let mono, sans: UIFont
   /// The size of a rendered text, the height of a line of a source and of a tag, the space beside a text, and the radius of the corners.
   let size, high, tall, pad, round: CGFloat
@@ -16,7 +16,7 @@ struct Look {
     func color(_ name: String, _ other: UIColor) -> UIColor { style.color(name, dark: dark).map { UIColor(red: $0[0], green: $0[1], blue: $0[2], alpha: $0[3]) } ?? other }
     (top, tag, column, paper, line, ink, text) = (color("top", .systemBackground), color("tag", .secondarySystemBackground), color("column", .secondarySystemBackground), color("paper", .systemBackground), color("line", .separator), color("ink", .label), color("text", .label))
     (soft, link, field, pick) = (color("soft", .secondaryLabel), color("link", .link), color("field", .secondarySystemBackground), color("pick", .systemBlue.withAlphaComponent(0.3)))
-    (marked, new, gone) = (color("marked", .systemYellow.withAlphaComponent(0.3)), color("new", .systemBlue.withAlphaComponent(0.25)), color("gone", .systemOrange))
+    (marked, new, gone, pen) = (color("marked", .systemYellow.withAlphaComponent(0.3)), color("new", .systemBlue.withAlphaComponent(0.25)), color("gone", .systemOrange), color("pen", .systemOrange))
     syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong", "added", "removed"].map { ($0, color("c_\($0)", .label)) })
     size = style.number("size", 16); let small = style.number("mono_size", 14)
     sans = Self.font(style.sans, size, bold: false, sans: true); mono = Self.font(style.mono, small, bold: false, sans: false)

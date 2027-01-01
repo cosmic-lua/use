@@ -233,7 +233,7 @@ local record Going
   --- What the words in the tag of a window are for, and the changes of it (lib/line.tl).
   mut typing: function(part: Part?): Line.Line
   mut mode: function(part: Part?, takes: boolean)
-  mut asks: function(window: Part, comment: boolean, id?: string)
+  mut asks: function(window: Part, comment: boolean)
   mut unmode: function(window: Part, takes: boolean)
   mut typed: function(part: Part?)
   mut leaves: function(part: Part?)
@@ -448,7 +448,7 @@ local going: Going = {
   begun = "", acts = 0, asked = -1, past = Past.new(), typing = function(_: Part?): Line.Line
     return Line.new("")
   end, mode = function(_: Part?, _: boolean)
-  end, asks = function(_: Part, _: boolean, _?: string) end,
+  end, asks = function(_: Part, _: boolean) end,
   unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
   end, seeks = function(_: Part, _: string)
   end, found = function(_: Part, _: string, _?: string) end, retag = function(_: Part?, _: string)
