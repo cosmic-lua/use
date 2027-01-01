@@ -1,10 +1,13 @@
--- The first colors of cosmic: light by day and dark by night, as your computer says. Every other value comes from /use/theme.tl.
+-- The first colors of cosmic: light by day and dark by night, as your computer says. Every other value comes from /use/original/theme.tl.
 
 local Host = require("lib.host")
+local came = require("original.theme")
 
 local theme: Host.Theme = {
+  ...came,
   scheme = "both",
   colors = {
+    ...came.colors!,
     top = "#bfd9e1",
     column = "#d3e6ec",
     tag = "#e8f4f8",

@@ -1,6 +1,7 @@
 --- Finds what a person means with a few letters: the list below `Go` and `Do` in a tag.
 
 local Fs = require("cosmic.fs")
+local Own = require("lib.own")
 local String = require("cosmic.string")
 local Able = require("lib.able")
 local Words = require("lib.words")
@@ -89,7 +90,8 @@ function Palette.best(query: string, items: {Palette.Item}, most: integer): {Pal
   return out
 end
 
---- Returns the names of all files below `folder`, those of the upper folders first. Hidden ones are left out.
+--- Returns the names of all files below `folder`, those of the upper folders first. Hidden ones are left out, and so are the originals below /use, which has
+--- the same files.
 function Palette.files(folder: string): {string}
   local out: mut {string} = {}
   local folders: mut {string} = { "" }
@@ -99,7 +101,9 @@ function Palette.files(folder: string): {string}
     -- A folder that cannot be read has no files here.
     local names, _ = Fs.list(folder .. "/" .. here)
     for _, name in ipairs(names or {}) do
-      if name:sub(1, 1) == "." or utf8.len(name) == nil or name:find("%c") ~= nil then continue end
+      if name:sub(1, 1) == "." or folder .. "/" .. here .. name == Own.CAME .. "/original" or utf8.len(name) == nil or name:find("%c") ~= nil then
+        continue
+      end
       local there, _ = Fs.lstat(folder .. "/" .. here .. name)
       if there ~= nil and there.kind == "dir" then
         folders[#folders + 1] = here .. name .. "/"

@@ -19,9 +19,12 @@ local record Kinds
   end
 end
 
---- Reads the kinds from `text`.
-function Kinds.read(text: string): Kinds.Read
+--- Reads the kinds from `text`. With `came`, the text of the original file, an error is that `text` lacks a kind of it.
+function Kinds.read(text: string, came?: string): Kinds.Read
   local file = Data.file("kinds.tl", text, Shape.map(Shape.string))
+  if came ~= nil and #file.faults == 0 then
+    file:complete(Data.file("kinds.tl", came, Shape.map(Shape.string)).values, "original.kinds")
+  end
   local out: mut {Kinds.Kind} = {}
   for _, ending in ipairs(file:names()) do
     local how = file.values[ending]
