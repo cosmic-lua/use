@@ -11,8 +11,11 @@ local Watch = require("cosmic.watch")
 local record Own
   HOME: string
   CAME: string
-  --- The file with the keys of the agents, by company. It holds only names, `key:HOST`. A program sends the name to HOST, and the browser replaces it
-  --- with the key (keys.mjs).
+  --- The files of the service that keeps the person's keys (`cosmic docs cosmic.factotum.srv`), or "" if this host has none.
+  --- TODO: remove [`Own.KEYS`] once the apps for the Mac and the iPhone have them too.
+  FACTOTUM: string
+  --- The file with the keys of the agents, by company, if there is no [`Own.FACTOTUM`]. It holds only names, `key:HOST`. A program sends the name to HOST, and
+  --- the host of the machine replaces it with the key.
   KEYS: string
   --- The host of each company, and a pattern for the start of its keys.
   HOSTS: {string: string}
@@ -21,13 +24,38 @@ end
 
 Own.HOME = Env.get("HOME") or "/home"
 Own.CAME = Env.get("CAME") or "/use"
+Own.FACTOTUM = if (" " .. (Env.get("ABLE") or "") .. " "):find(" Keys ", 1, true) ~= nil then "/mnt/factotum" else "" end
 Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
 
---- Returns the contents of [`Own.KEYS`], by company. It is empty if there is no such file. Returns nil and why if the file cannot be read.
+--- Returns the hosts that have a key or a sign-in at [`Own.FACTOTUM`], in order. Returns nil and why if its list cannot be read.
+function Own.hosts(): (mut {string}) | (nil, Failure)
+  local text, why = Fs.read(Own.FACTOTUM .. "/ctl")
+  if text == nil then return nil, why end
+  local out: mut {string} = {}
+  for line in text:gmatch("key (%b{})") do
+    local one, bad = Json.decode_object(line)
+    if one == nil then return nil, bad end
+    local host = Json.string_of(one["host"])
+    if host ~= nil then out[#out + 1] = host end
+  end
+  return out
+end
+
+--- Returns the names of the keys of the agents, `key:HOST`, by company. Returns nil and why if the list of them cannot be read.
 function Own.keys(): (mut {string: string}) | (nil, Failure)
   local out: mut {string: string} = {}
+  if Own.FACTOTUM ~= "" then
+    local hosts, unlisted = Own.hosts()
+    if hosts == nil then return nil, unlisted end
+    for company, host in pairs(Own.HOSTS) do
+      for _, one in ipairs(hosts) do
+        if one == host then out[company] = "key:" .. host end
+      end
+    end
+    return out
+  end
   local status, why = Fs.status(Own.KEYS)
   if status == nil then return nil, why end
   if not status.exists then return out end
@@ -41,7 +69,8 @@ function Own.keys(): (mut {string: string}) | (nil, Failure)
   return out
 end
 
---- Writes `key` for `company` to [`Own.KEYS`], or removes what is there if `key` is nil. Returns nil and why if the file cannot be changed.
+--- Writes `key` for `company` to [`Own.KEYS`], or removes what is there if `key` is nil. This is only for a host without [`Own.FACTOTUM`]. Returns nil
+--- and why if the file cannot be changed.
 function Own.keep(company: string, key?: string): (true) | (nil, Failure)
   local keys, why = Own.keys()
   if keys == nil then return nil, why end

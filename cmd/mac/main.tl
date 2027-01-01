@@ -172,7 +172,7 @@ local function computer(): (Child.Handle, Child.Handle, string)
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }
-  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
+  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_code.srv").run())' }, options))
   local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, claude, line
