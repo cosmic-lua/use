@@ -5,7 +5,7 @@
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
-local Json = require("cosmic.json")
+local Comments = require("lib.comments")
 local State = require("lib.state")
 local Win = require("lib.win")
 
@@ -34,7 +34,7 @@ local function comment(id: string, text: string, words: string)
   pause()
   assert(Win.type(id, words, true))
   pause()
-  assert(Win.write(id .. "/ctl", "comment " .. assert(Json.encode({ text = text, words = words })) .. "\n"))
+  assert(Comments.add(id, "/", text, words))
   assert(Win.type(id, ""))
   assert(Win.write(id .. "/marks", ""))
 end
@@ -79,7 +79,7 @@ local steps <const>: {Step} = {
   },
   {
     title = "List the comments",
-    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are in the file `demo/plan.md.marks.svg`, so any program can read them.",
+    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are files in `/mnt/marks`, so any program can read them.",
     run = function()
       comment(plan, "the museum, then the river", "swap these if it rains")
       pause()

@@ -1,23 +1,26 @@
---- The comments on all texts, for a list of them and for an agent. A comment is a mark in the file beside its text (lib/drawing.tl). The window program
---- (apps/windows) makes each change, so that a person and several agents can write at once. This module finds comments and names them.
+--- The comments on all texts, for a list of them and for an agent. A comment is a mark with a conversation (lib/pins.tl). This module finds comments and
+--- names them.
 ---
---- The name of a comment is that of its text and its id: `plan.md#k3x9a7bq`.
+--- The name of a comment is that of its text and its id: `plan.md#k3x9a7bq`. The id is enough to find it.
 
-local Drawing = require("lib.drawing")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
-local Shape = require("cosmic.shape")
+local Pins = require("lib.pins")
+local Quote = require("lib.quote")
 local String = require("cosmic.string")
 local Win = require("lib.win")
 
 local record Comments
-  --- A comment, without the text that it is on.
-  record Item
+  record Found
     id: string
+    --- The name of its text in the folder of the reader, or that of its window if the text is not in a file.
+    name: string
+    --- What a link to the text has, or "" for a window without a name.
+    link: string
     closed: boolean
     --- The words that it is on, and their lines, such as `5` or `5,7`. If the words were deleted, the line is that of the place where they were.
     words: string
@@ -25,45 +28,18 @@ local record Comments
     lines: string
     --- What finds the words after the text has changed (lib/fragment.tl), or "".
     fragment: string
-    says: {Drawing.Said}
-  end
-  --- A text with comments: its path, and the window that shows it, or "".
-  record Text
-    path: string
-    window: string
-    --- Whether the program of that window takes the lines of the person, as an agent does.
-    talks: boolean
-    comments: {Item}
-  end
-  --- What the file `comments` has.
-  record Open
-    texts: {Text}
-  end
-  --- A comment with its text.
-  record Found
-    of: Text
-    item: Item
-    --- The name of the text in the folder of the reader.
-    name: string
+    says: {Pins.Said}
   end
 end
 
-local OPEN <const> = Shape.record_of("Comments.Open")
-local MARKS <const> = ".marks.svg"
-
---- Returns the comments among `marks`, which are on the text `body`.
-function Comments.of(marks: {Drawing.Mark}, body: string): {Comments.Item}
-  local out: mut {Comments.Item} = {}
-  for _, one in ipairs(marks) do
-    if one.kind ~= "comment" then continue end
-    local on = one.on
-    local deleted = on.past == on.from
-    out[#out + 1] = {
-      id = one.id, closed = one.closed == true, words = on.text, deleted = deleted, lines = Lines.between(body, on.from, math.max(on.past - 1, on.from)),
-      fragment = if deleted then "" else Fragment.make(body, on.from, on.past - 1, true) end, says = one.says or {},
-    }
-  end
-  return out
+--- A text that a window shows.
+local record Shown
+  window: string
+  --- Its path for a mark, and the one that its tag names, or "".
+  path: string
+  named: string
+  --- Its path in /mnt/acme. A mark is there if the text had no file at that time.
+  own: string
 end
 
 --- Returns the path of `name` in the folder `folder`.
@@ -91,125 +67,183 @@ local function seen_from(path: string, folder: string): string
   return if Fs.within(path, home) and path ~= home then "~" .. path:sub(#home + 1) else path end
 end
 
---- Returns when something was last said about `item`.
-local function last_said(item: Comments.Item): string
-  local last = item.says[#item.says]
-  return if last ~= nil then last.at else "" end
+--- Returns the texts of all windows. A text that is in no file, such as the output of a program, is in /mnt/acme.
+local function windows(): ({Shown}) | (nil, Failure)
+  local rows, why = Win.all()
+  if rows == nil then return nil, why end
+  local out: mut {Shown} = {}
+  for i, one in ipairs(rows) do
+    local named = if one.name ~= "" then place(one.name, Env.get("HOME") or "/home") else "" end
+    local own = Win.AT .. "/" .. one.id .. "/body"
+    local prints = named == "" or Fs.basename(named):sub(1, 1) == "+"
+    out[i] = { window = one.id, path = if prints then own else named end, named = named, own = own }
+  end
+  return out
 end
 
---- Returns the comments, the newest first. `where` is a folder, with all files below it, or one text. If it is "", these are the comments on all open
---- windows. A name is one in the folder `folder`. `agent` is the id of the window of an agent that asks: the comments on the transcript of another
---- agent are for that one, so they are left out unless `where` names it. The second result says which files of marks cannot be read.
-function Comments.find(where: string, folder: string, agent?: string): ({Comments.Found}, {string}) | (nil, Failure)
-  local data, why = Win.read("comments")
-  if data == nil then return nil, why end
-  local open, wrong = OPEN:decode_into(data)
-  if open == nil then return nil, wrong end
-  local out: mut {Comments.Found} = {}
-  local unread_files: mut {string} = {}
-  local function add(of: Comments.Text)
-    local name = seen_from(of.path, folder)
-    for _, item in ipairs(of.comments) do
-      out[#out + 1] = { of = of, item = item, name = name }
+--- Returns the window of the text that `name` is in the folder `folder`, if there is one. `name` can also be the id of the window, and `+Claude` is enough for the only
+--- one with that name.
+local function shown_as(all: {Shown}, name: string, folder: string): Shown?
+  local path = place(name, folder)
+  for _, one in ipairs(all) do
+    if one.window == name or one.path == path or one.named == path or one.own == path then
+      return one
     end
   end
+  for _, one in ipairs(all) do
+    if name:sub(1, 1) == "+" and Fs.basename(one.named) == name then return one end
+  end
+  return nil
+end
+
+--- Returns the text at `path`, or that of its window `its`, which can have changes that are not saved.
+local function text_of(its: Shown?, path: string): (string) | (nil, Failure)
+  if its ~= nil then return Win.read(its.window .. "/body") end
+  return Fs.read(path)
+end
+
+--- Returns whether the program of the window `id` takes the lines of the person, as an agent does.
+local function talks(id: string): boolean
+  local its, _ = Win.read(id .. "/consctl")
+  return its ~= nil and its:find("fieldon", 1, true) ~= nil
+end
+
+--- Returns the comments, the newest first, and with `closed` also the closed ones. `where` is a folder, with all files below it, or one text. If it is "", these
+--- are the comments on all open windows. A name is one in the folder `folder`. `agent` is the id of the window of an agent that asks: the comments on the
+--- transcript of another agent are for that one, so they are left out unless `where` names it.
+function Comments.find(where: string, folder: string, closed: boolean, agent?: string): ({Comments.Found}) | (nil, Failure)
+  local all, why = windows()
+  if all == nil then return nil, why end
   local root = if where ~= "" then place(where, folder) else "" end
-  local shown: mut {string: boolean} = {}
-  for _, one in ipairs(open.texts) do
-    if root == "" or Fs.within(one.path, root) then
-      if shown[one.path] ~= true and (agent == nil or not one.talks or one.window == agent or one.path == root) then
-        add(one)
-      end
-    end
-    shown[one.path] = true
-  end
-  if root ~= "" then
-    local there = Fs.stat(root)
-    if there == nil and shown[root] ~= true then
+  local only: Shown? = nil
+  if where ~= "" and Fs.stat(root) == nil then
+    only = shown_as(all, where, folder)
+    if only == nil then
       return nil, Failure.new(where .. ": there is no such folder, file or window")
     end
-    local files: mut {string} = {}
-    if there ~= nil and there.kind == "dir" then
-      local all, unread = Fs.walk(root, { skip = function(_: string, name: string, kind: Fs.Kind): boolean
-        return kind == "dir" and (name:sub(1, 1) == "." or name == "node_modules")
-      end })
-      if all == nil then return nil, unread end
-      for _, name in ipairs(all) do
-        if String.ends_with(name, MARKS) then
-          files[#files + 1] = (root:gsub("/$", "")) .. "/" .. name:sub(1, -#MARKS - 1)
-        end
-      end
-    elseif there ~= nil then
-      files[1] = root
-    end
-    for _, path in ipairs(files) do
-      -- The marks of a text that is gone have nothing to be on.
-      local svg, body = Fs.read(path .. MARKS), Fs.read(path)
-      if shown[path] == true or svg == nil or body == nil then continue end
-      local marks, fault = Drawing.read(svg, body)
-      if marks == nil then
-        unread_files[#unread_files + 1] = seen_from(path, folder) .. MARKS .. ": " .. tostring(fault)
-        continue
-      end
-      add({ path = path, window = "", talks = false, comments = Comments.of(marks, body) })
+    root = only.path
+  end
+  local marks, late = Pins.all("open")
+  if marks == nil then return nil, late end
+  local wanted: mut {Pins.Mark} = { table.unpack(marks) }
+  if closed then
+    local old, unread = Pins.all("closed")
+    if old == nil then return nil, unread end
+    for _, one in ipairs(old) do
+      wanted[#wanted + 1] = one
     end
   end
-  -- Of those from the same second, the first one in its file is first.
-  local place_of: mut {Comments.Found: integer} = {}
-  for i, one in ipairs(out) do
-    place_of[one] = i
+  --- What a path has: its window, its text, and whether its comments are left out.
+  local record Its
+    shown?: Shown
+    body?: string
+    skips: boolean
   end
-  table.sort(out, function(a: Comments.Found, b: Comments.Found): boolean
-    local x, y = last_said(a.item), last_said(b.item)
-    if x ~= y then return x > y end
-    if a.of.path ~= b.of.path then return a.of.path < b.of.path end
-    return place_of[a]! < place_of[b]!
+  local known: mut {string: Its} = {}
+  local function look(path: string): Its
+    local its = shown_as(all, path, "/")
+    if root == "" and its == nil then return { skips = true } end
+    local inside = Fs.within(path, root) or (its ~= nil and (its == only or (its.named ~= "" and Fs.within(its.named, root))))
+    if root ~= "" and not inside then return { skips = true } end
+    if agent ~= nil and its ~= nil and its.window ~= agent and only == nil and its.path ~= its.named and talks(its.window) then
+      return { skips = true }
+    end
+    local body, _ = text_of(its, path)
+    return { shown = its, body = body, skips = false }
+  end
+  local record Row
+    found: Comments.Found
+    at: string
+    path: string
+    from: integer
+  end
+  local rows: mut {Row} = {}
+  for _, mark in ipairs(wanted) do
+    local last = mark.said[#mark.said]
+    if last == nil then continue end
+    local its = known[mark.path] or look(mark.path)
+    known[mark.path] = its
+    if its.skips then continue end
+    local body, on, shown = its.body or "", mark.on, its.shown
+    local found = Quote.find(body, on)
+    local from, past = math.min(on.offset, #body) + 1, 0
+    if found ~= nil then from, past = found.from, found.past end
+    local deleted = past <= from
+    local named = if shown ~= nil then shown.named else mark.path end
+    rows[#rows + 1] = {
+      at = last.at, path = mark.path, from = from,
+      found = {
+        id = mark.id, name = if named ~= "" then seen_from(named, folder) else shown!.window end, link = named, closed = mark.state == "closed",
+        words = on.quote, deleted = deleted, lines = if its.body ~= nil then Lines.between(body, from, math.max(past - 1, from)) else tostring(on.line) end,
+        fragment = if deleted then "" else Fragment.make(body, from, past - 1, true) end, says = mark.said,
+      },
+    }
+  end
+  -- Of those from the same second, the first one in its text is first.
+  table.sort(rows, function(a: Row, b: Row): boolean
+    if a.at ~= b.at then return a.at > b.at end
+    if a.path ~= b.path then return a.path < b.path end
+    if a.from ~= b.from then return a.from < b.from end
+    return a.found.id < b.found.id
   end)
-  return out, unread_files
+  local out: mut {Comments.Found} = {}
+  for i, one in ipairs(rows) do
+    out[i] = one.found
+  end
+  return out
 end
 
---- Returns the name of the agent that this program works for, for its comments, or null for the person. An agent sets the variable AGENT.
-local function author(): Json.Value
+--- Returns the name of the agent that this program works for, for its comments, or nil for the person. An agent sets the variable AGENT.
+local function author(): string?
   local its = if Env.get("AGENT") ~= nil then Win.find(Win.own) else nil end
-  return if its ~= nil then Fs.basename(its.name) else Json.null end
+  return if its ~= nil then Fs.basename(its.name) else nil end
 end
 
 --- Changes the comment `name`, such as `plan.md#k3x9a7bq`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
---- `closed`, the page shows the comment. A name is one in the folder `folder`.
-function Comments.change(name: string, folder: string, words: string, closed?: boolean): (true) | (nil, Failure)
-  local text, id = name:match("^(.+)#([%w_-]+)$")
-  if text == nil or id == nil then
+--- `closed`, the page shows the comment.
+function Comments.change(name: string, words: string, closed?: boolean): (true) | (nil, Failure)
+  local id = name:match("^.*#(%w+)$") or name:match("^%w+$")
+  if id == nil then
     return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#k3x9a7bq")
   end
-  local what: mut {string: Json.Value} = { path = place(text, folder), id = id, words = words }
-  if closed ~= nil then what["closed"] = closed end
+  if Pins.one(id) == nil then return nil, Failure.new("there is no comment " .. name) end
   -- To show a comment moves the view, so it is an act.
   if words == "" and closed == nil then
-    return Win.act("page", "comment " .. assert(Json.encode(what)))
+    return Win.act("page", "comment " .. id)
   end
-  what["by"] = author()
-  return Win.add("comments", assert(Json.encode(what)) .. "\n")
+  if words ~= "" then
+    local ok, why = Pins.say(id, words, author())
+    if ok == nil then return nil, why end
+  end
+  -- An answer opens the comment.
+  if closed == nil or (words ~= "" and not closed) then return true end
+  return Pins.set(id, if closed then "closed" else "open" end)
 end
 
---- Adds a comment with `words` on the first place of the text `name` that has `text`.
-function Comments.add(name: string, folder: string, text: string, words: string): (true) | (nil, Failure)
-  return Win.add("comments", assert(Json.encode({ path = place(name, folder), text = text, words = words, by = author() })) .. "\n")
+--- Adds a comment with `words` on the first place of the text `name` that has `text`. Returns its id.
+function Comments.add(name: string, folder: string, text: string, words: string): (string) | (nil, Failure)
+  if String.trim(words) == "" then return nil, Failure.new("write some words") end
+  local all, why = windows()
+  if all == nil then return nil, why end
+  local its = shown_as(all, name, folder)
+  local path = if its ~= nil then its.path else place(name, folder) end
+  local body, unread = text_of(its, path)
+  if body == nil then return nil, unread end
+  local from, last = body:find(text, 1, true)
+  local on = if from ~= nil and last ~= nil then Quote.at(body, from - 1, last + 1) else nil end
+  if on == nil then return nil, Failure.new(name .. " does not contain the text " .. text) end
+  return Pins.make({ path = path, by = author(), on = on, text = words })
 end
 
---- Returns the text of comments for an agent or a script. Only those that are open, unless `all` is true. `unread` are the files that cannot be read.
-function Comments.listed(found: {Comments.Found}, unread: {string}, all?: boolean): string
+--- Returns the text of comments for an agent or a script.
+function Comments.listed(found: {Comments.Found}): string
   local out: mut {string} = {}
-  for _, one in ipairs(found) do
-    local item = one.item
-    if item.closed and all ~= true then continue end
-    local rows: mut {string} = { one.name .. "#" .. item.id .. (if item.closed then " (closed)" else "" end) .. " at " .. one.name .. ":" .. item.lines .. " on " .. assert(Json.encode(item.words)) .. (if item.deleted then ", which is deleted" else "" end) }
+  for _, item in ipairs(found) do
+    local rows: mut {string} = { item.name .. "#" .. item.id .. (if item.closed then " (closed)" else "" end) .. " at " .. item.name .. ":" .. item.lines .. " on " .. assert(Json.encode(item.words)) .. (if item.deleted then ", which is deleted" else "" end) }
     for _, said in ipairs(item.says) do
       rows[#rows + 1] = "  " .. (said.by or "the person") .. (if said.at ~= "" then ", " .. said.at else "" end) .. ": " .. said.text:gsub("\n", "\n  ")
     end
     out[#out + 1] = table.concat(rows, "\n") .. "\n"
-  end
-  for _, one in ipairs(unread) do
-    out[#out + 1] = "cannot read " .. one .. "\n"
   end
   return table.concat(out, "\n")
 end
