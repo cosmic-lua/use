@@ -58,16 +58,16 @@ local function run(text: string, at: integer, class: string): (integer, integer)
   return from, if last ~= nil then last + 1 else at end
 end
 
+--- Returns where all that stands between two spaces at `at` is.
+function Units.between(text: string, at: integer): Unit
+  local from, past = run(text, at, "%S")
+  return { from = from, past = past, level = 2 }
+end
+
 --- Returns the text between spaces at `at`, without the punctuation around it. A press on the text uses this name.
 function Units.name(text: string, at: integer): string
   local from, past = run(text, at, "%S")
   return (text:sub(from, past - 1):gsub("^[%(<%[\"'`*]+", ""):gsub("[%)>%]\"'`*.,:;]+$", ""))
-end
-
---- Returns the name with dots at `at`, such as [`Fs.read`] in `assert(Fs.read(path))`.
-function Units.dotted(text: string, at: integer): string
-  local from, past = run(text, at, "[%w_.]")
-  return (text:sub(from, past - 1):gsub("^%.+", ""):gsub("%.+$", ""))
 end
 
 --- Adds the word at `at`. In prose, a name such as `home.md:5` or `a/b_c` is one word.

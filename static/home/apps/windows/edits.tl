@@ -45,14 +45,14 @@ end
 
 Edits.presses = nil
 
---- Opens what `rest` names, as the rules of /mnt/plumb say (lib/plumb.tl). `word` is the name at the mouse. If the text names no file, the page can search for it
---- after the byte `at`. `line` is the whole line that was clicked, in the output of a program.
-function Edits.plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
+--- Opens what `rest` names, as the rules of /mnt/plumb say (lib/plumb.tl). If the text names no file, the page can search for it after the byte `at`.
+--- `line` is the whole line that was clicked, in the output of a program. `click` is the number of bytes of `rest` before the click, if the rules choose the part of it.
+function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, click?: integer)
   if String.trim(rest) == "" then return end
   local its = parts[from.waits or from.id] or from
   local message: mut {string: Json.Value} = { data = rest, src = its.id, wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
   if at ~= nil then message["at"] = at end
-  if word ~= nil then message["word"] = word end
+  if click ~= nil then message["click"] = click end
   if line ~= nil then message["line"] = line end
   local _, _ = assert(Edits.presses):try_send(message)
 end
@@ -549,7 +549,12 @@ function Edits.plumbing()
     patience = if ok == nil then 0 else nil end
     if ok == nil then
       Start.trouble(source(message), tostring(why))
-      edited(message)
+      local all: mut {string: Json.Value} = {}
+      for name, value in pairs(message) do
+        all[name] = value
+      end
+      all["data"] = Plumb.part(Json.string_of(message["data"]) or "", Json.integer_of(message["click"]))
+      edited(all)
     end
   end
 end

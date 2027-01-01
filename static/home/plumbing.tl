@@ -1,5 +1,6 @@
 -- What opens when you press a word, a link or a selection, and what `plumb WORDS` opens. The first rule that fits a text sends it to a port:
---   `match`   a pattern of Lua that the text has. A rule without it fits each text
+--   `match`   a regular expression (cosmic.regex). It must match the whole text. After a click, it takes its part of what stands between two spaces: in
+--             `{url="https://example.com"}`, a click on the address gives the address. A rule without `match` takes all, without punctuation around it
 --   `is`      "file", if the text must name a file, or "docs", if it must be a name that cosmic documents, such as Fs.read. Its page then opens
 --   `to`      "edit" shows a file or a window, "web" opens a tab of the browser, "run" runs a line of the shell, and a program of yours can read a port
 --             with another name, such as /mnt/plumb/image
@@ -11,12 +12,15 @@
 local Plumb = require("lib.plumb")
 
 local plumbing: {Plumb.Rule} = {
-  { match = "^https?://", to = "web" },
-  { match = "^mailto:", to = "web" },
+  -- An address in a text or in code ends before a quote or an open bracket.
+  { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|\\([^\\s\"'`<>()]*\\))*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|\\([^\\s\"'`<>()]*\\))", to = "web" },
+  { match = "^(?:https?://|mailto:).+", to = "web" },
   -- A pull request number, such as #7056.
-  { match = "^#(%d+)$", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
+  { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
   { is = "file", to = "edit" },
-  { match = "^%S+$", is = "docs", to = "edit" },
+  -- A file in code or in a link, such as a.md in [the plan](a.md).
+  { match = "[^\\s\"'`<>()\\[\\]{}=,;|]+", is = "file", to = "edit" },
+  { match = "\\w+(?:\\.\\w+)*", is = "docs", to = "edit" },
   { to = "edit" },
 }
 

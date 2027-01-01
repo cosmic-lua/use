@@ -1,6 +1,7 @@
 --- Addresses, those of comments among them, and the plumber, which decides what an address or a word opens.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -142,13 +143,68 @@ local function test_a_person_can_change_what_a_word_opens()
   Desk.run(function(desk)
     desk:line("home.md", "cp /original/plumbing.tl . && echo copied")
     desk:text("+cp", "copied")
-    desk:line("home.md", "sed -i 's/^local plumbing.*/&\\n  { match = \"^bug%-(%d+)$\", to = \"run\", data = \"echo number %1 of %0\" },/' plumbing.tl; plumb bug-12")
+    desk:line("home.md", "sed -i 's/^local plumbing.*/&\\n  { match = \"bug-([0-9]+)\", to = \"run\", data = \"echo number %1 of %0\" },/' plumbing.tl; plumb bug-12")
     desk:text("+echo", "number 12 of bug-12")
     -- A file with an error is told, and the rules that came with the page apply.
     desk:line("home.md", "echo 'local x = = 1' > plumbing.tl; plumb s.md:2")
     desk:selected("s.md", "two")
     desk:text("+Errors", "plumbing.tl:1")
   end, { files = { ["s.md"] = "one\ntwo\n" } })
+end
+
+--- After a click, each rule takes its part of what stands between two spaces.
+local function test_a_click_finds_the_part_that_a_rule_names()
+  local body = table.concat({
+    'x = {url="https://a.example/b_(c)"}.',
+    "[t](https://a.example/c?q=1#d), (see:https://a.example/e).",
+    "(#7056), cosmic-lua/use#291 color:#333",
+    "BUG-12/BUG-13 BUG-14x",
+    "ls(1)",
+    "mailto:w@a.example,",
+    "https://a.example/it's",
+  }, "\n")
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb a.txt")
+    desk:window("a.txt")
+    local function opens(at: string, address: string)
+      desk:ctl("a.txt", "look " .. tostring(assert(body:find(at, 1, true)) + 1))
+      desk:heard("browse", function(said): boolean return said.text == address end)
+    end
+    opens("https", "https://a.example/b_(c)")
+    opens("b_(c", "https://a.example/b_(c)")
+    opens("https://a.example/c", "https://a.example/c?q=1#d")
+    opens("https://a.example/e", "https://a.example/e")
+    opens("7056", "https://github.com/cosmic-lua/cosmic/pull/7056")
+    opens("12/", "https://bugs.example.com/12")
+    opens("BUG-13", "https://bugs.example.com/13")
+    opens("ls(", "https://man.example.com/1/ls")
+    opens("w@a", "mailto:w@a.example")
+    -- Without a click, the whole text counts.
+    desk:line("home.md", "plumb \"https://a.example/it's\"")
+    desk:heard("browse", function(said): boolean return said.text == "https://a.example/it's" end)
+    -- A part of a name is no number of a pull request.
+    desk:ctl("a.txt", "look " .. tostring(assert(body:find("#291", 1, true)) + 1))
+    desk:ctl("a.txt", "look " .. tostring(assert(body:find("#333", 1, true)) + 1))
+    desk:line("home.md", "plumb xBUG-15")
+    desk:text("+Errors", "xBUG-15: there is no such file")
+  end, { files = { ["a.txt"] = body, ["plumbing.tl"] = (assert(Fs.read("plumbing.tl")):gsub("local plumbing: {Plumb.Rule} = {\n", function(all: string): string
+    return all .. '  { match = "BUG-([0-9]+)", to = "web", data = "https://bugs.example.com/%1" },\n  { match = "([a-z]+)\\\\(([1-8])\\\\)", to = "web", data = "https://man.example.com/%2/%1" },\n'
+  end)) } })
+end
+
+--- A click opens a file or a page of the documentation that stands in code or in a link.
+local function test_a_click_finds_a_file_in_code()
+  local body = 'run(open("proj/a.md:2")); [b](b.md), c=proj/c.md;'
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb a.txt")
+    desk:window("a.txt")
+    for at, name in pairs({ ["proj/a"] = "proj/a.md", ["b.md"] = "b.md", ["proj/c"] = "proj/c.md" }) do
+      desk:ctl("a.txt", "look " .. tostring(assert(body:find(at, 1, true)) + 1))
+      desk:window(name)
+    end
+    desk:selected("proj/a.md", "two")
+    assert(desk:has("+Errors") == nil, desk:picture())
+  end, { files = { ["a.txt"] = body, ["proj/a.md"] = "one\ntwo\n", ["b.md"] = "two\n", ["proj/c.md"] = "three\n" } })
 end
 
 --- Without its service, each press opens its text, and the person gets the reason.
@@ -212,6 +268,8 @@ local function test_the_plumber_as_files()
       return said.text == "https://github.com/cosmic-lua/cosmic/pull/12"
     end)
     prints("echo '{\"date\": \"#12\"}' > /mnt/plumb/send", "data: write the text")
+    prints("echo '{\"data\": \"a\", \"click\": 2}' > /mnt/plumb/send", "click: write the number of bytes")
+    prints("echo 'local a: T = { { match = \"(\", to = \"edit\" } } return a' > /mnt/plumb/rules", "plumbing.tl:1: 1.match: ")
     prints("echo 'local a: T = { { to = \"Edit\" } } return a' > /mnt/plumb/rules", "plumbing.tl:1: 1.to: write the name of a port")
     assert(desk:file("plumbing.tl") == nil)
     -- A name is relative to the folder where the program runs, and a file that the windows serve opens too.

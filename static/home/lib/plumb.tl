@@ -11,10 +11,12 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
+local Regex = require("cosmic.regex")
 local Service = require("cosmic.service")
 local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
+local Units = require("lib.units")
 local sys = require("cosmic.sys")
 
 --- The file `README`, which lists the files.
@@ -45,10 +47,10 @@ cat image                                              # waits for texts that a 
 ## the fields
 
 - `data` is the text.
+- `click`, after a click, is the number of bytes of `data` before it. `data` is then all that stands between two spaces, such as `(see:a.md:5)`. A rule takes its part around the click, and the reader gets only that part.
 - `wdir` is the folder to which a name in the text is relative.
 - `src` is the id of the window that it comes from. A file opens beside it.
 - `dst` is the port. If you write it, no rule is asked.
-- `word` is the whole name around a word, such as `Fs.read` in `assert(Fs.read(path))`. The rules for `docs` look for it too.
 - `quiet`, if it is true, opens a window without a move of the view to it.
 
 The reader of a port gets all fields, also those that only the two programs know.
@@ -62,9 +64,16 @@ local record Plumb
     to: string
     data?: string
   end
+  --- A rule that is ready to use.
+  record Ready
+    rule: Rule
+    --- The pattern, for a part of a text and for a whole text.
+    some?: Regex.Pattern
+    whole?: Regex.Pattern
+  end
   --- The result of reading the rules.
   record Read
-    rules: {Rule}
+    rules: {Ready}
     --- The errors, each with its line.
     faults: {string}
   end
@@ -89,29 +98,28 @@ local function is_port(name: string): boolean
   return name:find("^%l[%w_-]*$") ~= nil and OTHERS[name] ~= true
 end
 
---- Returns the whole match of `pattern` in `text` and then its parts in brackets. Returns nil if there is none, and why if the pattern has an error, which Lua
---- finds only as it gets there.
-local function parts_of(text: string, pattern: string): ({string}) | (nil, Failure?)
-  local fine, out = pcall(function(): {string}?
-    local from, last = text:find(pattern)
-    if from == nil or last == nil then return nil end
-    local parts: mut {string} = { text:sub(from, last) }
-    for _, one in ipairs({ text:match(pattern) }) do
-      parts[#parts + 1] = tostring(one)
-    end
-    return parts
-  end)
-  if not fine then
-    return nil, Failure.new(pattern .. ": " .. tostring(out):gsub("^.-:%d+: ", ""))
+--- Returns the part of `data` that `ready` takes, and the match. With `click`, this is the match of the pattern at the byte after `click`, or at its edge.
+--- Without `click`, the pattern must match all of `data`. Returns nil if it does not fit.
+local function part_of(ready: Plumb.Ready, data: string, click?: integer): (string, Regex.Match?) | (nil)
+  local some, whole = ready.some, ready.whole
+  if some == nil or whole == nil then return Plumb.part(data, click), nil end
+  if click == nil then
+    local its = whole:find(data)
+    if its == nil then return nil end
+    return data, its
   end
-  if out == nil then return nil, nil end
-  return out
+  for its in some:find_all(data) do
+    if its.start > click + 1 then break end
+    if its.text ~= "" and its.stop >= click then return its.text, its end
+  end
+  return nil
 end
 
 --- Reads the rules from `text`.
 function Plumb.read(text: string): Plumb.Read
   local file = Data.file(NAME, text, RULES)
   local rules: {Plumb.Rule} = if #file.faults == 0 then assert(Shape.into(Data.read(text).value, RULES)) else {} end
+  local ready: mut {Plumb.Ready} = {}
   for i, rule in ipairs(rules) do
     local at = tostring(i) .. "."
     if not is_port(rule.to) then
@@ -120,35 +128,50 @@ function Plumb.read(text: string): Plumb.Read
     if rule.is ~= nil and rule.is ~= "file" and rule.is ~= "docs" then
       file:fault(at .. "is", "write file or docs")
     end
-    local parts, why = parts_of("", rule.match or "")
-    if parts == nil and why ~= nil then file:fault(at .. "match", tostring(why)) end
+    local pattern = rule.match
+    if pattern ~= nil then
+      local some, why = Regex.compile(pattern)
+      local whole, _ = Regex.compile("\\A(?:" .. pattern .. ")\\z")
+      if some == nil or whole == nil then file:fault(at .. "match", tostring(why)) end
+      ready[#ready + 1] = { rule = rule, some = some, whole = whole }
+    else
+      ready[#ready + 1] = { rule = rule }
+    end
   end
-  return { rules = if #file.faults == 0 then rules else {} end, faults = file:sorted() }
+  return { rules = if #file.faults == 0 then ready else {} end, faults = file:sorted() }
 end
 
---- Returns the place to which `rules` send the text `data`, and the text for it. Returns nil if no rule fits, and why if a rule has an error. `is_file` says whether a text names a file, and
---- `docs` returns the address of the page about it.
-function Plumb.meant(rules: {Plumb.Rule}, data: string, is_file: function(): boolean, docs: function(): string?): (string, string) | (nil, Failure?)
-  for _, rule in ipairs(rules) do
-    local parts, wrong = parts_of(data, rule.match or "")
-    if wrong ~= nil then return nil, wrong end
-    if parts == nil then continue end
-    if rule.is == "file" and not is_file() then continue end
-    local its = data
+--- Returns the part of `data` at `click` for a rule without a pattern: all of it, without the punctuation around it. Without `click`, returns `data`.
+function Plumb.part(data: string, click?: integer): string
+  return if click == nil then data else Units.name(data, click + 1) end
+end
+
+--- Returns the port to which `rules` send the text `data`, and the text for it. Returns nil if no rule fits. `click` is the number of bytes before the click,
+--- if there was one. `is_file` says whether a text names a file, and `docs` returns the address of the page about it.
+function Plumb.meant(rules: {Plumb.Ready}, data: string, click: integer?, is_file: function(text: string): boolean, docs: function(text: string): string?): (string, string) | (nil)
+  for _, ready in ipairs(rules) do
+    local rule = ready.rule
+    local part, match = part_of(ready, data, click)
+    if part == nil then continue end
+    if rule.is == "file" and not is_file(part) then continue end
+    local its = part
     if rule.is == "docs" then
-      local address = docs()
+      local address = docs(part)
       if address == nil then continue end
       its = address
     end
     local becomes = rule.data
     if becomes ~= nil then
-      its = becomes:gsub("%%(%d)", function(n: string): string
-        return parts[(math.tointeger(tonumber(n)) or 0) + 1] or ""
+      its = becomes:gsub("%%(%d)", function(digit: string): string
+        local n = math.tointeger(tonumber(digit)) or 0
+        if n == 0 then return part end
+        if match == nil or n > (ready.some!).group_count then return "" end
+        return match:group(n) or ""
       end)
     end
     return rule.to, its
   end
-  return nil, nil
+  return nil
 end
 
 --- The addresses of the names that cosmic documents, once the page has written them.
@@ -187,10 +210,10 @@ end
 function Plumb.service(): Service.At
   local ports: mut {string: mut {Reader}} = {}
   local late <const> = Clock.monotonic_ns() + READER_MOST
-  local read_text, rules: string?, {Plumb.Rule} = nil, {}
+  local read_text, rules: string?, {Plumb.Ready} = nil, {}
 
   --- Returns the rules of now. With an error in the person's file, which the windows tell, they are those that came with cosmic.
-  local function current(): {Plumb.Rule}
+  local function current(): {Plumb.Ready}
     local text = Own.text(NAME)
     if text ~= read_text then
       local its = Plumb.read(text)
@@ -207,22 +230,23 @@ function Plumb.service(): Service.At
     if data == nil or data == "" then
       return nil, Failure.new('data: write the text, such as {"data": "plan.md:5", "wdir": "/home"}')
     end
-    local wdir, word = Json.string_of(message["wdir"]) or Own.HOME, Json.string_of(message["word"]) or ""
+    local wdir, click = Json.string_of(message["wdir"]) or Own.HOME, Json.integer_of(message["click"])
+    if message["click"] ~= nil and (click == nil or click < 0 or click > #data) then
+      return nil, Failure.new("click: write the number of bytes of data before the click")
+    end
+    local took = false
     local port, its = Json.string_of(message["dst"]), data
     if port == nil then
-      local to, becomes = Plumb.meant(current(), data, function(): boolean
-        return Fs.stat(path_of(data, wdir)) ~= nil
-      end, function(): string?
-        return documented(data) or documented(word)
-      end)
-      if to == nil then
-        return nil, becomes or Failure.new("no rule of /mnt/plumb/rules fits " .. data)
-      end
+      local to, becomes = Plumb.meant(current(), data, click, function(part: string): boolean
+        return Fs.stat(path_of(part, wdir)) ~= nil
+      end, documented)
+      if to == nil then return nil, Failure.new("no rule of /mnt/plumb/rules fits " .. data) end
       port, its = to, becomes
+      took = true
     end
     local out: mut {string: Json.Value} = {}
     for name, value in pairs(message) do
-      out[name] = value
+      if name ~= "click" or not took then out[name] = value end
     end
     out["data"], out["wdir"], out["dst"] = its, wdir, port
     local line = assert(Json.encode(out)) .. "\n"
@@ -300,8 +324,8 @@ function Plumb.service(): Service.At
   }, {
     names = function(): {string}
       local has: mut {string: boolean} = {}
-      for _, rule in ipairs(current()) do
-        has[rule.to] = true
+      for _, one in ipairs(current()) do
+        has[one.rule.to] = true
       end
       for name, all in pairs(ports) do
         if #all > 0 then has[name] = true end
