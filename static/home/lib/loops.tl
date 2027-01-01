@@ -23,6 +23,11 @@ local Worker = require("cosmic.agent.worker")
 local record Loops
   --- The database of `cosmic agent`, which has the conversations.
   DB: string
+  --- What the programs of an agent can load: the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window
+  --- without a require.
+  MODULES: {string}
+  --- Returns the tools for the agents of the conversations in the folder `at`.
+  tools: function(at: string): {Tools.Tool}
   --- Returns the first text for each agent.
   told: function(id: string): string
   --- Returns which conversation this is.
@@ -30,6 +35,7 @@ local record Loops
 end
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
+Loops.MODULES = { "cosmic", Own.CAME, "Window=lib.window" }
 
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
@@ -150,9 +156,8 @@ function Loops.place(at: string, id: string, dir: string): string
   return "Your conversation is " .. at .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
 end
 
---- Gives the tools to the conversation `id` in the folder `at` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
---- folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+--- Returns the tools for the agents of the conversations in the folder `at`.
+function Loops.tools(at: string): {Tools.Tool}
   local tools: mut {Tools.Tool} = {}
   for _, tool in ipairs(Tools.all()) do
     tools[#tools + 1] = tool
@@ -160,6 +165,12 @@ function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?
   for name, run in pairs(calls(at)) do
     tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
+  return tools
+end
+
+--- Gives the tools to the conversation `id` in the folder `at` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
+--- folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
+function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
@@ -170,10 +181,9 @@ function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?
     db = db,
     cwd = dir,
     leaves = leaves,
-    tools = tools,
-    -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
+    tools = Loops.tools(at),
     -- Also those of its folder.
-    modules = { "cosmic", Own.CAME, "Window=lib.window", "." },
+    modules = { Loops.MODULES[1]!, Loops.MODULES[2]!, Loops.MODULES[3]!, "." },
     instructions = function(): string
       return Loops.place(at, id, dir) .. "\n\n" .. Loops.told(id)
     end,
