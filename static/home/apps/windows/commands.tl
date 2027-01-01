@@ -482,7 +482,11 @@ local function is_file(word: string, folder: string): boolean
   if word:find("%s") ~= nil or String.starts_with(word, "./") then return false end
   -- In `cat<*.md`, the shell reads the `*`.
   if word:find("*", 1, true) ~= nil and word:find("[<>|;&$]") ~= nil then return false end
-  return Start.got(Start.short(Model.place((word:gsub(":%d+$", ""):gsub(":%d+,%d+$", "")), folder))) ~= nil
+  local path = Model.place((word:gsub(":%d+$", ""):gsub(":%d+,%d+$", "")), folder)
+  if Start.got(Start.short(path)) ~= nil then return true end
+  -- A window cannot show this file, so the person gets the reason. A program in it runs.
+  local there, _ = Fs.stat(path)
+  return there ~= nil and (there.mode & 0x49) == 0
 end
 
 --- Shows the window `word`, such as +Plan or sub/+Plan, relative to the folder of `from`, and creates it if it is missing. Returns false if `word`
