@@ -9,23 +9,32 @@ local Test = require("cosmic.test")
 
 Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "COSMIC_TOOL", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
 
---- A `cosmic machine --page` in a home folder of its own, whose Claude Code is the stand-in of the folder `computer`.
+--- A `cosmic machine --page` in a home folder of its own, with a service of Claude Code, which is the stand-in of the folder `computer`.
 local class Computer
   home: string
   port: integer
   --- The site that it gives.
   site: string
   mut process?: Child.Handle
+  mut claude?: Child.Handle
 
-  --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
-  function start(self, anew?: boolean): string
+  --- Starts `cosmic` with the words `words`.
+  function starts(self, words: {string}): Child.Handle
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/bin/cosmic"
-    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock" }, {
+    return assert(Child.start({ cosmic, table.unpack(words) }, {
       cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "",
         PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     }))
+  end
+
+  --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
+  function start(self, anew?: boolean): string
+    local sockets <const> = self.home .. "/.local/state/cosmic/srv"
+    assert(Fs.mkdirs(sockets))
+    self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_service").run())' })
+    local process = self:starts({ "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--socket", sockets })
     self.process = process
     for line in Stream.lines(assert(process.stdout_stream)):each() do
       if not (anew == true) then return line end
@@ -33,6 +42,14 @@ local class Computer
       if address ~= nil then return address end
     end
     error("cosmic machine --page ended")
+  end
+
+  --- Ends both programs.
+  function stop(self)
+    assert(self.process!:stop())
+    assert(self.process!:wait())
+    local _, _ = self.claude!:stop()
+    assert(self.claude!:wait())
   end
 end
 
@@ -44,8 +61,7 @@ local function sign_in(it: Page, at: string)
   it:ready()
 end
 
---- The page of a computer: the sign-in with a passkey, Claude Code of that computer, a socket of it as a file, and a page that loads again in the middle of
---- a turn. What the agent does is in static/home/tests/computer_test.tl, without a page.
+--- The page of a computer: the sign-in with a passkey, Claude Code of that computer, and a socket of it as a file.
 local function test_the_page_of_a_computer()
   Page.run({}, function(it: Page)
     it:passkeys()
@@ -53,7 +69,7 @@ local function test_the_page_of_a_computer()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil, claude = nil }
     -- A server that answers what it gets.
     local echo = assert(Net.listen(Net.unix(home .. "/echo.sock")))
     local serving = Poll.spawn(function()
@@ -69,33 +85,30 @@ local function test_the_page_of_a_computer()
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
-    -- A window of Claude says where to sign in, and does not ask for a key.
+    -- A window of Claude says what to start, and does not ask for a key.
     it:go()
     it:line("home.md", "Claude sonnet low")
-    it:text("+Claude", "Sign in to your computer")
+    it:text("+Claude", "no way to the agent service")
     sign_in(it, first)
-    it:line("+Claude", "claude/sonnet")
-    it:text("+Claude", "claude/sonnet answers here by Claude Code, with low effort")
     it:line("+Claude", "who are you")
-    it:text("+Claude", "sonnet with low, told agent.md.")
+    it:text("+Claude", "claude/sonnet answers here, with low effort")
+    it:text("+Claude", "sonnet with low, told nothing.")
     it:line("home.md", "ls /run")
     it:text("+ls", "echo.sock")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
-    it:text("+Claude", "ran while [ ! -e later ]")
-    it:reload()
+    it:text("+Claude", "ran run")
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
     -- The person signs in again with the same passkey, and the conversation is there.
-    assert(computer.process!:stop())
-    assert(computer.process!:wait())
+    computer:stop()
     it:line("+Claude", "are you there")
-    it:text("+Claude", "start it again there, sign in, and then send your message again")
+    it:text("+Claude", "Your words wait.")
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
     it:line("+Claude", "recall")
     it:text("+Claude", "I know who are you, run while")
-    assert(computer.process!:stop())
+    computer:stop()
     serving:cancel()
     assert(echo:close())
   end, true)
@@ -120,7 +133,7 @@ local function test_a_passkey_that_is_stored_late()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil, claude = nil }
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(it.page:go(first))
@@ -141,8 +154,7 @@ local function test_a_passkey_that_is_stored_late()
     it:click("#sign-in")
     it:is("signed in", "location.pathname", "/")
     it:is("with the one passkey", "[localStorage.asks, localStorage.passkey]", { "create get get ", made })
-    assert(computer.process!:stop())
-    assert(computer.process!:wait())
+    computer:stop()
     -- Without a code, the person can only choose another one.
     local again = computer:start()
     assert(it.page:go(again))
@@ -151,8 +163,7 @@ local function test_a_passkey_that_is_stored_late()
     it:click("#other")
     it:is("one that the person chose", "location.pathname", "/")
     it:is("it named none", "localStorage.asks", "choose ")
-    assert(computer.process!:stop())
-    assert(computer.process!:wait())
+    computer:stop()
     -- With a code, the person makes another one.
     assert(it.page:go(computer:start(true)))
     it:is("with a code, a new one", BUTTONS, { "Sign in with a passkey", "Create another passkey" })
@@ -162,6 +173,6 @@ local function test_a_passkey_that_is_stored_late()
     it:is("another passkey", "[localStorage.asks, localStorage.passkey !== localStorage.first]", { "create ", true })
     it:click("#sign-in")
     it:is("signed in with it", "location.pathname", "/")
-    assert(computer.process!:stop())
+    computer:stop()
   end, true)
 end

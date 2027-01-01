@@ -175,8 +175,8 @@ local function author(): Json.Value
 end
 
 --- Changes the comment `name`, such as `plan.md#k3x9a7bq`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
---- `closed`, the page shows the comment. A name is one in the folder `folder`.
-function Comments.change(name: string, folder: string, words: string, closed?: boolean): (true) | (nil, Failure)
+--- `closed`, the page shows the comment. A name is one in the folder `folder`. `by` is the agent that writes, if this program does it for one.
+function Comments.change(name: string, folder: string, words: string, closed?: boolean, by?: string): (true) | (nil, Failure)
   local text, id = name:match("^(.+)#([%w_-]+)$")
   if text == nil or id == nil then
     return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#k3x9a7bq")
@@ -187,13 +187,13 @@ function Comments.change(name: string, folder: string, words: string, closed?: b
   if words == "" and closed == nil then
     return Win.act("page", "comment " .. assert(Json.encode(what)))
   end
-  what["by"] = author()
+  what["by"] = by or author()
   return Win.add("comments", assert(Json.encode(what)) .. "\n")
 end
 
---- Adds a comment with `words` on the first place of the text `name` that has `text`.
-function Comments.add(name: string, folder: string, text: string, words: string): (true) | (nil, Failure)
-  return Win.add("comments", assert(Json.encode({ path = place(name, folder), text = text, words = words, by = author() })) .. "\n")
+--- Adds a comment with `words` on the first place of the text `name` that has `text`. `by` is the agent that writes, if this program does it for one.
+function Comments.add(name: string, folder: string, text: string, words: string, by?: string): (true) | (nil, Failure)
+  return Win.add("comments", assert(Json.encode({ path = place(name, folder), text = text, words = words, by = by or author() })) .. "\n")
 end
 
 --- Returns the text of comments for an agent or a script. Only those that are open, unless `all` is true. `unread` are the files that cannot be read.

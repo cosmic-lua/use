@@ -1,5 +1,5 @@
 --- Stands in for Claude Code. It speaks the lines of its version 2.1.358 with `--output-format=stream-json`, without a model. The words `run LINE` call
---- the tool `run` of the machine, `wait` never answers, `recall` tells the words of the conversation, and all other words are repeated. It keeps a
+--- the tool `run` of the machine, `run teal CODE` gives it CODE, `wait` never answers, `recall` tells the words of the conversation, and all other words are repeated. It keeps a
 --- conversation in a file of its folder.
 
 local Clock = require("cosmic.clock")
@@ -62,7 +62,13 @@ local function words_of(line: Object): string
       return "told " .. text:gsub("\n", " ")
     end
   end
-  return Json.string_of(object(all[#all])["text"]) or ""
+  local last = object(all[#all])
+  if last["type"] == "image" then
+    local before = if #all > 1 then Json.string_of(object(all[#all - 1])["text"]) or "" else "" end
+    local source = object(last["source"])
+    return before .. " with " .. (Json.string_of(source["media_type"]) or "?") .. " of " .. tostring(#(Json.string_of(source["data"]) or "")) .. " base64 signs"
+  end
+  return Json.string_of(last["text"]) or ""
 end
 
 --- The words that came during a call.
@@ -95,7 +101,7 @@ local function message(block: Object, whole: string, stop: string)
     assert(Clock.sleep(Clock.ms(5)))
   end
   count = count + 1
-  say({ type = "assistant", uuid = "u" .. tostring(#kept) .. "." .. tostring(count), message = { role = "assistant", content = Json.array({ block }) } })
+  say({ type = "assistant", uuid = "u" .. tostring(#kept) .. "." .. tostring(count), message = { role = "assistant", content = Json.array({ if calls then { type = "tool_use", id = block["id"]!, name = block["name"]!, input = Json.decode_object(whole)! } else { type = "text", text = whole } end }) } })
   event({ type = "content_block_stop", index = 0 })
   event({ type = "message_delta", delta = { stop_reason = stop }, usage = { output_tokens = 5 } })
   event({ type = "message_stop" })
@@ -105,7 +111,8 @@ local function speak(text: string) message({ type = "text", text = "" }, text, "
 
 --- Runs `line` in the machine, and returns what it printed.
 local function run(line: string): string
-  local id, input = "toolu_" .. tostring(count) .. "_" .. session:sub(1, 6), { code = 'print(require("lib.window").sh(' .. Json.quote(line) .. "))" }
+  local own = line:match("^teal (.*)$")
+  local id, input = "toolu_" .. tostring(count) .. "_" .. session:sub(1, 6), { code = own or ('print(require("lib.window").sh(' .. Json.quote(line) .. "))") }
   message({ type = "tool_use", id = id, name = "mcp__machine__run", input = NONE }, assert(Json.encode(input)), "tool_use")
   local got = mcp("tools/call", { name = "run", arguments = input, _meta = { ["claudecode/toolUseId"] = id } })
   return Json.string_of(object(assert(Json.array_of(got["content"]))[1])["text"]) or ""
@@ -157,7 +164,8 @@ if resumed ~= nil then
     kept[#kept + 1] = one
   end
 end
-prompt = assert(Json.string_of(object(heard()["request"])["systemPrompt"]))
+-- The service of cosmic sends no system prompt.
+prompt = Json.string_of(object(heard()["request"])["systemPrompt"]) or ""
 mcp("initialize", { protocolVersion = "2025-11-25", capabilities = NONE })
 assert(assert(Json.encode(mcp("tools/list", NONE))):find('"name":"run"', 1, true) ~= nil, "the machine has no tool `run`")
 while true do

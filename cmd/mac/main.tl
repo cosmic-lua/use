@@ -157,22 +157,26 @@ local function bundle(app: string, number: string, rights: string)
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
 
---- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
+--- Starts `cosmic machine --page` as a person does, and the agent service of Claude Code, which is the program in
+--- tests/computer. Returns both processes, and the address that the first one prints, with its code.
 --- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
-local function computer(): (Child.Handle, string)
+local function computer(): (Child.Handle, Child.Handle, string)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   local port = tostring(assert(free.address.port))
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
-  assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
+  local sockets = out .. "/person/.local/state/cosmic/srv"
+  assert(Fs.mkdirs(sockets))
+  local options: Child.Options = {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-  }))
+  }
+  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person", "--socket", sockets }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
-    return process, line
+    return process, claude, line
   end
   error("cosmic machine --page ended")
 end
@@ -182,7 +186,7 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  local process, address = computer()
+  local process, claude, address = computer()
   -- A server that answers what it gets.
   local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
   local serving = Poll.spawn(function()
@@ -199,6 +203,7 @@ local function check()
   serving:cancel()
   assert(echo:close())
   assert(process:stop())
+  local _, _ = claude:stop()
 end
 
 --- Quits the app and waits until it has ended. It needs no permission of the person, which AppleScript would.
