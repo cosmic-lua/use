@@ -731,10 +731,12 @@ let other = Computer(Places(disk: out.appendingPathComponent("other"), computer:
 try! FileManager.default.createDirectory(at: others, withIntermediateDirectories: true)
 FileManager.default.createFile(atPath: others.appendingPathComponent("computer.sock").path, contents: nil); symlink("/run/computer/a.sock", others.appendingPathComponent("a.sock").path)
 expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECONNREFUSED)
-let gone = out.appendingPathComponent("other/root/srv"); try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true); FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil)
-expect("also none to a service", other.connect("/srv/notes") == -ECONNREFUSED)
-until("and the names of the services go") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == [] }
 until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
+// The same for a service.
+let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root), gone = out.appendingPathComponent("third/root/srv")
+try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true); FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil)
+expect("no sign-in, no service", third.connect("/srv/notes") == -ECONNREFUSED)
+until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == [] }
 
 // The Claude Code of this computer.
 page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)

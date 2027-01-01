@@ -18,13 +18,19 @@ local class Computer
   port: integer
   --- The site that it gives.
   site: string
+  --- More options of the command.
+  mut more: {string}
   mut process?: Child.Handle
 
   --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
   function start(self, anew?: boolean): string
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/bin/cosmic"
-    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }, {
+    local words: mut {string} = { cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
+    for _, word in ipairs(self.more) do
+      words[#words + 1] = word
+    end
+    local process = assert(Child.start(words, {
       cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "",
         PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
@@ -56,7 +62,7 @@ local function test_the_page_of_a_computer()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil }
     -- A server that answers what it gets.
     local echo = assert(Net.listen(Net.unix(home .. "/echo.sock")))
     local serving = Poll.spawn(function()
@@ -100,7 +106,7 @@ local function test_the_page_of_a_computer()
     it:text("+ls", "notes")
     it:text("+ls", "a sunny day\nrain")
     it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "notes" } })
-    it:line("home.md", "echo /n/secret*; ls -d /mnt/agent/new")
+    it:line("home.md", "echo /n/secret*; until ls -d /mnt/agent/new 2> /dev/null; do sleep 0.1; done")
     it:text("+echo", "/n/secret*\n/mnt/agent/new")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:text("+Claude", "ran while [ ! -e later ]")
@@ -110,14 +116,28 @@ local function test_the_page_of_a_computer()
     -- The machine that goes on has the service too.
     it:line("home.md", "cat /n/notes/today")
     it:text("+cat", "rain")
+    -- A program of the page keeps its name when the computer has one that is the same.
+    it:put("mine.tl", [[
+local Service = require("cosmic.service")
+assert(Service.run("mine", function(): Service.At
+  return Service.folder({ today = Service.file({ read = function(): string return "from the page\n" end }) })
+end))
+]])
+    it:line("home.md", "cosmic mine.tl")
+    it:line("home.md", "until cat /n/mine/today 2> /dev/null; do sleep 0.1; done")
+    it:text("+until", "from the page")
     -- The person signs in again with the same passkey, and the conversation is there.
     assert(computer.process!:stop())
     assert(computer.process!:wait())
     it:line("+Claude", "are you there")
     it:text("+Claude", "start it again there, sign in, and then send your message again")
+    computer.more = { "--service", home .. "/mine.sock" }
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
+    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "mine", "notes" } })
+    it:line("home.md", "tail -n 1 /n/mine/today")
+    it:text("+tail", "from the page")
     it:line("+Claude", "recall")
     it:text("+Claude", "I know who are you, run while")
     assert(computer.process!:stop())
@@ -147,7 +167,7 @@ local function test_a_passkey_that_is_stored_late()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil }
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(it.page:go(first))

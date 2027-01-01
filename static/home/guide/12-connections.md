@@ -38,9 +38,9 @@ cosmic machine --page 8100 --service notes
 
 The files of the service `notes` are then in `/n/notes`, for the programs and agents here. In the app for the Mac, sign in to your computer as `Claude` says. After each start of the command, sign in again.
 
-Two more lines give much more. With `--service /cmd`, this page can run any program of your computer, by `/n/cmd`. With `--service /net/unix`, it can connect to each Unix socket that you can connect to, by `/n/unix`.
+Two other values of `--service` give much more. With `--service /cmd`, this page can run any program of your computer, by `/n/cmd`. With `--service /net/unix`, it can connect to each Unix socket that you can connect to, by `/n/unix`. [A machine for the page](/docs/guides/page.md) describes this.
 
-A service with the name of one that this page has itself, such as `agent` or `marks`, is not in `/n`. [A machine for the page](/docs/guides/page.md) describes this.
+If a service of your computer has the name of one that this page has itself, such as `agent` or `marks`, `/n/NAME` is the one of this page.
 
 ## lock your files
 
