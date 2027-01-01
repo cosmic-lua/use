@@ -154,7 +154,8 @@ public final class Pens {
   /// The pointer is down at a point of the text. A drag draws, or moves the selected mark or one of its ends. A click selects the mark there.
   public func begins(_ first: CGPoint) {
     let over = under(first), mine = all.first { $0.id != nil && $0.id == chosen }
-    let end = mine?.ends.firstIndex { hypot($0.x - first.x, $0.y - first.y) < reach }
+    // Between the ends of a small mark there is room to move it.
+    let near = min(reach, (mine?.room ?? 0) / 3), far = (mine?.ends ?? []).map { hypot($0.x - first.x, $0.y - first.y) }, end = far.indices.min { far[$0] < far[$1] }.flatMap { far[$0] < near ? $0 : nil }
     drag = Drag(over: over, from: end != nil || (over != nil && over?.id == chosen) ? mine : nil, end: end, trail: [first])
   }
   public func moves(_ to: CGPoint) {

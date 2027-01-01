@@ -52,7 +52,11 @@ final class Ink: UIView, UITextFieldDelegate, UIGestureRecognizerDelegate {
 
   // MARK: The person
 
-  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { tool == nil ? nil : super.hitTest(point, with: event) }
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    // The comments are in the text, and the person can use them while drawing.
+    guard tool != nil, let its = super.hitTest(point, with: event), its !== self || !owner.groups.holds(convert(point, to: owner.view)) else { return nil }
+    return its
+  }
   // The pointer begins at once, so the swipes of the page do not. Two fingers also scroll and show the map.
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { other === scrolls || other === pointer || other is UIPinchGestureRecognizer || other is Beside }
   // The swipes of the page wait for two fingers here.
@@ -64,11 +68,13 @@ final class Ink: UIView, UITextFieldDelegate, UIGestureRecognizerDelegate {
     owner.top = top - scrolls.translation(in: self).y
   }
   override var keyCommands: [UIKeyCommand]? {
-    let all = [UIKeyCommand(action: #selector(erases), input: "\u{8}"), UIKeyCommand(action: #selector(escapes), input: UIKeyCommand.inputEscape)]
+    // While the person writes a text, Backspace is for its letters.
+    let all = (field == nil ? [UIKeyCommand(action: #selector(erases), input: "\u{8}")] : []) + [UIKeyCommand(action: #selector(escapes), input: UIKeyCommand.inputEscape)]
     all.forEach { $0.wantsPriorityOverSystemBehavior = true }; return all
   }
   @objc private func erases() { pens.erases() }
-  @objc private func escapes() { pens.escapes() }
+  /// Escape in a field leaves the text as it was.
+  @objc private func escapes() { if let field { field.text = words?.mark?.text ?? ""; keep() } else { pens.escapes() } }
 
   /// Opens a field for a text.
   private func ask(_ words: Pens.Words) {

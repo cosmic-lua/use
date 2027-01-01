@@ -1,7 +1,9 @@
 import Foundation
 import Security
 
-private func check(_ status: OSStatus) throws { if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) } }
+private func check(_ status: OSStatus) throws {
+  if status != errSecSuccess { throw Fault("the keychain does not open: \(SecCopyErrorMessageString(status, nil).map { $0 as String } ?? "status \(status)")") }
+}
 
 /// Keeps the key of the person's keys of an environment (`Factotum`) in the keychain, by the name of the environment.
 public final class Keychain: Secret {

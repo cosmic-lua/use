@@ -1,9 +1,9 @@
---- Locks the disk of the Mac app: `lock.tl FOLDER COPY`. It copies FOLDER/machine.db to the encrypted FOLDER/COPY, history included, compares the files of
+--- Locks the disk of an app: `lock.tl FOLDER COPY`. It copies FOLDER/machine.db to the encrypted FOLDER/COPY, history included, compares the files of
 --- both, and writes `ready`. Then it waits for the text of locked.json, names the copy locked.db, and writes FOLDER/locked.json. That file makes the copy
 --- valid, so the app opens the copy from then on, and deletes the original.
 ---
 --- The standard input has the key, 32 bytes, and after `ready` the text of locked.json, with which the app gets the key again
---- (mac/Sources/use/Enclave.swift). The key itself is stored nowhere. If the app ends before `ready`, the text does not come, and nothing is locked: the
+--- (mac/Sources/Host/Enclave.swift). The key itself is stored nowhere. If the app ends before `ready`, the text does not come, and nothing is locked: the
 --- person can have changed the original since. Each run needs another name for COPY, because an earlier run can still go on without its app.
 
 local Fs = require("cosmic.fs")

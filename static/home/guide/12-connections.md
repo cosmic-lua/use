@@ -10,9 +10,9 @@ After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as yo
 
 ## keys
 
-The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
+The browser stores each key outside the machine. In the apps for the Mac, the iPhone and the iPad, the app does this. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
 
-[Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. While the window is open, a request that needs a missing key waits, and the window asks you for the key.
+[Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. In the page, while the window is open, a request that needs a missing key waits, and the window asks you for the key. In the apps such a request does not wait: type `Keys api.example.com` in a tag first, with the host that needs the key.
 
 Programs also find the list as a file: `cat /mnt/factotum/ctl`.
 
