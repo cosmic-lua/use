@@ -121,7 +121,7 @@ let door = CommandLine.arguments[3], places = Places(disk: disk, computer: Strin
 let work = (keys: Held(), safe: Kept())
 let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathComponent("fonts")) { name in
   let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, parts: root, cookie: disk)
-  return Environment(name: name, places: its, computer: there, keys: first ? keys : work.keys, carry: Inside.carry(disk: its.disk, parts: root, computer: there), nap: Nap(its, build: "1", safe: first ? safe : work.safe))
+  return Environment(name: name, places: its, computer: there, keys: first ? keys : work.keys, carry: Inside.carry(its, parts: root, computer: there), nap: Nap(its, build: "1", safe: first ? safe : work.safe))
 }, page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
@@ -327,7 +327,7 @@ page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag(
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
 func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
-  let one = try! Inside(locking: disk, copy: copy, root: disk.appendingPathComponent("root"), parts: root), end = DispatchSemaphore(value: 0); var said = (status: -1, output: "", errors: "")
+  let one = try! Inside.lock(places, parts: root, copy: copy), end = DispatchSemaphore(value: 0); var said = (status: -1, output: "", errors: "")
   try! one.start(output: { said.output += String(decoding: $0, as: UTF8.self) }, errors: { said.errors += String(decoding: $0, as: UTF8.self) }, ended: { said.status = $0; end.signal() })
   one.write(seal.key); one.close(); end.wait(); return said
 }
