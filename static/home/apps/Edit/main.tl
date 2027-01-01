@@ -1,4 +1,4 @@
---- Shows the text of the window for editing: `Edit`. With a command such as `,s/old/new/`, changes the text.
+--- Changes the text of the window with a command: `Edit ,s/old/new/`. `Source` shows the source of the text.
 
 local Win = require("lib.win")
 

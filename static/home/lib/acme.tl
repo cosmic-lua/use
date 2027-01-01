@@ -72,7 +72,9 @@ While a program reads `cons`, a text that another program adds to `body` is a me
 printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
 ```
 
-The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. After `keepon` in `consctl`, it stays one after that too, and the next line starts the program again.
+The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`.
+
+A program can say how it goes on: it writes that to `/prog/self/resume`, as [/prog/README](/prog/README) describes. If it reads what you type and ends with a failure or by `Stop`, its window stays one for it, and your next line starts it again in this way. The page does the same when it loads, for each program that ran before. `argv` is a line for the shell, so its first word can be an app. A program in Teal uses `Win.resumes` of [lib/win.tl](/use/lib/win.tl).
 
 `win` in a tag runs a shell on these files ([lib/shell.tl](/use/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
 
@@ -111,7 +113,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 
 ## commands for ctl
 
-- `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
+- `get`, `put`, `undo`, `redo`, `stop`, `view` and `source` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
 - `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
 - `open FILE` and `new FILE` do what the lines in a tag do.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
@@ -153,8 +155,6 @@ local record Acme
     holds: boolean
     --- Whether it has a field for messages, and its program shows the texts itself.
     field: boolean
-    --- Whether the next text starts the program again after it has ended.
-    keeps: boolean
   end
 
   record Column
@@ -228,8 +228,6 @@ local record Acme
     hold: function(id: string, holds: boolean): (true) | (nil, Failure)
     --- Sets whether the window has a field for messages. Its program then shows the texts itself.
     field: function(id: string, field: boolean): (true) | (nil, Failure)
-    --- Sets whether the window stays one for its program after that has ended: the next text starts the program again.
-    keep: function(id: string, keeps: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
     point: function(id: string, bytes: integer): (true) | (nil, Failure)
     --- Prints a text in the window `+Errors` of the folder of the window.
@@ -851,7 +849,7 @@ local class Files
     elseif name == "consctl" then
       return {
         read = reads(function(window: Acme.Window): string
-          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.field then "fieldon\n" else "fieldoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
+          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.field then "fieldon\n" else "fieldoff\n" end)
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return self:lines(data, function(line: string): (true) | (nil, Failure)
@@ -860,9 +858,8 @@ local class Files
             if word == "fieldon" or word == "fieldoff" then
               return page.field(id, word == "fieldon")
             end
-            if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
-              return nil, Failure.new(word .. ": write holdon, holdoff, fieldon, fieldoff, keepon or keepoff")
+              return nil, Failure.new(word .. ": write holdon, holdoff, fieldon or fieldoff")
             end
             return page.hold(id, word == "holdon")
           end)

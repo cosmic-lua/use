@@ -4,9 +4,12 @@ import Foundation
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
+  /// The folder that the programs see as `/`.
+  public var root: URL
   /// The address of the `cosmic machine --page` that the person starts in a terminal (`Computer`).
   public var computer: String
-  public init(disk: URL, computer: String = "http://localhost:8100") { self.disk = disk; self.computer = computer }
+  /// Without `root`, that is a folder in `disk`.
+  public init(disk: URL, root: URL? = nil, computer: String = "http://localhost:8100") { self.disk = disk; self.root = root ?? disk.appendingPathComponent("root"); self.computer = computer }
 }
 
 /// Collects bytes, and returns each complete line of them.
@@ -72,7 +75,7 @@ public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escapin
 public final class Machine {
   /// The id of the window program in the machine.
   private static let windows = "windows"
-  private struct Event: Decodable { var id: String?, output: String?, fd: Int?, exit: Int?, error: String?, sign_in: SignIn? }
+  private struct Event: Decodable { var id: String?, draw: Message?, eof: Bool?, output: String?, fd: Int?, exit: Int?, error: String?, sign_in: SignIn? }
   private struct SignIn: Decodable { var host: String, state: String, key: String? }
 
   /// Takes the messages of the window program, in their order.
@@ -87,7 +90,11 @@ public final class Machine {
 
   private let carrier: Carrier, first: String, able: [String], key: Data?
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
-  private var events = Lines(), lines = Lines()
+  private var events = Lines()
+  /// The id at /dev/draw of the program that the app shows: the first one that draws, until it is gone. Only `reading` uses this and the next one.
+  private var screen: String?
+  /// The requests for that program before it draws.
+  private var early: [[String: Any]] = []
   private var started = false, stopping = false
   /// The number of the call that `stores` waits for, and its signal.
   private var awaited: (n: Int, done: DispatchSemaphore)?
@@ -105,7 +112,7 @@ public final class Machine {
   /// got. With `saved` it goes on with the machine that `Nap` saved, if that is possible, and returns true.
   @discardableResult public func start(keys: [String: String], saved: (file: URL, key: Data, rest: Nap.Rest)? = nil) throws -> Bool {
     let goes_on = saved.map { carrier.resume(from: $0.file, key: $0.key) } ?? false
-    if goes_on, let rest = saved?.rest { reading.sync { (events.rest, lines.rest) = (rest.events, rest.lines) }; writing.async { [carrier] in carrier.write(rest.input) } }
+    if goes_on, let rest = saved?.rest { reading.sync { (events.rest, screen) = (rest.events, rest.screen) }; writing.async { [carrier] in carrier.write(rest.input) } }
     try carrier.start(output: { [weak self] bytes in self?.reading.async { self?.take(bytes) } },
       errors: { [weak self] bytes in DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } },
       ended: { [weak self, gone] status in
@@ -135,13 +142,18 @@ public final class Machine {
     stopping = true
     let input = carrier.save(to: file, key: key)
     if gone.wait(timeout: .now() + 2) == .timedOut { carrier.end(); _ = gone.wait(timeout: .now() + 2); return nil }
-    return input.map { input in reading.sync { Nap.Rest(events: events.rest, lines: lines.rest, input: input) } }
+    return input.map { input in reading.sync { Nap.Rest(events: events.rest, screen: screen, input: input) } }
   }
 
   /// Writes `data` to `path`, as the person. `n` is the number of this call, which the program returns in `did`.
   /// `more` are the other fields of the call (`Host.Call` in static/home/lib/host.tl).
   public func call(_ path: String, _ data: String, n: Int, _ more: [String: Int] = [:]) {
-    ask(["id": Self.windows, "input": Data((json((["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }) + "\n").utf8).base64EncodedString()])
+    let act = (["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }
+    reading.async { self.shown(["act": act]) }
+  }
+  /// Sends `request` to the program that the app shows.
+  private func shown(_ request: [String: Any]) {
+    if let screen { ask(request.merging(["id": screen]) { $1 }) } else { early.append(request) }
   }
 
   /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
@@ -153,11 +165,11 @@ public final class Machine {
   /// Gives the machine the person's key for `host`.
   public func keep(_ key: String, for host: String) { ask(["id": "", "key": ["host": host, "value": key]]) }
 
-  /// Ends the machine. The window program stores its state when its input ends.
+  /// Ends the machine. The window program stores its state when its screen is gone.
   public func stop(wait seconds: Double = 5) {
     guard started, !stopping else { stopping = true; return }
     stopping = true
-    ask(["id": Self.windows, "eof": true])
+    reading.sync { shown(["eof": true]) }
     if gone.wait(timeout: .now() + seconds) != .success { carrier.end(); _ = gone.wait(timeout: .now() + 2) }
     // A sign-in that changed last is stored too.
     reading.sync {}
@@ -170,27 +182,36 @@ public final class Machine {
   }
 
   private func take(_ bytes: Data) {
-    var all: [Message] = [], wrong: [String] = [], exit: Int?
+    var all: [Message] = [], wrong: [String] = [], exit: Int?, old = false
     for line in events.take(bytes) {
-      guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append("the app cannot read an event of the machine"); continue }
+      let event: Event
+      // The line itself is not shown, because it can have a key.
+      do { event = try JSONDecoder().decode(Event.self, from: line) } catch { wrong.append("the app cannot read an event of the machine: \(error)"); continue }
       if let error = event.error { wrong.append(error) }
       if let code = event.exit { exit = code }
       if let its = event.sign_in {
         do { try keeps(its.key, its.host); try keeps(its.state, Service.kept(its.host)) } catch { wrong.append("the app cannot store the sign-in to \(its.host): \(error.localizedDescription)") }
       }
-      guard let text = event.output, let bytes = Data(base64Encoded: text) else { continue }
-      if event.fd != 1 { wrong.append(String(decoding: bytes, as: UTF8.self)); continue }
-      for line in lines.take(bytes) {
-        // The line itself is not shown, because it can have a key.
-        do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
+      if let text = event.output, let bytes = Data(base64Encoded: text) {
+        let words = String(decoding: bytes, as: UTF8.self); wrong.append(words)
+        // A window program of an older version, which the person has changed, draws on its standard output.
+        if event.fd == 1, screen == nil, words.hasPrefix("{\"kind\":") { old = true }
       }
+      guard let id = event.id else { continue }
+      if let message = event.draw {
+        // boot.tl gives a key before the windows are there.
+        if message.kind == .keep { all.append(message); continue }
+        if screen == nil { screen = id; early.forEach(shown); early = [] }
+        if id == screen { all.append(message) }
+      } else if event.eof == true, id == screen { screen = nil }
     }
     if let awaited, all.contains(where: { $0.kind == .did && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
     // Without the window program the machine has nothing to do. It ends when its input ends.
     if exit != nil { writing.async { [carrier] in carrier.close() } }
-    DispatchQueue.main.async { [all, wrong, exit] in
+    DispatchQueue.main.async { [all, wrong, exit, old] in
       wrong.forEach { self.fault($0) }
       if !all.isEmpty { self.heard(all) }
+      if old { self.ended("~/apps/windows/main.tl is of an older version, whose messages this app does not know") }
       if let exit { self.ended("the window program ended with status \(exit)") }
     }
   }

@@ -1,6 +1,5 @@
 --- Shows the time at the right of the page's tag: `Clock`. It needs no window, so press `Show` in `List` to see its window. The window has a form for
---- the time zone and the format, and `Stop` there ends the clock. To start the clock with the page, add `echo 'run Clock' > /mnt/acme/new/ctl` to ~/start.sh. The form is
---- stored in ~/clock.md.
+--- the time zone and the format, and `Stop` there ends the clock. Until then, it starts again with the page. The form is stored in ~/clock.md.
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -35,6 +34,15 @@ end
 Poll.run(function()
   local events = Win.events()
   local kept, _ = Fs.read(KEPT)
+  -- A line in ~/start.sh can start it too, beside the one that goes on.
+  if Fs.read("/prog/self/resume") == nil then
+    for _, row in ipairs(assert(Win.all())) do
+      if row.ran == "Clock" and row.id ~= own and Fs.read("/prog/resume/" .. row.id) ~= nil then
+        return
+      end
+    end
+    Win.resumes()
+  end
   assert(Win.write(own .. "/ctl", "hide"))
   assert(Win.write(own .. "/ctl", "view"))
   assert(Win.write(own .. "/body", kept or FIRST))

@@ -367,7 +367,7 @@ final class WindowView: Plain, Owner {
     if state.input && held == nil { writer.types(letters) }
     else if state.free && held == nil {
       // In a text that belongs only to the person, typing continues at its end.
-      if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "edit") }
+      if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "source") }
       self.letters! += letters
     } else { begin(letters.split(whereSeparator: \.isNewline).joined(separator: " ")) }
   }
@@ -461,7 +461,7 @@ final class WindowView: Plain, Owner {
     let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
     secret.stringValue = ""
     guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = asks.wrong; return }
-    page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+    page?.session.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
   }
 
   // The signs of open sections show only below the mouse.

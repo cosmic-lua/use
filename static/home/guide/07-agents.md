@@ -46,20 +46,20 @@ A busy agent with your key reads your message at its next step, and Claude Code 
 
 The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it.
 
-Now make two comments on the plan, as in [Comments](06-comments.md). Then click `Comments` in the tag of the agent. The agent does what each comment asks, answers it, and closes it. If it has a question, it leaves the comment open for your answer.
+Now make two comments on the plan, as in [Comments](06-comments.md). Then click `Work` in the tag of the agent. The agent does what each comment asks, answers it, and closes it. If it has a question, it leaves the comment open for your answer.
 
-An agent works on comments only when you say so. `Comments` gives it those on all open windows, but not those on the transcript of another agent. To choose, type a folder or a text after the word: `Comments practice/` gives it those on all files of that folder.
+An agent works on comments only when you say so. `Work` gives it those on all open windows, but not those on the transcript of another agent. To choose, type a folder or a text after the word: `Work practice/` gives it those on all files of that folder.
 
 ## see what it does
 
 The body of its window is the transcript. The programs that the agent ran are one line there. Click the line to see what each one was for. For a longer task, the agent also shows a list of its steps at the end: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change when it writes the list again.
 
-You can select words in the transcript and comment on them too. The next `Comments` gives them to this agent.
+You can select words in the transcript and comment on them too. The next `Work` gives them to this agent.
 
 The box with the letter, at the left of the tag, shows the state. Its lower edge is a dashed line while the agent works, and a full line when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
 
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
-- `Comments` gives the open comments to the agent.
+- `Work` gives the open comments to the agent.
 - `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.
 
 ## find it again

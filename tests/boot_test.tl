@@ -1,7 +1,6 @@
 --- The first program of a machine (static/boot.tl), in `cosmic machine` without a page.
 
 local Child = require("cosmic.child")
-local Codec = require("cosmic.codec")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -9,7 +8,7 @@ local Poll = require("cosmic.poll")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 120, env = { "PATH", "HOME", "XDG_CACHE_HOME", "COSMIC_TEST_SANDBOX", "COSMIC_TOOL" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
+Test.policy{ timeout = 120, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, env = { "PATH", "COSMIC_TEST_SANDBOX" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
 
 --- Writes `text` to the file `path`.
 local function put(path: string, text: string)
@@ -20,27 +19,21 @@ end
 --- Starts the machine of `root`, waits for its windows, runs the lines `lines` of the shell from there, and returns what they printed. `heard` gets the lines
 --- of the windows.
 local function start(root: string, lines: string, heard?: mut {string}): string
-  local here <const> = assert(Fs.absolute("."))
-  local machine = assert(Child.start({ here .. "/bin/cosmic", "machine", root .. "/disk/machine.db" }, {
-    cwd = root .. "/disk", stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", USE_FILES = root .. "/files", COSMIC_TOOL = Env.get("COSMIC_TOOL") or "" },
-  }))
-  local function ask(request: Json.Value)
-    assert(machine.stdin_stream!:write(assert(Json.encode(request)) .. "\n"))
-  end
   put(root .. "/lines.sh", lines)
-  ask({ id = "windows", start = { words = { root .. "/boot/main.tl", "Lock" } } })
+  local started = Test.cosmic({ "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
+    cwd = root .. "/disk", stdin = "stream", stdout = "stream", stderr = "inherit", ends_with_parent = true, timeout_ns = Child.FOREVER,
+    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", DOCS = root .. "/docs" },
+  })
+  local machine = assert(Child.start(started.argv, started.options))
   local said, asked = "", false
   for text in Stream.lines(assert(machine.stdout_stream), 64 << 20):each() do
-    local event = assert(Json.decode_object(text))
-    local bytes = Json.string_of(event["output"])
-    assert(event["error"] == nil and event["exit"] == nil, text .. "\n" .. said)
-    if bytes ~= nil then said = said .. assert(Codec.unbase64(bytes)) end
+    said = said .. text .. "\n"
     if not asked and said:find('"kind":"ready"', 1, true) ~= nil then
       asked = true
       -- The windows run the lines, because their programs have the namespace.
       local line = ("run cd; sh %s/lines.sh > %s/out 2>&1; echo the lines are over"):format(root, root)
-      ask({ id = "windows", input = Codec.base64(assert(Json.encode({ n = 1, path = "page/ctl", data = line })) .. "\n") })
+      local act = { id = assert(Json.decode_object(text))["id"]!, act = { n = 1, path = "page/ctl", data = line } }
+      assert(machine.stdin_stream!:write(assert(Json.encode(act)) .. "\n"))
     end
     if said:find("the lines are over\\n", 1, true) ~= nil then break end
   end
@@ -54,7 +47,8 @@ local function laid(root: string)
   assert(Fs.mkdirs(root .. "/disk"))
   assert(Fs.copy_tree("static/home", root .. "/files"))
   assert(Fs.remove_tree(root .. "/files/tests"))
-  put(root .. "/boot/main.tl", assert(Fs.read("static/boot.tl")))
+  -- The host gives the files in /use.
+  put(root .. "/boot/main.tl", ('assert(require("cosmic.directory").bind(%q, "/use"))\n'):format(assert(Fs.absolute(root .. "/files"))) .. assert(Fs.read("static/boot.tl")))
   put(root .. "/boot/lib/own.tl", assert(Fs.read("static/home/lib/own.tl")))
 end
 
@@ -65,6 +59,9 @@ local function test_programs_run_from_use()
     local root <const> = assert(Fs.mkdtemp("boot-"))
     laid(root)
     local app = assert(Fs.read(root .. "/files/apps/Counter/main.tl"))
+    -- A version before kept these files in volumes.
+    put(root .. "/disk/use.db", "")
+    put(root .. "/disk/docs.db-wal", "")
     local out = start(root, [[cd; ls; ls apps; cp -r /original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
       echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /original/lib/win.tl && echo same
       mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json
@@ -72,6 +69,7 @@ local function test_programs_run_from_use()
     assert(out == "apps\nhome.md\nlib\npractice\nservices\nviews\n-- MINE\n-- new\nsame\n", out)
     -- The files of a new version, and a folder more in the namespace. A line with an error stops nothing.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
+    assert(Fs.lstat(root .. "/disk/use.db") == nil and Fs.lstat(root .. "/disk/docs.db-wal") == nil, "the old volumes are still there")
     local heard: mut {string} = {}
     out = start(root, "cd; cat keys.json; echo; tail -n 1 /use/apps/Counter/main.tl /original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
@@ -91,7 +89,7 @@ local function test_the_copies_of_an_older_version_go()
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])
-    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/marks.tl\n./home.md\n" ..
+    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/github.tl\n./code/marks.tl\n./code/plumb.tl\n./home.md\n" ..
       "./kept.md\n./lib/line.tl\n./practice/form.md\n./practice/plan.md\n./themes/day-night.tl\n"
     assert(out:sub(1, #wanted) == wanted, out)
     assert(out:find(".made: No such file", 1, true) ~= nil, out)

@@ -19,11 +19,13 @@ local record Served
   record One
     name: string
     at: string
+    --- Whether the page needs it from the start. Otherwise a first page shows before the service starts.
+    soon?: boolean
   end
   ALL: {One}
 end
 
-Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "dump", at = Dumps.AT }, { name = "marks", at = "/mnt/marks" } }
+Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "dump", at = Dumps.AT }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
 
 --- The first and the longest time between the end of a service and its next start. The time doubles after each run that was shorter than `LONG`.
 local SOON <const>, LATE <const>, LONG <const> = Clock.ms(500), Clock.seconds(60), Clock.seconds(30)

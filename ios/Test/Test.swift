@@ -107,7 +107,7 @@ final class Test: XCTestCase {
     waits(guide); waits(signs.firstMatch); sleep(1); picture("15 sections")
     let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
     signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")
-    guide.buttons["Edit"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
+    guide.buttons["Source"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
     closed.firstMatch.tap(); XCTAssert(closed.firstMatch.waitForNonExistence(timeout: 10), "the section did not open"); picture("18 source open")
     // A tap on a short time shows it in full.
     runs("echo 2026-12-01T10:00:00Z > ~/time.md", "~/time.md")
@@ -130,6 +130,12 @@ final class Test: XCTestCase {
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
     app.terminate(); app.launch(); waits(work, 60)
     runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
+    // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
+    let open = app.descendants(matching: .any)["ready"]
+    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); sleep(1); picture("20d locked")
+    app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1); picture("20e opened")
+    let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && !text.contains("machine.db"), text)
+    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); sleep(1)
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
     app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
@@ -172,7 +178,7 @@ final class Test: XCTestCase {
     away.tap(); sleep(1); picture("t10 away")
     word.doubleTap(); word.tap(); sleep(1); picture("t11 quick taps")
     // The same in the source.
-    away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
+    away.tap(); app.buttons.matching(identifier: "Source").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
     // The second tap of XCTest begins at the moment when the first one ends. While that one opens the keyboard, iOS at times never sends the second to the
     // app (3 of 22 times in a trace of all touches), so the test then taps again.
     word.doubleTap(); if !copy.waitForExistence(timeout: 5) { picture("t12 lost tap"); word.doubleTap() }

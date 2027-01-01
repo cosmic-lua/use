@@ -36,6 +36,12 @@ An app can have more files. All apps run from the folder `/use`, which has those
 
 After you change the program, click `Stop` in the window of the app, and run it again.
 
+`Dice --help` prints the help of the app. It is the comment at the start of the program, with `---` before each line, and the list of `Do` shows its first sentence. This works in each app that requires `lib.win`, so the app itself never gets `--help`. Put this line first in the program:
+
+```tl
+--- Rolls a die: `Dice`.
+```
+
 ## a command for the window
 
 A program knows the window where you ran its line: `Win.from()`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here /use/guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
@@ -82,7 +88,7 @@ assert(Win.write("columns/layout", before))
 
 A code block with the name `form`, `meter` or `chart` is drawn in Markdown.
 
-Open [practice/form.md](~/practice/form.md). It has a form and a button. Change the values, click `Show the values`, and click `Edit` to see how the form is written.
+Open [practice/form.md](~/practice/form.md). It has a form and a button. Change the values, click `Show the values`, and click `Source` to see how the form is written.
 
 A button in the same window gets the values. A line of the shell gets them as variables, and an app gets them as `values` in the event.
 
@@ -120,6 +126,7 @@ bicycle 19 23 26
 ## apps that keep running
 
 - An app runs until you click `Stop`, also if you reload the page.
+- After `Restart`, or a new version of the page, an app goes on if it has said how, by `Win.resumes` of [lib/win.tl](/use/lib/win.tl). `Counter` does this after each press.
 - To start an app each time the machine starts, add a line to `~/start.sh`, such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
 - `Clock` is an app that needs no window. It shows the time at the top right.
 - A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `~/services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to your own version of [lib/served.tl](/use/lib/served.tl). It starts with the machine, and again if it ends.

@@ -3,19 +3,24 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- The number of the last line that a test ran.
 local ran = 0
 
---- Runs lines of the shell in the folder /mnt/acme without a window, and returns what they printed.
+--- Runs lines of the shell in the folder /mnt/acme without a window, and returns what they printed, once the page shows what they did.
 local function sh(desk: Desk, lines: string): string
   ran = ran + 1
   local name = "ran" .. tostring(ran)
   desk:put(name .. ".sh", "cd /mnt/acme || exit\n" .. lines .. "\n")
   -- The first word names the window of this line. The line can still run when its output is there, and a test expects the name +sh to be free.
   desk:line("page", ("true && sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
-  return desk:wait("the end of: " .. lines, function(): string? return desk:file(name .. ".out") end)
+  local out = desk:wait("the end of: " .. lines, function(): string?
+    return desk:file(name .. ".out")
+  end)
+  -- The page hears of a change a moment after the program that made it goes on.
+  desk:settle()
+  return out
 end
 
 local function is(got: string, want: string)
@@ -212,9 +217,12 @@ local function test_columns_are_directories_with_names()
   Desk.run(function(desk)
     local view = sh(desk, "cat screens/main/view")
     sh(desk, "mkdir columns/work; echo one > columns/work/new/body; echo two > columns/work/new/body")
+    -- The command can end before the page hears of its windows.
+    local work = desk:wait("the two windows", function(): {string}?
+      local last = desk.columns[#desk.columns]!
+      return if #last == 2 then last else nil end
+    end)
     local n = #desk.columns
-    local work = desk.columns[n]!
-    assert(#work == 2, desk:picture())
     is(sh(desk, "tail -n 1 columns/index"), '{"name":"work","windows":["' .. table.concat(work, '","') .. '"]}\n')
     -- The person still sees the same column first.
     is(assert(sh(desk, "cat screens/main/view"):match('"first":"%w+"')), assert(view:match('"first":"%w+"')))
@@ -287,7 +295,8 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     desk:text("+sh", "hello\nYou said: ")
     -- What was refused leaves no empty window.
     local before = #desk:ids()
-    assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil and #desk:ids() == before, desk:picture())
+    assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil, desk:picture())
+    assert(#desk:ids() == before, desk:picture())
     -- A message that the program cannot get any more fails at the end of the writer.
     assert(sh(desk, ("exec 3>> %s/body; echo x >&3; echo del > %s/ctl; exec 3>&-; echo $?"):format(id, id)):find("is closed\n1\n", 1, true) ~= nil)
     -- A character is not cut where a long text is.
@@ -315,7 +324,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nfieldoff\nkeepoff\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nfieldoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")

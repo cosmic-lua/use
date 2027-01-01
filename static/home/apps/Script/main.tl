@@ -23,7 +23,7 @@ local function speak(text: string)
   say("\n\n")
 end
 
---- Answers and closes the open comments that the line `Comments WHERE` names.
+--- Answers and closes the open comments that the line `Work WHERE` names.
 local function work(where: string)
   local folder = assert(sys.getcwd())
   local found, why = Comments.find(where, folder, false, own)
@@ -48,17 +48,18 @@ end
 local function answer(words: string)
   say("---\n\n> " .. words .. "\n\n")
   rest(300)
-  local where = if words == "Comments" then "" else words:match("^Comments%s+(%S+)%s*$") end
+  local where = if words == "Work" then "" else words:match("^Work%s+(%S+)%s*$") end
   if where ~= nil then
     work(where)
     return
   end
-  speak("I am a script, not a model, so I cannot answer that. I can only answer comments: type `Comments`.")
+  speak("I am a script, not a model, so I cannot answer that. I can only answer comments: type `Work`.")
 end
 
 --- Answers lines in this window until the program is stopped.
 local function serve()
   assert(Win.write(own .. "/consctl", "fieldon"))
+  Win.resumes()
   assert(Win.write(own .. "/ctl", "view"))
   if assert(Win.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")

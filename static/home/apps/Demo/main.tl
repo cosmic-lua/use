@@ -89,17 +89,17 @@ local steps <const>: {Step} = {
   },
   {
     title = "Let an agent work on them",
-    text = "I type `Comments demo/` in the tag of an agent. The agent gets the open comments of that folder, **answers** each one and **closes** it.\n\nAn agent does this only when you say so. Without a folder, `Comments` means the comments on all open windows.",
+    text = "I type `Work demo/` in the tag of an agent. The agent gets the open comments of that folder, **answers** each one and **closes** it.\n\nAn agent does this only when you say so. Without a folder, `Work` means the comments on all open windows.",
     run = function()
       -- This makes the window of the agent larger.
       assert(Win.act(agent, "show"))
-      assert(Win.type(agent, "Comments demo/", true))
+      assert(Win.type(agent, "Work demo/", true))
       pause()
       -- A text that comes before the agent reads it would only be a text of the window.
       while Win.find(agent) ~= nil and Win.find(agent)!.state == "" do
         assert(Clock.sleep(Clock.ms(20)))
       end
-      assert(Win.add(agent .. "/body", "Comments demo/"))
+      assert(Win.add(agent .. "/body", "Work demo/"))
       -- The agent begins a moment later.
       pause()
       local _ = assert(Win.wait(agent))

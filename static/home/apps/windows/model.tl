@@ -28,6 +28,7 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
@@ -110,6 +111,10 @@ local record Part
   mut undone?: mut {Updates.Step}
   --- The name of the file whose text the body was last. The name in the tag can be another one, until `Get` or `Put`.
   mut holds?: string
+  --- How the program goes on, if it has ended and the next text starts it again.
+  mut resumes?: Resumes
+  --- Set when a text comes for the program.
+  mut wakes?: boolean
   --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
   mut asker?: string
@@ -204,8 +209,17 @@ local record Part
   mut sheet?: Sheet.Sheet
 end
 
+--- How a program goes on: a line for the shell, and its folder. `inner` is the first line of a shell that starts again.
+local record Resumes
+  line: string
+  folder: string
+  inner?: string
+end
+
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
 local record Going
+  --- Where the program draws, from its start on.
+  mut screen?: Screen.Screen
   --- Set when the state has changed since the last time it was stored.
   mut unkept: boolean
   --- Whether the last try to store the state failed.
@@ -385,8 +399,8 @@ local record Going
   mut linked: function(window: Part): (string, Part?)
   --- Sends the program of a window what the person typed in its field.
   mut says: function(window: Part, now: boolean): (true) | (nil, Failure)
-  --- Runs the line of a window again there, for a program that has ended.
-  mut starts: function(window: Part, line: string)
+  --- Starts the program of a window again, as it said how it goes on.
+  mut starts: function(window: Part, its: Resumes)
 end
 
 --- The windows and columns, and what changes one of them.
@@ -395,6 +409,7 @@ local record Model
   MOST: Most
   type Drawn = Drawn
   type Part = Part
+  type Resumes = Resumes
   parts: mut {string: Part}
   columns: mut {Part}
   mut page_tag: string
@@ -420,7 +435,7 @@ local columns: mut {Part} = {}
 Model.columns = columns
 Model.page_tag = "Back Newcol Tidy List Map Draw | "
 local going: Going = {
-  starts = function(_: Part, _: string) end,
+  starts = function(_: Part, _: Resumes) end,
   remarked = function(_: Part, _?: boolean)
   end, paged = function(_: Part, _: Shown.Page, _?: boolean)
   end,
@@ -512,7 +527,7 @@ function Model.tell(what: Host.Message)
     local part = parts[what.id!]
     if what.kind ~= "came" and part ~= nil then going.chooses(part) end
   end
-  assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
+  assert(going.screen):tell(assert(Json.encode_any(what)))
   going.stir()
   if what.kind == "came" then going.meets(what.id) end
   if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end
@@ -542,7 +557,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, Source = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -565,7 +580,7 @@ function Model.index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
+local OFFERED <const>: {string} = { "Source", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -672,7 +687,7 @@ function Model.offer(window: Part)
   local out: mut {string} = {}
   local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
   if Model.is_free(window) or (not Model.prints(window) and Model.kind_of(Model.name_of(window)) ~= "" and not going.lists(Model.name_of(window)) and not Model.is_picture(window)) then
-    out[#out + 1] = if window.rendered then "Edit" else "View" end
+    out[#out + 1] = if window.rendered then "Source" else "View" end
   end
   if not Model.prints(window) then
     out[#out + 1] = "Get"
@@ -1157,25 +1172,24 @@ function Model.console_rests(window: Part, cons: Cons)
   Model.sent_body(window)
 end
 
---- Ends the console of a program that reads `cons`, whose window is a plain text again. After `fieldon` and after `keepon`, the console stays, and what the
---- program has not read waits for its next start.
-function Model.console_ends(window: Part)
+--- Ends the console or the field of a program, whose window is a plain text again. With `stays`, the window keeps it, and what the program has not read
+--- waits for its next start.
+function Model.console_ends(window: Part, stays: boolean)
   window.early = nil
   local cons = window.cons
-  if cons == nil then return end
-  if cons.field or cons.keeps then
-    window.cons = cons:again()
+  if stays then
+    window.cons = if cons ~= nil then cons:again() else nil end
   else
-    window.cons, window.console = nil, nil
-    cons:close()
+    window.input, window.cons, window.console = nil, nil, nil
+    if cons ~= nil then cons:close() end
   end
 end
 
 --- Starts the program of a console again if it has ended.
 function Model.console_wakes(window: Part)
-  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.field or window.cons!.keeps) then
-    going.starts(window, window.ran!)
-  end
+  local its = window.resumes
+  window.wakes = true
+  if window.running == nil and its ~= nil then going.starts(window, its) end
 end
 
 --- Sends a text to the program that reads `cons`. It goes in before the draft of the person.

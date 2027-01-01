@@ -8,7 +8,7 @@
 ---     Comments open ID               opens it again
 ---
 --- WHERE is a folder, with all files below it, or one text. Without it, these are the comments on all open windows. An ID is the name of a text and the
---- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. In the tag of an agent, `Comments WHERE` gives the comments to that agent.
+--- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. `Work WHERE` in the tag of an agent gives the comments to that agent.
 
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
@@ -102,6 +102,7 @@ local function show(where: string)
   end)
   Poll.spawn(function() Pins.follow(soon) end)
   local presses = Win.events()
+  Win.resumes()
   draw()
   Win.does(own, "view\ntop\n")
   for event in presses do

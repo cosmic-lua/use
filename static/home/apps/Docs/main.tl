@@ -1,5 +1,5 @@
 --- Finds and shows the documentation of cosmic: run `Docs` in any tag, then type words. The pages are files in /docs (lib/docs.tl). It finds
---- the `README` of each service in /mnt and /n too.
+--- the `README` of each service in /mnt and /n, of /prog and of /cmd too.
 ---
 ---     Docs                 shows the guides, and searches while you type
 ---     Docs walk a folder   searches for these words
@@ -12,6 +12,7 @@ local Docs = require("lib.docs")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
@@ -226,7 +227,7 @@ end
 local words = String.trim(table.concat(arg, " "))
 local exact = by_name[words]
 if exact ~= nil and exact.address ~= "" then
-  assert(Win.write(own .. "/ctl", "plumb " .. exact.address))
+  assert(Plumb.open(exact.address))
   return
 end
 
@@ -257,6 +258,7 @@ Poll.run(function()
     end)
   end
   look()
+  Win.resumes()
   for event in events do
     local kind = Json.string_of(event["kind"])
     if kind == "tag" then
@@ -264,6 +266,7 @@ Poll.run(function()
       local now = String.trim((tag or ""):match("|(.*)$") or "")
       if now ~= typed then
         typed, change, best = now, change + 1, ""
+        Win.resumes({ typed })
         look()
       end
     elseif kind == "line" then
@@ -271,7 +274,7 @@ Poll.run(function()
       if line ~= typed then typed, change, best = line, change + 1, "" end
       -- The search while the person types can be late.
       if best == "" then find(typed, function(): boolean return true end) end
-      if best ~= "" then assert(Win.write(own .. "/ctl", "plumb " .. best)) end
+      if best ~= "" then assert(Plumb.open(best, own)) end
     end
   end
 end)

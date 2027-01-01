@@ -1,9 +1,9 @@
---- The window of a conversation with an agent. The conversation belongs to /mnt/agent ([`cosmic.agent.srv`], services/agent.tl), and this window only shows
---- it.
+--- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.srv`], services/agent.tl), and this
+--- window only shows it.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---     Agent MODEL [EFFORT]
----     Agent ID
+---     Agent [COMPANY] ID
 ---
 --- The first two begin a conversation, and the last one shows one of /mnt/agent/index. COMPANY is `anthropic`, `gemini`, `openai` or `openrouter`, whose API
 --- answers with the person's key, or the name of an agent service of the computer, such as `claude`. With `any` or nothing, the window lists the models,
@@ -15,7 +15,7 @@
 ---
 --- This program also runs the agent of the conversation (lib/loops.tl). If two windows show one, the first one runs it.
 ---
---- `Model`, `Effort` and `Key` in the tag ask for another one. `Comments` gives the open comments on the windows to the agent, and `Comments practice/`
+--- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
 local Channel = require("cosmic.channel")
@@ -42,8 +42,6 @@ local Told = require("lib.told")
 local Win = require("lib.win")
 
 local own <const> = Win.own
---- The conversation of this window and the words that gave it, for a program that starts again.
-local KEPT <const> = Talks.kept(own)
 --- The folder where the person ran this program.
 local folder <const> = assert(sys.getcwd())
 local EFFORTS <const> = Complete.EFFORTS
@@ -54,8 +52,8 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
-  -- The next line in this window is a command again, and no text for this program.
-  assert(Win.write(own .. "/consctl", "fieldoff"))
+  -- The next line in this window is a command again, and no text for this program. Without /mnt/agent, the next text tries again.
+  if Fs.stat(Talks.AT .. "/index") ~= nil then assert(Win.write(own .. "/consctl", "fieldoff")) end
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
@@ -63,11 +61,14 @@ end
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
-  -- `Claude ID` shows a conversation too.
-  local named = if first == "claude" and Talks.settings(second) ~= nil then second else first end
+  local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first)
+  -- `Claude ID` shows a conversation too, also while that service is away.
+  local named = if second ~= "" and Talks.settings(second) ~= nil then second else first end
   local settings = Talks.settings(named)
-  if settings ~= nil then return named, "any", settings["model"] or "", settings["effort"] or "" end
-  if first == "" or first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first) then
+  if settings ~= nil then
+    return named, if named == second then first else "any" end, settings["model"] or "", settings["effort"] or ""
+  end
+  if first == "" or is_company then
     local company = if first == "" then "any" else first end
     -- `Claude opus` is short for `Agent claude/opus`.
     local service = company ~= "any" and Talks.COMPANIES[company] == nil
@@ -223,17 +224,7 @@ Poll.run(function()
   -- First, so that what comes now is a text for the agent.
   assert(Win.write(own .. "/consctl", "fieldon"))
   Talks.wait()
-  -- A window that ended is used again, and then it can have shown another conversation, for other words.
-  local words <const> = table.concat(arg, " ")
-  local before_restart, _ = Fs.read(KEPT)
-  local kept, kept_words = (before_restart or ""):match("^(%w+) (.*)$")
   local id, company, model, effort = given()
-  if id == "" and kept ~= nil and kept_words == words then
-    local settings = Talks.settings(kept)
-    if settings ~= nil then
-      id, model, effort = kept, settings["model"] or "", settings["effort"] or ""
-    end
-  end
   if id == "" then
     local last = Settings.now().agent!
     local known = Talks.model(last.model!)
@@ -245,7 +236,8 @@ Poll.run(function()
     if effort == "" and company == "any" then effort = last.effort! end
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
-  if before_restart == nil then words_in_tag() end
+  if Fs.read("/prog/self/resume") == nil then words_in_tag() end
+  Win.resumes()
 
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.
@@ -412,6 +404,8 @@ Poll.run(function()
     end
   end
 
+  --- Whether /mnt/agent keeps the conversation, so that this window can show it again.
+  local kept = id ~= ""
   --- Begins the conversation. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both.
   local function begin(): (true) | (nil, Failure)
@@ -425,7 +419,6 @@ Poll.run(function()
     if wrote == nil then return nil, Failure.of_errno(code, unwrote) end
     if not closed then return nil, Failure.of_errno(number, unclosed) end
     id = its
-    assert(Fs.write(KEPT, id .. " " .. words))
     Poll.spawn(follow)
     return true
   end
@@ -482,6 +475,11 @@ Poll.run(function()
         return missing("needs its agent", "**The agent does not take your words:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
       table.remove(held, 1)
+      -- /mnt/agent keeps a conversation from its first text on.
+      if not kept then
+        kept = true
+        Win.resumes({ company, id })
+      end
     end
     look()
     return true
@@ -578,7 +576,7 @@ Poll.run(function()
   local function hears(text: string)
     if text == "" then return end
     if Win.sender(text) == nil then
-      local where = text:match("^Comments%s+(%S+)$") or if text == "Comments" then "" else nil end
+      local where = text:match("^Work%s+(%S+)$") or if text == "Work" then "" else nil end
       if (where ~= nil and comments(where)) or sets(text) then return end
     end
     asked(text)
@@ -619,10 +617,7 @@ Poll.run(function()
     hears(text)
   end
 
-  if id ~= "" then
-    assert(Fs.write(KEPT, id .. " " .. words))
-    Poll.spawn(follow)
-  end
+  if id ~= "" then Poll.spawn(follow) end
   -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do

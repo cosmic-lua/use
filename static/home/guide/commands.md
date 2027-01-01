@@ -2,9 +2,11 @@
 
 Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a shell and in a script, a command is for the window of the shell or the script.
 
+`NAME --help` tells what the command or the app `NAME` does and which words it takes, such as `Move --help` or `Comments --help`. In the tag of a window, `Look --help` searches for that word. In the tag of an agent, such a line goes to the agent as a message.
+
 ## in the tag of a window
 
-- `Edit`, `View`: show the source, or the rendered text.
+- `Source`, `View`: show the source, or the rendered text.
 - `Get`, `Put`: load the file, or save it.
 - `Undo`, `Redo`: reverse the last change, or make it again.
 - `Del`: close the window.
@@ -29,7 +31,6 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## in the tag of a column
 
 - `New`: open an empty window in the same folder.
-- `Sort`: sort the windows by name.
 - `Swap 1`: exchange the column with column 1.
 - `Delcol`: close the column. Its windows move to the column beside it.
 
@@ -49,7 +50,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
-- `Comments`: give the open comments on all windows to the agent. `Comments practice/` gives it those on the files of that folder.
+- `Work`: give the open comments on all windows to the agent. `Work practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
 ## apps
@@ -59,12 +60,15 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
+- `Pulls`: list the open pull requests at GitHub. `Pulls cosmic-lua/use` lists those of one repository, and `Pulls cosmic-lua/use#266` opens one, to read, answer and merge it.
 - `Keys`: list, add and delete the keys of your services. `Keys api.example.com` asks for the key of that host.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
 - `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
 - `Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
-- `Counter`, `Demo`: examples.
+- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The rules in /mnt/plumb/rules decide what opens ([Your page](11-your-page.md)).
+- `todo '[x] Read' '[ ] Write'`: show a list of steps.
+- `Counter`, `Demo`: examples. `Demo` uses the app `Script` in place of an agent.
 
 ## keys
 

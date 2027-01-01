@@ -4,10 +4,9 @@
 --- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
---- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
---- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
---- are the same in each host.
+--- The host gives the files that came with it in /use. It can set these variables. `DISK` is the folder with the disk of the machine, which another host than
+--- the page sets. `PLAIN` is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This
+--- program sets the others that are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Draw`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -28,26 +27,6 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
-
---- Puts the files in the folder `from` at /use, as they are now.
-local function lay(from: string)
-  local volume = assert(Volume.open(DISK .. "/use.db"))
-  assert(volume:mount(CAME))
-  local names = assert(Fs.walk(from))
-  local wanted: mut {string: boolean} = {}
-  for _, name in ipairs(names) do
-    wanted[name] = true
-    local text = assert(Fs.read(from .. "/" .. name))
-    local path = CAME .. "/" .. name
-    if Fs.read(path) ~= text then
-      assert(Fs.mkdirs(Fs.dirname(path)))
-      assert(Fs.write(path, text))
-    end
-  end
-  for _, name in ipairs(assert(Fs.walk(CAME))) do
-    if wanted[name] ~= true then assert(Fs.remove(CAME .. "/" .. name)) end
-  end
-end
 
 --- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
 --- the copy is interrupted, the next start repeats it.
@@ -165,6 +144,15 @@ local function namespace()
   end
 end
 
+--- Gives the host the `key` for the server `host` (message `keep` in home/lib/host.tl).
+local function give(host: string, key: string)
+  local draw <const> = "/dev/draw/"
+  local new <close> = assert(Fs.open_read(draw .. "new"))
+  local id, none = new:read(64)
+  if id == nil or id == false then error("no screen: " .. tostring(none)) end
+  assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
+end
+
 --- Moves each key in keys.json to the host, and leaves the name of the key in its place. A host with the word `Keys` has /mnt/factotum for that.
 local function keys()
   -- Older home folders hold the keys here.
@@ -179,22 +167,23 @@ local function keys()
       if key:find("^%s*[!-~]+%s*$") == nil then
         error("the stored key of " .. company .. " contains a character that is not allowed in a key")
       end
-      assert(Fs.stdout:write(assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
+      give(host, key)
       assert(Own.keep(company, "key:" .. host))
     end
   end
 end
 
-local given = Env.get("USE_FILES")
-if given ~= nil then
-  lay(given)
-  -- The root folder of the page takes new folders, and that of another host does not. So the documentation gets a volume (lib/docs.tl).
-  assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
+-- Older versions of the apps kept /use and /docs in volumes on the disk.
+local volumes: {string} = if Env.get("DISK") == nil then {} else assert(Fs.list(DISK)) end
+for _, name in ipairs(volumes) do
+  if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
+    assert(Fs.remove(DISK .. "/" .. name))
+  end
 end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.
-if given == nil then
+if Env.get("DISK") == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
@@ -204,7 +193,7 @@ local function able(word: string): boolean
 end
 -- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
 -- files. `cosmic machine` serves those of the tailnet in another host.
-if given == nil and able("Tailnet") then
+if Env.get("DISK") == nil and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end

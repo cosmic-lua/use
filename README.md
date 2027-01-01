@@ -8,7 +8,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that the machine gets in `/use`, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/github_files.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
   copies a file to their home folder to change it. [`static/boot.tl`] binds the folders there, such as `~/apps`, before those in `/use`, as the file `namespace` says.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.
@@ -114,22 +114,25 @@ Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and 
 
 ## Move to a new cosmic
 
-Two files name the cosmic: [`bin/cosmic.pin`], a prerelease, and `COSMIC` in [`.github/workflows/machine.yml`], its commit. Only the first needs the
-prerelease to exist. Start when the full test run of cosmic starts, so that most checks are done when it ends:
+[`bin/cosmic.pin`] names the cosmic of the page and the apps, a prerelease. The workflow `pin` moves it: it looks for a newer prerelease twice an hour, and
+tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
+([`cmd/pin/main.tl`]). `gh workflow run pin.yml` starts it at once.
 
-1. Open a draft pull request that sets `COSMIC` to the commit that the run tests. Its workflow `mac` builds that cosmic in the job
-   `machine` (12 to 17 minutes) and keeps it for later pushes. A push before this job ends starts it again.
-2. Build the same commit in a checkout of cosmic (`bin/zig build boot -Dboot-cores=all`), and run the checks above with `COSMIC_TOOL` set to the
-   absolute path of `../cosmic/bin/cosmic`. Push the changes that they ask for. The workflow `site` can fail until step 3, because it uses the old pin.
-3. When the prerelease is out, run `bin/cosmic release pin --commit COMMIT bin/cosmic.pin`, merge `main`, and push both at once. If the test run
-   failed, there is no prerelease of that commit: start again with the next one.
+If one of them fails, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
+and when one passes, the branches are deleted. To repair a move by hand:
+
+1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, on a branch of your own.
+2. Run the checks above and change what they ask for.
+3. Open a pull request with the pin and these changes.
+
+Open a pull request that needs something new of cosmic only when the pin has it. To try it before that, set `COSMIC_TOOL` as above.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
-[`.github/workflows/machine.yml`]: .github/workflows/machine.yml
 [`bin/cosmic.pin`]: bin/cosmic.pin
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
+[`cmd/pin/main.tl`]: cmd/pin/main.tl
 [`cmd/testflight/main.tl`]: cmd/testflight/main.tl
 [`mac/Sources/Host/Folders.swift`]: mac/Sources/Host/Folders.swift
 [`site/builds.tl`]: site/builds.tl

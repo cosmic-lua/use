@@ -3,10 +3,11 @@
 local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Help = require("lib.help")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- An app that repeats what it hears, and answers.
 local ECHO <const> = [[
@@ -16,6 +17,7 @@ local String = require("cosmic.string")
 local Win = require("lib.win")
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
+Win.resumes()
 State.idle()
 for said in Win.texts() do
   State.working()
@@ -34,6 +36,7 @@ local function said(desk: Desk, words: string): string
   desk:line("home.md", "(" .. words .. ") > said.part 2>&1; mv said.part said")
   local text = desk:wait("the end of " .. words, function(): string? return desk:file("said") end)
   assert(Fs.remove(desk.home .. "/said"))
+  desk:settle()
   return text
 end
 
@@ -42,7 +45,10 @@ local SAY <const> = [[
 local Win = require("lib.win")
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.say(arg[1]!, arg[2]!))
-for text in Win.texts() do print(text) end
+for text in Win.texts() do
+  if text:find("^die") ~= nil then require("cosmic.proc").exit(3) end
+  print(text)
+end
 ]]
 
 --- An app starts in /use, so it finds the modules in lib/ and its own ones. With lib/win.tl it works in the folder where it was run. A
@@ -89,6 +95,10 @@ local function test_programs_write_to_one_another()
     desk:text("+Echo", "exit 3")
     desk:line("home.md", "echo back >> " .. desk:at("+Echo") .. "/body")
     desk:text("+Echo", "you: back")
+    -- One that has not said how it goes on leaves a plain text.
+    desk:line("+Tell", "die")
+    desk:over("+Tell")
+    assert(desk:window("+Tell").state!.input ~= true, desk:picture())
   end, { files = { ["apps/Echo/main.tl"] = ECHO, ["apps/Tell/main.tl"] = SAY } })
 end
 
@@ -226,10 +236,10 @@ end
 local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    desk:write(id .. "/tag", "home.md Edit Get ls Del | ")
+    desk:write(id .. "/tag", "home.md Source Get ls Del | ")
     desk:press("home.md", "ls")
     desk:text("+ls", "hello.sh")
-    desk:press("home.md", "Edit")
+    desk:press("home.md", "Source")
     desk:type("home.md", "changed")
     desk:commands("home.md", "View Get ls Del Undo Put")
   end, { files = { ["hello.sh"] = "echo built\n" } })
@@ -255,7 +265,7 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:comment(id, "about this")
     desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
-  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
+  end, { files = { ["in.sh"] = "echo '{\"dir\":\"'$PWD'\",\"argv\":[\".\",\"./in.sh\"]}' > /prog/resume/$winid\ncd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
 end
 
 local function test_a_program_that_only_looks_takes_no_line()
@@ -319,4 +329,56 @@ local function test_a_hidden_program_that_ends_is_no_receiver_any_more()
       return if desk:window("+Plan").status:find("+Ear", 1, true) == nil then true else nil end
     end)
   end, { files = { ["apps/Ear/main.tl"] = EAR } })
+end
+
+--- Returns whether the program in the file `path`, or a module that it requires, answers `--help`.
+local function answers(path: string): boolean
+  local source = assert(Fs.read(path))
+  if source:find("\n *Help%.answer%(%)") ~= nil then return true end
+  for module in source:gmatch('require%("(lib%.[%w_]+)"%)') do
+    if answers(module:gsub("%.", "/") .. ".tl") then return true end
+  end
+  return false
+end
+
+local function test_each_app_has_help_and_is_in_the_list_of_commands()
+  local list = assert(Fs.read("guide/commands.md"))
+  for _, name in ipairs(assert(Fs.list("apps"))) do
+    local help = assert(Help.of(assert(Fs.read("apps/" .. name .. "/main.tl"))), name .. " has no comment at its start")
+    assert(answers("apps/" .. name .. "/main.tl"), name .. " does not answer --help: require lib.win")
+    -- The list of `Do` shows the first sentence, so it says what the app does.
+    assert(help:find("^%u") ~= nil, name .. ": " .. help)
+    -- This one is the page.
+    assert(name == "windows" or list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
+  end
+end
+
+local function test_help_is_the_comment_at_the_start()
+  assert(Help.of("local x = 1\n--- Later.\n") == nil)
+  assert(Help.of("--- Rolls\n--- a die.\n---\n---     Dice 6   rolls\n---     Dice     asks\n--- After it.\n---\n--- - one\n---   more\n--- - two\n\n--- Not this.\n") ==
+      "Rolls a die.\n\n    Dice 6   rolls\n    Dice     asks\nAfter it.\n\n- one more\n- two\n")
+end
+
+local function test_help_of_an_app_in_a_tag_a_script_and_a_shell()
+  Desk.run(function(desk)
+    -- These are words that the page does itself, and some take any words.
+    for _, one in ipairs({ { "Del", "Closes the window" }, { "Edit", "Changes the text" }, { "New", "Opens files" }, { "Move", "Moves the window" } }) do
+      desk:line("home.md", one[1]! .. " --help")
+      desk:text("+" .. one[1]!, one[2]!)
+      desk:over("+" .. one[1]!)
+    end
+    desk:line("page", "Map --help")
+    desk:text("+Map", "Shows all windows")
+    desk:line("home.md", "Comments --help")
+    desk:text("+Comments", "\n    Comments answer ID WORDS ")
+    desk:line("home.md", "Bare --help")
+    desk:text("+Bare", "Bare has no help.")
+    desk:line("home.md", "Mine --help | tr a-z A-Z")
+    desk:text("+Mine", "ROLLS A DIE.")
+    -- In a shell it prints there, also for an app that has a window of its own.
+    desk:line("home.md", "win")
+    desk:text("+win", "$ ")
+    desk:types("+win", "Mine --help; Look --help\n")
+    desk:text("+win", "Rolls a die.\nFinds words in the text")
+  end, { files = { ["apps/Bare/main.tl"] = 'local Win = require("lib.win")\nprint(Win.own)\n', ["apps/Mine/main.tl"] = '--- Rolls\n--- a die.\n\nlocal Win = require("lib.win")\nprint(Win.own)\n' } })
 end

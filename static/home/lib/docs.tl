@@ -233,24 +233,29 @@ function Docs.names(): {Docs.Name}?
   return out
 end
 
---- The folders with a folder for each service, and how long all services together can take to give their `README`: one on another computer can be out
---- of reach.
-local SERVICES <const>, PATIENCE <const> = { "/mnt", "/n" }, Clock.seconds(3)
+--- The folders with a folder for each service, the services of the machine itself, and how long all services together can take to give their `README`:
+--- one on another computer can be out of reach. `/net/tailnet` is not here, because to read it starts the node of the tailnet.
+local SERVICES <const>, OWN <const>, PATIENCE <const> = { "/mnt", "/n" }, { "/prog", "/cmd" }, Clock.seconds(3)
 
---- Returns the services with a `README`, those of this machine first. `/n/NAME` is left out if it is the service `/mnt/NAME`.
+--- Returns the services with a `README`, sorted by folder. `/n/NAME` is left out if it is the service `/mnt/NAME`.
 function Docs.services(): {Docs.Service}
   local texts: mut {string: string} = {}
   Poll.within(function()
     local reads: mut {Poll.Task} = {}
+    local function read_from(folder: string)
+      table.insert(reads, Poll.spawn(function()
+        local text, _ = Fs.read(folder .. "/README")
+        if text ~= nil then texts[folder] = text end
+      end))
+    end
+    for _, folder in ipairs(OWN) do
+      read_from(folder)
+    end
     for _, root in ipairs(SERVICES) do
       table.insert(reads, Poll.spawn(function()
         local names, _ = Fs.list(root)
         for _, name in ipairs(names or {}) do
-          table.insert(reads, Poll.spawn(function()
-            local folder = root .. "/" .. name
-            local text, _ = Fs.read(folder .. "/README")
-            if text ~= nil then texts[folder] = text end
-          end))
+          read_from(root .. "/" .. name)
         end
       end))
     end
@@ -281,6 +286,11 @@ function Docs.holds(name: string): boolean
   return String.starts_with(name, Docs.ROOT .. "/")
 end
 
+--- Returns true if all pages are there as files.
+function Docs.written(): boolean
+  return Fs.stat(NAMES) ~= nil
+end
+
 --- Whether the files are written, or are being written.
 local state = ""
 
@@ -290,7 +300,7 @@ function Docs.ready(): (true) | (nil, Failure)
     local ok, why = Clock.sleep(Clock.ms(20))
     if ok == nil then return nil, why end
   end
-  if state == "done" or Fs.stat(NAMES) ~= nil then return true end
+  if state == "done" or Docs.written() then return true end
   state = "started"
   local program = Own.app("Docs")
   local result, why = run({ assert(Proc.executable()), program, "--lay" }, Own.CAME)
