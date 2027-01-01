@@ -55,7 +55,7 @@ local record Part
   --- The blocks of it.
   mut blocks?: {Host.Block}
   mut status: string
-  --- The state that its program reports, such as `working`.
+  --- The state that its program reports, such as `works`.
   mut says: string
   --- What the words in its tag are for (`mode`).
   mut mode?: string
@@ -450,7 +450,7 @@ local class Desk
     end)
   end
 
-  --- Waits until the status of a window, or the state that its program reports with what it says, such as `working: Add`, reads `text`.
+  --- Waits until the status of a window, or the state that its program reports with what it says, such as `works: Add`, reads `text`.
   function status(self, name: string, text: string)
     self:wait("the status " .. text .. " of " .. name, function(): true?
       local part = self:has(name)

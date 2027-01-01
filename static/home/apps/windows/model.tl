@@ -911,7 +911,7 @@ function Model.drawn(window: Part, reach?: integer)
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local first = window.report
-  local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
+  local whole = if first ~= nil and first.state == "works" then Shown.settled(window.body) else window.body end
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
   -- A view gets no part of its block.
   if start ~= nil then

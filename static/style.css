@@ -68,13 +68,13 @@ body { user-select: none; -webkit-user-select: none; }
 /* The number of a column, the letter of a window out of view and the handle of a window show the state of the programs and keep their place and size: filled if a program waits for the
    person, a dashed line below if one works, a full line after the end of a work, and a wave after an error. The forms differ too, and not only the colors. */
 :is(.numbers, .others) > button { position: relative; } :is(.numbers, .others) > button::before { content: ''; position: absolute; inset: 2px 5px; pointer-events: none; }
-:is(.numbers, .others) > [data-state=working]::before { background: repeating-linear-gradient(90deg, var(--dash, var(--link)) 0 3px, #0000 3px 5px) bottom / 13px 2px no-repeat; } :is(.numbers, .others) > [data-state=done]::before { border-bottom: 2px solid var(--link); } :is(.numbers, .others) > [data-state=error] { text-decoration: underline wavy 1.5px var(--gone); text-underline-offset: 1px; }
-:is(.numbers, .others) > [data-state=blocked]::before { z-index: -1; inset: 3px 4px; border-radius: inherit; background: var(--gone); } :is(.numbers, .others) > [data-state=blocked] { isolation: isolate; color: var(--paper); font-weight: 600; } :is(.numbers, .others) > :is(:hover, .onto)[data-state]::before { border-color: var(--paper); --dash: var(--paper); }
+:is(.numbers, .others) > [data-state=works]::before { background: repeating-linear-gradient(90deg, var(--dash, var(--link)) 0 3px, #0000 3px 5px) bottom / 13px 2px no-repeat; } :is(.numbers, .others) > [data-state=done]::before { border-bottom: 2px solid var(--link); } :is(.numbers, .others) > [data-state=failed] { text-decoration: underline wavy 1.5px var(--gone); text-underline-offset: 1px; }
+:is(.numbers, .others) > [data-state=waits]::before { z-index: -1; inset: 3px 4px; border-radius: inherit; background: var(--gone); } :is(.numbers, .others) > [data-state=waits] { isolation: isolate; color: var(--paper); font-weight: 600; } :is(.numbers, .others) > :is(:hover, .onto)[data-state]::before { border-color: var(--paper); --dash: var(--paper); }
 /* On a handle, the line lies on the lower edge of the box, because there is no room below the letter. */
 .handle { position: relative; } .handle::before { content: ''; position: absolute; inset: auto -1px -2px; height: 3px; pointer-events: none; }
-.handle[data-state=working]::before { background: repeating-linear-gradient(90deg, var(--link) 0 4px, var(--tag) 4px 6px); } .handle[data-state=done]::before { background: var(--link); }
-.handle[data-state=error] { border-color: var(--gone); } .handle[data-state=error]::before { background: conic-gradient(from 135deg at 50% 0, var(--gone) 90deg, var(--tag) 0) 0 0 / 6px 3px; }
-.handle[data-state=blocked] { border-color: var(--gone); background: var(--gone); color: var(--paper); }
+.handle[data-state=works]::before { background: repeating-linear-gradient(90deg, var(--link) 0 4px, var(--tag) 4px 6px); } .handle[data-state=done]::before { background: var(--link); }
+.handle[data-state=failed] { border-color: var(--gone); } .handle[data-state=failed]::before { background: conic-gradient(from 135deg at 50% 0, var(--gone) 90deg, var(--tag) 0) 0 0 / 6px 3px; }
+.handle[data-state=waits] { border-color: var(--gone); background: var(--gone); color: var(--paper); }
 .handle:is(:hover, .held) { border-color: var(--link); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
@@ -226,7 +226,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   :is(.numbers, .others) > button { min-width: 30px; line-height: 1.7; }
-  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=working], [data-state=done], [data-state=error], [data-state=blocked])), .edge { display: none; }
+  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=works], [data-state=done], [data-state=failed], [data-state=waits])), .edge { display: none; }
   .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   /* One window fills the page, so there is nowhere to drag it. */
   .handle { margin: calc(9px + (var(--mono-size)*1.7 - 14px)/2) 0 0 var(--pad); pointer-events: none; }

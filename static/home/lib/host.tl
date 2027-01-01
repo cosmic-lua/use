@@ -218,7 +218,7 @@ local record Host
 
   --- What the number of a column or the letter of a window shows.
   record Sign
-    --- `blocked`, `error`, `working` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
+    --- `waits`, `failed`, `works` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
     state?: string
     --- What it stands for, in words, such as `3: +Demo waits for you, b.txt`.
     about: string
