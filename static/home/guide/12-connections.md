@@ -64,7 +64,7 @@ mount tcp://mack:5642 /mnt/bugs
 
 To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy the one of the page and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
 
-Each machine that the policy of your tailnet lets through can do all that the files of the service allow.
+Each machine that the policy of your tailnet lets through can do all that the files of the service allow. A service knows only the files of its own machine: if it points at a text, as the marks do, it cannot look into yours.
 
 ## lock your files
 

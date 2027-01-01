@@ -8,6 +8,8 @@
 ---     Bugs close ID [WORDS]    closes one, with a last text
 ---     Bugs open ID             opens it again
 ---
+--- Put WORDS in double quotes if they have an apostrophe or another sign of the shell.
+---
 --- `add` also attaches what `Info` prints, as `info.md`. Everything is in files at /mnt/bugs, whose `README` tells how to point at other files, and how
 --- another machine records there.
 
@@ -125,9 +127,13 @@ local function add(words: string)
   local _, _ = sys.close(fd)
   local id = String.trim(answer)
   assert(Fs.stdout:write(id .. "\n"))
-  local ran, unrun = Child.run({ assert(Proc.executable()), Own.app("Info") }, { cwd = Own.CAME, stdout = "capture", timeout_ns = Clock.seconds(30) })
+  local ran, unrun = Child.run({ assert(Proc.executable()), Own.app("Info") }, { cwd = Own.CAME, stdout = "capture", stderr = "capture", timeout_ns = Clock.seconds(30) })
   if ran == nil then fails(unrun) end
-  put(Bugs.AT .. "/" .. id .. "/files/info.md", ran.stdout or "")
+  if Child.shell_status(ran) ~= 0 then
+    fails("the bug is recorded, but without info.md: " .. (ran.stderr or ""))
+  end
+  -- Its last words are about its own window.
+  put(Bugs.AT .. "/" .. id .. "/files/info.md", ((ran.stdout or ""):gsub("\nNothing of this was sent%..*$", "")))
 end
 
 --- Attaches `file` to the bug in `folder`, or the image on the clipboard.
@@ -188,10 +194,11 @@ local function page(open: {Bugs.Bug}, closed: {Bugs.Bug}, all: boolean): string
     out[#out + 1] = "---\n\n`" .. id .. "` " .. (if bug.state == "closed" then "[Open again](<!open " .. id .. ">)" else "[Close](<!close " .. id .. ">) [Attach the copied image](<!attach " .. id .. ">)" end) .. "\n"
     for _, one in ipairs(bug.about) do
       local words = if one.on ~= nil then one.on!.quote else nil end
-      out[#out + 1] = "[" .. address(one) .. "](<" .. address(one) .. ">)\n" .. (if words ~= nil then "\n" .. quote(words) else "" end)
+      -- A path of another machine can be another file here.
+      out[#out + 1] = (if one.from ~= nil then "`" .. address(one) .. "` of " .. one.from! else "[" .. address(one) .. "](<" .. address(one) .. ">)" end) .. "\n" .. (if words ~= nil then "\n" .. quote(words) else "" end)
     end
     for _, said in ipairs(bug.said) do
-      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. said.text .. "\n"
+      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
     end
     for _, one in ipairs(bug.files) do
       local path = Bugs.AT .. "/" .. id .. "/files/" .. one.name
@@ -235,7 +242,11 @@ local function show()
       all = not all
       draw()
     elseif word == "close" or word == "open" then
-      put(folder_of(id) .. "/ctl", "state " .. (if word == "close" then "closed" else "open" end) .. "\n")
+      -- The bug can be gone, or the other machine. That must not end this window.
+      local ok, why = Fs.append(Bugs.AT .. "/" .. id! .. "/ctl", "state " .. (if word == "close" then "closed" else "open" end) .. "\n")
+      if ok == nil then
+        local _, _ = Win.add(own .. "/errors", "Bugs: " .. tostring(why) .. "\n")
+      end
     elseif word == "attach" then
       -- An empty clipboard must not end this window.
       local _, _ = Win.run("Bugs attach " .. id!)

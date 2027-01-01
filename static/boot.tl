@@ -137,10 +137,7 @@ local function runs(line: string): (true) | (nil, Failure)
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
   end
   if words[1] == "mount" and #words == 3 then
-    local folder = words[3]!
-    local ok, why = Fs.mkdirs(folder)
-    if ok == nil then return nil, why end
-    local mounted, unmounted = Directory.mount(folder, words[2]!)
+    local mounted, unmounted = Directory.mount(words[3]!, words[2]!)
     if mounted == nil then return nil, unmounted end
     return true
   end
@@ -166,9 +163,15 @@ local function namespace()
     number = number + 1
     local line = String.trim((text:gsub("#.*", "")))
     if line == "" then continue end
-    local ok, why = runs(line)
-    if ok == nil then
-      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. tostring(why) .. "\n"))
+    local wrong = ""
+    -- A wrong address raises an error.
+    local fine, raised = pcall(function()
+      local ok, why = runs(line)
+      if ok == nil then wrong = tostring(why) end
+    end)
+    if not fine then wrong = tostring(raised) end
+    if wrong ~= "" then
+      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. wrong .. "\n"))
     end
   end
 end

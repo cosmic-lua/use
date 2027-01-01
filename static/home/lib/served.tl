@@ -28,21 +28,12 @@ Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "bugs", at = "/mn
 --- The first and the longest time between the end of a service and its next start. The time doubles after each run that was shorter than `LONG`.
 local SOON <const>, LATE <const>, LONG <const> = Clock.ms(500), Clock.seconds(60), Clock.seconds(30)
 
---- Returns whether a line of the file `namespace` mounts something at `at` (static/boot.tl), such as the same service of another machine.
-local function taken(at: string): boolean
-  if Env.get("PLAIN") == "1" then return false end
-  for line in Own.text("namespace"):gmatch("[^\n]+") do
-    if line:match("^%s*mount%s+%S+%s+([^%s#]+)") == at then return true end
-  end
-  return false
-end
-
 --- Returns the services that can run here: a home folder that is not on a disk of cosmic, as in a test, has no earlier texts. One that `namespace` mounts from
 --- another machine does not run here.
 function Served.here(): {Served.One}
   local out: mut {Served.One} = {}
   for _, one in ipairs(Served.ALL) do
-    if (one.at ~= Dumps.AT or Dumps.able()) and not taken(one.at) then out[#out + 1] = one end
+    if (one.at ~= Dumps.AT or Dumps.able()) and not Own.mounts(one.at) then out[#out + 1] = one end
   end
   return out
 end

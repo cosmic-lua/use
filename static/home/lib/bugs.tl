@@ -25,7 +25,7 @@ local Time = require("cosmic.time")
 local README <const> = [[
 Your feedback as files: faults, ideas and wishes, with the texts and the images that they are about.
 
-You or an agent can record something here when you notice it, and a program or an agent can read it later. It stays in this machine, and nothing is sent. The socket of the service is /srv/bugs, and [other machines can mount it](#from-another-machine).
+You or an agent can record something here when you notice it, and a program or an agent can read it later. It stays in the machine that runs the service, and goes nowhere else. The socket of the service is /srv/bugs, and [other machines can mount it](#from-another-machine).
 
 ```sh
 cd /mnt/bugs
@@ -40,7 +40,7 @@ echo state closed > k3x9a7bq/ctl                  # it goes to archive/
 rm -r k3x9a7bq                                    # deletes it
 ```
 
-In a tag, `Bugs` shows them, and `Bugs add The table is cut off` records one about that window and the words that you selected there. `Bugs --help` has the rest.
+In a tag, `Bugs` shows them, and `Bugs add "The table is cut off"` records one about that window and the words that you selected there. `Bugs --help` has the rest.
 
 ## all bugs
 
@@ -78,6 +78,7 @@ The bug that you read also has these:
 - `state` is `open` or `closed`, and `at` is when it was recorded.
 - `on` is complete for a file of this machine: `offset`, `line`, `quote`, `before` and `after`. So the words are still there if the text changes later.
 - `dump`, beside a `path`, is the path of that file as it was at that time, such as `/n/dump/2026/1231/home/plan.md`, if its disk keeps earlier files.
+- `from`, beside a `path`, is the login name of another machine, if the path is one there.
 - `said` is the conversation.
 - `files` has the `name` and the `size` of each attached file.
 ]]
@@ -89,6 +90,8 @@ local record Bugs
     on?: Quote.Spot
     --- The path of the file as it was at that time (lib/dumps.tl), if its disk keeps the earlier ones.
     dump?: string
+    --- The user of another machine, if the path is one there.
+    from?: string
   end
   record Attached
     name: string
@@ -225,10 +228,17 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
   local function say(id: string, by: string?, text: string): (true) | (nil, Failure)
     local words = String.trim(String.as_utf8(text))
     if words == "" then return true end
-    local ok, why = set(id, "open")
+    local was = ""
+    local ok, why = db:transact(function(): (true) | (nil, Failure)
+      local state, unread = state_of(id)
+      if state == nil then return nil, unread end
+      was = state
+      local opened, unset = db:run("UPDATE bugs SET state = 'open' WHERE id = ?1", { id })
+      if opened == nil then return nil, unset end
+      return db:run("INSERT INTO said (bug, made, author, text) VALUES (?1, ?2, ?3, ?4)", { id, Clock.now_ns(), given(by), words })
+    end)
     if ok == nil then return nil, why end
-    local added, unadded = db:run("INSERT INTO said (bug, made, author, text) VALUES (?1, ?2, ?3, ?4)", { id, Clock.now_ns(), given(by), words })
-    if added == nil then return nil, unadded end
+    if was == "closed" then changes:tell(id, "open", {}) end
     told(id, "said", by, words)
     return true
   end
@@ -249,13 +259,13 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
     return true
   end
 
-  --- Returns what `ref` is about. If the program is on this machine (`near`), it has the text as it is now.
-  local function about(ref: Bugs.Ref, near: boolean): (Bugs.About) | (nil, Failure)
+  --- Returns what `ref` is about. `who` is the user of another machine, where the path is. Without it, the text is here, and the bug has it as it is now.
+  local function about(ref: Bugs.Ref, who?: string): (Bugs.About) | (nil, Failure)
     if ref.path:sub(1, 1) ~= "/" then
       return nil, Failure.new("path: write the whole path, such as /home/plan.md")
     end
     local its_path = Pins.path(ref.path)
-    if not near then return { path = its_path, on = ref.on } end
+    if who ~= nil then return { path = its_path, on = ref.on, from = who } end
     local on: Quote.Spot? = nil
     if ref.on ~= nil then
       local found, why = Marks.point(its_path, ref.on!)
@@ -278,7 +288,7 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
     if words == "" then return nil, Failure.new("text: write what is wrong, or what you wish") end
     local refs: mut {Bugs.About} = {}
     for i, ref in ipairs(draft.about or {}) do
-      local one, why = about(ref, who == nil)
+      local one, why = about(ref, who)
       if one == nil then return nil, why end
       refs[i] = one
     end

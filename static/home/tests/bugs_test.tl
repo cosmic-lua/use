@@ -160,8 +160,9 @@ local function test_another_machine_records_a_bug(tmp: string)
     assert(Fs.append(at .. "/" .. id .. "/said", "still"))
     local bug = first(at .. "/index")
     assert(bug["by"] == "ann@example.com", tostring(bug["by"]))
-    local on = assert(Json.object_of(assert(Json.object_of(assert(Json.array_of(bug["about"]))[1]))["on"]))
-    assert(on["quote"] == "two cups" and on["offset"] == nil)
+    local about = assert(Json.object_of(assert(Json.array_of(bug["about"]))[1]))
+    local on = assert(Json.object_of(about["on"]))
+    assert(on["quote"] == "two cups" and on["offset"] == nil and about["from"] == "ann@example.com")
     for _, one in ipairs(assert(Json.array_of(bug["said"]))) do
       assert(assert(Json.object_of(one))["by"] == "ann@example.com")
     end

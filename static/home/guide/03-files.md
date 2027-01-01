@@ -21,7 +21,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 - Click `New` without a name to open an empty window in the same folder. Its tag starts with the folder. Write the name of the file after it.
 - `Get` loads the file again, for example after a program changed it.
 
-A window works in the folder of its file, and a name that you type begins there. If you type `New list.md` in the tag of [`practice/plan.md`], you get `practice/list.md`. A name that begins with `~/` begins in the home folder, in every window.
+A window works in the folder of its file, and a name that you type begins there. If you type `New list.md` in the tag of `practice/plan.md`, you get `practice/list.md`. A name that begins with `~/` begins in the home folder, in every window.
 
 The programs and the guide are in [/use](/use/), and not in the home folder. Each start restores that folder, so keep your files in the home folder. [Your page](11-your-page.md) says how to change a program.
 
@@ -66,5 +66,3 @@ To show an image in a Markdown text, write `![a plan](plan.png)`.
 An SVG image is text too. `Source` shows its source, and `View` shows the image, also before you save it.
 
 Next: [Selecting and finding](04-selecting.md)
-
-[`practice/plan.md`]: ../practice/plan.md

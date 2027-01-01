@@ -112,7 +112,7 @@ local function test_a_service_of_another_machine()
     local other <close> = Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
       return far
     end)
-    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\n")
+    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount mack:5642 /mnt/wrong\nmount tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\n")
     local out = start(root, "for n in $(seq 300); do ls /mnt/marks/index 2> /dev/null && break; sleep 0.1; done; cat /mnt/bugs/index; ls /n | grep bugs || echo none")
     assert(out == "/mnt/marks/index\nfar\nnone\n", out)
     other:close()

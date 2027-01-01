@@ -6,7 +6,7 @@ Most work here starts with a selection. You select words to comment on them, to 
 
 Each extra click selects more:
 
-- Two clicks select a word, or a whole name such as [`practice/plan.md`].
+- Two clicks select a word, or a whole name such as `practice/plan.md`.
 - Three clicks select a sentence. In code they select a line.
 - Four clicks select a paragraph. In code they select a statement, such as a whole function.
 - Each further click selects the next larger part: a list, a section, the whole text.
@@ -74,5 +74,3 @@ Try it with the plan. Click `Source`, select the four lines of the list below `B
 3. Follow this address, then click `Back` in the line at the top of the page: ~/practice/plan.md:7
 
 Next: [Columns](05-columns.md)
-
-[`practice/plan.md`]: ../practice/plan.md
