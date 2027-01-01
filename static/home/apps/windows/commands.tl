@@ -1752,7 +1752,7 @@ going.came = function(text: string): (true) | (nil, Failure)
   for name, value in pairs(files) do
     local path = Own.CAME .. "/" .. name
     -- In /use, the name can lead to the file of the person.
-    local ok, unwritten = Fs.write("/original/" .. name, Json.string_of(value) or "")
+    local ok, unwritten = Fs.write(Own.CAME .. "/original/" .. name, Json.string_of(value) or "")
     if ok == nil then return nil, unwritten end
     paths[path] = true
     local app = name:match("^apps/([^/]+)/")

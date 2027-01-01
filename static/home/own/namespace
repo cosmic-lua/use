@@ -1,0 +1,3 @@
+# Your namespace. The first line runs the original one.
+. /use/original/namespace
+# bind -b $HOME/guide /use/guide

@@ -62,7 +62,7 @@ Such an app is a word: it shows no window, unless it prints something. `Map`, `N
 
 [Run the demo](<!Demo>) [Open its program](<!/use/apps/Demo/main.tl>)
 
-1. Make your own version: [cp -r /original/apps/Demo ~/apps](<!cp -r /original/apps/Demo ~/apps>). Open [~/apps/Demo/main.tl](<!~/apps/Demo/main.tl>) and find the sentence `ask Sam`. Write another one, and click `Put`.
+1. Make your own version: [cp -r /use/original/apps/Demo ~/apps](<!cp -r /use/original/apps/Demo ~/apps>). Open [~/apps/Demo/main.tl](<!~/apps/Demo/main.tl>) and find the sentence `ask Sam`. Write another one, and click `Put`.
 2. Click `Run the demo`. The third comment has your words.
 3. Add a step of your own to the list `steps`.
 

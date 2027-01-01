@@ -110,8 +110,14 @@ local function copies()
   assert(Fs.remove_tree(made_at))
 end
 
---- Runs one line of the file `namespace`.
-local function runs(line: string): (true) | (nil, Failure)
+local record Names
+  --- Runs the lines of the file at `path`. `depth` is the number of files that run it. An error in a line must not stop the start, because the person
+  --- corrects the file in the page.
+  lines: function(path: string, depth: integer): (true) | (nil, Failure)
+end
+
+--- Runs one line of a file such as `namespace`.
+local function runs(line: string, depth: integer): (true) | (nil, Failure)
   local words: mut {string} = {}
   for word in line:gmatch("%S+") do
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
@@ -122,8 +128,9 @@ local function runs(line: string): (true) | (nil, Failure)
     return true
   end
   local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
+  if words[1] == "." and #words == 2 then return Names.lines(words[2]!, depth + 1) end
   if words[1] ~= "bind" or how == nil then
-    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, or mount tcp://mack:5642 /mnt/bugs")
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, mount tcp://mack:5642 /mnt/bugs, or: . /use/original/namespace")
   end
   local old, new = words[#words - 1]!, words[#words]!
   -- A new home folder has no folder for programs yet.
@@ -135,25 +142,34 @@ local function runs(line: string): (true) | (nil, Failure)
   return Directory.bind(old, new, { order = order, creates = how:find("c", 1, true) ~= nil })
 end
 
---- Makes the namespace. An error in a line must not stop the start, because the person corrects the file in the page.
-local function namespace()
-  if Env.get("PLAIN") == "1" then return end
+function Names.lines(path: string, depth: integer): (true) | (nil, Failure)
+  if depth > 8 then return nil, Failure.new(path .. " runs itself") end
+  local all, why = Fs.read(path)
+  if all == nil then return nil, why end
   local number = 0
-  for text in (Own.text("namespace") .. "\n"):gmatch("([^\n]*)\n") do
+  for text in (all .. "\n"):gmatch("([^\n]*)\n") do
     number = number + 1
     local line = String.trim((text:gsub("#.*", "")))
     if line == "" then continue end
     local wrong = ""
     -- A wrong address raises an error.
     local fine, raised = pcall(function()
-      local ok, why = runs(line)
-      if ok == nil then wrong = tostring(why) end
+      local ok, bad = runs(line, depth)
+      if ok == nil then wrong = tostring(bad) end
     end)
     if not fine then wrong = tostring(raised) end
     if wrong ~= "" then
-      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. wrong .. "\n"))
+      assert(Fs.stderr:write(path .. ":" .. tostring(number) .. ": " .. wrong .. "\n"))
     end
   end
+  return true
+end
+
+--- Makes the namespace.
+local function namespace()
+  if Env.get("PLAIN") == "1" then return end
+  local ok, why = Names.lines(Own.path("namespace"), 0)
+  if ok == nil then assert(Fs.stderr:write(tostring(why) .. "\n")) end
 end
 
 -- Older versions of the apps kept /use and /docs in volumes on the disk.
@@ -194,7 +210,7 @@ for _, name in ipairs({ "home.md", "practice" }) do
   end
 end
 -- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
-assert(Directory.bind(CAME, "/original"))
+assert(Directory.bind(CAME, CAME .. "/original"))
 namespace()
 assert(sys.chdir(CAME))
 local env = Env.all()
