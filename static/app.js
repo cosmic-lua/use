@@ -115,6 +115,9 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
+    // What a finger taps to execute the line after the bar, as Option and a click do.
+    this.go = Object.assign(document.createElement('button'), {className: 'go', textContent: '▸', title: 'Execute the line', ariaLabel: 'Execute the line', tabIndex: -1});
+    this.go.addEventListener('mousedown', event => event.preventDefault()); this.go.addEventListener('click', () => { const node = element.firstChild; element.focus({preventScroll: true}); getSelection().collapse(node, node.length); this.enter(undefined, true, undefined, true); });
     // What shows of the tag at rest: `name … | words`.
     this.short = made('short', this.short_name = document.createElement('span'), this.short_more = document.createElement('i'), this.short_line = document.createElement('span')); this.short.ariaHidden = 'true';
     element.addEventListener('blur', () => { this.barred = false; this.folds(); if (document.hasFocus()) write(`${owner.id}/ctl`, 'leaves'); this.shows(); });
@@ -153,7 +156,7 @@ class Tag {
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      this.enter(undefined, true, event.shiftKey);
+      this.enter(undefined, true, event.shiftKey, event.altKey);
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
@@ -161,6 +164,12 @@ class Tag {
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     // A press on a command does not move the cursor: the person goes on in the text, and the keyboard of a phone stays closed. A drag from it selects text.
     element.addEventListener('mousedown', event => {
+      // Option and a click after the bar executes the whole line, or the part of it that is selected.
+      if (event.altKey && event.button === 0 && this.after(event)) {
+        event.preventDefault(); this.pressed = undefined; const at = getSelection(), node = element.firstChild;
+        if (document.activeElement !== element || at.isCollapsed || at.anchorNode !== node) { element.focus({preventScroll: true}); at.collapse(node, node.length); }
+        this.enter(undefined, true, undefined, true); return;
+      }
       if (this.fresh_open && event.button === 0) { event.preventDefault(); this.pressed = undefined; element.focus({preventScroll: true}); getSelection().collapse(element.firstChild, element.firstChild?.length ?? 0); return; }
       this.pressed = !finger && event.button === 0 && !event.shiftKey && this.on(event) ? event : undefined;
       if (this.pressed || (finger && (this.under(event) || this.under(event, true)))) event.preventDefault();
@@ -197,7 +206,7 @@ class Tag {
       addEventListener('pointerdown', ({target, pointerType}) => { if (pointerType === 'touch' && this.hovers && !line.contains(target)) this.hover(false); }, true);
       this.folds();
     });
-    return [short, element];
+    return [short, element, this.go];
   }
   hover(hovers) { if (hovers === Boolean(this.hovers)) return; this.hovers = hovers; if (hovers) this.opened = performance.now(); Tag.mark(); this.grows(); }
   /** Whether the commands just came under the mouse, so that a press was not for the one that is there now. */
@@ -208,7 +217,7 @@ class Tag {
    */
   folds() {
     const {element, short, owner, hovers} = this, line = element.parentElement; if (!line) return;
-    const text = element.textContent, bar = text.indexOf('|'), left = (bar < 0 ? text : text.slice(0, bar)).trim(), named = owner.kind === 'window' ? owner.name && left.startsWith(owner.name) ? owner.name : /^\S*[./+]\S*/.exec(left)?.[0] ?? '' : '', more = left.length > named.length;
+    line.classList.toggle('lined', Boolean(this.line) && !this.mode); const text = element.textContent, bar = text.indexOf('|'), left = (bar < 0 ? text : text.slice(0, bar)).trim(), named = owner.kind === 'window' ? owner.name && left.startsWith(owner.name) ? owner.name : /^\S*[./+]\S*/.exec(left)?.[0] ?? '' : '', more = left.length > named.length;
     const rests = more && !hovers && !(document.activeElement === element) && !owner.drawing?.tool; if (!rests && !this.at_rest) return;
     const put = this.words.some(([from, to]) => text.slice(from, to) === 'Put' && !this.dim.some(([one]) => one === from)), its = [named, `${text.slice(bar + 1)}`];
     if (this.short_name.textContent !== its[0]) this.short_name.textContent = its[0]; this.short_more.textContent = '…'; this.short_more.classList.toggle('put', put); if (this.short_line.textContent !== `|${its[1]}`) this.short_line.textContent = `|${its[1]}`;
@@ -225,6 +234,11 @@ class Tag {
   }
   /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
   under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Whether the mouse is after the bar, where there is a line. */
+  after({clientX: x, clientY: y}) {
+    const node = this.element.firstChild, {start} = this; if (!start || !this.line) return false;
+    const at = document.caretPositionFromPoint?.(x, y) ?? caret(x, y); return at?.offsetNode === node ? at.offset >= start : at?.offsetNode === this.element && at.offset > 0;
+  }
   /** Returns the range of the command on which the mouse is. */
   on(event) { return this.commands().find(range => over(range.getBoundingClientRect(), event)); }
   /** Returns the range of the command that contains the cursor. */
@@ -232,13 +246,13 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. `back` is true for Shift. */
-  enter(key, here = true, back = undefined) {
+  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. `back` is true for Shift, and `runs` for Option. */
+  enter(key, here = true, back = undefined, runs = undefined) {
     const {owner, element, fresh} = this;
     const {mode, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
     const from = before.toString().length;
-    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
+    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, runs: runs || undefined, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
     if (fresh && !key && !mode && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
@@ -1428,7 +1442,7 @@ class Window {
   runs(event) {
     // A double click runs the word once.
     if (event.detail > 1) { event.preventDefault(); return; }
-    const at = this.under_mouse(event), {before} = this, run = () => this.tag.key('Run', false), ends = new AbortController(), {signal} = ends;
+    const at = this.under_mouse(event), {before} = this, run = () => { this.placed = true; this.tag.enter('Run', false, undefined, true); }, ends = new AbortController(), {signal} = ends;
     if (at !== undefined && before?.text && at >= before.start && at < before.end) { event.preventDefault(); this.take(before); run(); return; }
     addEventListener('mouseup', up => {
       ends.abort();

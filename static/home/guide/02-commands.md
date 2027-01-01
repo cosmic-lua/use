@@ -23,7 +23,7 @@ Programs that fill a whole terminal, such as `vim`, do not work there. To change
 
 For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. The cursor goes there, unless you did something else before the output came. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. To look for another word, press Cmd+K and then Up, change the line and press Enter. The same window shows the new output.
 
-In the tag of a shell, the line goes to that shell. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
+In the tag of a shell or an agent, Enter sends the line to that program. To execute it here instead, such as `Show 5 Windows`, hold Option and press Enter or click the line. If a part of it is selected, only that part runs. On a phone, tap the `▸` after the line. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 
 If the output is long, scroll in its window: an error can begin above the part that you see. A line that prints nothing opens no window. If the page cannot do something, a window whose name ends with `+Errors` says why.
 
@@ -31,7 +31,7 @@ A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do e
 
 ## programs that continue
 
-A program that runs for a long time has `Stop` in the tag of its window. For example, run `Clock`. The clock appears at the top right. It needs no window. To stop it, click `List` in the tag at the top: it shows all windows and programs.
+A program that runs for a long time has `Stop` in the tag of its window. For example, run `Clock`. The clock appears at the top right. It needs no window. To stop it, type `List` in the tag at the top: it shows all windows and programs.
 
 If you reload the page, your programs continue. `Restart` starts the page again. It ends all programs, and those that can go on then do, such as `Clock`, a shell or an agent. It is not in a tag at first: type it in the tag at the top.
 
