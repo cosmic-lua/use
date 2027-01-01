@@ -56,7 +56,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## apps
 
 - `win`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window. `win LINE` runs one line in a window where the command reads what you type.
-- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic. `Agent k3x9a7bq` shows the conversation with that id.
+- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic. `Agent k3x9a7bq` shows the conversation with that id. `Agent mack` lists those of the computer that is at `/n/mack`.
 - `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
