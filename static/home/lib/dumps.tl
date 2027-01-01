@@ -21,6 +21,8 @@ local LOOK <const> = Clock.seconds(600)
 
 --- Makes a snapshot of `path`, or of today if it is empty, and returns where it is. Returns nil and a Failure if no disk keeps it.
 local function new(path: string): (string) | (nil, Failure)
+  -- The disk of another machine has other files.
+  if Own.mounts(Dumps.AT) then return nil, Failure.new("the earlier texts are those of another machine", Dumps.AT) end
   local fd, why, errno = sys.open(Dumps.AT .. "/new", sys.O_RDWR)
   if fd == nil then return nil, Failure.of_errno(errno, why) end
   local sent, unsent, code = sys.write(fd, path .. "\n")
