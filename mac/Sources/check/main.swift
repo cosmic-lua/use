@@ -740,19 +740,11 @@ code = door; page.browse(signs); until("the right code opens it, and the app ask
 page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one", page.says) { page.says == "hello" }
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
-// The services of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.
-func echoes(_ path: String, _ bytes: Data) -> Data {
-  let file = computer.connect(path); if file < 0 { return Data("errno \(-file)".utf8) }
-  Thread { bytes.withUnsafeBytes { all in var at = 0; while at < all.count { let done = write(file, all.baseAddress! + at, all.count - at); if done <= 0 { break }; at += done } }; shutdown(file, SHUT_WR) }.start()
-  var got = Data(), room = [UInt8](repeating: 0, count: 65536)
-  while case let n = read(file, &room, room.count), n > 0 { got.append(contentsOf: room[..<n]) }
-  close(file); return got
-}
-let many = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-expect("a service carries all bytes, and the end of each direction", echoes("/srv/echo", many) == many)
+// The services of the computer.
 // A name that a program of the machine has in /srv is not one of the computer.
 let srv = disk.appendingPathComponent("root/srv")
 page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
+page.ask("home.md", "cp /n/notes/big big.txt; cp big.txt /n/notes/back; cat /n/notes/same"); until("a service carries 3 MB in each direction", page.text("+cp") ?? "") { page.text("+cp")?.contains("all the same") == true }
 expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
 expect("a service of the machine itself is not one of the computer", computer.connect("/srv/agent") == -ENOENT)
 try! Data("1".utf8).write(to: srv.appendingPathComponent("mine")); let looked = DispatchSemaphore(value: 0); Task.detached { await computer.look(); looked.signal() }; looked.wait()

@@ -79,7 +79,9 @@ end
 
 local function entry(folder: string, name: string): Entry
   -- A look at a service would connect to it, and one that never answers would stop the page.
-  if folder == "/n" then return { name = name, is_dir = true, size = "", amount = 0, seconds = 0, nanoseconds = 0, changed = "" } end
+  if folder == "/n" then
+    return { name = name, is_dir = true, size = "", amount = 0, seconds = 0, nanoseconds = 0, changed = "" }
+  end
   local path = folder .. "/" .. name
   -- A link counts as its target. One without a target is still an entry.
   local its, _ = Fs.stat(path)
