@@ -164,7 +164,9 @@ local function test_the_times_in_a_block_change()
     desk:line("home.md", "plumb g.md")
     desk:drawn("g.md", "<time")
     desk:ctl("g.md", "whole 2026-12-31T19:29:37Z")
-    desk:heard("times", function(said): boolean return said.times!["2026-12-31T19:29:37Z"] ~= nil end)
+    desk:heard("times", function(said): boolean
+      return said.times!["2026-12-31T19:29:37Z"] ~= nil
+    end)
   end, { files = { ["views/at.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "words", text = text:match("%S+") or "" }\nend\n', ["g.md"] = "```at\n2026-12-31T19:29:37Z\n```\n" } })
 end
 
