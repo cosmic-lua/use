@@ -28,6 +28,8 @@ local record Comments
     lines: string
     --- What finds the words after the text has changed (lib/fragment.tl), or "".
     fragment: string
+    --- The address of the text as it was when the comment was made, or nil if it was not kept.
+    old?: string
     says: {Pins.Said}
   end
 end
@@ -175,7 +177,7 @@ function Comments.find(where: string, folder: string, closed: boolean, agent?: s
       found = {
         id = mark.id, name = if named ~= "" then seen_from(named, folder) else shown!.window end, link = named, closed = mark.state == "closed",
         words = on.quote, deleted = deleted, lines = if its.body ~= nil then Lines.between(body, from, math.max(past - 1, from)) else tostring(on.line) end,
-        fragment = if deleted then "" else Fragment.make(body, from, past - 1, true) end, says = mark.said,
+        fragment = if deleted then "" else Fragment.make(body, from, past - 1, true) end, old = Pins.old(mark), says = mark.said,
       },
     }
   end
@@ -240,7 +242,7 @@ end
 function Comments.listed(found: {Comments.Found}): string
   local out: mut {string} = {}
   for _, item in ipairs(found) do
-    local rows: mut {string} = { item.name .. "#" .. item.id .. (if item.closed then " (closed)" else "" end) .. " at " .. item.name .. ":" .. item.lines .. " on " .. assert(Json.encode(item.words)) .. (if item.deleted then ", which is deleted" else "" end) }
+    local rows: mut {string} = { item.name .. "#" .. item.id .. (if item.closed then " (closed)" else "" end) .. " at " .. item.name .. ":" .. item.lines .. " on " .. assert(Json.encode(item.words)) .. (if item.deleted then ", which is deleted" else "" end) .. (if item.old ~= nil then ", old text in " .. item.old! else "" end) }
     for _, said in ipairs(item.says) do
       rows[#rows + 1] = "  " .. (said.by or "the person") .. (if said.at ~= "" then ", " .. said.at else "" end) .. ": " .. said.text:gsub("\n", "\n  ")
     end
