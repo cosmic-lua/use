@@ -1,5 +1,5 @@
 --- The conversations of /mnt/agent, for the window that shows one (apps/Agent) and for the program that serves them (apps/agents): what the words after
---- `Agent` name, which key a model needs, and which window shows a conversation.
+--- `Agent` name, and which key a model needs.
 
 local Choice = require("cosmic.agent.choice")
 local Clock = require("cosmic.clock")
@@ -10,7 +10,6 @@ local Keys = require("cosmic.agent.keys")
 local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local String = require("cosmic.string")
-local Win = require("lib.win")
 
 local record Talks
   --- The folder of the conversations.
@@ -85,15 +84,5 @@ end
 
 --- Returns the file where the window `window` keeps which conversation it shows.
 function Talks.kept(window: string): string return Own.HOME .. "/.agent-" .. window end
-
---- Returns the window that shows the conversation `id`, or nil if there is none.
-function Talks.window(id: string): Win.Row?
-  local all, _ = Win.all()
-  for _, one in ipairs(all or {}) do
-    local kept, _ = Fs.read(Talks.kept(one.id))
-    if kept ~= nil and kept:match("^%w+") == id then return one end
-  end
-  return nil
-end
 
 return Talks
