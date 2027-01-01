@@ -333,6 +333,24 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     Model.stated(window)
     return true
   end,
+  -- `forget HOST` makes the page show a button that deletes the key for HOST, because no program can delete one. `forgot key:HOST` tells the followers
+  -- that the person pressed it.
+  forget = function(window: Part, rest: string): (true) | (nil, Failure)
+    local able, why = Able.does("keys")
+    if able == nil then return nil, why end
+    if rest:find("^%S+$") == nil then
+      return nil, Failure.new("forget: write `forget HOST`, such as `forget api.example.com`")
+    end
+    window.asks = { host = rest, begins = "", prompt = "", wrong = "", forget = true }
+    Model.stated(window)
+    return true
+  end,
+  forgot = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.asks = nil
+    Model.stated(window)
+    Start.happened(window, { kind = "forgot", text = rest })
+    return true
+  end,
   typed = function(window: Part, rest: string): (true) | (nil, Failure)
     window.asks = nil
     Model.stated(window)
