@@ -217,6 +217,7 @@ final class WindowView: Plain, Owner {
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
     if was.asks != state.asks { ask(state.asks) }
+    if state.input { writer.field.breaks = state.lines == true }
     if was.input != state.input {
       writer.isHidden = !state.input; needsLayout = true
       // The cursor goes to the field of a program that has just started, unless the person types in the tag.

@@ -42,6 +42,8 @@ local record Row
   name?: string
   --- Whether the page showed the column.
   seen?: boolean
+  --- The number of windows that a column shows, if it has one of its own.
+  rows?: integer
   size: number
   windows: {Row}
 end
@@ -79,10 +81,12 @@ function Files.lay(text: string): (true) | (nil, Failure)
         windows[#windows + 1] = { part = window, size = share, windows = {}, seen = (Json.object_of(one) or {})["seen"] == true }
       end
     end
+    local own = Json.integer_of(its["rows"])
+    if own ~= nil and own < 1 then own = nil end
     if column ~= false then
-      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true }
+      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true, rows = own }
     elseif #windows > 0 then
-      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true }
+      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true, rows = own }
     end
   end
   --- The windows that the layout does not name, and their columns.
@@ -99,6 +103,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
   local back: mut {Part} = {}
   local first, widths: string, mut {number} = "", {}
   local tops: mut {string: string} = {}
+  local rows_of: mut {string: integer} = {}
   while #columns > 0 do table.remove(columns) end
   for _, one in ipairs(all) do
     local column = one.part
@@ -109,6 +114,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
       back[#back + 1] = column
     end
     columns[#columns + 1] = column
+    if one.rows ~= nil then rows_of[column.id] = one.rows! end
     if one.seen == true then
       widths[#widths + 1] = one.size
       if #widths == 1 then first = column.id end
@@ -140,6 +146,7 @@ function Files.lay(text: string): (true) | (nil, Failure)
       end
     end
   end
+  going.view.own = rows_of
   going.follow()
   going.view:take(first, widths)
   for column, id in pairs(tops) do

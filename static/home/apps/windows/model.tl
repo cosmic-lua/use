@@ -418,6 +418,8 @@ local record Model
   mut page_tag: string
   going: Going
   mut by_person: boolean
+  --- What Enter does in the field for a message (settings.tl): `send` or `line`.
+  mut enter: string
   WORDS: {string: boolean}
   mut views: mut {string: boolean}
   mut kinds: {Kinds.Kind}
@@ -543,6 +545,7 @@ end
 
 --- Whether the page requested the current action. The cursor moves to a new window only in that case.
 Model.by_person = false
+Model.enter = "send"
 
 function Model.focus(window: Part)
   if Model.by_person then Model.tell({ kind = "focus", id = window.id }) end
@@ -777,7 +780,7 @@ function Model.offer(window: Part)
 end
 
 function Model.state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, lines = if window.input == true and Model.enter == "line" then true else nil end, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown" }
 end
 
 --- Returns the headings of a Markdown window.
@@ -900,6 +903,17 @@ going.paged = function(window: Part, its: Shown.Page, more?: boolean)
   going.remarked(window)
 end
 
+--- Returns `times` with those that `blocks` show.
+local function times_in(blocks: {Drawn}, times: {string}): {string}
+  local out: mut {string} = { table.unpack(times) }
+  for _, one in ipairs(blocks) do
+    for time in one.html:gmatch('<time datetime="(%d%d%d%d%-%d%d%-%d%dT[%d:.]+Z)"') do
+      out[#out + 1] = time
+    end
+  end
+  return out
+end
+
 --- Sends the page the rendered text, or the syntax colors of a source text. With `reach`, sends only about that many bytes of the text now, and the
 --- rest in larger steps, so that the start of a long text shows at once.
 function Model.drawn(window: Part, reach?: integer)
@@ -924,7 +938,7 @@ function Model.drawn(window: Part, reach?: integer)
     local one = block_of(window, 1, kind, window.body)
     window.awaits = one == nil
     if one == nil then return end
-    window.blocks, window.times = { one }, nil
+    window.blocks, window.times = { one }, times_in({ one }, {})
     return going.paged(window, Shown.entire('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>", window.body))
   end
   local blocks: mut {Drawn} = {}
@@ -962,7 +976,7 @@ function Model.drawn(window: Part, reach?: integer)
   window.awaits = missing
   if missing then return end
   window.blocks = blocks
-  window.times = its.times
+  window.times = times_in(blocks, its.times)
   if start == nil or reach == nil then
     Model.outline_sent(window, its)
     return going.paged(window, its)

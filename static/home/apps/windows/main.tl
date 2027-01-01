@@ -137,7 +137,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops, rows = going.view.own }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -211,6 +211,10 @@ local function back(): boolean
     view.width, view.least, view.single = Json.number_of(kept["width"]) or 0, Json.number_of(kept["least"]) or view.least, kept["single"] == true
     for column, id in pairs(Json.object_of(kept["tops"]) or {}) do
       view.tops[column] = Json.string_of(id) or ""
+    end
+    for column, n in pairs(Json.object_of(kept["rows"]) or {}) do
+      local rows = Json.integer_of(n)
+      if rows ~= nil and rows > 0 then view.own[column] = rows end
     end
   end
   -- The page needs these before the first columns.
@@ -404,6 +408,7 @@ Poll.run(function()
   local function wanted(): integer
     return math.max(Settings.now().page!.columns!, 1)
   end
+  Model.enter = Settings.now().page!.enter!
   going.view.count, going.view.rows = wanted(), math.max(Settings.now().page!.windows!, 1)
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
@@ -609,6 +614,13 @@ Poll.run(function()
         end
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
+      local enter = if reads then Settings.now().page!.enter! else Model.enter end
+      if enter ~= Model.enter then
+        Model.enter = enter
+        for _, one in pairs(parts) do
+          if one.windows == nil and one.input == true then Model.stated(one) end
+        end
+      end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
         going.view:settle()
@@ -618,6 +630,7 @@ Poll.run(function()
       if rows ~= going.view.rows then
         going.view.rows = rows
         for _, column in ipairs(columns) do
+          if going.view.own[column.id] ~= nil then continue end
           -- The window where the person was last stays in view.
           local last = going.last_in(column)
           going.view.given[column.id] = nil

@@ -149,7 +149,8 @@ function Shown.settled(text: string): string
   for line in String.lines(text) do
     if line:match("^%s*```") ~= nil then open = not open end
   end
-  if open then return text end
+  -- A block whose last line is its end is complete, also without a line break after it.
+  if open or text:match("[^\n]*$")!:match("^%s*```+%s*$") ~= nil then return text end
   local from = 1
   while true do
     local _, past = text:find("\n\n", from, true)

@@ -359,10 +359,10 @@ local function test_the_words_for_windows_in_view()
     desk:line("home.md", "New a.txt")
     local home, new = desk:window("home.md").id, desk:window("a.txt").id
     -- How many windows each column shows, also after a reload.
-    desk:line("home.md", "Show 1 Window")
+    desk:line("page", "Show 1 Window")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
-    desk:line("home.md", "Show 3 Columns")
-    assert(desk:shown() == "home.md", desk:shown())
+    desk:line("page", "Show 3 Columns")
+    assert(desk:shown() == "a.txt", desk:shown())
     -- `Window a` goes to the first window of the column.
     assert(desk.focused == new, desk:picture())
     desk:line("a.txt", "Window a")
@@ -413,6 +413,8 @@ local function test_a_program_restores_the_layout()
     desk:ctl("+Far", "move 4")
     desk:ctl(desk.column_ids[3]!, "delcol")
     columns(desk, "home.md +Beside | +echo | +Far +Plan")
+    -- No column shows fewer windows than one.
+    desk:put("before", ((desk:file("before") or ""):gsub('"windows":', '"rows":0,"windows":')))
     desk:line("home.md", "cat before > /mnt/acme/columns/layout; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
@@ -421,6 +423,12 @@ local function test_a_program_restores_the_layout()
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
     -- The columns that were in view come back into view.
     assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
+    desk:line("home.md", "cat /mnt/acme/columns/layout > after")
+    local after = desk:wait("the layout after", function(): string?
+      local text = desk:file("after") or ""
+      return if text ~= "" then text else nil end
+    end)
+    assert(not after:find('"rows"', 1, true), after)
   end)
 end
 
