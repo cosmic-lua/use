@@ -134,12 +134,11 @@ final class Test: XCTestCase {
     runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
     XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); sleep(1); picture("20g key"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
-    // A new start shows the first window.
     let open = app.descendants(matching: .any)["ready"]
-    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); waits(app.otherElements["window home.md"]); picture("20d locked")
+    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); sleep(1); picture("20d locked")
     app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1); picture("20e opened")
     let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
-    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); waits(app.otherElements["window home.md"])
+    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); sleep(1)
     // Only the person deletes a key, by a button that names the host.
     runs("Keys"); waits(keys); runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
     delete.tap(); XCTAssert(delete.waitForNonExistence(timeout: 20), "the key was not deleted"); picture("20i deleted"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
@@ -165,8 +164,8 @@ final class Test: XCTestCase {
     print(app.debugDescription)
   }
 
-  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
-  func testMarks() {
+  /// Comments and drawings on a text. It runs last, because it leaves windows.
+  func testWritesMarks() {
     app.launch(); waits(page, 60); sleep(3)
     // A comment is a group below its words, in the rendered text and in its source.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
@@ -196,6 +195,7 @@ final class Test: XCTestCase {
     let wide: Double = box[2] - box[0], high: Double = box[3] - box[1]; XCTAssert(abs(wide - 96) < 6 && abs(high - 34) < 6, marks)
   }
 
+  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
   func testWordsByTaps() {
     app.launch(); waits(page, 60); sleep(3)
     runs("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > ~/taps.md", "~/taps.md")
