@@ -627,7 +627,7 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     local ok, unwritten = Fs.write(path, data)
     if ok == nil then return nil, unwritten end
     local type_name = Json.string_of(what["type"]) or ""
-    if String.starts_with(type_name, "image/") then Snarf.keep("paste", { [type_name] = data }) end
+    if String.starts_with(type_name, "image/") then Snarf.kept("paste", { [type_name] = data }) end
     return path
   end
   local path, unstored = stored()
