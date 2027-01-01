@@ -65,6 +65,11 @@ public struct Placed: Sendable {
     guard points.count == 2 else { return [] }; let (a, b) = (points[0], points[1])
     return kind == .arrow ? points : kind == .box ? [a, CGPoint(x: b.x, y: a.y), b, CGPoint(x: a.x, y: b.y)] : []
   }
+  /// How far each end of the mark reaches: a third of the sides of a box, or of the length of an arrow.
+  public var room: CGSize {
+    guard points.count == 2 else { return .zero }; let x = abs(points[1].x - points[0].x), y = abs(points[1].y - points[0].y), long = hypot(x, y)
+    return kind == .arrow ? CGSize(width: long / 3, height: long / 3) : CGSize(width: x / 3, height: y / 3)
+  }
   /// The two lines at the end of an arrow, as one from side to side.
   public var head: [CGPoint] {
     guard kind == .arrow, points.count == 2 else { return [] }

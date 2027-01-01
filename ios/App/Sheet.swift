@@ -3,12 +3,14 @@ import UIKit
 
 /// The rendered text of a window. Each element of the text is a part of it, and only the elements that changed are made again. A position in it is not one in
 /// the source: `letters` knows both.
-final class Sheet: Reader, UIGestureRecognizerDelegate {
+class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
-  private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
+  private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
   private var parts: [Part] = [], rendered = Rendered(), works = false, sections: [Section] = []
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
+  /// The free space below the paragraphs, for the comments.
+  private var spaces: [Int: [Int: Double]] = [:]
   private let tap = UITapGestureRecognizer()
   private var fields: [Field] = [], mapped: Letters?, wide = 0.0
 
@@ -34,6 +36,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
+  /// Returns the place of a comment on the letter `at`, and that of one on the whole text.
+  func paragraph(_ at: Int) -> Seat? { parts.paragraph(at) }
+  var head: Seat? { parts.head }
+  /// Makes free space below paragraphs, by their element and their number.
+  func space(_ new: [Int: [Int: Double]]) { if spaces != new { spaces = new; make() } }
+  /// Returns the last letter of a paragraph, and that of the free space below it.
+  func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? { parts.ends(n, k) }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
     let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
@@ -45,7 +54,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
   override func dressed() { super.dressed(); inset(); make(again: { _ in true }) }
   /// Ends the lines at the width of the style.
-  private func inset() { textContainerInset.right = max(bounds.width - look.pad - room, look.pad) }
+  private func inset() { if !aside { textContainerInset.right = max(bounds.width - look.pad - room, look.pad) } }
   override var lineHeight: CGFloat { (look.size * 1.4).rounded() }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
   override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
@@ -66,7 +75,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     }
     /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
     func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above; one.hidden = hidden.contains(n)
+      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
       one.quoted = n + 1 < all.count && all[n + 1].name == "blockquote" && Paper.isTime(all[n]); one.timed = n > 0 && all[n].name == "blockquote" && Paper.isTime(all[n - 1])
       one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
     }
@@ -79,7 +88,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       folds += its.open.count; above = new[n].paper.below
     }
     var ats: [Int] = [], at = 0; for one in new { ats.append(at); at += one.words.length }
-    signs = heads.compactMap { n, its in new[n].words.length > 1 ? Sign(at: its.at, after: ats[n] + new[n].words.length - 2, closed: its.closed) : nil }
+    signs = heads.compactMap { n, its in new[n].paper.lines.first.flatMap { $0.range.length > 1 ? Sign(at: its.at, after: ats[n] + NSMaxRange($0.range) - 2, closed: its.closed) : nil } }
     // The elements from the end that did not change stay too, so that a long transcript does not jump.
     var ends = 0
     while ends < min(parts.count, new.count) - same, case let a = parts[parts.count - 1 - ends], case let b = new[new.count - 1 - ends], a.node == b.node && a.place == b.place && !again(a) { ends += 1 }
@@ -88,13 +97,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     let range = NSRange(location: length(parts[..<same]), length: length(parts[same..<(parts.count - ends)])), words = NSMutableAttributedString()
     new[same..<(new.count - ends)].forEach { words.append($0.words) }
     parts = new; mapped = nil
-    if let full = owner?.page?.full, full.superview === owner, NSMaxRange(range) <= full.time { full.time += words.length - range.length }
+    if !aside, let full = owner?.page?.full, full.superview === owner, NSMaxRange(range) <= full.time { full.time += words.length - range.length }
     let top = contentOffset
     if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
     contentOffset = top; place(); setNeedsLayout()
     // The box of a time stays if the time stands where it was.
-    if let owner, let full = owner.page?.full, full.superview === owner, !(full.time < content.length && (textStorage.attribute(Self.face, at: full.time, effectiveRange: nil) as? Paper.Face)?.title == full.text && boxes(whole_(full.time) { $0.title == full.text }).first.map { convert($0, to: owner).origin == full.place.origin } == true) { full.removeFromSuperview() }
-     owner?.drawn()
+    if !aside, let owner, let full = owner.page?.full, full.superview === owner, !(full.time < content.length && (textStorage.attribute(Self.face, at: full.time, effectiveRange: nil) as? Paper.Face)?.title == full.text && boxes(whole_(full.time) { $0.title == full.text }).first.map { convert($0, to: owner).origin == full.place.origin } == true) { full.removeFromSuperview() }
+    if !aside { owner?.drawn() }
   }
 
   // MARK: The look
@@ -103,7 +112,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// It is an `NSObject`, because VoiceOver sends messages to each value of a text.
   final class Frame: NSObject { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; var stacked = false; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot; super.init() } }
   /// The width of the words.
-  private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
+  private var room: CGFloat { aside ? max(bounds.width, 40) : max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
 
   /// The space beside code in a paragraph.
   private static func space(_ face: Paper.Face, _ size: CGFloat) -> CGFloat { 0.3 * face.size * size }
@@ -155,7 +164,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       let group = lines[n..<(n + count)], range = NSRange(location: group.first!.range.location, length: NSMaxRange(group.last!.range) - group.first!.range.location)
       if count > 1 && !tabs.isEmpty { for line in group.dropLast() { out.replaceCharacters(in: NSRange(location: NSMaxRange(line.range) - 1, length: 1), with: "\t") } }
       for (k, line) in group.enumerated() where tabs.isEmpty || k == 0 {
-        let style = NSMutableParagraphStyle(), its = tabs.isEmpty ? line.range : range, face = out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face, high = ((line.high ?? look.style.number("spacing", 1.4)) * (face?.size ?? 1) * size).rounded()
+        let style = NSMutableParagraphStyle(), its = tabs.isEmpty ? line.range : range, face = out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face, high = ((line.high ?? (aside ? 1.45 : look.style.number("spacing", 1.4))) * (face?.size ?? 1) * size).rounded()
         // The cells of a row that stand below each other have the frame of the row's last cell only, for its line.
         var boxes = line.boxes; if !tabs.isEmpty { boxes = group.last!.boxes }
         var left = 0.0, frames: [Frame] = [], above = line.above * size, foot = 0.0
@@ -178,7 +187,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
         style.alignment = count > 1 ? .left : line.side == .right ? .right : line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
         out.addAttributes([.paragraphStyle: style, Self.frames: frames], range: its)
         // A line that is higher than its letters has them at its foot. This moves them to the middle.
-        if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? UIFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: its) }
+        if !line.items, !line.free, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? UIFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: its) }
       }
       n += count
     }
@@ -228,6 +237,26 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     layoutManager.ensureLayout(for: textContainer)
     // The line behind the last line break is not a part of the text.
     let extra = layoutManager.extraLineFragmentRect; return extra.height > 0 ? extra.minY : layoutManager.usedRect(for: textContainer).maxY
+  }
+
+  override func line(of at: Int) -> CGRect {
+    var glyphs = NSRange(), box = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: at), effectiveRange: &glyphs).offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)
+    guard let style = textStorage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle else { return box }
+    let its = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), words = content.paragraphRange(for: NSRange(location: at, length: 0))
+    if NSMaxRange(its) >= NSMaxRange(words) { box.size.height -= style.paragraphSpacing }
+    if its.location <= words.location, box.height > style.minimumLineHeight { let above = min(style.paragraphSpacingBefore, box.height - style.minimumLineHeight); box.origin.y += above; box.size.height -= above }
+    return box
+  }
+  /// The pictures of files in the text, each with its part of the source and its place.
+  var images: [(file: String, part: NSRange?, box: CGRect)] {
+    let manager = layoutManager, inset = textContainerInset, letters = letters; var out: [(String, NSRange?, CGRect)] = [], n = 0, past = parts.first?.words.length ?? 0
+    textStorage.enumerateAttribute(Self.thing, in: NSRange(location: 0, length: content.length)) { one, range, _ in
+      guard case .image(let file, _, _, let number)? = (one as? Thing)?.what, let size = (textStorage.attribute(.attachment, at: range.location, effectiveRange: nil) as? NSTextAttachment)?.bounds.size else { return }
+      while range.location >= past, n + 1 < parts.count { n += 1; past += parts[n].words.length }
+      let glyph = manager.glyphIndexForCharacter(at: range.location), line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil), at = manager.location(forGlyphAt: glyph)
+      out.append((file, letters.picture(n, number), CGRect(x: inset.left + line.minX + at.x, y: inset.top + line.minY + at.y - size.height, width: size.width, height: size.height)))
+    }
+    return out
   }
 
   /// Returns the top and the foot of the words of a paragraph, without the space around it.
@@ -337,7 +366,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   }
   /// A tap in another part of the text removes the selection, unless this touch made it.
   // What the tap does depends on the box that is open now, and the choice of the window closes that.
-  @objc private func tapped(_ tap: UITapGestureRecognizer) { let does = does(tap.location(in: self)); if let owner { owner.choose(); owner.drop(before) }; does?() }
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { let does = does(tap.location(in: self)); if aside { does?(); return }; if let owner { owner.choose(); owner.drop(before) }; does?() }
   override func acts(_ point: CGPoint, selected: Bool) -> Bool {
     if selected, let at = letter(at: point), (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing) == nil { return false }
     return does(point) != nil

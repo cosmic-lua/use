@@ -50,9 +50,9 @@ local function test_words_for_the_text_keep_the_line()
   -- A search after them returns to the same line.
   line:look("Look at", 4)
   assert(line:leave("") == nil and line:back() == "make" and line.how == nil)
-  line:ask("make", true, "c1")
+  line:ask("make", true)
   line:ask("", false)
-  assert(line.comment and line.answers == "c1" and line:leave("") == "make" and line.how == nil)
+  assert(line.comment and line:leave("") == "make" and line.how == nil)
   line:ask("make", false)
-  assert(not line.comment and line.answers == nil)
+  assert(not line.comment)
 end

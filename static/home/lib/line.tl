@@ -45,9 +45,8 @@ local class Line
   mut from: integer
   --- Whether the cursor has left the tag since the last word of the search.
   mut away: boolean
-  --- Whether the words are a comment in any case, and the comment that they answer.
+  --- Whether the words are a comment in any case.
   mut comment: boolean
-  mut answers?: string
 
   --- Remembers a line that is there now, unless it stands in the place of another one.
   function put(self, line: string)
@@ -85,10 +84,10 @@ local class Line
   end
 
   --- Begins to take words for the text.
-  function ask(self, line: string, comment: boolean, answers?: string)
+  function ask(self, line: string, comment: boolean)
     self:put(line)
-    if self.how ~= "words" then self.comment, self.answers = false, nil end
-    self.how, self.comment, self.answers = "words", self.comment or comment, answers or self.answers
+    if self.how ~= "words" then self.comment = false end
+    self.how, self.comment = "words", self.comment or comment
   end
 
   --- Ends the search or the words, and returns the line that was there before.
@@ -112,7 +111,7 @@ local record Module
 end
 
 function Module.new(line: string): Line
-  return { kept = if begins(line, ALL) then "" else line end, from = 0, away = false, comment = false, how = nil, answers = nil }
+  return { kept = if begins(line, ALL) then "" else line end, from = 0, away = false, comment = false, how = nil }
 end
 
 Module.words = words_of
