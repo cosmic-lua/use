@@ -24,6 +24,7 @@ local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
+local Programs = require("cosmic.proc.srv")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
@@ -144,6 +145,10 @@ local class Desk
   files: Directory.Served
   mut ready: boolean
   mut ended: boolean
+  --- Whether the page was closed.
+  mut closed: boolean
+  --- The desk that [`Desk.again`] opened after this one, or nil.
+  mut later?: Desk
   mut sent: integer
   mut did: integer
   --- The number of the last [`Desk.write`]. The harness also sends the sizes of the parts.
@@ -686,13 +691,30 @@ local class Desk
     self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })))
   end
 
-  --- Ends the program as a person who closes the page, which keeps the state of the windows.
+  --- Ends the program as a person who closes the page, which keeps the state of the windows. The program ends all programs of its windows.
   function close(self)
+    if self.closed then return end
+    self.closed = true
     self.screen:leave(self.id)
     self:wait("the end of the program", function(): true?
       return if self.ended then true else nil end
     end)
     self.files:close()
+  end
+
+  --- Ends what still runs of this desk and of those that [`Desk.again`] opened after it, when the test has passed.
+  function finish(self)
+    if not self.closed then
+      self.closed = true
+      self.screen:leave(self.id)
+      local late = Clock.monotonic_ns() + Clock.seconds(10)
+      while not self.ended and Clock.monotonic_ns() < late do
+        assert(Clock.sleep(Clock.ms(2)))
+      end
+      local _, _ = self.child:close()
+      self.files:close()
+    end
+    if self.later ~= nil then self.later!:finish() end
   end
 end
 
@@ -722,8 +744,10 @@ local function start(home: string, options: Desk.Options): Desk
   end
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = "null", stdout = "inherit", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
   screen.draws = function(id: string, lines: {string})
+    -- No page answers any more.
+    if desk.closed then return end
     desk.id = id
     for _, line in ipairs(lines) do
       local said = assert(MESSAGE:decode_into(line))
@@ -744,7 +768,9 @@ end
 --- Closes the page and opens it again with a new machine: what is stored stays, and the programs have ended.
 function Desk.again(desk: Desk): Desk
   desk:close()
-  return start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
+  local later = start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
+  desk.later = later
+  return later
 end
 
 --- Runs `does` with a desk that has just started, within the [`Poll.run`] of the caller.
@@ -766,6 +792,9 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
       assert(Fs.copy_tree(name, root .. "/home/" .. name))
     end
   end
+  -- As `cosmic machine` has it, also for the next machine of this desk.
+  assert(Env.set("XDG_STATE_HOME", root .. "/state"))
+  local _programs <close> = assert(Directory.serve("/prog", Programs.open()))
   for name, text in pairs(its.files or {}) do
     local path = root .. "/home/" .. name
     if text == false then
@@ -787,8 +816,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
   local desk = start(root .. "/home", its)
   does(desk)
-  local _, _ = desk.child:close()
-  desk.files:close()
+  desk:finish()
   if disk ~= nil then assert(disk:close()) end
 end
 

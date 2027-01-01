@@ -17,7 +17,7 @@ struct Look {
     (top, tag, column, paper, line, ink, text) = (color("top", .systemBackground), color("tag", .secondarySystemBackground), color("column", .secondarySystemBackground), color("paper", .systemBackground), color("line", .separator), color("ink", .label), color("text", .label))
     (soft, link, field, pick) = (color("soft", .secondaryLabel), color("link", .link), color("field", .secondarySystemBackground), color("pick", .systemBlue.withAlphaComponent(0.3)))
     (marked, new, gone, pen) = (color("marked", .systemYellow.withAlphaComponent(0.3)), color("new", .systemBlue.withAlphaComponent(0.25)), color("gone", .systemOrange), color("pen", .systemOrange))
-    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c_\($0)", .label)) })
+    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong", "added", "removed"].map { ($0, color("c_\($0)", .label)) })
     size = style.number("size", 16); let small = style.number("mono_size", 14)
     sans = Self.font(style.sans, size, bold: false, sans: true); mono = Self.font(style.mono, small, bold: false, sans: false)
     high = (small * style.number("spacing", 1.4)).rounded(); tall = (small * 1.7).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)

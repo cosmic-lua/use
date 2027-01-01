@@ -353,8 +353,10 @@ local function test_a_comment_from_before_the_text_had_a_file()
     desk:select("+Plan", "first")
     desk:comment("+Plan", "why first?")
     desk:commented("+Plan", "why first?")
-    desk:write(desk:window("+Plan").id .. "/tag", "n#1.md Source Get Del Put | ")
-    desk:window("+Plan").tag = "n#1.md Source Get Del Put | "
+    -- The answer of the program can change the tag first, and then no window has the old name.
+    local plan = desk:window("+Plan")
+    desk:write(plan.id .. "/tag", "n#1.md Source Get Del Put | ")
+    plan.tag = "n#1.md Source Get Del Put | "
     desk:press("n#1.md", "Put")
     desk:wait("the file", function(): true?
       return if desk:file("n#1.md") ~= nil then true else nil end

@@ -125,7 +125,7 @@ body { user-select: none; -webkit-user-select: none; }
 .colored > .under { color: inherit; } .colored > .typed { color: transparent; caret-color: var(--text); } .colored > .typed::selection { color: var(--text); }
 .under::highlight(c-comment), .c-comment { color: var(--c-comment); } .under::highlight(c-constant), .c-constant { color: var(--c-constant); } .under::highlight(c-function), .c-function { color: var(--c-function); } .under::highlight(c-keyword), .c-keyword { color: var(--c-keyword); } .under::highlight(c-number), .c-number { color: var(--c-number); }
 .under::highlight(c-operator), .c-operator { color: var(--c-operator); } .under::highlight(c-property), .c-property { color: var(--c-property); } .under::highlight(c-string), .c-string { color: var(--c-string); } .under::highlight(c-type), .c-type { color: var(--c-type); } .under::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
-.under::highlight(c-heading), .c-heading { color: var(--c-heading); } .under::highlight(c-link), .c-link { color: var(--c-link); } .under::highlight(c-mark), .c-mark { color: var(--c-mark); } .under::highlight(c-quote), .c-quote { color: var(--c-quote); } .under::highlight(c-strong), .c-strong { color: var(--c-strong); }
+.under::highlight(c-heading), .c-heading { color: var(--c-heading); } .under::highlight(c-link), .c-link { color: var(--c-link); } .under::highlight(c-mark), .c-mark { color: var(--c-mark); } .under::highlight(c-quote), .c-quote { color: var(--c-quote); } .under::highlight(c-strong), .c-strong { color: var(--c-strong); } .c-added { color: var(--c-added); } .c-removed { color: var(--c-removed); }
 [hidden] { display: none !important; }
 /* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
 .drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -203,6 +203,7 @@ progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 1
 /* A line that opens. The actions of an agent are such lines, so that its words stand out. */
 .step { display: flex; gap: 8px; align-items: baseline; } .block .step input[type] { appearance: none; flex: none; width: 1.1em; height: auto; background: none; border: 0; cursor: pointer; color: var(--soft); font: inherit; text-align: center; } .step input::before { content: '○'; } .step input:focus-visible { outline: 1px solid var(--link); }
 .step[data-state=done] { color: var(--soft); } .step[data-state=done] input::before { content: '✓'; } .step[data-state=working] input::before { content: '▸'; } .step[data-state=blocked] input::before { content: '?'; } .step[data-state=working] > span { font-weight: 600; } .step:is([data-state=working], [data-state=blocked]) input[type] { color: var(--link); }
+.block .stack > h3:first-child { margin-top: 0; }
 .block .stack:has(> .step) { gap: 2px; }
 .fold { color: var(--soft); font-size: calc(var(--rendered-fold)*1em); line-height: var(--rendered-fold-line); } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
 summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }

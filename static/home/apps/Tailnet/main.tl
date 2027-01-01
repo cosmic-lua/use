@@ -145,6 +145,7 @@ end
 --- Follows the state and the buttons in this window.
 local function window()
   local presses = Win.events()
+  Win.resumes()
   Poll.run(function()
     assert(Win.write(own .. "/ctl", "view"))
     local shown, said, pressed = "", "", 0
