@@ -313,9 +313,11 @@ opens("work", "Switch Work"); expect("it has a disk and a title of its own", Fil
 expect("it has other windows", page.tag("+win") == nil, page.names)
 page.ask("home.md", "cat ~/only.txt"); until("and other files", page.text("+cat") ?? "") { page.text("+cat")?.contains("only.txt") == true && page.text("+cat")?.contains("first") == false }
 // The person gives a key and deletes it, and no program can do that or read it.
+/// Whether a window shows `words`, with any space between them, such as that of a button.
+func has_(_ words: String, in name: String) -> Bool { page.shown(name)?.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(words) == true }
 page.line(nil, "Keys api.example.com"); page.enter(); until("Keys asks for a key", page.asked("+Keys") ?? "\(page.names)") { page.asked("+Keys")?.contains("Type the key for api.example.com") == true }
 page.gives("short", in: "+Keys"); expect("a key that is too short is refused", page.asked("+Keys")?.hasPrefix("This is not a valid key") == true, page.asked("+Keys") ?? "")
-page.gives("a-key-of-work", in: "+Keys"); until("and a right one is there", page.shown("+Keys") ?? "") { page.asked("+Keys") == nil && page.shown("+Keys")?.contains("api.example.com Delete") == true }
+page.gives("a-key-of-work", in: "+Keys"); until("and a right one is there", page.shown("+Keys") ?? "") { page.asked("+Keys") == nil && has_("api.example.com Delete", in: "+Keys") }
 page.ask("home.md", "cat /mnt/factotum/ctl; echo over"); until("its name is in a file, without the key", page.text("+cat") ?? "") { let its = page.text("+cat") ?? ""; return its.contains("over") && its.contains("api.example.com") && !its.contains("a-key-of-work") }
 expect("and the file with the keys is encrypted", { let file = try? Data(contentsOf: folders.folder("work").appendingPathComponent("keys.db")); return file != nil && !file!.starts(with: Data("SQLite".utf8)) && file!.range(of: Data("a-key-of-work".utf8)) == nil }() && work.keys.key?.count == 32 && work.keys.key != keys.key)
 expect("the next start of the app begins with it", folders.last == "work", folders.last)
@@ -324,7 +326,7 @@ page.line(nil, "Switch"); page.enter(); until("Switch lists both", page.shown("+
 expect("a name that no folder can have changes nothing", { page.line(nil, "Switch " + String(repeating: "a", count: 300)); page.enter(); settle(1); return page.named == "work" && page.says.contains("cannot open") }(), page.says)
 opens("", "Switch /"); until("the programs of the first one go on", page.text("+win") ?? "\(page.names)") { page.text("+win")?.contains("\nkept\n") == true }
 page.ask("home.md", "cat /mnt/factotum/ctl; echo over"); until("which has other keys", page.text("+cat") ?? "") { page.text("+cat")?.contains("over") == true && page.text("+cat")?.contains("api.example.com") == false }
-opens("work", "Switch work"); until("the keys of the other one are still there", page.shown("+Keys") ?? "\(page.names)") { page.shown("+Keys")?.contains("api.example.com Delete") == true }
+opens("work", "Switch work"); until("the keys of the other one are still there", page.shown("+Keys") ?? "\(page.names)") { has_("api.example.com Delete", in: "+Keys") }
 page.click("Delete", in: "+Keys"); until("a button names the key to delete", page.asked("+Keys") ?? "") { page.asked("+Keys") == "Delete the key for api.example.com" }; picture("keys")
 page.gives(in: "+Keys"); until("and deletes it", page.shown("+Keys") ?? "") { page.asked("+Keys") == nil && page.shown("+Keys")?.contains("There are no keys") == true }
 page.press("Del", in: "+Keys"); until("Keys closes", page.names) { page.tag("+Keys") == nil }; opens("", "Switch /")
