@@ -1,4 +1,5 @@
---- `Gemini [MODEL] [EFFORT]` starts the app Agent for this company, without the question about the model.
+--- Starts an agent of Google, which uses your key: `Gemini [MODEL] [EFFORT]`. Without a model, it has the one of this
+--- company that you chose last, or its first one. `Agent --help` tells more.
 
 local App = require("lib.app")
 

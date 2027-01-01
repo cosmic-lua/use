@@ -1,4 +1,5 @@
---- `GPT [MODEL] [EFFORT]` starts the app Agent for this company, without the question about the model.
+--- Starts an agent of OpenAI, which uses your key: `GPT [MODEL] [EFFORT]`. Without a model, it has the one of this
+--- company that you chose last, or its first one. `Agent --help` tells more.
 
 local App = require("lib.app")
 

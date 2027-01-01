@@ -545,7 +545,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, Source = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -568,7 +568,7 @@ function Model.index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
+local OFFERED <const>: {string} = { "Source", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -675,7 +675,7 @@ function Model.offer(window: Part)
   local out: mut {string} = {}
   local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
   if Model.is_free(window) or (not Model.prints(window) and Model.kind_of(Model.name_of(window)) ~= "" and not going.lists(Model.name_of(window)) and not Model.is_picture(window)) then
-    out[#out + 1] = if window.rendered then "Edit" else "View" end
+    out[#out + 1] = if window.rendered then "Source" else "View" end
   end
   if not Model.prints(window) then
     out[#out + 1] = "Get"
