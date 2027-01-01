@@ -12,6 +12,7 @@ local Json = require("cosmic.json")
 local type Agent = require("cosmic.agent")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
+local Service = require("cosmic.service")
 local Sessions = require("cosmic.agent.sessions")
 local sys = require("cosmic.sys")
 local Test = require("cosmic.test")
@@ -53,16 +54,27 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
       api = function(_: string, model: string, _: string): (Agent.Options) | (nil, Failure)
         return nil, Failure.new("mack has no key for " .. model)
       end }))
+    -- As a computer that serves all its files.
+    local whole = Service.folder({ mnt = Service.folder({ agent = agents.at }) })
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
     local _serves <close> = assert(Directory.listen(Net.tcp("127.0.0.1", port), agents.at))
     local address <const> = "tcp://127.0.0.1:" .. tostring(port)
-    local _here <close> = assert(Directory.mount("/n/mack", address))
+    local _mack <close> = assert(Directory.listen(Net.unix(dir .. "/mack.sock"), whole))
+    local _here <close> = assert(Directory.mount("/n/mack", Net.unix(dir .. "/mack.sock")))
     local _later <close> = assert(Directory.mount("/n/neo", Net.unix(dir .. "/neo.sock")))
+    local mounts = ""
+    for _, path in ipairs({ "/n/neo", "/n/pi/mnt/agent", "/n/silent" }) do
+      mounts = mounts .. '{"from":"tcp://there:5641","path":"' .. path .. '"}\n'
+    end
+    local _names <close> = assert(Directory.listen(Net.unix(dir .. "/names.sock"), Service.folder({ ns = Service.file({ read = function(): string
+      return mounts
+    end }) })))
+    local _self <close> = assert(Directory.mount("/prog/self", Net.unix(dir .. "/names.sock")))
     Desk.within(function(desk)
       does(desk, function(): Directory.Served
-        return assert(Directory.listen(Net.unix(dir .. "/neo.sock"), agents.at))
+        return assert(Directory.listen(Net.unix(dir .. "/neo.sock"), whole))
       end, address)
     end)
   end)
@@ -70,12 +82,12 @@ end
 
 --- Begins a conversation at the other computer, as a program there does, and returns its id.
 local function begun(text: string): string
-  local ctl = assert(sys.open("/n/mack/clone", sys.O_RDWR))
+  local ctl = assert(sys.open("/n/mack/mnt/agent/clone", sys.O_RDWR))
   local id = assert(assert(sys.read(ctl, 4096)):match("^(%w+)\n"))
   assert(sys.write(ctl, "model claude/opus\ntools machine\n"))
   assert(sys.close(ctl))
-  assert(Fs.write("/n/mack/" .. id .. "/cons", text))
-  assert(Fs.read("/n/mack/" .. id .. "/cons"))
+  assert(Fs.write("/n/mack/mnt/agent/" .. id .. "/cons", text))
+  assert(Fs.read("/n/mack/mnt/agent/" .. id .. "/cons"))
   return id
 end
 
@@ -88,7 +100,7 @@ local function test_the_list_shows_a_conversation()
     local newer, older = body:find("[plan a walk](<!" .. id .. ">) claude/opus", 1, true), body:find("[fix the tests", 1, true)
     assert(newer ~= nil and older ~= nil and newer < older and body:find("<!Del>", 1, true) == nil, body)
     desk:follow("+Agent", "plan a walk")
-    desk:text("+Agent", "claude/opus answers at mack. The conversation is /n/mack/" .. id)
+    desk:text("+Agent", "claude/opus answers at mack. The conversation is /n/mack/mnt/agent/" .. id)
     desk:text("+Agent", "heard PLAN A WALK")
     desk:say("+Agent", "from here")
     desk:text("+Agent", "heard FROM HERE")
@@ -130,8 +142,8 @@ local function test_a_new_conversation_there()
     desk:text("+Agent", "May the agent do this?")
     desk:follow("+Agent", "Allow")
     desk:text("+Agent", "heard MAY I with own machine")
-    local id = assert(desk:window("+Agent").body:match("/n/mack/(%w+)"))
-    assert(Fs.read("/n/mack/index")!:find(id, 1, true) ~= nil)
+    local id = assert(desk:window("+Agent").body:match("/n/mack/mnt/agent/(%w+)"))
+    assert(Fs.read("/n/mack/mnt/agent/index")!:find(id, 1, true) ~= nil)
     desk:line("home.md", "cat /mnt/agent/index; echo over")
     assert(desk:text("+cat", "over").body:find(id, 1, true) == nil)
   end)
@@ -167,7 +179,7 @@ local function test_a_computer_that_comes_and_goes()
     end)
     desk:text("+Agent", "heard SENT TOO EARLY")
     desk:status("+Agent", "done")
-    local log = assert(Fs.read("/n/mack/" .. id .. "/log"))
+    local log = assert(Fs.read("/n/mack/mnt/agent/" .. id .. "/log"))
     local _, asked = log:gsub('"text":"sent too early"', "")
     assert(asked == 1, log)
   end)
@@ -205,7 +217,7 @@ end
 local function test_a_mount_in_the_same_line()
   far(function(desk, _, address)
     begun("hello")
-    desk:line("home.md", "mount " .. address .. " /n/pi; Agent pi")
+    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agent pi")
     desk:text("+mount", "The conversations of pi")
   end)
 end
@@ -234,12 +246,12 @@ end
 local function test_a_window_takes_the_tools_once_they_are_free()
   far(function(desk)
     local id = begun("hello")
-    local other = assert(sys.open("/n/mack/" .. id .. "/loop", sys.O_RDWR))
+    local other = assert(sys.open("/n/mack/mnt/agent/" .. id .. "/loop", sys.O_RDWR))
     desk:line("home.md", "Agent mack " .. id)
     desk:text("+Agent", "heard HELLO")
     assert(sys.close(other))
     assert(Clock.sleep(Clock.seconds(3)))
-    assert(Fs.write("/n/mack/" .. id .. "/cons", "look"))
+    assert(Fs.write("/n/mack/mnt/agent/" .. id .. "/cons", "look"))
     desk:text("+Agent", "window [" .. desk:window("+Agent").id .. "]")
   end)
 end
@@ -261,5 +273,68 @@ local function test_a_local_conversation_whose_service_is_away()
       desk:line("home.md", "Agent echo " .. id)
       desk:text("+Agent", "The conversation is /mnt/agent/" .. id)
     end)
+  end)
+end
+
+local function test_one_list_of_all_agents()
+  far(function(desk, wakes)
+    local id = begun("plan a walk")
+    desk:line("home.md", "Agents")
+    desk:text("+Agents", "[plan a walk](<!mack " .. id .. ">) claude/opus at **mack**")
+    desk:text("+Agents", "**neo** does not answer now")
+    local neo = wakes()
+    desk:text("+Agents", "claude/opus at **neo**")
+    neo:close()
+    desk:text("+Agents", "**neo** does not answer now")
+    desk:follow("+Agents", "plan a walk")
+    desk:text("+Agent", "heard PLAN A WALK")
+    -- The window is there already.
+    desk:follow("+Agents", "plan a walk")
+    desk:line("home.md", "Agents list")
+    desk:text("+Agents2", "no answer from neo")
+    assert(desk:has("+Agent2") == nil)
+    desk:text("+Agents2", id .. "\tmack\tclaude/opus\tidle\tplan a walk")
+  end)
+end
+
+--- The id is enough: the program finds the computer.
+local function test_an_id_of_another_computer()
+  far(function(desk)
+    local id = begun("hello")
+    desk:line("home.md", "Agent " .. id)
+    desk:text("+Agent", "claude/opus answers at mack. The conversation is /n/mack/mnt/agent/" .. id)
+    desk:say("+Agent", "look")
+    desk:text("+Agent", "window [" .. desk:window("+Agent").id .. "]")
+  end)
+end
+
+--- Where only /n/pi/mnt/agent is mounted, /n does not list pi.
+local function test_a_mount_of_the_agents_alone()
+  far(function(desk, _, address)
+    local id = begun("hello")
+    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agents list")
+    desk:text("+mount", id .. "\tpi\tclaude/opus\tidle\thello")
+  end)
+end
+
+--- The computer gives its list, and then nothing more.
+local function test_a_computer_that_falls_silent()
+  far(function(desk)
+    local silent = Service.folder({ mnt = Service.folder({ agent = Service.folder({
+      index = Service.file({ read = function(): string
+        return '{"id":"k3x9a7bq","model":"claude/opus","state":"idle"}\n'
+      end }),
+      k3x9a7bq = Service.folder({ log = Service.file({ read = function(): string
+        local _, _ = Clock.sleep(Clock.seconds(3600))
+        return ""
+      end }) }) }) }) })
+    local socket = Net.unix(assert(sys.getcwd()) .. "/silent.sock")
+    local _serves <close> = assert(Directory.listen(socket, silent))
+    desk:line("home.md", "mount silent.sock /n/silent; Agents list; echo over")
+    desk:text("+mount", "no answer from silent")
+    desk:text("+mount", "over")
+    desk:line("home.md", "Agent k3x9a7bz")
+    desk:text("+Agent", "no such conversation")
+    desk:text("+Agent", "no answer from neo.")
   end)
 end

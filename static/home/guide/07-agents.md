@@ -43,13 +43,15 @@ An agent can also live on another computer of your [tailnet](12-connections.md),
 cosmic agent serve agent --port 5641
 ```
 
-Then type this line here:
+Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), and load the page again:
 
 ```sh
-mount tcp://mack:5641 /n/mack; Agent mack
+mount tcp://mack:5641 /n/mack/mnt/agent
 ```
 
-The window lists the conversations of `mack`. Click one to show it, or a model to begin a new one there. `Agent mack k3x9a7bq` shows that one at once, and `Agent mack claude/opus` begins one.
+`Agents` now lists your conversations and those of `mack` together. Click one to show it. `Agent k3x9a7bq` shows one at once, on any computer. `Agent mack` lists only those of `mack`, with the models for a new one there, and `Agent mack claude/opus` begins one.
+
+To try it in one window without the file, put the mount in the line: `mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack`.
 
 If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. A Claude Code that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
 
@@ -84,8 +86,9 @@ The box with the letter, at the left of the tag, shows the state. Its lower edge
 
 The machine stores each conversation, also after you close the window. The first line of the window has its id, such as `k3x9a7bq`:
 
+- `Agents` lists all conversations. Click one to show it.
 - `Agent k3x9a7bq` shows the conversation in a window again. Two windows can show the same one.
-- `cat /mnt/agent/index` lists the conversations, and the folder `/mnt/agent/k3x9a7bq` has one as files.
+- `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
 - `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
 Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
