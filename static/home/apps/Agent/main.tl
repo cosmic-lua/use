@@ -797,7 +797,7 @@ local function serve()
   local worker = Worker.new()
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.base(Own.app("Agent")) },
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.CAME },
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end

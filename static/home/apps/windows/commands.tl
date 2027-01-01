@@ -1791,20 +1791,17 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
 end
 
 -- The dev server of the page sends these files. The windows that run a changed app by its name run it again, and those that show a changed file show the new
--- text. If the person changed or deleted one of the files, the page loads again, and boot.tl decides what stays.
+-- text. The person's own versions stay before them.
 going.came = function(text: string): (true) | (nil, Failure)
   local files, why = Json.decode_object(text)
   if files == nil then return nil, why end
   local apps: mut {string: boolean} = {}
   local paths: mut {string: boolean} = {}
   for name, value in pairs(files) do
-    local mine, made, new = HOME .. "/" .. name, HOME .. "/.made/" .. name, Json.string_of(value) or ""
-    if Own.path(name) ~= mine or Fs.read(mine) ~= Fs.read(made) or Fs.write(mine, new) == nil or Fs.write(made, new) == nil then
-      going.keep()
-      Model.tell({ kind = "restart" })
-      return true
-    end
-    paths[mine] = true
+    local path = Own.CAME .. "/" .. name
+    local ok, unwritten = Fs.write(path, Json.string_of(value) or "")
+    if ok == nil then return nil, unwritten end
+    paths[path] = true
     local app = name:match("^apps/([^/]+)/")
     if app ~= nil then apps[app] = true end
   end

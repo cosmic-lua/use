@@ -235,6 +235,8 @@ until("after a new start the windows are there again", [names, page.names]) { pa
 picture("5-again")
 
 // The links of a rendered text.
+// The settings as a person has them who changes them.
+page.line("home.md", "cp /original/*.tl ~"); page.enter(); settle()
 open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
 until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
 expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)

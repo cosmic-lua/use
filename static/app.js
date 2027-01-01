@@ -2273,7 +2273,7 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-const OLD = '~/apps/windows/main.tl is of an older version, whose messages this page does not know';
+const OLD = 'your ~/apps/windows is of an older version, whose messages this page does not know';
 /** Returns the names of the environments in the browser's storage (lock.js). */
 async function environments() {
   const names = new Set(NAMED ? [NAMED] : []);

@@ -21,11 +21,11 @@ local function test_an_app_runs_in_any_folder_and_in_a_script()
   end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "head -n 1 /mnt/acme/index; Clock2 y\n" } })
 end
 
-local function test_a_program_in_the_home_folder_uses_lib()
+local function test_an_app_run_by_its_path_uses_lib()
   Desk.run(function(desk)
-    desk:line("home.md", "cosmic c.tl")
-    desk:text("+cosmic", "true")
-  end, { files = { ["c.tl"] = 'local Win = require("lib.win")\nprint(#assert(Win.read(Win.SCREEN .. "/tag")) > 0)\n' } })
+    desk:line("home.md", "cd /use; cosmic apps/C/main.tl")
+    desk:text("/use/+cosmic", "true")
+  end, { files = { ["apps/C/main.tl"] = 'local Win = require("lib.win")\nprint(#assert(Win.read(Win.SCREEN .. "/tag")) > 0)\n' } })
 end
 
 local function test_a_window_has_an_id_for_programs()
@@ -70,7 +70,7 @@ local function test_the_page_takes_a_changed_theme_at_once()
       if said.kind == "theme" then break end
     end
     desk:follow("home.md", "Your page")
-    desk:follow("guide/11-your-page.md", "Acme")
+    desk:follow("/use/guide/11-your-page.md", "Acme")
     desk:heard("theme", function(said): boolean
       return said.theme!.colors!.paper == "#ffffea"
     end)
@@ -140,8 +140,8 @@ local function test_errors_in_the_files_are_told()
     desk:text("+Errors", "kinds.tl:1: ")
     -- The page still works with the last kinds and the settings that came with it.
     desk:press("page", "Newcol")
-    desk:line("home.md", "plumb agent.md")
-    desk:commands("agent.md", "Edit Get Del")
+    desk:line("home.md", "plumb /use/agent.md")
+    desk:commands("/use/agent.md", "Edit Get Del")
   end)
 end
 

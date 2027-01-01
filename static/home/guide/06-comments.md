@@ -35,7 +35,7 @@ A script can use the same program. `Comments list practice/` prints the comments
 
 Comments become useful when an agent works on them. This demo shows it with an agent that has fixed answers:
 
-[Show me, step by step](<!Demo>) [Open its program](<!~/apps/Demo/main.tl>)
+[Show me, step by step](<!Demo>) [Open its program](<!/use/apps/Demo/main.tl>)
 
 The demo is one short program, and it does only what any program can do. Look at it, also if you do not know Teal yet. Change a sentence, click `Put`, and run `Demo` again.
 
@@ -74,6 +74,6 @@ Nothing runs before you press Enter or that button.
 
 A computer needs a graphics chip for `Talk`, and downloads a model of about 300 MB once. The sound does not leave the computer. An iPhone uses its own speech recognition.
 
-`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. Add other words in [words.tl](~/words.tl).
+`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. To add other words, run `cp /original/words.tl ~` and change [your copy](<!~/words.tl>).
 
 Next: [An agent](07-agents.md)

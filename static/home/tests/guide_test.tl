@@ -1,4 +1,4 @@
---- The guide (~/guide): its links lead to files and its programs compile and run.
+--- The guide (/use/guide): its links lead to files and its programs compile and run.
 
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
@@ -27,11 +27,13 @@ local function test_each_link_of_the_guide_leads_to_a_file()
   local dead: mut {string} = {}
   for _, page in ipairs(pages()) do
     for to in assert(Fs.read(page)):gsub("%]%(#[%w-]+%)", ""):gmatch("%]%(([^)<]+)%)") do
-      -- Buttons, other sites and the documentation, which is not in the home folder.
-      if String.starts_with(to, "!") or String.starts_with(to, "/") or to:find("://", 1, true) ~= nil or to == "plan.png" then
+      -- Buttons, other sites and the documentation.
+      if String.starts_with(to, "!") or String.starts_with(to, "/docs") or to:find("://", 1, true) ~= nil or to == "plan.png" then
         continue
       end
-      local path = if String.starts_with(to, "~/") then to:sub(3) else Fs.dirname(page) .. "/" .. to end
+      -- The home folder has only these at the start.
+      local own = to == "~/" or to == "~/home.md" or String.starts_with(to, "~/practice/") or to == "~/apps/" or to == "~/views/"
+      local path = if own then to:sub(3) elseif String.starts_with(to, "/use/") then to:sub(6) else Fs.dirname(page) .. "/" .. to end
       if Fs.stat(if path == "" then "." else path end) == nil then
         dead[#dead + 1] = page .. ": " .. to
       end
@@ -52,24 +54,24 @@ end
 local function test_the_programs_of_the_guide_run()
   Desk.run(function(desk)
     desk:follow("home.md", "Programs")
-    desk:line("guide/09-programs.md", "cd ~/practice; cosmic bring.tl")
+    desk:line("/use/guide/09-programs.md", "cd ~/practice; cosmic bring.tl")
     desk:text("practice/+cosmic", "Things to bring: 4")
-    desk:line("guide/09-programs.md", "Dice")
-    desk:follow("guide/+Dice", "Roll")
-    desk:text("guide/+Dice", "You rolled")
-    local called = "guide/08-several-agents.md"
+    desk:line("/use/guide/09-programs.md", "Dice")
+    desk:follow("/use/guide/+Dice", "Roll")
+    desk:text("/use/guide/+Dice", "You rolled")
+    local called = "/use/guide/08-several-agents.md"
     -- The command `Here` shows another file in the window of its line.
-    local id = desk:window("guide/09-programs.md").id
-    desk:line("guide/09-programs.md", "Here guide/08-several-agents.md")
-    desk:text("guide/08-several-agents.md", "# 8. ")
-    assert(desk:window("guide/08-several-agents.md").id == id, desk:picture())
+    local id = desk:window("/use/guide/09-programs.md").id
+    desk:line("/use/guide/09-programs.md", "Here /use/guide/08-several-agents.md")
+    desk:text("/use/guide/08-several-agents.md", "# 8. ")
+    assert(desk:window("/use/guide/08-several-agents.md").id == id, desk:picture())
     -- `Undo` brings back the old text with its name.
-    desk:press("guide/08-several-agents.md", "Undo")
-    desk:text("guide/09-programs.md", "# 9. ")
-    assert(desk:window("guide/09-programs.md").id == id, desk:picture())
-    shows(desk, "guide/09-programs.md", "changed", false)
-    desk:press("guide/09-programs.md", "Redo")
-    desk:text("guide/08-several-agents.md", "# 8. ")
+    desk:press("/use/guide/08-several-agents.md", "Undo")
+    desk:text("/use/guide/09-programs.md", "# 9. ")
+    assert(desk:window("/use/guide/09-programs.md").id == id, desk:picture())
+    shows(desk, "/use/guide/09-programs.md", "changed", false)
+    desk:press("/use/guide/09-programs.md", "Redo")
+    desk:text("/use/guide/08-several-agents.md", "# 8. ")
     -- Files with the same text, and a folder without its slash.
     for _, name in ipairs({ "a.md", "b.md", "practice" }) do
       desk:line(called, "Here " .. name)
@@ -80,7 +82,7 @@ local function test_the_programs_of_the_guide_run()
       end)
     end
     shows(desk, "practice/", "rendered", true)
-    for _, name in ipairs({ "b.md", "a.md", "guide/08-several-agents.md" }) do
+    for _, name in ipairs({ "b.md", "a.md", "/use/guide/08-several-agents.md" }) do
       desk:press(called, "Undo")
       called = name
       desk:wait(called, function(): true?

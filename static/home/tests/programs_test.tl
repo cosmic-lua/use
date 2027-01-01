@@ -45,16 +45,16 @@ assert(Win.say(arg[1]!, arg[2]!))
 for text in Win.texts() do print(text) end
 ]]
 
---- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/win.tl it works in the folder where it was run. A
+--- An app starts in /use, so it finds the modules in lib/ and its own ones. With lib/win.tl it works in the folder where it was run. A
 --- line in a shell that starts such a program without its name does not get the folder where the shell was run.
-local function test_an_app_finds_its_modules_from_the_home_folder()
+local function test_an_app_finds_its_modules_from_use()
   Desk.run(function(desk)
     desk:line("home.md", "cd proj; Parts; Plain")
-    desk:text("proj/+Parts", "part " .. desk.home .. "/proj\nplain " .. desk.home .. "\n")
+    desk:text("proj/+Parts", "part " .. desk.home .. "/proj\nplain /use\n")
     desk:line("home.md", "cd proj; win")
     desk:text("proj/+win", "$ ")
-    desk:types("proj/+win", "cd; cosmic $HOME/apps/Parts/main.tl\n")
-    desk:text("+win", "part " .. desk.home .. "\n")
+    desk:types("proj/+win", "cd /use; cosmic apps/Parts/main.tl\n")
+    desk:text("/use/+win", "part /use\n")
     assert(Fs.lstat(desk.home .. "/apps/Parts/lib") == nil and Fs.lstat(desk.home .. "/apps/windows/lib") == nil)
   end, { files = {
     ["proj/a.txt"] = "", ["apps/Parts/part.tl"] = 'local record Part\n  word: string\nend\nPart.word = "part"\nreturn Part\n',

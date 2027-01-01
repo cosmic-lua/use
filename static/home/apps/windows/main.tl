@@ -402,7 +402,11 @@ Poll.run(function()
   -- Whether one of its files can have changed since it read them.
   local unread = true
   local following = Poll.spawn(function()
-    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }
+    local files: mut {string} = {}
+    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }) do
+      files[#files + 1] = name
+      files[#files + 1] = Own.CAME .. "/" .. name
+    end
     -- The person can have an own version of a word.
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
