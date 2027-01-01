@@ -88,6 +88,8 @@ local function test_a_phone()
     here("to the left", "home.md")
     down()
     here("up on the tag goes down", "+echo")
+    -- The page names the active window only after the scroll has stopped.
+    it:is("the person is there too", "its.current()", "+echo")
     it:reload()
     here("a reload stays there", "+echo")
     swipe(it, 150, 76, 0, 400)
