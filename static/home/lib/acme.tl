@@ -151,7 +151,7 @@ local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "dat
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
-local SCREENS <const>: {string: boolean} = { back = true, draw = true, left = true, lock = true, map = true, restart = true, right = true, switch = true, talk = true }
+local SCREENS <const>: {string: boolean} = { back = true, draw = true, left = true, lock = true, map = true, restart = true, right = true, switch = true }
 --- The other files of a screen, and the texts behind them ([`Page.get`]).
 local TEXTS <const>: {string: string} = { info = "page/info", status = "page/status", tag = "page/tag" }
 --- The one screen that the program has today. Step 3 of the plan gives each page and app its own.
@@ -438,7 +438,7 @@ local class Files
       end
       return true
     end
-    return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, talk, draw, lock, switch NAME and restart")
+    return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, draw, lock, switch NAME and restart")
   end
 
   --- `ctl` of a window: the commands of acme(4), and those of the page (guide/acme.md).

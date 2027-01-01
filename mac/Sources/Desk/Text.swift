@@ -36,9 +36,6 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     needsDisplay = true
   }
 
-  /// The words that speech recognition writes now. They can still change.
-  var spoken: NSRange? { didSet { if spoken != oldValue { needsDisplay = true } } }
-  override func drawBackground(in rect: NSRect) { super.drawBackground(in: rect); if let spoken { fill([spoken], look.link.withAlphaComponent(0.16), in: rect) } }
 
   /// The text. A position in it is a number of UTF-16 units, as in the messages.
   var content: NSString { storage.mutableString }

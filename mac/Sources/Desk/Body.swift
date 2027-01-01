@@ -56,14 +56,14 @@ final class Body: Reader {
     super.changes(range, length); owner?.shift(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length); owner?.groups.edited(at: range.location, was: range.length, now: length)
     if !colors.isEmpty { colors.edited(at: range.location, was: range.length, now: length) }
   }
-  override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool { owner?.types(); editing = true; return super.shouldChangeText(in: range, replacementString: text) }
+  override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool { editing = true; return super.shouldChangeText(in: range, replacementString: text) }
   override func keyDown(with event: NSEvent) { owner?.keyed(); super.keyDown(with: event) }
   override func unmarkText() { super.unmarkText(); owner?.composed() }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { owner?.left() }; return did }
   override func doCommand(by selector: Selector) {
     guard let owner, owner.state.console else { return super.doCommand(by: selector) }
     switch selector {
-    case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)): owner.types(); owner.enters()
+    case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)): owner.enters()
     // Above the last line there is nothing to complete.
     case #selector(insertTab(_:)): if owner.isLast(selectedRange().location) { owner.complete("next") }
     case #selector(insertBacktab(_:)): if owner.completes { owner.complete("last") }

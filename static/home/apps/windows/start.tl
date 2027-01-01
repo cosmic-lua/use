@@ -301,8 +301,6 @@ function Start.hide(window: Part, quiet?: boolean)
     Layout.laid()
   end
   window.away, window.quiet, going.unkept = true, quiet == true, true
-  -- The page has stopped the microphone with the window.
-  window.talks, window.listens = nil, nil
   Layout.listed()
 end
 

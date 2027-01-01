@@ -22,7 +22,6 @@ local shortcuts: {string: string} = {
   ["Cmd+P"] = "Go",
   ["Cmd+Shift+P"] = "Do",
   ["Cmd+N"] = "New",
-  ["Alt+Space"] = "Talk",
   ["Cmd+1"] = "Column 1",
   ["Cmd+2"] = "Column 2",
   ["Cmd+3"] = "Column 3",

@@ -1,4 +1,4 @@
---- What a press, a search, a word of a tag, typed or spoken text and the edit commands do in a window.
+--- What a press, a search, a word of a tag, typed text and the edit commands do in a window.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -7,7 +7,6 @@ local Edit = require("lib.edit")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
 local Fs = require("cosmic.fs")
-local Heard = require("lib.heard")
 local Html = require("cosmic.html")
 local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
@@ -237,8 +236,6 @@ going.leaves = function(part: Part?)
   end
   if part == nil or part.windows ~= nil then return end
   if line.how == "look" then going.found(part, "") end
-  -- The words of speech can still come.
-  if part.listens ~= nil then return end
   local back = line:leave(Model.after_bar(part))
   if back ~= nil then
     going.retag(part, String.trim(Model.left_of(part.tag)) .. " | " .. back)
@@ -678,129 +675,6 @@ function Edits.quoted_of(window: Part, what: {string: Json.Value}): string
   end
   if words ~= "" then out = out .. "\n" .. words .. "\n" end
   return out
-end
-
---- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
-local function said_names(window: Part): Heard.Names
-  local names: mut {string: string} = {}
-  local _ = Heard.own(names, going.words)
-  for _, one in pairs(parts) do
-    Heard.add(names, Model.left_of(one.tag))
-  end
-  local files, _ = Fs.list(Start.folder_of(window))
-  for _, name in ipairs(files or {}) do
-    Heard.add(names, name)
-  end
-  Heard.add(names, window.body:sub(-MOST.said))
-  for _, one in pairs(parts) do
-    if one ~= window and one.windows == nil then Heard.add(names, one.body:sub(-MOST.said)) end
-  end
-  return names
-end
-
---- `talk WHERE` starts speech input in the window. WHERE is JSON from the page:
---- - `body`: whether typed text would go into the body
---- - `start` and `end`: the selection there
---- - `fresh`: whether the line after the bar has not run yet
----
---- Without WHERE, the page must start to listen.
-function Edits.talk(window: Part, rest: string): (true) | (nil, Failure)
-  if rest == "" then
-    Model.tell({ kind = "talk", id = window.id })
-    return true
-  end
-  local what, why = Json.decode_object(rest)
-  if what == nil then return nil, why end
-  local in_body, sends, asking = what["body"] == true, "", going.typing(window).how == "words"
-  if in_body then
-    if Model.is_free(window) then sends = "[↑](!Send \"Send\")" end
-  else
-    sends = if asking then "[+](!Enter \"Comment\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
-  end
-  window.talks, window.listens = Heard.STATES["starting"], sends
-  Model.told_status(window)
-  if in_body then
-    local body = window.body
-    local start, past = Lines.byte(body, Json.integer_of(what["start"]) or 0), Lines.byte(body, Json.integer_of(what["end"]) or 0)
-    going.saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = Model.is_free(window) or Start.is_markdown(Model.name_of(window)), names = said_names(window) }
-    return true
-  end
-  local line = if what["fresh"] == true then Model.after_bar(window) else "" end
-  going.saying = { window = window, in_body = false, before = line, after = "", was = "", now = Model.after_bar(window), prose = asking or window.input == true, names = said_names(window) }
-  return true
-end
-
---- Ends the speech in a window.
-function Edits.unheard(window: Part)
-  local one = going.saying
-  if one ~= nil and one.window == window then
-    going.saying = nil
-    if one.in_body and window.body == one.now and one.now ~= one.was then
-      -- The speech so far is one change for `Undo`.
-      window.body = one.was
-      Model.remember(window, one.now, false)
-      window.body = one.now
-      if not Model.prints(window) then window.changed = true end
-      Model.stated(window)
-    end
-  end
-  window.talks, window.listens = nil, nil
-end
-
---- `heard WORDS` receives the speech recognized so far as JSON: `text`, and `last` if it is complete.
-function Edits.words_came(window: Part, rest: string): (true) | (nil, Failure)
-  local what, why = Json.decode_object(rest)
-  if what == nil then return nil, why end
-  local one, last = going.saying, what["last"] == true
-  if one == nil or one.window ~= window then
-    -- An action of the page can wait for the last words.
-    if last then Model.tell({ kind = "hush", how = "now" }) end
-    return true
-  end
-  if one.now ~= (if one.in_body then window.body else Model.after_bar(window) end) then
-    Edits.unheard(window)
-    Model.told_status(window)
-    Model.tell({ kind = "hush", how = "now" })
-    return true
-  end
-  local text = Heard.mend(String.trim(String.as_utf8(Json.string_of(what["text"]) or "")), one.names, one.prose)
-  local gap = if text ~= "" and one.before ~= "" and one.before:find("%s$") == nil then " " else "" end
-  local tail = if text ~= "" and one.after:find("^[%w\128-\255]") ~= nil then " " else "" end
-  local whole = if text == "" then (if one.in_body then one.was else one.now end) else one.before .. gap .. text .. tail .. one.after end
-  one.now = whole
-  if one.in_body then
-    if last then
-      -- The whole speech is one change for `Undo`.
-      window.body = one.was
-      Model.remember(window, whole, false)
-      if whole ~= one.was and not Model.prints(window) then window.changed = true end
-    end
-    if window.body ~= whole or last then Model.set_body(window, whole) end
-    if last then
-      Model.stated(window)
-      Model.colored(window)
-      Start.happened(window, { kind = "body", typed = true })
-    end
-  elseif whole ~= Model.after_bar(window) then
-    Edits.set_line(window, whole)
-  end
-  local past = #one.before + #gap + #text
-  if not last then
-    -- The line stands at the end of the tag.
-    local all, ahead = if one.in_body then whole else window.tag end, if one.in_body then 0 else #window.tag - #whole end
-    if one.in_body then Model.outline_open(window, past) end
-    Model.tell({ kind = "spoken", id = window.id, body = one.in_body, from = Lines.units(all, ahead + past - #text), to = Lines.units(all, ahead + past) })
-  end
-  if last then
-    going.saying = nil
-    window.talks = if text ~= "" and not one.in_body then window.listens else nil end
-    window.listens = nil
-    if one.in_body then Model.outline_open(window, past) end
-    -- `said` moves the cursor. The status, which says that the speech is over, comes after it, so that a later selection of the person stays.
-    Model.tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
-    Model.told_status(window)
-  end
-  return true
 end
 
 --- Undoes the last change of the body, or redoes it if `again` is true.

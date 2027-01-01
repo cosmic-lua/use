@@ -25,7 +25,7 @@
 --- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them
 --- - `layout.tl`: the columns, the sizes and places of the windows, and the view
 --- - `start.tl`: opens, stores and closes windows, and runs programs in them
---- - `edits.tl`: presses, searches, typed and spoken text, and the edit commands
+--- - `edits.tl`: presses, searches, typed text, and the edit commands
 --- - `commands.tl`: the lines of `ctl`, and the commands and lists of the tags
 --- - `files.tl`: what the host and other programs read and write
 ---
@@ -42,7 +42,6 @@ local Drawing = require("lib.drawing")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
-local Heard = require("lib.heard")
 local Json = require("cosmic.json")
 local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
@@ -118,7 +117,7 @@ local function keep()
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
   if ok ~= nil then
-    ok, why = Kept.write("page.json", assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
+    ok, why = Kept.write("page.json", assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
   end
   if ok ~= nil then
     Kept.only(files)
@@ -187,13 +186,17 @@ local function back(): boolean
   going.past = lines_in(kept["past"])
   -- The commands in the tag of older stored pages.
   Model.page_tag = Model.page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
-  if kept["began"] == "with Map" then
-    Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy List Map ", "Back Newcol Tidy List Map Talk ")
-  elseif kept["began"] ~= "with Talk" and kept["began"] ~= "with Draw" then
-    Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map Talk ")
-  end
-  if kept["began"] ~= "with Draw" then
-    Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map Talk) ", "%1 Draw ")
+  local began = Json.string_of(kept["began"])
+  if began ~= "without Talk" then
+    if began ~= "with Map" and began ~= "with Talk" and began ~= "with Draw" then
+      Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
+    end
+    Model.page_tag = Model.page_tag:gsub("^[^|]*", function(left: string): string
+      return (left:gsub("%f[%S]Talk%s+", ""))
+    end)
+    if began ~= "with Draw" then
+      Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map) ", "%1 Draw ")
+    end
   end
   local gone: mut {string} = {}
   for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
@@ -402,7 +405,7 @@ Poll.run(function()
   -- Whether one of its files can have changed since it read them.
   local unread = true
   local following = Poll.spawn(function()
-    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }
+    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }
     -- The person can have an own version of a word.
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
@@ -497,16 +500,6 @@ Poll.run(function()
         told_faults(found.faults)
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
-      local words = anew("words.tl")
-      if words ~= nil then
-        local faults = Heard.own({}, words)
-        told_faults(faults)
-        if #faults == 0 then
-          going.words = words
-        elseif going.words == "" then
-          going.words = Own.original("words.tl")
-        end
-      end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
         going.view:settle()
