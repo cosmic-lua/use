@@ -116,3 +116,21 @@ local function test_an_idle_machine_sleeps()
     error("at rest, the program of the windows wakes " .. tostring(least) .. " times a second")
   end)
 end
+
+--- A program of a window ends with the windows, also when something ends them from outside and they cannot end it.
+local function test_programs_end_with_the_windows()
+  Desk.run(function(desk)
+    desk:line("home.md", "while sleep 0.05; do echo on > beat; done")
+    desk:wait("the program", function(): true?
+      return if desk:file("beat") ~= nil then true else nil end
+    end)
+    assert(desk.child:close())
+    -- The end of the program can come a moment later.
+    for _ = 1, 10 do
+      assert(Fs.remove(desk.home .. "/beat"))
+      assert(Clock.sleep(Clock.ms(500)))
+      if desk:file("beat") == nil then return end
+    end
+    error("the program runs on")
+  end)
+end

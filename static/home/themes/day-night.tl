@@ -35,6 +35,8 @@ local theme: Host.Theme = {
     c_emphasis = "#a626a4",
     c_quote = "#666",
     c_mark = "#999",
+    c_added = "#22692a",
+    c_removed = "#b3261e",
   },
   night = {
     top = "#0a0e12",
@@ -67,6 +69,8 @@ local theme: Host.Theme = {
     c_emphasis = "#c792ea",
     c_quote = "#a3a3a3",
     c_mark = "#6b7480",
+    c_added = "#7ee08a",
+    c_removed = "#ff8f85",
   },
 }
 
