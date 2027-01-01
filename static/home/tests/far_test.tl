@@ -177,7 +177,7 @@ end
 local function test_a_model_with_an_api_there_sees_this_page()
   Model.serves(function(said: string, role: string): string | Model.Call
     if role == "tool" then return "saw " .. said end
-    return { name = "machine_run", input = { code = 'print("window [" .. Env.get("winid") .. "]"); print(Window.text("home.md"))', title = "a test" } }
+    return { name = "machine_run", input = { code = 'print("window [" .. Env.get("winid")! .. "]"); print(Window.text("home.md"))', title = "a test" } }
   end, function(env, model)
     played = env["OPENROUTER_BASE_URL"]!
     local _none <close> = Defer.new(function() played = "" end)
