@@ -13,7 +13,7 @@ local Plumb = require("lib.plumb")
 
 local plumbing: {Plumb.Rule} = {
   -- An address in a text or in code ends before a quote, and before a bracket that has no partner in it. An apostrophe in a word stays, as in /it's.
-  { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|'\\w|\\([^\\s\"'`<>()]*\\)|\\[[^\\s\"'`<>\\[\\]]*\\]|\\{[^\\s\"'`<>{}]*\\})*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|'\\w|\\([^\\s\"'`<>()]*\\)|\\[[^\\s\"'`<>\\[\\]]*\\]|\\{[^\\s\"'`<>{}]*\\})", to = "web" },
+  { match = "(?:https?://|mailto:)(?:[^\\s\"'`<>()\\[\\]{}]|'\\w|\\((?:[^\\s\"'`<>()]|'\\w)*\\)|\\[(?:[^\\s\"'`<>\\[\\]]|'\\w)*\\]|\\{(?:[^\\s\"'`<>{}]|'\\w)*\\})*(?:[^\\s\"'`<>()\\[\\]{}.,:;!?*]|'\\w|\\((?:[^\\s\"'`<>()]|'\\w)*\\)|\\[(?:[^\\s\"'`<>\\[\\]]|'\\w)*\\]|\\{(?:[^\\s\"'`<>{}]|'\\w)*\\})", to = "web" },
   { match = "^(?:https?://|mailto:).+", to = "web" },
   -- A pull request number, such as #7056.
   { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
