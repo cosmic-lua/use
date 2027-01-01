@@ -330,7 +330,15 @@ local function test_a_program_takes_the_place_that_the_person_selected()
     desk:line("home.md", "list.md")
     desk:select("list.md", "the hall")
     local id = desk:window("list.md").id
+    -- The selection has a file of its own, which leaves the address that the programs share as it is.
+    is(sh(desk, ("cd %s; echo '#2' > addr; cat rdsel; echo; cat addr; echo no > rdsel || echo refused"):format(id)):gsub("\n[^\n]*rdsel[^\n]*", ""), "the hall\n#2\nrefused\n")
     is(sh(desk, ("cd %s; echo addr=dot > ctl; cat addr; cat xdata; echo -n it > data; cat body"):format(id)), "#5,#13\nthe hallBook it now\n")
+    desk:select("list.md", "")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "")
+    sh(desk, ("echo '𝄞 é **zwei Brötchen** ü' > %s/body"):format(id))
+    desk:text("list.md", "zwei")
+    desk:select("list.md", "zwei Brötchen")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "zwei Brötchen")
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
