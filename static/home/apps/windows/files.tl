@@ -243,15 +243,11 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
-      -- The search and the microphone are off in a new page.
+      -- The search is off in a new page.
       part.finds, part.line = nil, nil
       Layout.told(part)
-      if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
-        part.talks, part.listens = nil, nil
-      end
       if part.windows == nil then Model.told_status(part) end
     end
-    going.saying = nil
     Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
     Model.worded("page", Model.page_tag)
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
