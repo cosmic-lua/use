@@ -205,8 +205,8 @@ final class Body: Reader {
     }
   }
   private var aligned = 8
-  /// Gives the text its tab stops. A word that is not finished yet, such as in Japanese, must keep its look, so then the next `paint` does it.
-  private func align() {
+  /// Gives the text its tab stops. A word that is not finished yet, such as in Japanese, must keep its look, so the end of the word does it.
+  func align() {
     if tab == aligned || markedTextRange != nil { return }
     aligned = tab; textStorage.addAttribute(.paragraphStyle, value: stops, range: NSRange(location: 0, length: content.length)); typingAttributes = attributes
   }
@@ -286,7 +286,7 @@ final class Body: Reader {
     }
     editing = true; return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
-  func textViewDidChange(_: UITextView) { editing = false; owner?.typed() }
+  func textViewDidChange(_: UITextView) { editing = false; align(); owner?.typed() }
   private var cursor = 0, editing = false
   // The cursor jumps over a closed section, but not in the middle of an edit: the program opens a section that the edit reaches.
   override func textViewDidChangeSelection(_ view: UITextView) {
