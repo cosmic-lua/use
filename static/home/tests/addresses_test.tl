@@ -164,6 +164,7 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     "https://a.example/it's",
     "f('https://a.example/f?a[1]=x')",
     "https://a.example/{id}/x.",
+    "https://a.example/Foo_(Schindler's_List),",
     "[https://a.example/g](https://a.example/h)",
   }, "\n")
   Desk.run(function(desk)
@@ -184,6 +185,7 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     opens("w@a", "mailto:w@a.example")
     opens("https://a.example/it", "https://a.example/it's")
     opens("a[1]", "https://a.example/f?a[1]=x")
+    opens("Foo_", "https://a.example/Foo_(Schindler's_List)")
     opens("{id}", "https://a.example/{id}/x")
     opens("https://a.example/g", "https://a.example/g")
     opens("https://a.example/h", "https://a.example/h")

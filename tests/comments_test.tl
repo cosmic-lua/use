@@ -90,6 +90,22 @@ local function test_a_comment_is_a_group_below_its_paragraph()
 end
 
 --- In the source, the group stands over empty lines that only the field has. The cursor, the keys and the text do not know them.
+--- The disk of the page keeps what the text was.
+local function test_a_comment_without_its_words_opens_the_old_text()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "plumb s.md")
+    it:window("s.md")
+    it:line("home.md", "Comments add s.md cups enough?")
+    it:is("the group", GROUPS, "you: enough?")
+    it:put("s.md", "# Soup\n\nCook the beans.\n")
+    it:command("s.md", "Get")
+    it:text("s.md", "old text")
+    it:click(it:part("s.md", ".group a", "old text"))
+    it:is("the old text is in a window", "its.all('.window').some(one => one.querySelector('.tag').textContent.includes('/machine/s.md') && one.querySelector('.body').innerText.includes('two cups'))", true)
+  end)
+end
+
 local function test_a_comment_is_below_its_line_in_the_source()
   Page.run({}, function(it: Page)
     it:put("s.md", "ab\nBuy two cups\nCook the beans\nlast")
