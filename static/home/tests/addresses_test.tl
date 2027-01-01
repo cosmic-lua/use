@@ -370,7 +370,7 @@ local function test_rules_by_window_and_folder()
     desk:line("home.md", "echo 'local w = require(\"work\") local p: T = { { match = w, to = \"web\" } } return p' > /mnt/plumb/rules")
     desk:text("+echo", "`w` is no value")
     -- A line that goes nowhere stops no other line.
-    desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}\\n' > /mnt/plumb/send")
+    desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do
       desk:heard("browse", function(said): boolean return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n end)
     end

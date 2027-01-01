@@ -553,8 +553,13 @@ function Plumb.service(): Service.At
           while true do
             local line, after = rest:match("^([^\n]*)\n()")
             if line == nil then
-              if first ~= nil then return nil, first end
-              return true
+              if first == nil then return true end
+              -- After a write that fails, `close` sends nothing more. So the last line goes now if all of it is here.
+              if Json.decode_object(rest) ~= nil then
+                local _, _ = sent(rest)
+                rest = ""
+              end
+              return nil, first
             end
             rest = rest:sub(math.tointeger(after)!)
             if String.trim(line) ~= "" then
