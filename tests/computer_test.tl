@@ -113,7 +113,7 @@ local function test_the_page_of_a_computer()
     it:line("home.md", "echo /n/secret*; until ls -d /mnt/agent/clone 2> /dev/null; do sleep 0.1; done")
     it:text("+echo", "/n/secret*\n/mnt/agent/clone")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
-    it:text("+Claude", "ran run")
+    it:text("+Claude", "run print(")
     -- A page that loads again ends the command, and the agent hears of that.
     it:reload()
     it:text("+Claude", "It printed the machine with the tools is gone.")

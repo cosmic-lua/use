@@ -47,6 +47,15 @@ local function test_actions_are_one_line_that_opens()
   assert(not told.works and told.why == "stopped")
 end
 
+--- A call without a title shows what it is about, and not its JSON.
+local function test_a_call_without_a_title()
+  local told = Told.new()
+  takes(told, { { 0, "ask", { text = "Go" } }, { 0, "call", { id = "a", name = "Bash", input = { command = "ls\n  -l" } } }, { 0, "call", { id = "b", name = "Odd", input = { n = 2 } } } })
+  local shown = told:text()
+  assert(shown:find("Bash ls -l", 1, true) ~= nil and shown:find('"command"', 1, true) == nil, shown)
+  assert(shown:find('Odd {"n":2}', 1, true) ~= nil, shown)
+end
+
 local function test_a_call_waits_for_a_yes()
   local told = Told.new()
   takes(told, { { 0, "ask", { text = "Go" } }, { 0, "call", { id = "c2", name = "run", input = "rm" } }, { 0, "question", { id = "c2", name = "run", input = "rm" } } })
