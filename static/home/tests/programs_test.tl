@@ -14,7 +14,7 @@ local Clock = require("cosmic.clock")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
 State.idle()
 for said in Win.texts() do
@@ -40,7 +40,7 @@ end
 --- An app that sends its words to a window, and shows what it hears.
 local SAY <const> = [[
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.say(arg[1]!, arg[2]!))
 for text in Win.texts() do print(text) end
 ]]
@@ -181,7 +181,8 @@ local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
     desk:select("+two", '"press"')
     desk:press("+two", "Reset")
     desk:text("+two", '"Reset"')
-    assert(desk:file("+two.marks.svg") == nil, desk:picture())
+    desk:line("home.md", "Comments list; echo end")
+    assert(desk:text("+Comments", "end").body == "end\n", desk:picture())
     desk:select("+two", "")
     -- A line goes to the shell, which replaces the program.
     desk:line("+two", "echo shell")
@@ -254,7 +255,7 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:comment(id, "about this")
     desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
-  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho rawon > consctl\nwhile cat cons; do :; done\n" } })
+  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
 end
 
 local function test_a_program_that_only_looks_takes_no_line()
@@ -296,7 +297,7 @@ local EAR <const> = [[
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 print("ready")
 while Fs.stat(arg[1]!) == nil do assert(Clock.sleep(Clock.ms(50))) end
 ]]

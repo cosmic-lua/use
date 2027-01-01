@@ -303,9 +303,9 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
   end,
   comments = function(input: Tools.Object, _: Tools.Context): Tools.Result
     local where = word(input, "where")
-    local found, unread = Comments.find(where, cwd, own)
-    if found == nil then return bad(unread) end
-    local text = Comments.listed(found, unread, input["all"] == true)
+    local found, why = Comments.find(where, cwd, input["all"] == true, own)
+    if found == nil then return bad(why) end
+    local text = Comments.listed(found)
     step("read the comments" .. (if where ~= "" then " in [" .. where .. "](<" .. where .. ">)" else "" end))
     return good(if text == "" then "There are none." else text end)
   end,
@@ -314,10 +314,10 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     if closed == nil and String.trim(words) == "" then
       return bad("the words are empty. Write an answer, or close the comment")
     end
-    local ok, why = Comments.change(id, cwd, words, closed)
+    local ok, why = Comments.change(id, words, closed)
     if ok == nil then return bad(why) end
-    local name = id:match("^(.*)#") or id
-    step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment on [" .. name .. "](<" .. name .. ">)" .. (if words ~= "" then ": " .. words else "" end))
+    local name = id:match("^(.+)#")
+    step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment " .. (if name ~= nil then "on [" .. name .. "](<" .. name .. ">)" else id end) .. (if words ~= "" then ": " .. words else "" end))
     return good("")
   end,
   comment = function(input: Tools.Object, _: Tools.Context): Tools.Result
@@ -452,26 +452,17 @@ local function heard(event: {string: Json.Value}): string
   end
   -- `Comments` in the tag, with a folder or a text after it if the person typed one. A line that names none is a message.
   local where = words:match("^Comments%s+(%S+)$") or if words == "Comments" then "" else nil end
-  local none: {string} = {}
-  local found, unread: {Comments.Found}?, {string} = nil, none
-  if where ~= nil then
-    local all, wrong = Comments.find(where, cwd, own)
-    if all ~= nil then found, unread = all, wrong end
-  end
+  local found = if where ~= nil then Comments.find(where, cwd, false, own) else nil end
   if where ~= nil and found ~= nil then
     local open: mut {string} = {}
     for _, one in ipairs(found) do
-      if one.item.closed then continue end
-      local address = one.name .. ":" .. one.item.lines
-      open[#open + 1] = "- [" .. address .. "](<" .. one.of.path .. ":" .. one.item.lines .. one.item.fragment .. ">) " .. one.item.says[#one.item.says]!.text:gsub("\n", " ")
+      local address = one.name .. ":" .. one.lines
+      open[#open + 1] = "- " .. (if one.link ~= "" then "[" .. address .. "](<" .. one.link .. ":" .. one.lines .. one.fragment .. ">)" else address end) .. " " .. one.says[#one.says]!.text:gsub("\n", " ")
     end
     local count = String.counted(#open, "open comment") .. (if where ~= "" then " in " .. where else " on the open windows" end)
-    for _, one in ipairs(unread) do
-      open[#open + 1] = "- cannot read " .. one
-    end
     quoted(count .. (if #open > 0 then ":\n\n" .. table.concat(open, "\n") else "" end))
     if #open == 0 then return "" end
-    return "The person asks you to work on these comments:\n\n" .. Comments.listed(found, unread)
+    return "The person asks you to work on these comments:\n\n" .. Comments.listed(found)
   end
   words = words .. pressed_values(event)
   quoted(words)
@@ -733,7 +724,7 @@ local function serve()
       model = Models.FIRST[COMPANY]!
     end
   end
-  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/consctl", "fieldon"))
   assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   words_in_tag()
   -- The program can have ended inside a `steps` block.
