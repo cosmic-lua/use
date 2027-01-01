@@ -1865,13 +1865,13 @@ class Window {
   }
   /** Names the key Enter on the keyboard of a phone for what it does in the field. */
   hints() { this.draft.enterKeyHint = this.breaks || finger ? 'enter' : 'send'; }
-  state({rendered, asks, free, fits, console, markdown, input, lines}) {
+  state({rendered, asks, free, fits, console, markdown, input, lines, tab}) {
     this.breaks = Boolean(lines); this.hints();
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
     // The cursor goes to the field of a program that has just started, unless the person types in the tag.
     if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && document.activeElement === this.tag.element && !this.tag.line) this.draft.focus({preventScroll: true}); }
-    this.markdown = markdown; this.input = input;
+    this.markdown = markdown; this.input = input; this.plain.style.tabSize = tab;
     this.fits = fits;
     this.free = free;
     this.ask(asks);
