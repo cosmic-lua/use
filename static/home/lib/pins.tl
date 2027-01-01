@@ -5,6 +5,7 @@ local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Quote = require("lib.quote")
+local Service = require("cosmic.service")
 local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -180,7 +181,9 @@ end
 --- then all marks can be other ones.
 function Pins.follow(told: function(id?: string, op?: string))
   repeat
-    local file = Stream.open(Pins.AT .. "/event")
+    -- Before the service listens, each try to connect would be an error in the console of a browser.
+    local socket = Service.socket("marks")
+    local file = if socket ~= nil and Fs.stat(socket) ~= nil then Stream.open(Pins.AT .. "/event") else nil end
     if file ~= nil then
       told()
       for line in Stream.lines(file):each() do
