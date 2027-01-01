@@ -1,4 +1,4 @@
---- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.files`], services/agent.tl), and this
+--- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.srv`], services/agent.tl), and this
 --- window only shows it.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
@@ -128,7 +128,7 @@ local function unreached(name: string): string
   local port = if host ~= nil then host:match(":(%d+)$") or "8100" else "8100" end
   return "This page has no way to the agent service **" .. name .. "**. Run these lines in two terminals of your computer, and " ..
     (if host ~= nil then "[Sign in](" .. host .. "/sign-in) with the code that the second one prints" else "open the address that the second one prints" end) .. ":\n\n```\n" ..
-    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_service\").run()'" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --service " .. name .. "\n```\n\n"
+    (if name == "claude" then "cosmic -e 'require(\"cosmic.agent.claude_code.srv\").run()'" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --service " .. name .. "\n```\n\n"
 end
 
 --- Returns the values of the forms in the transcript as a Markdown list, with a blank line before it, or "" if `event` has none. A block `form` here would be a
@@ -528,7 +528,13 @@ Poll.run(function()
         note = "**" .. (if model == "" then "There is no model yet." else model .. " uses its own sign-in and no key." end) .. "** For an agent with a key, press `Model`."
         return
       end
-      assert(Own.keep(its))
+      if Own.FACTOTUM ~= "" and Talks.backend(its, (model:gsub("^openrouter/", ""))) ~= nil then
+        -- Only the person can delete a key. The next one is asked for after that.
+        assert(Win.write(own .. "/ctl", "forget " .. Own.HOSTS[its]!))
+        note = "Press the button to delete the key for " .. Own.HOSTS[its]! .. ". You can then type another one."
+        return
+      end
+      if Own.FACTOTUM == "" then assert(Own.keep(its)) end
       local _ = settle()
     elseif what == "model" then
       local known = if value ~= "" then Talks.model(value) else nil end
@@ -664,10 +670,12 @@ Poll.run(function()
         in_turn(function()
           -- The event contains only the name of the key.
           if asks ~= "" and String.trim(word(event, "text")) == "key:" .. (Own.HOSTS[asks] or "") then
-            assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!))
+            if Own.FACTOTUM == "" then assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!)) end
             local _ = settle()
           end
         end)
+      elseif kind == "forgot" then
+        in_turn(function() local _ = settle() end)
       end
       -- The person can have changed the list of steps.
       ring()
