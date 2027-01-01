@@ -156,9 +156,11 @@ end
 assert(Fs.mkdirs(CACHE))
 -- Older versions of the apps kept /use and /docs in volumes on the disk.
 local disk = Env.get("DISK")
-for _, name in ipairs(if disk == nil then {} else assert(Fs.list(disk)) end) do
-  if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
-    assert(Fs.remove(disk! .. "/" .. name))
+if disk ~= nil then
+  for _, name in ipairs(assert(Fs.list(disk))) do
+    if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
+      assert(Fs.remove(disk .. "/" .. name))
+    end
   end
 end
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
