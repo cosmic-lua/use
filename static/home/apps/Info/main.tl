@@ -5,8 +5,8 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Host = require("lib.host")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
@@ -45,10 +45,11 @@ local function cosmic(): string
   return if name ~= nil and name ~= "" then name:gsub("^(%d+%-%x%x%x%x%x%x%x%x%x%x%x%x)%x*", "%1") elseif digest ~= nil then digest:sub(1, 12) else "unknown" end
 end
 
---- Returns the names of the Unix sockets that this machine gives its programs.
-local function sockets(): string
+--- Returns the names of the services whose files the programs have at /n.
+local function services(): string
   local names: mut {string} = {}
-  for name in pairs(Machine.sockets()) do
+  local all, _ = Fs.list("/n")
+  for _, name in ipairs(all or {}) do
     names[#names + 1] = name
   end
   table.sort(names)
@@ -107,7 +108,7 @@ if facts.keys ~= nil then
   say("Keys", if #names > 0 then table.concat(names, ", ") else "none" end)
 end
 if facts.tailnet ~= nil then say("Tailnet", if facts.tailnet == true then "on" else "off" end) end
-say("Sockets", sockets())
+say("Services", services())
 local own = #Own.own()
 say("Your own versions of apps", if own > 0 then tostring(own) else "none" end)
 local starts, errors = records()
