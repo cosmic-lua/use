@@ -2,12 +2,15 @@
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Help = require("lib.help")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local sys = require("cosmic.sys")
 
 local record App
 end
+
+Help.answer()
 
 --- Replaces this program with the app `name`, run with the arguments `words`.
 function App.become(name: string, words: {string})
