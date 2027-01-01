@@ -7,6 +7,7 @@
 --- program that runs the agent ([`Host.use`], lib/loops.tl), so it works only in a program that an agent runs. The worker compiles it for each
 --- program, so it requires few modules: what needs more is a call.
 
+local Bytes = require("lib.bytes")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
@@ -44,7 +45,8 @@ local function text_of(name: string, opens?: boolean): (string, boolean) | (nil,
   end
   local data, why = Fs.read(path(name))
   if data == nil then return nil, why end
-  return data, false
+  -- The same text as that of a window.
+  return Bytes.text(data) or data, false
 end
 
 --- Writes `text` to the window `name` and saves it, unless the window has unsaved changes of the person. If no window shows `name`, writes the file.
@@ -52,7 +54,7 @@ local function set_text(name: string, text: string, shown: boolean): (true) | (n
   if not shown then
     local made, why = Fs.mkdirs(Fs.dirname(path(name)))
     if made == nil then return nil, why end
-    return Fs.write(path(name), text)
+    return Fs.write(path(name), Bytes.data(text))
   end
   local its = Win.find(name)
   if its == nil then return nil, Failure.new(name .. ": the window is closed") end
