@@ -422,7 +422,7 @@ document.addEventListener('selectionchange', () => { const {activeElement: eleme
 
 /**
  * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows, as the program
- * says: `view.rows` of them, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
+ * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
  */
 class Parts {
   constructor(across) {
@@ -434,10 +434,10 @@ class Parts {
   /** The parts that share the space: the columns or the windows in view. */
   get seen() { return this.across ? view.seen : this.all.slice(this.at, this.at + this.fits); }
   /** The windows in view when the page does not show all of them, as the map does. */
-  get chosen() { const n = small.matches ? this.all.length : Math.min(this.all.length, view.rows), at = Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - n)); return this.all.slice(at, at + n); }
+  get chosen() { const n = small.matches ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows), at = Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - n)); return this.all.slice(at, at + n); }
   /** The place of the first window in view, and the number of windows in view. A phone has its own way to show one, and the map shows all. */
   get at() { return Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - this.fits)); }
-  get fits() { return this.whole ? this.all.length : Math.min(this.all.length, view.rows); }
+  get fits() { return this.whole ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows); }
   get whole() { return small.matches || document.documentElement.classList.contains('map'); }
   /** Returns the place of the view that has the window `one`. The view moves as little as possible. */
   to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
@@ -1181,7 +1181,7 @@ class Window {
     this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.others.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
     this.signs.addEventListener('mousedown', event => event.preventDefault());
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
-    new ResizeObserver(() => this.sign()).observe(this.typed);
+    new ResizeObserver(() => { this.sign(); this.pitch = undefined; this.trims(); }).observe(this.typed);
     // A second finger can scroll from window to window (`pair`), so it chooses none.
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, ({isPrimary}) => { if (isPrimary !== false) this.choose(); });
     this.body.addEventListener('pointerdown', event => {
@@ -1799,7 +1799,12 @@ class Window {
     this.level();
   }
   /** Scrolls the colored text to where the field is. */
-  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; this.signs.style.transform = `translateY(${-this.typed.scrollTop}px)`; const {element} = this.drawing.comments; element.style.transform = this.rendered ? '' : this.signs.style.transform; }
+  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; this.signs.style.transform = `translateY(${-this.typed.scrollTop}px)`; const {element} = this.drawing.comments; element.style.transform = this.rendered ? '' : this.signs.style.transform; this.trims(); }
+  /** Cuts the strip above the letters of a next line off at the bottom. There, a selection would show its background without a letter. */
+  trims() {
+    const {typed} = this, high = this.pitch ??= parseFloat(getComputedStyle(typed).lineHeight), rest = (typed.scrollTop + typed.clientHeight - 14) % high;
+    this.plain.style.setProperty('--cut', typed.scrollTop + typed.clientHeight < typed.scrollHeight - 14 && rest < high * .3 ? `${rest}px` : '0px');
+  }
   /**
    * Colors the text. `at` contains the positions for each kind of word: the distance from the previous one and the length, in UTF-16 units. The
    * field then shows only its cursor, and the layer behind it shows the text.
@@ -1951,7 +1956,7 @@ function lay(rows, next) {
   columns.all = rows.map(row => {
     const column = part(row, Column), {windows} = column, {all} = windows, now = row.windows.map(one => { const it = part(one, Window); if (it.how !== one.how) { it.how = one.how; fitted.push(it); } return it; });
     if (all.length !== now.length || all.some((one, n) => one !== now[n])) windows.all = now;
-    windows.moves = undefined; windows.first = parts.get(row.windows.find(({seen}) => seen)?.id);
+    windows.rows = row.rows; windows.moves = undefined; windows.first = parts.get(row.windows.find(({seen}) => seen)?.id);
     return column;
   });
   const shown = rows.filter(({seen}) => seen);
@@ -1989,7 +1994,7 @@ function dress({scheme, colors, night, sans, mono, sizes, rendered = {}, tags}) 
   return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
 }
 /** Applies the style that `dress` returned. */
-function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem(THEME, style); own.replaceSync(style); room(); shade(); }
+function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem(THEME, style); own.replaceSync(style); for (const part of parts.values()) { part.pitch = undefined; part.trims?.(); } room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
