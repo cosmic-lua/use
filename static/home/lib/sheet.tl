@@ -223,7 +223,7 @@ local class Sheet
       if want ~= false and self.kept[want] ~= nil then self.numbers[id] = self.kept[want]! end
       local ok, why = put(id, if want ~= false then want else nil end)
       if ok == nil then
-        self.numbers[id] = had
+        if had ~= nil then self.numbers[id] = had else self.numbers[id] = nil end
         return nil, why
       end
     end

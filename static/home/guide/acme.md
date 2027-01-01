@@ -27,6 +27,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `body` is the text, with the changes that are not saved. `>` replaces it, and `>>` adds to it. If a program reads the window, such as a shell or an agent, what you write to `body` is a line or a message for that program.
 - `edit` changes a part of the text in one step. Write a command such as `,s/old/new/g` (all), `5d` or `/word/c/other/`. Or write an address, a line break, and the new text: `printf '5\nnew line\n' > k3f9a2xq/edit`. A command without an address works on the whole text, but `a` and `i` then add at its start: write `$a/words/` for the end. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text. The address of a line includes its line break, so end the new text with one too.
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit`, which does not use it, is safer.
+- `rdsel` has the text that the person selected in the window, as it is in `body`, with the signs of Markdown. It is empty if they selected nothing, and for a place that the page shows, such as a match of a search. A read does not use or change `addr`.
 - `tag` is the line at the top. What you write is added at its end. In a window without a name it is the name.
 - `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and the others [below](#commands-for-ctl). A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
@@ -34,12 +35,6 @@ echo 'move 3' > k3f9a2xq/ctl
 - `status` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`. `waits`, `works`, `done`, `failed` or `idle` as the first word is the [state of the program](#report-a-state).
 - `values` has the values of its forms, as JSON.
 - `marks` marks the texts that you write to it, with an empty line between them. Comments and drawings are in [/mnt/marks](marks.md).
-
-This prints what you selected in a window. If you selected nothing, it prints nothing:
-
-```sh
-cd /mnt/acme/k3f9a2xq; echo addr=dot > ctl; cat xdata
-```
 
 ## a program that reads what you type
 

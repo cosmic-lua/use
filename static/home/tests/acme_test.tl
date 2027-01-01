@@ -321,7 +321,8 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
+    -- New columns do not move the view. The active window can still change from the lines before.
+    is(sh(desk, "shows() { sed 's/,\"active.*//' screens/main/view; }; shows > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; shows | diff ~/v - && grep -c '\"first' ~/v"), "1\n")
   end)
 end
 
@@ -330,7 +331,15 @@ local function test_a_program_takes_the_place_that_the_person_selected()
     desk:line("home.md", "list.md")
     desk:select("list.md", "the hall")
     local id = desk:window("list.md").id
+    -- The selection has a file of its own, which leaves the address that the programs share as it is.
+    is(sh(desk, ("cd %s; echo '#2' > addr; cat rdsel; echo; cat addr; echo no > rdsel || echo refused"):format(id)):gsub("\n[^\n]*rdsel[^\n]*", ""), "the hall\n#2\nrefused\n")
     is(sh(desk, ("cd %s; echo addr=dot > ctl; cat addr; cat xdata; echo -n it > data; cat body"):format(id)), "#5,#13\nthe hallBook it now\n")
+    desk:select("list.md", "")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "")
+    sh(desk, ("echo '𝄞 é **zwei Brötchen** ü' > %s/body"):format(id))
+    desk:text("list.md", "zwei")
+    desk:select("list.md", "zwei Brötchen")
+    is(sh(desk, ("cat %s/rdsel"):format(id)), "zwei Brötchen")
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
