@@ -708,7 +708,7 @@ end
 going.reported = function(window: Part, report: State.Report)
   window.report = report
   -- A program that waits for the person needs a place on the page.
-  if report.state == "blocked" then Layout.appear(window) end
+  if report.state == "waits" then Layout.appear(window) end
   going.stated(window)
 end
 

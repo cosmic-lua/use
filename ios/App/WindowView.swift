@@ -28,7 +28,7 @@ final class WindowView: UIView, Owner {
   var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { sheet.working(work == "working") } }
+  var work = "" { didSet { sheet.working(work == "works") } }
   /// The selection.
   private(set) var held: Held?
   /// Whether the tag has words that the person types for the text.
@@ -217,7 +217,7 @@ final class WindowView: UIView, Owner {
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
-  func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
+  func saw() { if work == "done" || work == "failed" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
     body.sign()

@@ -186,9 +186,9 @@ local function test_columns_out_of_view()
     it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+true waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, true })
     seen(it, "the view stays", "1,2")
     -- The handle of the window shows it too, and the tag has only the words and the time.
-    it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +true waits for you.')])(its.window('+true').querySelector('.handle'))", { "blocked", true })
+    it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +true waits for you.')])(its.window('+true').querySelector('.handle'))", { "waits", true })
     it:line("home.md", "printf x; echo works 40% Push > /mnt/acme/$winid/status; sleep 100")
-    it:is("a program that works", "its.window('+printf')?.querySelector('.handle').dataset.state", "working")
+    it:is("a program that works", "its.window('+printf')?.querySelector('.handle').dataset.state", "works")
   end)
 end
 

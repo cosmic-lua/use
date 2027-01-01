@@ -33,7 +33,7 @@ final class WindowView: Plain, Owner {
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { writes { sheet.working(work == "working") } } }
+  var work = "" { didSet { writes { sheet.working(work == "works") } } }
   /// The selection.
   private(set) var held: Held?
   var whole: NSRange?
@@ -296,7 +296,7 @@ final class WindowView: Plain, Owner {
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
-  func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
+  func saw() { if work == "done" || work == "failed" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; pressing = false
     if !body.hasMarkedText() { missed = false }
@@ -527,17 +527,17 @@ final class Handle: NSView {
   required init?(coder: NSCoder) { fatalError() }
   private func words(_ color: NSColor) -> NSAttributedString { NSAttributedString(string: label, attributes: [.font: look.bold, .foregroundColor: color]) }
   override func draw(_ dirty: NSRect) {
-    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "blocked"
-    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "error" ? look.gone : look.frame).setStroke()
+    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "waits"
+    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "failed" ? look.gone : look.frame).setStroke()
     let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.stroke()
     let words = words(waits ? look.paper : look.ink), size = words.size()
     words.draw(at: NSPoint(x: (box.width - size.width) / 2, y: box.midY - size.height / 2))
     // The line lies on the lower edge, because there is no room below the letter: with gaps while the program works, full after its end, and as teeth after an error.
     let line = NSRect(x: 0, y: 0, width: box.width, height: 3)
     switch state {
-    case "working": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
+    case "works": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
     case "done": look.link.setFill(); line.fill()
-    case "error":
+    case "failed":
       look.tag.setFill(); line.fill(); look.gone.setFill(); let teeth = NSBezierPath()
       for x in stride(from: 0, to: box.width, by: 6) { teeth.move(to: NSPoint(x: x, y: 0)); teeth.line(to: NSPoint(x: x + 3, y: 3)); teeth.line(to: NSPoint(x: x + 6, y: 0)); teeth.close() }
       NSGraphicsContext.saveGraphicsState(); line.clip(); teeth.fill(); NSGraphicsContext.restoreGraphicsState()

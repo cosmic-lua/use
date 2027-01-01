@@ -194,13 +194,13 @@ private final class Number: UIControl {
   let wide: CGFloat
   private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?
   init(_ name: String, _ kind: String, _ one: Numbers.One, _ look: Look) {
-    let blocked = one.state == "blocked"; sign = one.state
+    let blocked = one.state == "waits"; sign = one.state
     words.text = name; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
     back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = blocked ? look.gone : nil
-    mark.fillColor = nil; mark.lineWidth = sign == "error" ? 1.5 : 2; mark.strokeColor = (sign == "error" ? look.gone : look.link).cgColor
-    if sign == "working" { mark.lineDashPattern = [3, 2] }
+    mark.fillColor = nil; mark.lineWidth = sign == "failed" ? 1.5 : 2; mark.strokeColor = (sign == "failed" ? look.gone : look.link).cgColor
+    if sign == "works" { mark.lineDashPattern = [3, 2] }
     addSubview(back); layer.addSublayer(mark); addSubview(words)
     isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = one.about; accessibilityIdentifier = "\(kind) \(name)"
   }
@@ -210,8 +210,8 @@ private final class Number: UIControl {
     super.layoutSubviews()
     words.frame = bounds; back.frame = bounds.insetBy(dx: 4, dy: 7)
     let line = UIBezierPath(), left = bounds.midX - 6.5, y = bounds.maxY - 8
-    if ["working", "done"].contains(sign) { line.move(to: CGPoint(x: left, y: y)); line.addLine(to: CGPoint(x: left + 13, y: y)) }
-    if sign == "error" { line.move(to: CGPoint(x: left, y: y)); for n in 1...4 { let to = left + 13 * CGFloat(n) / 4; line.addQuadCurve(to: CGPoint(x: to, y: y), controlPoint: CGPoint(x: to - 13 / 8, y: y + (n % 2 == 0 ? 3 : -3))) } }
+    if ["works", "done"].contains(sign) { line.move(to: CGPoint(x: left, y: y)); line.addLine(to: CGPoint(x: left + 13, y: y)) }
+    if sign == "failed" { line.move(to: CGPoint(x: left, y: y)); for n in 1...4 { let to = left + 13 * CGFloat(n) / 4; line.addQuadCurve(to: CGPoint(x: to, y: y), controlPoint: CGPoint(x: to - 13 / 8, y: y + (n % 2 == 0 ? 3 : -3))) } }
     mark.path = line.cgPath
   }
 }

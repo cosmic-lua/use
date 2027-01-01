@@ -288,15 +288,15 @@ Poll.run(function()
 
   --- Tells the state of the conversation, for the person and for other agents. A report wakes this program again, as an event.
   local function report()
-    local state: string = if needs ~= nil or #told.questions > 0 then "blocked" elseif told.works then "working" elseif told.why ~= nil and told.why ~= "stopped" then "error"
+    local state: State.Word = if needs ~= nil or #told.questions > 0 then "waits" elseif told.works then "works" elseif told.why ~= nil and told.why ~= "stopped" then "failed"
       elseif done and told.why == nil and Win.sender(told.asked) == nil then "done" else "idle" end
     local msg = ""
     local progress: integer? = nil
-    if state == "blocked" then
+    if state == "waits" then
       msg = needs or "asks"
-    elseif state == "error" then
+    elseif state == "failed" then
       msg = told.why!
-    elseif state == "working" then
+    elseif state == "works" then
       local now = Todo.current(steps)
       msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and now ~= nil then ", " else "" end) .. (now or "")
       progress = if now ~= nil then Todo.percent(steps) else nil end

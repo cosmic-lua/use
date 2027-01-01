@@ -1300,9 +1300,9 @@ class Window {
     if (press !== undefined) this.tag.press(press); else if (open !== undefined) write(`${this.id}/ctl`, `plumb ${open}`);
   }
   /** Takes the state that the program reported, and shows the words for it. The handle has the sign of the state (`view.signs`). */
-  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); }
+  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'works'); }
   /** Reports that the person has seen the result of the program. */
-  saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
+  saw() { if (this.now === 'done' || this.now === 'failed') this.tag.does('seen', ''); }
   /** Makes this window active. Only the active window has a selection. With `named`, the program has named it. */
   choose(named = false) {
     if (current !== this) current?.element?.classList.remove('current');

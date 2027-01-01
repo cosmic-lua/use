@@ -87,7 +87,7 @@ echo done Image pushed > /mnt/acme/$winid/status
 
 `waits` means that the program needs you. To show steps in the window of a script, run `todo '[x] Build' '[~] Push' '[ ] Test'`. The next `todo` replaces the list.
 
-In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They write to `status`.
+In Teal, call `State.works("Pushing image", 40)`, `State.waits`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They write to `status`.
 
 ## send a text to another window
 
@@ -250,8 +250,6 @@ end
 
 Acme.AT = "/mnt/acme"
 
---- The words for the states of a program (lib/state.tl), the most urgent first, for a column.
-local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
@@ -374,7 +372,7 @@ local class Files
         if id == window.id then where = tostring(i) .. Lines.letter(n) end
       end
     end
-    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", State.word(window.state) }, { "says", window.says }, { "rendered", window.rendered }, { "runs", window.runs }, { "ran", window.ran }, { "from", window.from }, { "tag", window.tag } })
+    return row({ { "id", window.id }, { "name", window.name }, { "place", where }, { "characters", utf8.len(window.body) or #window.body }, { "changed", window.changed }, { "state", window.state }, { "says", window.says }, { "rendered", window.rendered }, { "runs", window.runs }, { "ran", window.ran }, { "from", window.from }, { "tag", window.tag } })
   end
 
   function index(self): string
@@ -401,11 +399,11 @@ local class Files
       local has: mut {string: boolean} = {}
       for _, id in ipairs(column.windows) do
         local window = self.page.window(id)
-        if window ~= nil then has[State.word(window.state)] = true end
+        if window ~= nil then has[window.state] = true end
       end
       local first = ""
-      for n = #URGENT, 1, -1 do
-        if has[URGENT[n]!] == true then first = URGENT[n]! end
+      for n = #State.URGENT, 1, -1 do
+        if has[State.URGENT[n]!] == true then first = State.URGENT[n]! end
       end
       out[i] = row({ { "name", column.name }, { "state", first }, { "windows", Json.array(column.windows) } })
     end
@@ -811,7 +809,7 @@ local class Files
     elseif name == "status" then
       return {
         read = reads(function(window: Acme.Window): string
-          return String.trim(State.word(window.state) .. " " .. window.says) .. "\n"
+          return String.trim(window.state .. " " .. window.says) .. "\n"
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return page.status(id, String.trim(data))

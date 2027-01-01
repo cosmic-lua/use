@@ -51,7 +51,7 @@ end
 
 -- The page writes the files a few seconds after it loads. This writes them now if they are missing, and waits.
 if Docs.names() == nil then
-  State.working("Writing the documentation")
+  State.works("Writing the documentation")
   assert(Win.act("page", "docs"))
 end
 local all = assert(Docs.names())
@@ -212,7 +212,7 @@ local function find(words: string, still: function(): boolean)
   add(named(words))
   -- Show the names at once. The search takes longer.
   if #out > 0 then show(results()) end
-  State.working("Searching")
+  State.works("Searching")
   local read = read_services()
   local more = searched(words)
   if #services == 0 then local _, _ = read:join() end
