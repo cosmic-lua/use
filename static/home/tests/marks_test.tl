@@ -3,6 +3,7 @@
 local Clock = require("cosmic.clock")
 local Conversations = require("cosmic.service.conversations")
 local Directory = require("cosmic.directory")
+local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Marks = require("lib.marks")
@@ -82,6 +83,34 @@ local function test_a_comment_and_its_answers(tmp: string)
     assert(third["by"] == nil and third["text"] == "Good.\nThanks.")
     assert(assert(Fs.read(at .. "/index")) == assert(Fs.read(at .. "/" .. id .. "/mark")) and first(at .. "/index")["path"] == plan)
     assert(names(at .. "/" .. id .. "/as") == "+Claude")
+  end)
+end
+
+local function test_a_mark_knows_its_old_text(tmp: string)
+  Poll.run(function()
+    local plan = tmp .. "/plan.md"
+    assert(Fs.write(plan, "Bring two cups.\n"))
+    local count = 0
+    local marks = assert(Marks.open(tmp .. "/kept/marks.db", function(path: string): (string) | (nil, Failure)
+      count = count + 1
+      return "/n/dump/2026/1231" .. (if count > 1 then tostring(count - 1) else "" end) .. path
+    end))
+    local at = tmp .. "/m"
+    local files <close> = assert(Directory.serve(at, marks.at))
+    local id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
+    local file = at .. "/" .. id .. "/mark"
+    assert(first(file)["dump"] == "/n/dump/2026/1231" .. plan, tostring(first(file)["dump"]))
+    -- An answer is about the same text, and a new drawing is on the text of now. A program can write back what it read.
+    assert(Fs.append(at .. "/" .. id .. "/said", "the blue ones"))
+    assert(first(file)["dump"] == "/n/dump/2026/1231" .. plan)
+    local again: mut {string: Json.Value} = {}
+    for name, value in pairs(first(file)) do
+      again[name] = value
+    end
+    assert(Fs.append(file, assert(Json.encode(again))))
+    assert(first(file)["dump"] == "/n/dump/2026/12311" .. plan, tostring(first(file)["dump"]))
+    files:close()
+    assert(marks.close())
   end)
 end
 

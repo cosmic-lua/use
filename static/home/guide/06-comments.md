@@ -22,11 +22,11 @@ A comment shows how long ago it was written. Point at that time, or click it, to
 
 The app for the iPhone does not show the groups yet. It marks the words, and Cmd+Option+M waits for an answer in the tag.
 
-A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, the sign becomes pale, and it is back if the words are back. A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
+A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, the sign becomes pale, and it is back if the words are back. A pale comment has the link `old text`, which opens the text as it was when you made the comment ([Files](03-files.md)). A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
 
 ## list them
 
-Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. Click an address to go to the place. `Answer` and `Close` are there too.
+Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. Click an address to go to the place. `Answer` and `Close` are there too, and `Old text` opens the text as it was when the comment was made.
 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.

@@ -56,6 +56,8 @@ local function test_a_text_begins_with_its_writer_and_its_time()
   local list = Shown.said("+A<b>", AT, "- one")
   assert(String.starts_with(list, "<p><b>+A&lt;b&gt;</b> " .. time .. "</p><ul>"), list)
   assert(Shown.said("you", "", "yes") == "<p><b>you</b> yes</p>\n", Shown.said("you", "", "yes"))
+  local old = Shown.said("you", "", "yes", "/n/dump/2026/1231/home/a b.md:3")
+  assert(old:find('^<p><b>you</b> <a [^>]*href="[^"]*/n/dump/2026/1231/home/a[^"]*b%.md:3"[^>]*>old text</a> yes</p>') ~= nil, old)
 end
 
 local function test_the_page_learns_the_times_of_comments()
