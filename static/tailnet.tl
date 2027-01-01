@@ -6,7 +6,7 @@
 --- - `WAYS` takes a connection of a program. The first line names where it goes: `ID tcp HOST PORT`, or `ID tls HOST PORT` for one whose TLS is this
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
---- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.files`]), with which programs read and change the state.
+--- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
 --- /kept.json holds the state of an earlier page. A line of JSON on the standard output tells the page the state to keep (`keep`) and whether the page
@@ -15,7 +15,7 @@
 local Clock = require("cosmic.clock")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
-local Files = require("cosmic.tailscale.files")
+local Files = require("cosmic.tailscale.srv")
 local Fs = require("cosmic.fs")
 local HostName = require("cosmic.net.host_name")
 local Json = require("cosmic.json")

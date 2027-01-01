@@ -165,7 +165,7 @@ local function namespace()
   end
 end
 
---- Moves each key in keys.json to the browser, and leaves the name of the key in its place.
+--- Moves each key in keys.json to the host, and leaves the name of the key in its place. A host with the word `Keys` has /mnt/factotum for that.
 local function keys()
   -- Older home folders hold the keys here.
   local before = HOME .. "/.config/cosmic"
@@ -198,10 +198,19 @@ if given == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
--- The node of the tailnet serves these files outside of this machine (tailnet.js). It starts when a program uses them. `cosmic machine` serves them in another host.
-if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, true) ~= nil then
+--- Returns whether the host can do `word`.
+local function able(word: string): boolean
+  return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
+end
+-- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
+-- files. `cosmic machine` serves those of the tailnet in another host.
+if given == nil and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
+end
+if able("Keys") then
+  assert(Fs.mkdirs("/mnt"))
+  assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
 end
 copies()
 for _, name in ipairs({ "home.md", "practice" }) do
@@ -215,9 +224,11 @@ end
 -- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
 assert(Directory.bind(CAME, "/original"))
 namespace()
--- The person can edit keys.json, so an error in it must not stop the start.
-local fine, why = pcall(keys)
-if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
+if not able("Keys") then
+  -- The person can edit keys.json, so an error in it must not stop the start.
+  local fine, why = pcall(keys)
+  if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
+end
 assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
