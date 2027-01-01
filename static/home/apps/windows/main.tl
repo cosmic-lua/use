@@ -407,6 +407,7 @@ Poll.run(function()
   local function wanted(): integer
     return math.max(Settings.now().page!.columns!, 1)
   end
+  Model.enter = Settings.now().page!.enter!
   going.view.count, going.view.rows = wanted(), math.max(Settings.now().page!.windows!, 1)
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
@@ -606,6 +607,13 @@ Poll.run(function()
         end
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
+      local enter = if reads then Settings.now().page!.enter! else Model.enter end
+      if enter ~= Model.enter then
+        Model.enter = enter
+        for _, one in pairs(parts) do
+          if one.windows == nil and one.input == true then Model.stated(one) end
+        end
+      end
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
         going.view:settle()
