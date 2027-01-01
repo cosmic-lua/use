@@ -45,9 +45,12 @@ end
 --- Signs in to `service`. Gives `show` the code and the address where the person enters it, and returns when they have done that.
 function Services.sign_in(service: Service, show: function(code: string, address: string)): (true) | (nil, Failure)
   local path <const> = Own.FACTOTUM .. "/signin"
+  local asks = true
   while true do
-    local asked, refused = Fs.write(path, service.host)
-    if asked == nil then return nil, refused end
+    if asks then
+      local asked, refused = Fs.write(path, service.host)
+      if asked == nil then return nil, refused end
+    end
     local opened, unopened = Fs.open_read(path)
     if opened == nil then return nil, unopened end
     local file <close> = opened
@@ -59,9 +62,13 @@ function Services.sign_in(service: Service, show: function(code: string, address
       if done ~= nil then return true end
     end
     -- The service ends with the page. That of the next page goes on with the same code.
-    if why == nil or why.errno ~= sys.ECONNRESET then
+    local ended = why ~= nil and why.errno == sys.ECONNRESET
+    -- Another window can have asked too, which ends this sign-in. The file has the newest one then, and both windows wait for it. If not, the file says
+    -- again why this one ended.
+    if not ended and not asks then
       return nil, why or Failure.new("the sign-in has ended")
     end
+    asks = ended
   end
 end
 
