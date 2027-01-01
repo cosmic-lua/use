@@ -4,11 +4,11 @@ import os
 /// What happens to the machine, for the log of the system. It holds nothing of the person.
 private let journal = Logger(subsystem: "as.cosmic.app", category: "machine")
 
-/// What belongs to one environment: its name, its folders, its keys, what runs its machine, and its programs while it is closed. Without `nap`, each start
+/// What belongs to one environment: its name, its folders, the key of the person's keys (`Factotum`), what runs its machine, and its programs while it is closed. Without `nap`, each start
 /// starts them anew. Without `computer`, the programs reach no services of this computer.
 public struct Environment {
-  public let name: String, places: Places, computer: Computer?, keys: Keys, carry: Carry, nap: Nap?
-  public init(name: String, places: Places, computer: Computer? = nil, keys: Keys, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.computer = computer; self.keys = keys; self.carry = carry; self.nap = nap }
+  public let name: String, places: Places, computer: Computer?, keys: Secret, carry: Carry, nap: Nap?
+  public init(name: String, places: Places, computer: Computer? = nil, keys: Secret, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.computer = computer; self.keys = keys; self.carry = carry; self.nap = nap }
 }
 
 /// What an app draws: its page. All calls come on the main thread.
@@ -69,6 +69,7 @@ public final class Session {
   /// The seconds that a saved machine has to answer. In a new process on GitHub's slow simulator it needs two.
   private static let patience = 5.0
   private var vault: Vault { Vault(opened.places) }
+  private var factotum: Factotum { Factotum(opened.places, secret: opened.keys, carry: opened.carry) }
   public var locked: Bool { key != nil }
 
   /// Opens the environment `name`, without a start. `environment` returns one by its name, `seal` makes the key of a locked disk, and `able` names what the app can do
@@ -104,19 +105,18 @@ public final class Session {
     if plain { opened.nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
-      let machine = Machine(try opened.carry.machine(plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), first: "/boot/main.tl", able: able, key: key); self.machine = machine
+      let machine = Machine(try opened.carry.machine(plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), first: "/boot/main.tl", able: able, disk: key, keys: try factotum.key()); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }
         self.stage?.heard()
       }
-      machine.keeps = { [keys = opened.keys] in try keys.keep($0, for: $1) }
       machine.failed = { [weak self, weak machine] why, faults in
         guard let self, machine === self.machine else { return }
         // A saved machine that ends before it answers starts anew.
         if self.waits != nil { journal.error("the saved machine ended: \(why, privacy: .public)"); self.waits = nil; self.start() } else { self.failed(why, faults) }
       }
-      if try machine.start(keys: opened.keys.all(), saved: saved) {
+      if try machine.start(saved: saved) {
         waits = Date(); resumed = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak machine] in
           if let self, let machine, machine === self.machine, self.waits != nil { journal.error("the saved machine did not answer"); self.stop(); self.start() }
@@ -194,14 +194,26 @@ public final class Session {
   }
   /// Says something to the person in the tag of the page.
   public func say(_ text: String) { write("page/status", text) }
-  /// Stores a key of the person outside of the machine, and lets the programs of the machine use it.
-  public func keep(_ key: String, for host: String, then: () -> Void = {}) {
-    let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    do { try opened.keys.keep(key, for: host); machine?.keep(key, for: host); then() } catch { say("This \(Self.device) could not store the key: \(error.localizedDescription)") }
+  /// Does what the person answered to `asks` in the window `id`. They typed a key, or pressed the button that deletes one if `typed` is nil. No program
+  /// receives the key, and none can delete one. Returns the words that the field shows if this is no key.
+  public func answers(_ asks: Message.Ask, in id: String, _ typed: String? = nil) -> String? {
+    let host = asks.host
+    guard let typed else { changes("delete", { [weak self] in self?.write("\(id)/ctl", "forgot key:\(host)") }) { try $0.delete(host) }; return nil }
+    let key = typed.trimmingCharacters(in: .whitespacesAndNewlines); if key.isEmpty { return asks.prompt }
+    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { return asks.wrong }
+    changes("store", { [weak self] in self?.write("\(id)/ctl", "typed key:\(host)") }) { try $0.add(key, for: host) }; return nil
+  }
+  private func changes(_ what: String, _ then: @escaping () -> Void, _ change: @escaping (Factotum) throws -> Void) {
+    Task { @MainActor [weak self, factotum] in
+      switch await Task.detached(operation: { Result { try change(factotum) } }).value {
+      case .success: then()
+      case .failure(let error): self?.say("This \(Self.device) could not \(what) the key: \(error.localizedDescription)")
+      }
+    }
   }
   /// Answers the message `info`. `app` is the name of the app, and `size` that of its page in points.
   public func tells(_ app: String, size: CGSize, scale: Double?) {
-    write("page/info", Facts.text(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, keys: opened.keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
+    write("page/info", Facts.text(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, name: opened.name, folders: folders))
   }
   /// Does what belongs to the machine, and gives the rest to the app.
   private func heard(_ it: Message) {
@@ -216,7 +228,6 @@ public final class Session {
         if it.error != nil { stop(); return start() }
       }
     case .ready: ready = true; folders.ran(opened.name); stage?.passes(.ready(resumed: resumed))
-    case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }; return
     case .restart: stop(); return start()
     case .switch: return opens(it.name ?? "")
     // The key of this app is in the Secure Enclave, so there is no passkey to make.

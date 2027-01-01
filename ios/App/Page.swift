@@ -128,7 +128,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     switch it.kind {
     case .did: windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
-    case .ready, .keep, .restart, .switch, .lock, .snarf: break
+    case .ready, .restart, .switch, .lock, .snarf: break
     case .map: show_map()
     case .drawing where it.id == "page": if let one = current ?? strip.columns.first?.windows.first.flatMap({ windows[$0.id] }) { one.choose(); one.tag_.does("draw", "") }
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
