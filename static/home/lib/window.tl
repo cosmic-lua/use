@@ -26,6 +26,9 @@ local function path(name: string): string
   return if String.starts_with(name, "~/") then (Env.get("HOME") or "/home") .. name:sub(2) else name end
 end
 
+--- Returns `word` as one word for the shell.
+local function quoted(word: string): string return "'" .. word:gsub("'", "'\\''") .. "'" end
+
 --- Returns the text of `name`, and whether it comes from a window. If `opens` is true, a file is first opened in a window, because a change can be
 --- undone there.
 local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
@@ -125,12 +128,97 @@ function Window.write(name: string, text: string)
   end
 end
 
+--- Replaces each `old` in a window or a file with `new`, and returns their number. Opens no window. Saves the file, unless its window has unsaved changes of
+--- the person.
+function Window.replace(name: string, old: string, new: string): integer
+  if old == "" then error("`old` is empty", 2) end
+  local text, shown = text_of(name)
+  if text == nil then error(tostring(shown), 2) end
+  local parts = String.split(text, old)
+  if #parts == 1 then return 0 end
+  local ok, why = set_text(name, table.concat(parts, new), shown)
+  if ok == nil then error(tostring(why), 2) end
+  return #parts - 1
+end
+
 --- Shows an address to the person, such as plan.md or plan.md:5,7. Opens a window for it if there is none.
 function Window.show(address: string)
   local id, why = Win.open(address)
   if id == nil then error(tostring(why), 2) end
   local ok, unseen = Win.write(Win.SCREEN .. "/ctl", "window " .. id)
   if ok == nil then error(tostring(unseen), 2) end
+end
+
+--- Returns the windows: those of each column, then the hidden ones.
+function Window.list(): {Win.Row}
+  local all, why = Win.all()
+  if all == nil then error(tostring(why), 2) end
+  return all
+end
+
+--- Returns the id of the window `name`.
+local function id_of(name: string): string
+  local its = Win.find(name)
+  if its == nil then error(name .. ": there is no such window", 3) end
+  return its.id
+end
+
+--- Returns the text that the person selected in a window, or "".
+function Window.selected(name: string): string
+  local text, why = Win.read(id_of(name) .. "/rdsel")
+  if text == nil then error(tostring(why), 2) end
+  return text
+end
+
+--- Closes a window.
+function Window.close(name: string)
+  local ok, why = Win.write(id_of(name) .. "/ctl", "del\n")
+  if ok == nil then error(tostring(why), 2) end
+end
+
+--- Saves the text of a window to its file, also the changes of the person.
+function Window.save(name: string)
+  local ok, why = Win.write(id_of(name) .. "/ctl", "put\n")
+  if ok == nil then error(tostring(why), 2) end
+end
+
+--- Makes the column `name`, if there is none with this name or number.
+local function column(name: string)
+  local folder = Win.AT .. "/columns/" .. name
+  if Fs.stat(folder) ~= nil then return end
+  local ok, why = Fs.mkdirs(folder)
+  if ok == nil then error(tostring(why), 3) end
+end
+
+--- Moves a window to the end of the column `to`, and makes this column if it is not there.
+function Window.move(name: string, to: string)
+  local id = id_of(name)
+  column(to)
+  local ok, why = Win.write(id .. "/ctl", "move " .. to .. "\n")
+  if ok == nil then error(tostring(why), 2) end
+end
+
+--- Runs a line of the shell in a new window, in the column `to` if given, and returns the id of that window at once. The line continues when the program of the
+--- agent ends.
+function Window.run(line: string, to?: string): string
+  if to ~= nil then column(to) end
+  local id, why = Win.run(line, to)
+  if id == nil then error(tostring(why), 2) end
+  return id
+end
+
+--- Waits until the program of a window ends or does not work any more. Returns its state and its words, such as `waits needs a key`, or
+--- `ended` if it told none.
+function Window.wait(name: string): string
+  local state, why = Win.wait(id_of(name))
+  if state == nil then error(tostring(why), 2) end
+  return if state == "" then "ended" else state end
+end
+
+--- Starts another agent in a window, and returns the id of that window. `kind` is the line that starts it, such as `Gemini`. Without it, the agent has the model
+--- and the effort of this one.
+function Window.agent(kind?: string): string
+  return Window.run(kind or ("Agent " .. String.trim(Host.use("shell", { line = "echo $AGENT" }))))
 end
 
 --- Lists the open comments, the newest first, each with its id, its address, the words that it is on, and what was said. `where` is a folder, for all
@@ -157,6 +245,17 @@ end
 --- Shows the person the steps of the task as a list at the end of the transcript. Each line is a step after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is
 --- done, `[!]` needs the person. The whole list replaces the one before. Raises with the new list if the person changed the one before.
 function Window.todo(steps: string) local _ = Host.use("todo", { steps = steps }) end
+
+--- Runs the app or the file `program` with `args` in the folder of the agent, and returns what it printed, or what the checker says about it. If it failed, the
+--- last line is `exit` and its status.
+function Window.try(program: string, args?: {string}): string
+  local is_file = program:find("/", 1, true) ~= nil or String.ends_with(program, ".tl")
+  local words: mut {string} = { if is_file then "cosmic " .. quoted(path(program)) else quoted(program) end }
+  for _, one in ipairs(args or {}) do
+    words[#words + 1] = quoted(one)
+  end
+  return Host.use("shell", { line = table.concat(words, " ") })
+end
 
 --- Runs a line of the shell in the folder of the agent, and returns what it printed. If the line failed, the last line is `exit` and its status. The line
 --- ends with the time of the program.

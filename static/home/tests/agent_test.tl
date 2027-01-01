@@ -474,6 +474,34 @@ local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that
   end)
 end
 
+local function test_a_program_does_with_the_windows_what_the_shell_can()
+  Model.run(function(said, role)
+    if role == "tool" then return "Seen: " .. said end
+    return Model.runs([[print(Window.selected("home.md"))
+print(Window.replace("~/plan.md", "teh", "the"), Window.replace("~/plan.md", "gone", ""))
+Window.save("~/plan.md")
+local id = Window.run("echo the word is pelican", "jobs")
+print(Window.wait(id), Window.text(id))
+Window.move("plan.md", "jobs")
+for _, one in ipairs(Window.list()) do print(one.name, one.place, one.changed) end
+Window.close(id)
+print(Window.try("Words", { "a b", "it's" }), Window.try("~/bad.tl"))
+Window.close(id)]])
+  end, function(desk, model)
+    desk:line("home.md", "echo open plan.md > /mnt/acme/$winid/ctl")
+    desk:window("plan.md")
+    desk:type("plan.md", "teh cat and teh dog\nmine\n")
+    desk:select("home.md", "text windows")
+    desk:line("+OpenRouter", "go")
+    desk:text("+OpenRouter", "Seen: ")
+    local told = model.told[#model.told]!
+    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "plan.md\t3b\tfalse\n", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
+      assert(told:find(want, 1, true) ~= nil, want .. " is not in:\n" .. told)
+    end
+    assert(desk:file("plan.md") == "the cat and the dog\nmine\n", desk:file("plan.md"))
+  end, { files = { ["plan.md"] = "teh cat\n", ["bad.tl"] = "local x: integer = 'a'\nprint(x)\n", ["apps/Words/main.tl"] = 'print(#arg, table.unpack(arg))\n' } })
+end
+
 local function test_a_program_reads_and_writes_the_windows()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: " .. said end

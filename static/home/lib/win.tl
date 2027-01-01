@@ -197,7 +197,10 @@ function Win.find(name: string): Win.Row?
   for _, one in ipairs(rows) do
     if one.name ~= "" and path_of(one.name, home) == path then return one end
   end
-  -- `+Claude` is enough for the only one with that name.
+  -- The name as the list of windows has it, and `+Claude` is enough for the only one with that name.
+  for _, one in ipairs(rows) do
+    if one.name == name then return one end
+  end
   for _, one in ipairs(rows) do
     if bare and Fs.basename(one.name) == name then return one end
   end
