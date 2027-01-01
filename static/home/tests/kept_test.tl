@@ -53,6 +53,57 @@ local function test_output_adds_to_the_stored_text()
   end)
 end
 
+--- The disk of an app lets other tasks run while it waits for another program. The list of a store then still has the windows of one moment.
+local function test_a_store_has_all_windows()
+  local WRITES <const> = "  local ok, why = Fs.write(FOLDER .. \"/\" .. name, text, 0x180)\n"
+  local text = assert(Fs.read("lib/kept.tl"))
+  local at = assert(text:find(WRITES, 1, true))
+  -- A store waits while there is a file `hold`, and each list of windows goes to a file too.
+  local slow = text:sub(1, at - 1) .. [[
+  if Fs.stat(Own.HOME .. "/hold") ~= nil then assert(Fs.write(Own.HOME .. "/waits", "")) end
+  while Fs.stat(Own.HOME .. "/hold") ~= nil do assert(require("cosmic.clock").sleep(1000000)) end
+  if name == "page.json" and Fs.stat(Own.HOME .. "/page.json") == nil then assert(Fs.write(Own.HOME .. "/page.json", text)) end
+]] .. text:sub(at)
+  Desk.run(function(desk)
+    for n = 1, 6 do
+      desk:line("page", "New a" .. tostring(n))
+      desk:window("a" .. tostring(n))
+    end
+    desk:close()
+    assert(Fs.remove(desk.home .. "/page.json"))
+    desk:put("hold", "")
+    -- The first store of a start writes each window.
+    local again = Desk.again(desk)
+    again:line("page", "New b0")
+    again:wait("a store", function(): true?
+      return if again:file("waits") ~= nil then true else nil end
+    end)
+    for n = 1, 30 do
+      again:line("page", "New b" .. tostring(n))
+    end
+    local late = again:window("b30").id
+    assert(Fs.remove(desk.home .. "/hold"))
+    local page = again:wait("the list of the windows", function(): string?
+      return again:file("page.json")
+    end)
+    local state = assert(Json.decode_object(page))
+    local listed: mut {string} = {}
+    for _, id in ipairs(assert(Json.array_of(state["parts"]))) do
+      listed[#listed + 1] = assert(Json.string_of(id))
+    end
+    -- The layout has the same windows and columns, as text in the text.
+    local placed: mut {string} = {}
+    for id in assert(Json.string_of(state["layout"])):gmatch('"id":"(%w+)"') do
+      placed[#placed + 1] = id
+    end
+    table.sort(listed)
+    table.sort(placed)
+    assert(#listed > 6 and table.concat(listed, " ") == table.concat(placed, " "), page)
+    assert(page:find(late, 1, true) == nil, page)
+    again:close()
+  end, { files = { ["lib/kept.tl"] = slow } })
+end
+
 --- What a version before the folder `.windows` stored: a window of output in a column.
 local BEFORE <const> = [[{"began":"with Draw","tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]",
 "parts":[{"id":"aaaaa","column":true,"tag":"New | ","size":1,"body":""},{"id":"bbbbb","tag":"+echo Del | ","size":1,"ran":"echo stays","body":"stays\n"}]}]]

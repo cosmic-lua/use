@@ -74,7 +74,7 @@ final class Body: Reader {
   override func paste(_ sender: Any?) {
     // The lines that end in pasted text run, if it goes to the last line.
     guard let owner, owner.state.console, let text = pasted else { return super.paste(sender) }
-    pastes(text, owner)
+    pastes(); pastes(text, owner)
   }
   func pastes(_ text: String, _ owner: WindowView) {
     if owner.isLast(NSMaxRange(selectedRange())) { owner.ends = text.utf8.count { $0 == 10 } }

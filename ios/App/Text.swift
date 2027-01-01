@@ -58,6 +58,14 @@ class Text: UITextView, NSLayoutManagerDelegate {
     baselineOffset.pointee = ((lineHeight - look.mono.ascender + look.mono.descender) / 2 + look.mono.ascender).rounded()
     return true
   }
+  /// The page that shows this text.
+  private var home: Page? { var at = superview; while let one = at { if let page = one as? Page { return page }; at = one.superview }; return nil }
+  /// Does `act`. If it copied something, the history of the clipboard keeps that.
+  func copies(_ act: () -> Void) { let was = UIPasteboard.general.changeCount; act(); if UIPasteboard.general.changeCount != was { home?.kept("copy") } }
+  override func copy(_ sender: Any?) { copies { super.copy(sender) } }
+  override func cut(_ sender: Any?) { copies { super.cut(sender) } }
+  override func paste(_ sender: Any?) { home?.kept("paste"); super.paste(sender) }
+
   /// The height of the whole text for the present width, without the space around it.
   var textHeight: CGFloat {
     layoutManager.ensureLayout(for: textContainer)
