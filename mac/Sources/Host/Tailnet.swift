@@ -15,7 +15,7 @@ public final class Tailnet: @unchecked Sendable {
   private let factotum: Factotum
   /// Guards all below, and wakes who waits for a change of it.
   private let turn = NSCondition()
-  private var asked = false, kept: Result<String?, Error>?, on_ = false, run: Run?, last = 0, over = false
+  private var asked = false, kept: Result<String?, Error>?, on_ = false, run: Run?, over = false
   public init(_ factotum: Factotum) { self.factotum = factotum }
 
   /// Whether the machine is on a tailnet, also while the node starts. It is nil until that is known.
@@ -30,9 +30,12 @@ public final class Tailnet: @unchecked Sendable {
   public func connect(_ url: String, any: Bool) -> Int32 {
     if let port = Self.sockets[url] { return opens(port) }
     // The host itself has the programs of this machine and of this computer.
-    guard let (_, host, port) = url.wholeMatch(of: /tcp:(\S+):(\d+)/)?.output, host.wholeMatch(of: /127\.[\d.]+|\[::1\]|localhost/) == nil, known() else { return -ENOENT }
+    guard let (_, host, port) = url.wholeMatch(of: /tcp:(\S+):(\d+)/)?.output, host.wholeMatch(of: /127\.[\d.]+|\[::1\]|localhost/) == nil else { return -ENOENT }
+    // After `stop` nothing goes around the tailnet.
+    guard known() else { return turn.withLock { over } ? -ECONNREFUSED : -ENOENT }
     let file = opens(Self.ways); if file < 0 { return file }
-    let id = turn.withLock { last += 1; return last }, line = Data("\(id) tcp \(host) \(port)\(any ? " any" : "")\n".utf8)
+    // Only the page needs the number of a connection, for `whole`.
+    let line = Data("0 tcp \(host) \(port)\(any ? " any" : "")\n".utf8)
     let said = line.withUnsafeBytes({ write(file, $0.baseAddress, $0.count) }) == line.count ? answer(file) : nil
     if said == "open" { return file }
     close(file); if said == "browser" { return -ENOENT }
@@ -50,7 +53,8 @@ public final class Tailnet: @unchecked Sendable {
   /// Connects to `port` of the node, which it starts.
   private func opens(_ port: Int) -> Int32 { node()?.connect(port) ?? -ECONNREFUSED }
 
-  /// Reads the state of the last machine the first time, and returns whether this one is on a tailnet. A state that cannot be read does not stop the machine.
+  /// Reads the state of the last machine the first time, and returns whether this one is on a tailnet. If it cannot be read, this machine goes on without
+  /// a tailnet, and the next one reads it again.
   private func known() -> Bool {
     turn.withLock {
       if !asked {
@@ -104,7 +108,7 @@ public final class Tailnet: @unchecked Sendable {
     if let server = its["auth_key"] as? String { return try factotum.ask(["auth_key": server])["value"] as? String }
     guard let keep = its["keep"] as? [String: Any] else { return try turn.withLock { try kept?.get() } }
     let text = keep.isEmpty ? nil : json(keep)
-    turn.withLock { (asked, kept, on_) = (true, .success(text), its["on"] as? Bool == true) }
+    turn.withLock { (kept, on_) = (.success(text), its["on"] as? Bool == true) }
     _ = try factotum.ask(["keep": ["name": Self.name, "value": text].compactMapValues { $0 }]); return nil
   }
   private func log(_ why: String) { FileHandle.standardError.write(Data("tailnet: \(why)\n".utf8)) }

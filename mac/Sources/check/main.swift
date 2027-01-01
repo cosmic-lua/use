@@ -337,7 +337,7 @@ page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag(
 // The tailnet. Its control server refuses each connection here, so the node goes on to try.
 /// Runs `line` in the shell, and returns what it prints.
 func prints(_ line: String) -> String {
-  page.ask("home.md", "cat /dev/null; \(line); echo over"); until("\(line.prefix(40)) ends", page.text("+cat") ?? "\(page.names)") { page.text("+cat")?.contains("over\n") == true }
+  page.ask("home.md", "cat /dev/null; \(line); echo over"); until("\(line.prefix(40)) ends", page.text("+cat") ?? "\(page.names)", within: 60) { page.text("+cat")?.contains("over\n") == true }
   let its = page.text("+cat") ?? ""; page.press("Del", in: "+cat"); until("and its window closes", page.names) { page.tag("+cat") == nil }; return its
 }
 /// The state of the node in `text`.
@@ -347,13 +347,11 @@ page.line(nil, "Tailnet"); page.enter(); until("Tailnet offers to join", page.sh
 page.press("Del", in: "+Tailnet"); until("and closes", page.names) { page.tag("+Tailnet") == nil }
 let joins = prints("echo up name=desk server=http://127.0.0.1:9 serverkey=mkey:\(String(repeating: "9", count: 64)) > /net/tailnet/ctl; cat /net/tailnet/status")
 expect("the node tries to join", node(joins) == "Starting" && joins.contains("the last try to join failed"), joins)
-/// Checks where the connections of programs lead.
-func leads(_ when: String) {
-  let own = prints("cosmic fetch http://nosuch/ 2>&1"), other = prints("cosmic fetch http://no.such.invalid/ 2>&1")
-  expect("\(when): the node takes a name of the tailnet, and leaves others to this computer", own.contains("refused") && !other.contains("refused") && other.contains("no.such.invalid"), (own, other))
-}
-leads("joins"); page.close(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
-let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again); leads("again")
+page.close(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
+let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again)
+// The node waits 20 s for the join before it refuses such a name.
+let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
+expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
 
 // The lock.

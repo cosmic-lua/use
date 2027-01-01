@@ -22,8 +22,6 @@ public final class Inside: Carrier {
   private let over = DispatchSemaphore(value: 0)
   /// What the host asks for the connections of the programs, as long as it is there.
   private let ways: Ways?
-  /// The folder that goes with this program.
-  private let own: URL?
 
   /// Returns what runs the programs of an app at `places`. `parts` is the folder that `cmd/mac/main.tl` or `cmd/ios/main.tl` lays out, with cosmic itself, the first
   /// program, the node of a tailnet and the files of /use. The programs reach the services of `computer`.
@@ -38,8 +36,8 @@ public final class Inside: Carrier {
       try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
     }, node: {
       // The programs of the machine can write to its folders, and the node holds private keys. So it has a folder of its own.
-      let own = FileManager.default.temporaryDirectory.appendingPathComponent("tailnet-\(UUID().uuidString)")
-      return try Inside(["/node/tailnet.tl"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))], own: own)
+      let own = FileManager.default.temporaryDirectory.appendingPathComponent("tailnet")
+      return try Inside(["/node/tailnet.tl"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))])
     }, lock: { try lock(places, parts: parts, copy: $0) })
   }
   /// A line of services.json: a service that a person can sign in to, whose token programs send by its name.
@@ -48,7 +46,7 @@ public final class Inside: Carrier {
   public static func lock(_ places: Places, parts: URL, copy: String) throws -> Inside {
     try Inside(["lock.tl", "/disk", copy], at: places, parts: parts, variables: ["PWD=/lock"], more: [("/lock", parts.appendingPathComponent("lock"))])
   }
-  private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], ways: Ways? = nil, own: URL? = nil) throws {
+  private init(_ words: [String], at its: Places, parts: URL, variables more: [String], more mounts: [(String, URL)], ways: Ways? = nil) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
@@ -72,10 +70,10 @@ public final class Inside: Carrier {
       return cosmic_host_new(&options, &why)
     } } }
     guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
-    (host, self.input, self.output, self.errors, self.ways, self.own) = (made, input, output, errors, ways, own)
+    (host, self.input, self.output, self.errors, self.ways) = (made, input, output, errors, ways)
   }
   // The thread of the program holds this object, so the program has ended.
-  deinit { cosmic_host_free(host); if let own { try? FileManager.default.removeItem(at: own) } }
+  deinit { cosmic_host_free(host) }
 
   public func start(output took: @escaping (Data) -> Void, errors failed: @escaping (Data) -> Void, ended gone: @escaping (Int) -> Void) throws {
     let rest = DispatchGroup()
