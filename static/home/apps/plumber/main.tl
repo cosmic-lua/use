@@ -5,11 +5,12 @@
 ---
 ---     open home.md:5,7    shows a file, a window or a folder, at these lines
 ---     browse https://…    opens a browser tab
----     run ls -l           runs a line of the shell
+---     run ls -l           runs a line of the shell, in a window of its own
 
 local Docs = require("lib.docs")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Pulls = require("lib.pulls")
 local Stream = require("cosmic.stream")
 
 --- The addresses of the names that cosmic documents, once the page has written them.
@@ -37,9 +38,10 @@ local function meant(text: string, word: string, folder: string): string
   if text:match("^https?://") ~= nil or text:match("^mailto:") ~= nil then
     return "browse " .. text
   end
-  -- A pull request number, such as #7056.
-  local number = text:match("^#(%d+)$")
-  if number ~= nil then return "browse https://github.com/cosmic-lua/cosmic/pull/" .. number end
+  -- A pull request number, such as #7056 or cosmic-lua/use#266. In a folder of /mnt/github it is one of that repository.
+  if text:find("^[%w_./-]*#%d+$") ~= nil and Pulls.place(text, folder) ~= nil then
+    return "run Pulls '" .. text .. "'"
+  end
   if text:find("%s") == nil and Fs.stat(if text:sub(1, 1) == "/" then text else folder .. "/" .. text end) == nil then
     local address = documented(text) or documented(word)
     if address ~= nil then return "open " .. address end

@@ -561,7 +561,8 @@ function Edits.plumbing()
     elseif verb == "browse" and what ~= nil then
       Model.tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
-      Start.shell(from, what)
+      -- In `from` it would take the place of the text that the person reads.
+      Start.shell(from, what, true)
     end
     if ok == nil and press.line ~= nil then
       -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.

@@ -143,8 +143,8 @@ local function test_the_plumber_is_a_program_that_a_person_can_change()
     desk:line("home.md", "cp -r /original/apps/plumber apps && echo copied")
     desk:text("+cp", "copied")
     desk:line("home.md", "plumb apps/plumber/main.tl")
-    local mine = desk:text("apps/plumber/main.tl", "  local number =").body
-    desk:type("apps/plumber/main.tl", (mine:gsub("  local number =", '  if text == "win" then return "run echo my own plumber" end\n  local number =', 1)))
+    local mine = desk:text("apps/plumber/main.tl", "  -- A pull request number").body
+    desk:type("apps/plumber/main.tl", (mine:gsub("  %-%- A pull request number", '  if text == "win" then return "run echo my own plumber" end\n  -- A pull request number', 1)))
     desk:press("apps/plumber/main.tl", "Put")
     desk:line("home.md", "plumb win")
     desk:text("+echo", "my own plumber")

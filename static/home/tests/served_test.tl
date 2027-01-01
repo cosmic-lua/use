@@ -60,3 +60,11 @@ local function test_the_marks_are_files()
     desk:text("+until", "}\n1\n")
   end)
 end
+
+--- The pull requests of GitHub are files too. Their `README` needs no sign-in.
+local function test_the_pull_requests_are_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "until head -n 1 /mnt/github/README 2> /dev/null; do sleep 0.1; done")
+    desk:text("+until", "The pull requests of GitHub")
+  end)
+end
