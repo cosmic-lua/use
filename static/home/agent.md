@@ -63,6 +63,7 @@ local repo = Git.open("FOLDER")!
 repo:add({ "plan.md" })!
 repo:commit({ message = "Move the launch" })!
 local now = repo:status()!
-print(#now.staged, #now.unstaged, table.concat(now.untracked, " "), repo:diff()!)
+for _, one in ipairs(now.unstaged) do print(one.path) end -- as now.staged
+print(table.concat(now.untracked, " "), repo:diff()!)
 ```
 Only to clone from GitHub, push and open pull requests, use `Window.sh("cosmic git ...")`: `cosmic git --help` lists its commands. The variable GITHUB_TOKEN has the name of the person's token for api.github.com. If a push says that the person is not signed in, use `Window.run("GitHub")`. Its window shows the person a code.
