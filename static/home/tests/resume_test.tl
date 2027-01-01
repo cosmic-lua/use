@@ -108,6 +108,7 @@ local function test_a_clock_goes_on_without_its_window()
     again:wait("the end of the record", function(): true?
       return if record(ids[1]!) == nil then true else nil end
     end)
+    again:settle()
     again:close()
   end, { files = { ["start.sh"] = "echo run Clock > /mnt/acme/new/ctl\n" } })
 end
@@ -124,5 +125,48 @@ echo '{"dir":"'$PWD'","argv":["sh","each.sh","a b","it'"'"'s",""]}' > /prog/self
 for one in "$@"; do printf '<%s>' "$one"; done
 echo waits
 sleep 100
+]] } })
+end
+
+local function test_a_shell_shown_as_a_page_keeps_its_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "win")
+    desk:text("+win", "$ ")
+    desk:types("+win", "echo precious; echo view > /mnt/acme/$winid/ctl; echo end\n")
+    desk:text("+win", "precious\nend\n$ ")
+    assert(desk:window("+win").state!.rendered, desk:picture())
+    local again = Desk.again(desk)
+    again:text("+win", "precious\nend\n$ ")
+    again:close()
+  end)
+end
+
+local function test_a_hidden_program_that_takes_texts()
+  Desk.run(function(desk)
+    -- Its name has the name of the shell in it, and it goes on without one.
+    desk:line("home.md", "sh win.sh")
+    local function its(one: Desk, text: string): string
+      return one:wait("the program " .. text, function(): string?
+        local id = one:file("id")
+        return if id == text then assert(Fs.list("/prog/resume"))[1]! else nil end
+      end)
+    end
+    its(desk, "first\n")
+    local again = Desk.again(desk)
+    local id = its(again, "again\n")
+    assert(again:has("+sh") == nil, again:picture())
+    again:write(id .. "/ctl", "stop")
+    again:wait("the end of the record", function(): true?
+      return if record(id) == nil then true else nil end
+    end)
+    again:settle()
+    assert(again:has("+sh") == nil, again:picture())
+    again:close()
+  end, { files = { ["win.sh"] = [[
+echo '{"dir":"'$PWD'","argv":["sh","win.sh","again"]}' > /prog/self/resume
+echo fieldon > /mnt/acme/$winid/consctl
+echo hide > /mnt/acme/$winid/ctl
+echo ${1:-first} > id
+while :; do sleep 1; done
 ]] } })
 end

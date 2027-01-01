@@ -737,7 +737,7 @@ end
 function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
   -- A program that ran in a shell goes on in one.
-  local inner = (window.ran or ""):find("%f[%w]win%f[%W]") ~= nil and not Own.has(its.line:match("^%S+") or "")
+  local inner = (window.ran or ""):match("^%S+") == "win" and not Own.has(its.line:match("^%S+") or "")
   Start.shell(window, window.ran or its.line, nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
 end
 
@@ -925,7 +925,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     window.wakes = nil
     local its = if going.over then nil else Start.resumes(window.id) end
     if going.over or window.running ~= handle then return end
-    local takes = (window.input == true or window.console ~= nil) and window.waits == nil
+    local takes = window.input == true or window.console ~= nil
     -- After a failure, and after `Stop`, a program that takes texts goes on with the next one.
     window.resumes = if takes and status ~= 0 then its else nil end
     if its ~= nil and window.resumes == nil then forget(window.id) end
@@ -954,6 +954,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.
+      if window.resumes ~= nil then forget(window.id) end
       parts[window.id] = nil
       if window.away == true then Layout.listed() end
       going.unkept = true
