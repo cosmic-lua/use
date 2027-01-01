@@ -132,15 +132,16 @@ final class Test: XCTestCase {
     runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
     // The person gives a key in a field. It is outside of the machine, whose programs see only its name, and it stays after a lock.
     runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
-    XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); sleep(1); picture("20g key")
+    XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); sleep(1); picture("20g key"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
+    // A new start shows the first window.
     let open = app.descendants(matching: .any)["ready"]
-    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); waits(app.otherElements["window +Info"]); picture("20d locked")
+    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); waits(app.otherElements["window home.md"]); picture("20d locked")
     app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1); picture("20e opened")
     let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
-    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); waits(app.otherElements["window +Info"])
+    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); waits(app.otherElements["window home.md"])
     // Only the person deletes a key, by a button that names the host.
-    runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
+    runs("Keys"); waits(keys); runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
     delete.tap(); XCTAssert(delete.waitForNonExistence(timeout: 20), "the key was not deleted"); picture("20i deleted"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
@@ -171,7 +172,7 @@ final class Test: XCTestCase {
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
     let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md'")).firstMatch, sign = one.buttons["comment sign"], answer = one.textViews["answer"]
     func said(_ words: String) -> XCUIElement { one.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND identifier != 'answer'", words)).firstMatch }
-    waits(one); waits(sign); waits(answer); XCTAssert(said("how many?").exists, "no text of the comment"); picture("30 comment")
+    waits(one); waits(sign); waits(answer); waits(said("how many?")); picture("30 comment")
     answer.tap(); waits(app.keyboards.firstMatch); sleep(1); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
     one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
     sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
