@@ -22,6 +22,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
@@ -110,6 +111,8 @@ local class Desk
     --- Files of the home folder that differ from those of the page, by path. `false` removes the file.
     files?: {string: string | false}
     env?: {string: string}
+    --- The hosts that have a key. There are none by default.
+    keys?: {string}
     --- The size of the page in pixels: 1000 by 700 by default.
     width?: integer
     height?: integer
@@ -163,7 +166,7 @@ local class Desk
     local text, html = said.text or "", said.html or ""
     if kind == "info" then
       self.sent = self.sent + 1
-      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
+      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
       assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
       return
     end
@@ -660,6 +663,11 @@ local class Desk
     assert(Fs.write(self.home .. "/" .. name, text))
   end
 
+  --- Changes which hosts have a key, as the service of the keys does.
+  function keys(self, hosts: {string})
+    assert(Fs.write(Fs.dirname(self.home) .. "/factotum/ctl", Desk.listed(hosts)))
+  end
+
   --- Waits until the page has what the program sent before now.
   function settle(self)
     self:room()
@@ -688,6 +696,15 @@ local class Desk
     local _, _ = sys.close(self.input)
     assert(self.child:wait(Clock.seconds(10)))
   end
+end
+
+--- Returns the text of the file with the keys of `hosts`, without the secrets.
+function Desk.listed(hosts: {string}): string
+  local out: mut {string} = {}
+  for _, host in ipairs(hosts) do
+    out[#out + 1] = "key " .. assert(Json.encode({ host = host, proto = "header" })) .. "\n"
+  end
+  return table.concat(out)
 end
 
 --- Returns the folder for what the programs of a test compile, whose own folder is `root`.
@@ -741,7 +758,7 @@ end
 function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local its = options or {}
   local root <const> = assert(Fs.mkdtemp("desk-"))
-  for _, name in ipairs({ "home", "came", "tmp", "docs" }) do
+  for _, name in ipairs({ "home", "came", "tmp", "docs", "factotum" }) do
     assert(Fs.mkdirs(root .. "/" .. name))
   end
   for _, name in ipairs(FILES) do
@@ -761,7 +778,11 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   end
   local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/use") end)
   local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/original") end)
+  local _ <close> = Defer.new(function() local _, _ = Directory.unmount(Own.FACTOTUM) end)
   assert(Directory.bind(root .. "/came", "/use"))
+  -- The list of the keys, without their service.
+  assert(Fs.write(root .. "/factotum/ctl", Desk.listed(its.keys or {})))
+  assert(Directory.bind(root .. "/factotum", Own.FACTOTUM))
   -- The lines of the file `namespace`.
   assert(Directory.bind("/use", "/original"))
   for _, folder in ipairs({ "apps", "lib", "services", "views" }) do

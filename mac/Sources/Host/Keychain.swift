@@ -1,39 +1,24 @@
 import Foundation
 import Security
 
-/// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
-public protocol Keys: AnyObject {
-  func all() -> [String: String]
-  /// Keeps `key`, or deletes the one for `host` with nil. Any thread can call this.
-  func keep(_ key: String?, for host: String) throws
-}
-
 private func check(_ status: OSStatus) throws { if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) } }
 
-/// Keeps the keys of an environment in the person's keychain, by the name of the environment, where the programs of the machine cannot read them.
-public final class Keychain: Keys {
+/// Keeps the key of the person's keys of an environment (`Factotum`) in the keychain, by the name of the environment.
+public final class Keychain: Secret {
   private let its: [CFString: Any]
-  public init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.app" + (name.isEmpty ? "" : "~\(name)")] }
-  public func all() -> [String: String] {
-    var found: CFTypeRef?
-    guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }
-    var out: [String: String] = [:]
-    // macOS gives the data of only one item at a time.
-    for host in items.compactMap({ $0[kSecAttrAccount] as? String }) {
-      var data: CFTypeRef?
-      if SecItemCopyMatching(its.merging([kSecAttrAccount: host, kSecReturnData: true]) { $1 } as CFDictionary, &data) == errSecSuccess, let data = data as? Data { out[host] = String(decoding: data, as: UTF8.self) }
-    }
-    return out
+  public init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.app keys" + (name.isEmpty ? "" : "~\(name)")] }
+  public func get() throws -> Data? {
+    var found: CFTypeRef?; let status = SecItemCopyMatching(its.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
+    if status == errSecItemNotFound { return nil }
+    try check(status); return found as? Data
   }
-  public func keep(_ key: String?, for host: String) throws {
-    let one = its.merging([kSecAttrAccount: host]) { $1 }
-    guard let key else {
-      let status = SecItemDelete(one as CFDictionary)
-      if status != errSecItemNotFound { try check(status) }
-      return
-    }
-    let data = [kSecValueData: Data(key.utf8)], status = SecItemUpdate(one as CFDictionary, data as CFDictionary)
-    try check(status == errSecItemNotFound ? SecItemAdd(one.merging(data) { $1 } as CFDictionary, nil) : status)
+  public func put(_ key: Data) throws {
+    var new = its.merging([kSecValueData: key]) { $1 }
+    #if os(iOS)
+    // The machine can start again after the person has locked the device.
+    new[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
+    #endif
+    try check(SecItemAdd(new as CFDictionary, nil))
   }
 }
 

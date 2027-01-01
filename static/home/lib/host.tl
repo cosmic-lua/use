@@ -121,9 +121,6 @@ local record Host
 
     -- Messages that ask for one action, in their order.
 
-    --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
-    "keep"
-
     --- The program has sent its first state.
     "ready"
     --- The program has done the call `n` in `took` ms, or refused it with `error`.
@@ -523,8 +520,6 @@ local record Host
     free?: number
     --- Whether a key of the person encrypts the disk.
     locked?: boolean
-    --- The hosts for which there is a key.
-    keys?: {string}
     tailnet?: boolean
   end
 
@@ -581,8 +576,6 @@ local record Host
     error?: string
     data?: string
     forms?: {string: string}
-    host?: string
-    key?: string
   end
 
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.

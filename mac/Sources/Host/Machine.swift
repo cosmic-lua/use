@@ -24,19 +24,8 @@ struct Lines {
   }
 }
 
-/// A service that the person can sign in to with a program of the machine: a line of static/home/services.json, which lib/services.tl there explains.
-public struct Service: Codable, Sendable {
-  public let name: String, host: String, code: String, token: String, variable: String, how: String?
-  /// Returns the services in the folder `home`, with the files of /use.
-  public static func all(in home: URL) throws -> [Service] { try JSONDecoder().decode([Service].self, from: Data(contentsOf: home.appendingPathComponent("services.json"))) }
-  /// The name by which the app keeps what the machine knows of the sign-in to `host`, beside the keys. No host has a space in its name.
-  static func kept(_ host: String) -> String { "sign-in \(host)" }
-}
-
 /// What runs a program, such as `cosmic machine`, and carries its bytes: the native host of cosmic in this process (mac/Sources/Inside).
 public protocol Carrier: AnyObject {
-  /// The services that the person can sign in to in this machine.
-  var services: [Service] { get }
   /// Starts the program. Each function is called on any thread: with bytes of the output and of the errors, and once with the status, after the last bytes.
   func start(output: @escaping (Data) -> Void, errors: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws
   /// Writes to the input. This waits while the input is full.
@@ -57,9 +46,13 @@ public struct Carry {
   /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
   /// are more variables for its programs.
   public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+  /// Prepares the program that changes the person's keys (`Factotum`).
+  public let keys: () throws -> Carrier
   /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
-  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) { self.machine = machine; self.lock = lock }
+  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, keys: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
+    self.machine = machine; self.keys = keys; self.lock = lock
+  }
 }
 
 /// Calls `took` with the bytes that come from `pipe`, and `ended` after the last ones.
@@ -75,20 +68,16 @@ public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escapin
 public final class Machine {
   /// The id of the window program in the machine.
   private static let windows = "windows"
-  private struct Event: Decodable { var id: String?, output: String?, fd: Int?, exit: Int?, error: String?, sign_in: SignIn? }
-  private struct SignIn: Decodable { var host: String, state: String, key: String? }
+  private struct Event: Decodable { var id: String?, output: String?, fd: Int?, exit: Int?, error: String? }
 
   /// Takes the messages of the window program, in their order.
   public var heard: ([Message]) -> Void = { _ in }
-  /// Stores a text by its name, as the person's key for a host, or deletes it with nil. The next machine gets it back in the `keys` of `start`. The machine
-  /// calls this on another thread, before `stop` returns.
-  public var keeps: @Sendable (_ text: String?, _ name: String) throws -> Void = { _, _ in }
   /// Takes the reason why the machine ended and what its programs wrote to the standard error, unless `stop` ended it.
   public var failed: (_ why: String, _ faults: String) -> Void = { _, _ in }
   /// The end of what the programs wrote to the standard error.
   public private(set) var faults = ""
 
-  private let carrier: Carrier, first: String, able: [String], key: Data?
+  private let carrier: Carrier, first: String, able: [String], keys: Data
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
   private var started = false, stopping = false
@@ -98,15 +87,14 @@ public final class Machine {
   private let gone = DispatchSemaphore(value: 0)
 
   /// Prepares a machine that `carrier` runs. `first` is the path of its first program (static/boot.tl), `able` names what the app can do
-  /// (static/home/lib/able.tl), and `key` opens a locked disk.
-  public init(_ carrier: Carrier, first: String, able: [String], key: Data? = nil) {
+  /// (static/home/lib/able.tl). `disk` opens a locked disk, and `keys` the file of the person's keys.
+  public init(_ carrier: Carrier, first: String, able: [String], disk: Data? = nil, keys: Data) {
     signal(SIGPIPE, SIG_IGN)
-    self.carrier = carrier; self.first = first; self.able = able; self.key = key
+    self.carrier = carrier; self.first = first; self.able = able; self.keys = (disk ?? Data()) + keys
   }
 
-  /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read, and what `keeps`
-  /// got. With `saved` it goes on with the machine that `Nap` saved, if that is possible, and returns true.
-  @discardableResult public func start(keys: [String: String], saved: (file: URL, key: Data, rest: Nap.Rest)? = nil) throws -> Bool {
+  /// Starts the machine. With `saved` it goes on with the machine that `Nap` saved, if that is possible, and returns true.
+  @discardableResult public func start(saved: (file: URL, key: Data, rest: Nap.Rest)? = nil) throws -> Bool {
     let goes_on = saved.map { carrier.resume(from: $0.file, key: $0.key) } ?? false
     if goes_on, let rest = saved?.rest { reading.sync { (events.rest, lines.rest) = (rest.events, rest.lines) }; writing.async { [carrier] in carrier.write(rest.input) } }
     try carrier.start(output: { [weak self] bytes in self?.reading.async { self?.take(bytes) } },
@@ -117,16 +105,8 @@ public final class Machine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(status)") }
       })
     started = true
-    // The key of the disk comes before the first request.
-    if let key, !goes_on { writing.async { [carrier] in carrier.write(key) } }
-    for (host, key) in keys where !host.contains(" ") { keep(key, for: host) }
-    // A machine that goes on knows its services and the sign-ins to them.
-    for one in goes_on ? [] : carrier.services {
-      var its = ["name": one.name, "host": one.host, "code": one.code, "token": one.token]
-      its["state"] = keys[Service.kept(one.host)]
-      its["how"] = one.how
-      ask(["id": "", "service": its])
-    }
+    // The keys of the files come before the first request.
+    if !goes_on { writing.async { [carrier, keys] in carrier.write(keys) } }
     // The window program sends all that it shows.
     if goes_on { call("page/again", "", n: 0) } else { ask(["id": Self.windows, "start": ["words": [first] + able]]) }
     return goes_on
@@ -153,17 +133,12 @@ public final class Machine {
     call("page/ctl", "store", n: n); _ = done.wait(timeout: .now() + 1)
   }
 
-  /// Gives the machine the person's key for `host`.
-  public func keep(_ key: String, for host: String) { ask(["id": "", "key": ["host": host, "value": key]]) }
-
   /// Ends the machine. The window program stores its state when its input ends.
   public func stop(wait seconds: Double = 5) {
     guard started, !stopping else { stopping = true; return }
     stopping = true
     ask(["id": Self.windows, "eof": true])
     if gone.wait(timeout: .now() + seconds) != .success { carrier.end(); _ = gone.wait(timeout: .now() + 2) }
-    // A sign-in that changed last is stored too.
-    reading.sync {}
   }
 
   /// Sends a request. A pipe that is full would stop the windows, so another thread writes.
@@ -178,9 +153,6 @@ public final class Machine {
       guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append("the app cannot read an event of the machine"); continue }
       if let error = event.error { wrong.append(error) }
       if let code = event.exit { exit = code }
-      if let its = event.sign_in {
-        do { try keeps(its.key, its.host); try keeps(its.state, Service.kept(its.host)) } catch { wrong.append("the app cannot store the sign-in to \(its.host): \(error.localizedDescription)") }
-      }
       guard let text = event.output, let bytes = Data(base64Encoded: text) else { continue }
       if event.fd != 1 { wrong.append(String(decoding: bytes, as: UTF8.self)); continue }
       for line in lines.take(bytes) {

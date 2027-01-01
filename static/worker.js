@@ -56,7 +56,7 @@ function hosted({kind, at, ms, args, env, code, signal, idle, calls, bytes}) {
   else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
 /** Returns what only this worker knows of the facts that the page tells (`Host.Facts` in home/lib/host.tl). */
-const known = async () => { await tailnet.loaded; return {keys: await keys.hosts(), tailnet: tailnet.on}; };
+const known = async () => { await tailnet.loaded; return {tailnet: tailnet.on}; };
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
 let waits_since = null, woken = false;

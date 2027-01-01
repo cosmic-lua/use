@@ -58,8 +58,7 @@ local function laid(root: string)
   put(root .. "/boot/lib/own.tl", assert(Fs.read("static/home/lib/own.tl")))
 end
 
---- Programs run from /use, and the home folder holds only what is the person's. Their versions come before the originals. A key goes from its file to the
---- host.
+--- Programs run from /use, and the home folder holds only what is the person's. Their versions come before the originals.
 local function test_programs_run_from_use()
   Poll.run(function()
     local root <const> = assert(Fs.mkdtemp("boot-"))
@@ -67,14 +66,12 @@ local function test_programs_run_from_use()
     local app = assert(Fs.read(root .. "/files/apps/Counter/main.tl"))
     local out = start(root, [[cd; ls; ls apps; cp -r /original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
       echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /original/lib/win.tl && echo same
-      mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json
       cat /original/namespace > namespace; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
     assert(out == "apps\nhome.md\nlib\npractice\nservices\nviews\n-- MINE\n-- new\nsame\n", out)
     -- The files of a new version, and a folder more in the namespace. A line with an error stops nothing.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
     local heard: mut {string} = {}
-    out = start(root, "cd; cat keys.json; echo; tail -n 1 /use/apps/Counter/main.tl /original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
-    assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
+    out = start(root, "cd; tail -n 1 /use/apps/Counter/main.tl /original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("List Map |", 1, true) ~= nil, heard[1])
