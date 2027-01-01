@@ -506,7 +506,9 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
         local row, unread = db:one("SELECT state FROM marks WHERE id = ?1", { id })
         if row == nil and unread ~= nil then return nil, unread end
         -- Another program can have opened a mark of `archive` again.
-        if row == nil or not (finds_all or row:text(1) == state) then return nil, Failure.system(sys.ENOENT, id) end
+        if row == nil or not (finds_all or row:text(1) == state) then
+          return nil, Failure.system(sys.ENOENT, id)
+        end
         return delete(id)
       end,
     })
