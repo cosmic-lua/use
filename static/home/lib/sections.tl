@@ -45,6 +45,8 @@ local class Sections
   mut of: string
   --- The text as it was last read, and its headings.
   mut read?: Markdown.Document
+  --- The text, or an earlier one, as the page of the window read it. It saves the time to read it again.
+  mut near?: Markdown.Document
   mut all: {Section}
 
   --- Moves the collapsed headings with their words after a change of the text. A heading that the change replaced is not collapsed any more.
@@ -71,7 +73,7 @@ local class Sections
     local text = self.of
     if text == "" then return {} end
     if self.read == nil or self.read!.text ~= text then
-      local its = Markdown.read(text, self.read)
+      local its = Markdown.read(text, self.near or self.read)
       local all: mut {Section} = {}
       -- The line break before the next heading, or at the end of the text, stays visible, so that the cursor can go below the heading.
       local finish = if text:sub(-1) == "\n" then #text else #text + 1 end
@@ -88,7 +90,7 @@ local class Sections
           end
         end
       end
-      self.read, self.all = its, all
+      self.read, self.near, self.all = its, nil, all
     end
     local kept: mut {integer} = {}
     local closed = set(self.closed)
@@ -162,7 +164,7 @@ end
 
 --- Returns the sections of the text `of`, where the headings at the bytes `closed` are collapsed.
 function Sections.new(of: string, closed: {integer}): Sections
-  return { closed = closed, of = of, all = {}, read = nil }
+  return { closed = closed, of = of, all = {}, read = nil, near = nil }
 end
 
 return Sections

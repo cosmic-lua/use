@@ -223,7 +223,7 @@ local function test_a_change_leaves_the_words_of_a_new_comment()
       -- The change comes while the person types.
       it:line("home.md", "sleep 4; printf '# Soup\\n\\nMore\\n\\nBuy **two** cups of beans.\\n\\n" .. (if source then "Now " else "" end) .. "Cook the beans.\\n' > " .. it:files("s.md") .. "/body")
       if source then it:command("s.md", "Edit") end
-      it:is("the text", if source then "its.field('s.md').offsetHeight > 0 && its.field('s.md').value.includes('Cook') && its.tag('s.md').textContent.includes('View')" else "!!its.words('s.md', 'Cook')" end, true)
+      it:is("the text", if source then "its.field('s.md').checkVisibility({visibilityProperty: true}) && its.field('s.md').value.includes('Cook') && its.tag('s.md').textContent.includes('View')" else "!!its.words('s.md', 'Cook')" end, true)
       if source then
         it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
         it:press("Shift+ArrowRight", 4)
@@ -276,7 +276,7 @@ local function test_a_program_reads_the_selection()
     local rendered = it:sh("cd " .. it:files("s.md") .. "; echo addr=dot > ctl; cat xdata")
     assert(rendered == "cups", rendered)
     it:command("s.md", "Edit")
-    it:is("the source", "its.field('s.md')?.offsetHeight > 0", true)
+    it:is("the source", "its.field('s.md')?.checkVisibility({visibilityProperty: true})", true)
     it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
     it:press("Shift+ArrowRight", 4)
     local source = it:sh("cd " .. it:files("s.md") .. "; echo addr=dot > ctl; cat xdata")
