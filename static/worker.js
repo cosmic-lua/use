@@ -1,5 +1,5 @@
 // Hosts the machine of the page. `cosmic machine` runs here with its disk, one SQLite database in the browser's storage. It runs boot.tl, which
-// becomes the program that holds the windows (home/apps/windows/main.tl). The JSON lines of that program are the messages of this worker. Each
+// becomes the program that holds the windows (home/apps/windows/main.tl). What that program draws at /dev/draw are the messages of this worker. Each
 // program runs in its own worker. Beside the messages of home/lib/host.tl, this worker sends `locked` (the machine needs the passkey `id`), `again` (it is
 // locked now, and starts again) and `failed` (`text`, the output `faults`, and `whole` if nothing of the machine is broken).
 import {Host, PrivateFiles, loadProgram} from './host.mjs';
@@ -28,13 +28,26 @@ const WINDOWS = 'windows';
 let host, keys, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
-/** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
-const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
+/** Calls `take` with each complete line of the incoming bytes. `rest()` returns the bytes of the incomplete line in base64, and `back` restores them. */
+const lines = take => {
+  let rest = [];
+  const whole = () => { const all = new Uint8Array(rest.reduce((n, {length}) => n + length, 0)); let at = 0; for (const one of rest) { all.set(one, at); at += one.length; } return all; };
+  return Object.assign(bytes => {
+    const end = bytes.lastIndexOf(10);
+    if (end < 0) { rest.push(bytes.slice()); return; }
+    rest.push(bytes.subarray(0, end));
+    const all = new TextDecoder().decode(whole()).split('\n');
+    rest = [bytes.slice(end + 1)];
+    all.forEach(take);
+  }, {rest: () => whole().toBase64(), back: text => { rest = [Uint8Array.fromBase64(text)]; }});
+};
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
-const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
+/** The id at /dev/draw of the program that the page shows: the first one that draws, until it is gone. */
+let screen;
+const ask = call => { if (host && screen) request({id: screen, act: call}); else early.push(call); };
 /** The file in the machine with the compiled programs. */
 const COMPILED = '/boot/compiled';
-const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
+const measures = new Measures(records => { if (screen) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
 /** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
 let passkey_ms = 0;
 const steps = {}, reached = step => { steps[step] ??= performance.now(); };
@@ -60,10 +73,26 @@ const known = async () => { await tailnet.loaded; return {keys: await keys.hosts
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
 let waits_since = null, woken = false;
-const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); } if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.kind === 'info') known().catch(error => { fault(error.message); return {}; }).then(more => postMessage({...what, ...more})); else postMessage(what); }), troubled = lines(fault);
+/** Takes one message of the program `id`. */
+function said(what, id) {
+  if (!screen) { screen = id; early.splice(0).forEach(ask); }
+  if (id !== screen) return;
+  if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); }
+  if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); }
+  if (what.kind === 'info') known().catch(error => { fault(error.message); return {}; }).then(more => postMessage({...what, ...more}));
+  else postMessage(what);
+}
+const troubled = lines(fault);
 const happened = lines(line => {
-  const {output, fd, exit, error} = JSON.parse(line);
-  if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
+  const {id, draw, eof, output, fd, exit, error} = JSON.parse(line);
+  if (draw !== undefined) said(draw, id);
+  else if (eof) { if (id === screen) screen = undefined; }
+  else if (output !== undefined) {
+    const bytes = Uint8Array.fromBase64(output);
+    // A window program of an older version, which the person has changed, draws on its standard output. The page says so at a message without a kind.
+    if (fd === 1 && !screen && new TextDecoder().decode(bytes).startsWith('{"kind":')) postMessage({});
+    troubled(bytes);
+  }
   else if (error !== undefined) fault(error);
   else if (locking) host.stdin.end();
   // A saved machine whose window program does not answer is of no use, so the page starts a new one. So is one whose window program was busy when the last
@@ -84,8 +113,8 @@ onmessage = async ({data}) => {
   }
   if (data.key) return given.resolve(data.key);
   if (data.path === 'page/came') newer = true;
-  // The window program stores its state when its input ends, and then the machine ends.
-  if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
+  // The window program stores its state when its screen is gone, and then the machine ends.
+  if (data.lock) { locking = data.lock; measures.flush(); return screen ? request({id: screen, eof: true}) : host.stdin.end(); }
   // The key stays here. The program receives only its name.
   const change = data.keep ?? data.forget;
   if (change) {
@@ -93,7 +122,7 @@ onmessage = async ({data}) => {
     try { await (data.keep ? keys.add(site, key.trim()) : keys.delete(site)); } catch (error) { return postMessage({kind: 'status', id, html: `${data.keep ? 'Not stored' : 'Not deleted'}: ${error.message.replace(/[<&]/g, one => `&#${one.charCodeAt(0)};`)}`}); }
     data = {n: 0, path: `${id}/ctl`, data: `${data.keep ? 'typed' : 'forgot'} key:${site}`};
   }
-  if (host) ask(data); else early.push(data);
+  ask(data);
 };
 
 /**
@@ -155,7 +184,7 @@ try {
   const disk = await opened(module, {cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault}), old = disk && await before(disk, module);
   tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
   reached('disk');
-  const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
+  const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex();
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came]);
   // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
@@ -177,7 +206,7 @@ try {
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
-  if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
+  if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, screen, rest: happened.rest()}));
     // A token for renewal works only once, so the next one must be stored.
     await keys.close(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
@@ -185,7 +214,7 @@ try {
   // The saved machine has the services of its time.
   if (resumed) offers();
   host = made;
-  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Tailnet']}});
+  if (resumed) { woken = true; waits_since = performance.now(); screen = resumed.note.screen; happened.back(resumed.note.rest); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Tailnet']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();
