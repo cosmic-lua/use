@@ -1,6 +1,6 @@
 --- Holds the state of the page: its columns, their windows, and the tag and body of each. The page only draws this state. Everyone changes it by the
 --- same functions. The page sends the actions of the person as lines of JSON on the standard streams (lib/host.tl). A program uses the files below
---- /mnt/acme (lib/acme.tl, guide/acme.md).
+--- /mnt/acme (lib/acme.tl).
 ---
 --- The host names what it writes by a path: `page` or the id of a column or a window, such as `k3f9a2xq`, and then:
 --- - `tag` is the tag, `body` the text of a window, and `draft` the message that the person writes in the field below it.
@@ -19,7 +19,7 @@
 ---   is restarted for it if it has ended. When the shell runs another line in the window, it replaces that program.
 ---
 --- A program that reads the file `cons` of its window takes the lines that the person types in the text itself, as a shell does (lib/shell.tl,
---- guide/acme.md). The output of the program goes in before the text that the person types at the end.
+--- /mnt/acme/README). The output of the program goes in before the text that the person types at the end.
 ---
 --- The program has these modules, and each one uses only those before it:
 --- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them
@@ -37,6 +37,7 @@ local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
+local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
@@ -55,6 +56,7 @@ local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Served = require("lib.served")
 local Start = require("apps.windows.start")
@@ -72,7 +74,29 @@ local columns <const> = Model.columns
 local places <const> = Layout.places
 local trail <const> = Layout.trail
 
-local function keep()
+--- The turn of a store. While one waits for the disk, other tasks run, and one of them can ask for the next store.
+local turn <const> = Poll.lock("the page is being stored")
+
+--- A window as it was at the start of a store: its record without the name of the file of its text, and that text.
+local record Snapshot
+  id: string
+  record: mut {string: Json.Value}
+  body?: string
+end
+
+--- Returns the lines of a history as they are now. A later line changes the table of `past` itself.
+local function lines_of(past: Past.Lines?): Json.Value
+  local out: mut {Json.Value} = {}
+  if past ~= nil then
+    for _, line in ipairs(past.lines) do
+      out[#out + 1] = line
+    end
+  end
+  return Json.array(out)
+end
+
+--- Stores the state. All of it is from one moment, because the windows can change while this waits for the disk.
+local function store()
   local function places_out(): Json.Value
     local out: mut {string: Json.Value} = {}
     for name, where in pairs(places) do
@@ -89,36 +113,39 @@ local function keep()
   end
   local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
-  local files: mut {string: boolean} = { ["page.json"] = true }
-  local ok, why: true?, Failure? = true, nil
+  local snapshots: mut {Snapshot} = {}
   for id, part in pairs(parts) do
-    if ok == nil then break end
     -- A program ends with the machine, so store its window only if it contains text.
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local file: string? = nil
-    if body ~= nil then
-      file, why = Kept.follow(id, body)
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+      column = part.windows ~= nil,
+      -- Only a record that counts in the text changes with each change of it.
+      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
+    all[#all + 1] = id
+    snapshots[#snapshots + 1] = { id = id, record = record, body = body }
+  end
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local files: mut {string: boolean} = { ["page.json"] = true }
+  local ok, why: true?, Failure? = true, nil
+  for _, one in ipairs(snapshots) do
+    if one.body ~= nil then
+      local file: string? = nil
+      file, why = Kept.follow(one.id, one.body!)
       if file == nil then
         ok = nil
         break
       end
+      one.record["text"], files[file] = file, true
     end
-    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
-      column = part.windows ~= nil, text = file or Json.null,
-      -- Only a record that counts in the text changes with each change of it.
-      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
-    all[#all + 1] = id
-    files[id .. ".json"] = true
-    if file ~= nil then files[file] = true end
-    ok, why = Kept.record(id, assert(Json.encode(record)))
+    files[one.id .. ".json"] = true
+    ok, why = Kept.record(one.id, assert(Json.encode(one.record)))
+    if ok == nil then break end
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
-  if ok ~= nil then
-    ok, why = Kept.write("page.json", assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
-  end
+  if ok ~= nil then ok, why = Kept.write("page.json", page) end
   if ok ~= nil then
     Kept.only(files)
     going.full = false
@@ -129,6 +156,15 @@ local function keep()
     going.full = true
     Start.trouble(Layout.in_view(#columns), "The page is not stored, and its next start will show an older state: " .. tostring(why))
   end
+end
+
+--- Stores the state, after the store that is under way. The end of the program does not interrupt it.
+local function keep()
+  Poll.shielded(function()
+    assert(turn:acquire())
+    local _ <close> = Defer.new(function() turn:release() end)
+    store()
+  end)
 end
 going.keep = keep
 
@@ -337,6 +373,10 @@ Poll.run(function()
   local theme_faults = going.dress(themed)
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
+  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+    Start.trouble(Layout.active_column(), text)
+  end)
+  going.snarf = snarfed
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -357,6 +397,9 @@ Poll.run(function()
   end
   if filed == nil then
     Start.trouble(Layout.in_view(#columns), Acme.AT .. ": " .. tostring(unfiled))
+  end
+  if snarfed == nil then
+    Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
   end
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
@@ -407,7 +450,7 @@ Poll.run(function()
         -- but a change does not wait for longer than 2 seconds.
         rest = math.min(math.max(Clock.ms(500), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
-        if going.full then assert(Clock.sleep(Clock.seconds(5))) end
+        if going.full and Clock.sleep(Clock.seconds(5)) == nil then break end
       end
     end
   end)
@@ -548,6 +591,7 @@ Poll.run(function()
   end
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
+  if going.snarf ~= nil then going.snarf!.close() end
   pipes:cancel()
   for _, task in ipairs(serving) do
     task:cancel()

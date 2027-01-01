@@ -55,8 +55,8 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## apps
 
 - `win`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window. `win LINE` runs one line in a window where the command reads what you type.
-- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
-- `Claude`: start the Claude Code of your computer as an agent. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac. It also works with a socket `/run/claude.sock`.
+- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic. `Agent k3x9a7bq` shows the conversation with that id.
+- `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
@@ -89,6 +89,8 @@ Some keys have no line there: Tab completes the word at the cursor in a tag or i
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
 - Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
+- Option and a click run the word at the mouse, or the selection. Cmd and a click, or Option, Shift and a click, follow it.
+- While the button that selects is down, Option cuts and Cmd pastes ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z`, or click it, to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)

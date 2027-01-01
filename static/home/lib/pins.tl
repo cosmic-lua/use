@@ -1,4 +1,4 @@
---- The marks on texts for a program: it reads and writes the files of /mnt/marks (guide/marks.md). lib/pinned.tl keeps what it read.
+--- The marks on texts for a program: it reads and writes the files of /mnt/marks, whose `README` lists them. lib/pinned.tl keeps what it read.
 
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")

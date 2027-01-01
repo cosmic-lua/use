@@ -1,0 +1,184 @@
+--- What runs an agent of /mnt/agent: the loop of its conversation ([`cosmic.agent.loop`]), with the tools of this machine. The window that shows the
+--- conversation has it (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window, services/agent.tl
+--- starts a program for it.
+---
+--- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]).
+
+local type Agent = require("cosmic.agent")
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
+local Comments = require("lib.comments")
+local Env = require("cosmic.env")
+local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
+local Loop = require("cosmic.agent.loop")
+local Own = require("lib.own")
+local Proc = require("cosmic.proc")
+local Sessions = require("cosmic.agent.sessions")
+local String = require("cosmic.string")
+local Talks = require("lib.talks")
+local Todo = require("lib.todo")
+local Tools = require("cosmic.agent.tools")
+local Win = require("lib.win")
+local Worker = require("cosmic.agent.worker")
+
+local record Loops
+  --- The database of `cosmic agent`, which has the conversations.
+  DB: string
+  --- The program for the tool `run` that prints agent.md.
+  READS: string
+end
+
+Loops.READS = [[print(Window.text("~/agent.md"))]]
+
+Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
+
+--- What an agent service is told of this machine. The model of an API has agent.md itself.
+local WINDOWS <const> = "This is the machine of the person's page of text windows. Your first call in a conversation is `" .. Loops.READS ..
+  "` with output_bytes 65536. It prints the instructions for agents: they describe the windows, " ..
+  "how to change texts so that the person sees it, and what `Window` has. Your window is the one that shows this conversation. "
+--- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
+local OUTPUT_MOST <const> = 500000
+
+local function good(text: string): Tools.Result return { text = text, is_error = false } end
+local function bad(why: Failure | string): Tools.Result
+  return { text = tostring(why), is_error = true }
+end
+local function word(input: Tools.Object, name: string): string
+  return Json.string_of(input[name]) or ""
+end
+
+--- Returns the variables for the programs of the agent. FROM and FROMID tell the program of the window who started it, and the programs of the agent come
+--- from its window. `agentid` is the id of the conversation.
+local function environment(id: string): mut {string: string}
+  local env = Env.all()
+  env["FROM"], env["FROMID"], env["agentid"] = nil, Win.own, id
+  return env
+end
+
+--- Returns the name of the agent for its comments.
+local function author(): string
+  local window = if Win.own ~= "" then Win.find(Win.own) else nil end
+  return if window ~= nil then Fs.basename(window.name) else "+Agent" end
+end
+
+--- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
+local lists: mut {string: string} = {}
+
+--- What the programs of the agent call by lib/window.tl.
+local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Context): Tools.Result} = {
+  -- The list is the file `files/todo` of the conversation, which its window shows and changes.
+  todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local id = context.session or ""
+    local block = Todo.block(word(input, "steps"))
+    if block == "" then
+      return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
+    end
+    local path = Talks.AT .. "/" .. id .. "/files/todo"
+    local there, _ = Fs.read(path)
+    local now = there or ""
+    if lists[id] ~= nil and lists[id] ~= now then
+      lists[id] = now
+      return bad("The person changed your todo list. It is now:\n\n" .. now .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
+    end
+    local ok, why = Fs.write(path, block)
+    if ok == nil then return bad(why) end
+    lists[id] = block
+    return good("")
+  end,
+  comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)
+    if found == nil then return bad(why) end
+    local text = Comments.listed(found)
+    return good(if text == "" then "There are none." else text end)
+  end,
+  answer = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local words, closed = word(input, "words"), Json.boolean_of(input["closed"])
+    if closed == nil and String.trim(words) == "" then
+      return bad("the words are empty. Write an answer, or close the comment")
+    end
+    local ok, why = Comments.change(word(input, "id"), words, closed, author())
+    return if ok == nil then bad(why) else good("") end
+  end,
+  comment = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local ok, why = Comments.add(word(input, "name"), context.cwd, word(input, "on"), word(input, "words"), author())
+    return if ok == nil then bad(why) else good("") end
+  end,
+  say = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local name = word(input, "name")
+    local to = Win.find(name)
+    if to == nil then return bad(name .. ": there is no such window") end
+    if Win.own == "" then
+      return bad("no window shows your conversation, so the other one could not answer you")
+    end
+    local ok, why = Win.say(to.id, word(input, "words"))
+    return if ok == nil then bad(why) else good("") end
+  end,
+  shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local ends = context.deadline_ns
+    -- A little before the program itself ends, so that its output is not lost.
+    local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
+    local settings = Talks.settings(context.session or "") or {}
+    local env = environment(context.session or "")
+    -- What starts another agent of this kind.
+    env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
+    -- `todo` in this line prints its list, which the agent then shows.
+    local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
+    local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", timeout_ns = left })
+    if ran == nil then return bad(why) end
+    local out = String.as_utf8(ran.stdout or "")
+    if #out > OUTPUT_MOST then
+      out = "… " .. tostring(#out - OUTPUT_MOST) .. " bytes cut …\n" .. String.as_utf8(out:sub(-OUTPUT_MOST))
+    end
+    local status = Child.shell_status(ran)
+    return good(out .. (if status ~= 0 then "\nexit " .. tostring(status) else "" end))
+  end,
+}
+
+--- The instructions of each conversation, by its id: agent.md as it was at the first text since this program started. If they changed, the cache of the model
+--- would miss.
+local systems: mut {string: string} = {}
+
+--- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
+--- home folder. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
+function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+  local mine, theirs: mut {Tools.Tool}, mut {Tools.Tool} = {}, {}
+  for _, tool in ipairs(Tools.all()) do
+    mine[#mine + 1] = tool
+    theirs[#theirs + 1] = if tool.name == "run" then { ...tool, description = WINDOWS .. tool.description } else tool end
+  end
+  for name, run in pairs(CALLS) do
+    local tool: Tools.Tool = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
+    mine[#mine + 1] = tool
+    theirs[#theirs + 1] = tool
+  end
+  -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
+  local modules <const> = { "cosmic", Own.base(Own.app("Agent")), "Window=lib.window" }
+  local db, unread = Sessions.open(Loops.DB)
+  if db == nil then return nil, unread end
+  local _closed <close> = db
+  return Loop.hold(Talks.AT, {
+    id = id,
+    db = db,
+    cwd = cwd,
+    leaves = leaves,
+    tools = theirs,
+    -- Also those of its folder.
+    modules = { modules[1]!, modules[2]!, modules[3]!, "." },
+    worker = function(): Worker.Set
+      return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
+    end,
+    api = function(_: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
+      local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
+      if on == nil then return nil, why end
+      local system = systems[id] or Own.text("agent.md")
+      systems[id] = system
+      return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = system, tools = mine,
+        modules = modules,
+        where = "The id of your conversation is " .. id .. ", and its files are in /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it." }
+    end,
+  }, ready)
+end
+
+return Loops

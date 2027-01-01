@@ -275,8 +275,12 @@ local function test_the_height_of_an_output()
     for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- last\\n" }) do
       it:line("home.md", "printf '" .. text .. "'")
       -- The window has the text of the first line until the second one runs.
-      it:text("+printf", if text:find("last", 1, true) ~= nil then "last" else "two" end)
+      local last = if text:find("last", 1, true) ~= nil then "last" else "two" end
+      it:text("+printf", last)
+      -- The body keeps the last rendered text until the new one comes.
+      local RENDERED <const> = "(it => !it.hidden && it.innerText.includes('" .. last .. "'))(its.window('+printf').querySelector('.body'))"
       it:line("home.md", "echo view > " .. it:files("+printf") .. "/ctl")
+      it:is("the rendered text", RENDERED, true)
       it:pause()
       it:is("all of it shows", SHOWN, true)
       local high = it:get(HIGH)

@@ -8,6 +8,7 @@
 local kinds: {string: string} = {
   [".md"] = "markdown",
   [".markdown"] = "markdown",
+  ["/README"] = "markdown",
   [".png"] = "image",
   [".jpg"] = "image",
   [".jpeg"] = "image",
