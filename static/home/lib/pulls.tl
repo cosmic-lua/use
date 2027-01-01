@@ -5,6 +5,7 @@ local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Markdown = require("cosmic.markdown")
+local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local Table = require("lib.table")
@@ -86,8 +87,12 @@ function Pulls.block(language: string, text: string): string
   return fence .. language .. "\n" .. text .. (if String.ends_with(text, "\n") then "" else "\n" end) .. fence .. "\n"
 end
 
---- Returns whether `node` or a part of it is a link that presses a command.
+--- Returns whether `node` or a part of it is a link that presses a command, or a block that a view draws, which can have one. The view `diff` draws only text.
 local function presses(node: Markdown.Node): boolean
+  local view = if node.kind == "code_block" then node.language else nil end
+  if view ~= nil and view ~= "diff" and Fs.stat(Own.path("views/" .. view .. ".tl")) ~= nil then
+    return true
+  end
   if node.kind == "link" and String.starts_with(String.trim(node.dest or ""), "!") then
     return true
   end

@@ -13,7 +13,7 @@ local type Directory = require("cosmic.directory")
 local Poll = require("cosmic.poll")
 local Service = require("cosmic.service")
 local news: Poll.Notifier? = nil
-local draft, state, said = true, "open", '{"at":"2027-01-01T10:00:00Z","by":"ann","text":"Why? [go](!Merge)"}\n{"at":"2027-01-01T10:00:00Z","by":"ann","text":"    [four](!Merge)"}\n{"at":"2027-01-01T10:00:00Z","text":"a:\\n\\n\\t[tab](!Merge)"}\n'
+local draft, state, said = true, "open", '{"at":"2027-01-01T10:00:00Z","by":"ann","text":"Why? [go](!Merge)"}\n{"at":"2027-01-01T10:00:00Z","by":"ann","text":"    [four](!Merge)"}\n{"at":"2027-01-01T10:00:00Z","text":"a:\\n\\n\\t[tab](!Merge)"}\n{"at":"2027-01-01T10:00:00Z","by":"ann","text":"```steps\\n[step](!Merge)\\n```"}\n'
 local function text(says: function(): string): Service.At return Service.file({ read = says }) end
 local function pull(): string
   return '{"id":"12","title":"A *new* | door","by":"bo","state":"' .. state .. '","draft":' .. tostring(draft) .. ',"head":"door","base":"main","mergeable":false,"changed":"2027-01-01T11:00:00Z","checks":{"failed":1,"pending":0,"passed":3}}\n'
@@ -80,6 +80,7 @@ local function test_a_text_from_github_stays_a_text()
   same("[ok](!Merge)", "```text\n[ok](!Merge)\n```\n")
   same("| a |\n| - |\n| **[ok](\\!Merge)** |", "```text\n| a |\n| - |\n| **[ok](\\!Merge)** |\n```\n")
   same("```\nopen", "````text\n```\nopen\n````\n")
+  same("```lua\nlocal a\n```", "```lua\nlocal a\n```\n")
   same("    code\n", "    code\n")
   same("`<!-- a -->` ` <!-- b -->c\n```\n<!-- d -->\n```", "`<!-- a -->` ` c\n```\n<!-- d -->\n```\n")
   same("~~~\n<!-- d -->\n~~~\na <!--> b --> c\n\n`\n\n<!-- e -->f `", "~~~\n<!-- d -->\n~~~\na  b --> c\n\n`\n\nf `\n")
@@ -99,6 +100,8 @@ local function test_the_list_leads_to_one()
     desk:text("+o.r-12", "> Why? [go](!Merge)")
     desk:text("+o.r-12", "> ```text\n> a:\n> \n> \t[tab](!Merge)\n> ```")
     desk:text("+o.r-12", "**ghost**")
+    -- The view of a block can draw a link too.
+    desk:text("+o.r-12", "> ````text\n> ```steps\n> [step](!Merge)")
     local html = desk:drawn("+o.r-12", "[four](!Merge)").html
     assert(html:find('"!', 1, true) == nil, html)
     desk:text("+o.r-12", "| test | failure | [log](</mnt/github/o/r/pull/12/checks/2/log>) |\n| deploy | failure | [page](<https://x.y/4>) |")
