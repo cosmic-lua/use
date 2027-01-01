@@ -57,6 +57,28 @@ local function test_columns_line_up()
   end, { files = { ["t.tsv"] = "twelve chars\tb\nc\td\n" } })
 end
 
+local function test_a_log_with_a_damaged_line_opens()
+  Desk.run(function(desk)
+    desk:line("home.md", "bad.log")
+    desk:text("bad.log", "one\nbad \u{10FEFF} byte\n")
+    desk:type("bad.log", "one\nbad \u{10FEFF} byte\ntwo \u{e9}\n")
+    desk:press("bad.log", "Put")
+    desk:commands("bad.log", "Get Del Undo")
+    assert(desk:file("bad.log") == "one\nbad \xFF byte\ntwo \u{e9}\n", desk:picture())
+    -- A command in `Edit` gets the bytes, and gives bytes.
+    desk:line("bad.log", "Edit ,|tr '\\377' '\\376'")
+    desk:text("bad.log", "one\nbad \u{10FEFE} byte\ntwo \u{e9}\n")
+    desk:line("bad.log", "Edit ,>od -An -tx1 | head -n 1; echo end")
+    desk:text("+od", "6f 6e 65 0a 62 61 64 20 fe")
+    -- A comment on a file without a window finds its words behind the byte.
+    desk:line("home.md", "Comments add shut.log byte 'which?' && Comments ./")
+    desk:text("+Comments", "which?")
+    -- What is no text says so, and does not run as a command.
+    desk:line("home.md", "x.bin")
+    desk:text("+Errors", "x.bin: the file is not text")
+  end, { files = { ["bad.log"] = "one\nbad \xFF byte\n", ["shut.log"] = "one\nbad \xFF byte\n", ["x.bin"] = "\0\xFF" } })
+end
+
 local PLAN <const> = "# Plan\n\nSee [b](b.md), and sub/c.md:3 too.\n"
 
 local function test_a_window_works_in_the_folder_of_its_name()
