@@ -72,21 +72,18 @@ local function test_a_picture_of_a_window_out_of_view()
     it:sh("seq 1 200 > long.txt; for n in 1 2 3 4 5 6 7; do echo $n > $n.txt; done")
     it:line("page", "seq 1 200")
     it:text("+seq", "200")
+    it:js("() => { its.put('+seq', 'echo ' + 'heron '.repeat(30)); }")
     for n = 1, 7 do
       it:line("page", tostring(n) .. ".txt")
       it:window(tostring(n) .. ".txt")
     end
     it:is("out of view", "its.window('+seq').matches('.off')", true)
     it:still()
-    -- The rows of the picture that have ink: also the last lines of the window, as it follows its output.
-    local low = it:get([[async () => {
-      const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(await (await import('/screen.js')).picture(its.window('+seq')))]));
-      const to = new OffscreenCanvas(image.width, image.height).getContext('2d'); to.drawImage(image, 0, 0);
-      const inked = y => { const row = to.getImageData(12, y, 60, 1).data; return row.some((value, n) => Math.abs(value - row[n % 4]) > 60); };
-      return [0.3, 0.5, 0.7].map(part => Array.from({length: 24}, (_, n) => Math.round(image.height * part) + n).some(inked)).concat(image.height === its.window('+seq').parentElement.clientHeight);
-    }]])
-    local found = assert(Json.encode(low))
-    assert(found == "[true,true,true,true]", found)
+    it:js("async () => { const it = its.window('+seq'); globalThis.before = its.field('+seq').scrollTop; globalThis.hidden = await (await import('/screen.js')).picture(it); }")
+    it:is("the window keeps its place", "before > 0 && its.field('+seq').scrollTop === before && its.window('+seq').matches('.off')", true)
+    -- The same window in view, with all of its column.
+    it:js("() => { for (const it of its.all('.window')) if (it.parentElement === its.window('+seq').parentElement && it !== its.window('+seq')) { it.classList.add('off'); it.style.flex = '0 0 0px'; } const it = its.window('+seq'); it.classList.remove('off'); it.style.flex = '1 1 0'; it.style.maxHeight = 'none'; }")
+    same(it, "hidden", "its.window('+seq').getBoundingClientRect()")
   end)
 end
 

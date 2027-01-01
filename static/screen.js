@@ -50,12 +50,12 @@ function texts(text, parts = []) {
   });
 }
 
-/** Returns a field for a text as an element that can be scrolled, `grows` points higher. */
-function field(node, grows) {
+/** Returns a field for a text as an element that can be scrolled. */
+function field(node) {
   const it = document.createElement('div'), {value, selectionStart: from, selectionEnd: to} = node, its = getComputedStyle(node);
   it.className = node.className; it.hidden = node.hidden;
   for (const name of ['font', 'padding', 'border', 'color', 'background', 'white-space', 'overflow-wrap', 'box-sizing', 'flex']) it.style.setProperty(name, its.getPropertyValue(name));
-  Object.assign(it.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight + grows}px`});
+  Object.assign(it.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px`});
   if (value) it.append(...texts(value, from < to && node === document.activeElement ? [{from, to, name: 'selected'}] : []));
   else if (node.placeholder) { const words = document.createElement('span'); words.className = 'empty-field'; words.textContent = node.placeholder; it.append(words); }
   return it;
@@ -68,20 +68,20 @@ function image(node, twin) {
   twin.src = canvas.toDataURL(); Object.assign(twin.style, {width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px`});
   return twin;
 }
-/** Returns a copy of `node` with what the page holds beside its elements: what is typed, chosen and scrolled. `lit` has the highlights. `grows` is for the one
-  window of a picture, also if it is not in view: the text in the copy is so many points higher than now. */
-function copy(node, lit, grows) {
+/** Returns a copy of `node` with what the page holds beside its elements: what is typed, chosen and scrolled. `lit` has the highlights, and `whole` says that
+  the window `node` counts also if it is not in view. */
+function copy(node, lit, whole = false) {
   if (node.nodeType === Node.TEXT_NODE) { const all = document.createDocumentFragment(); all.append(...texts(node.data, lit.get(node))); return all; }
   if (node.nodeType !== Node.ELEMENT_NODE || node.matches('head, script, template')) return document.createDocumentFragment();
-  const area = node instanceof HTMLTextAreaElement, twin = area ? field(node, grows ?? 0) : node.cloneNode(false);
+  const area = node instanceof HTMLTextAreaElement, twin = area ? field(node) : node.cloneNode(false);
   // Nobody sees what is in these, and the copy is made faster without it.
   if (node.hidden) return twin;
-  if (grows === undefined && node.matches('.window')) { const {left, right, top, bottom} = node.getBoundingClientRect(); if (right <= 0 || left >= innerWidth || bottom <= 0 || top >= innerHeight || node.matches('.off')) return twin; }
+  if (!whole && node.matches('.window')) { const {left, right, top, bottom} = node.getBoundingClientRect(); if (right <= 0 || left >= innerWidth || bottom <= 0 || top >= innerHeight || node.matches('.off')) return twin; }
   if (node instanceof HTMLImageElement) return image(node, twin);
   if (node instanceof HTMLInputElement) { if (/^(checkbox|radio)$/.test(node.type)) twin.toggleAttribute('checked', node.checked); else twin.setAttribute('value', node.value); return twin; }
   if (node.matches(':popover-open')) { twin.removeAttribute('popover'); twin.style.zIndex = 2147483647; }
-  if (!area) for (const child of node.childNodes) twin.append(copy(child, lit, grows));
-  const {scrollLeft: left, clientWidth: wide, clientHeight: high} = node, top = grows && node.matches('.body, .typed, .under') ? Math.max(0, Math.min(node.scrollTop, node.scrollHeight - high - grows)) : node.scrollTop;
+  if (!area) for (const child of node.childNodes) twin.append(copy(child, lit));
+  const {scrollLeft: left, scrollTop: top, clientWidth: wide, clientHeight: high} = node;
   // The bars are not in the picture, but the text keeps its width.
   if (wide && (node.offsetWidth > wide || node.offsetHeight > high)) {
     const its = getComputedStyle(node), px = name => parseFloat(its.getPropertyValue(name)) || 0, right = node.offsetWidth - wide - px('border-left-width') - px('border-right-width'), below = node.offsetHeight - high - px('border-top-width') - px('border-bottom-width');
@@ -96,9 +96,13 @@ function copy(node, lit, grows) {
 }
 /** Returns a copy of the page that has only `window`, at its top left. A window that is not in view gets the height of its column. */
 function alone(window, lit, {width, height}) {
-  const off = window.matches('.off'); let twin;
-  if (off) window.classList.remove('off');
-  try { twin = copy(window, lit, height - window.offsetHeight); } finally { if (off) window.classList.add('off'); }
+  // The live window has that height while it is copied, so that its text has its real place. The browser draws nothing in between.
+  const off = window.matches('.off'), {cssText} = window.style, places = off ? [...window.querySelectorAll('.body, .typed, .under')].map(node => [node, node.scrollTop]) : [];
+  if (off) { window.classList.remove('off'); Object.assign(window.style, {position: 'absolute', flex: 'none', width: `${width}px`, height: `${height}px`, maxHeight: 'none'}); }
+  let twin;
+  try { twin = copy(window, lit, true); } finally {
+    if (off) { window.style.cssText = cssText; window.classList.add('off'); for (const [node, top] of places) node.scrollTop = top; }
+  }
   Object.assign(twin.style, {position: 'fixed', left: 0, top: 0, width: `${width}px`, height: `${height}px`, flex: 'none', maxHeight: 'none', translate: 'none'});
   for (let node = window.parentElement; node; node = node.parentElement) { const around = node.cloneNode(false); around.style.transform = 'none'; around.append(twin); twin = around; }
   twin.classList.remove('map');
