@@ -374,7 +374,8 @@ function Edits.viewing()
     end
     table.sort(all)
     assert(Fs.write(ROOT .. "/main.tl", 'local Views = require("lib.views")\nViews.serve({\n' .. table.concat(all) .. "})\n"))
-    local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = ROOT, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    -- No process group of its own, as for the services (lib/served.tl): each would then wake this program once a second.
+    local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = ROOT, stdin = "stream", stdout = "stream", stderr = "stdout", process_group = false, timeout_ns = Child.FOREVER })
     if handle == nil then return nil, tostring(why) end
     running, each = handle, Stream.lines(assert(handle.stdout_stream), 64 << 20):each()
     return true
@@ -514,7 +515,7 @@ function Edits.plumbing()
   local function said(path: string, now: string, line: string): (string) | (nil, string)
     if running == nil or source ~= now then
       if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = Own.base(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = Own.base(path), stdin = "stream", stdout = "stream", stderr = "stdout", process_group = false, timeout_ns = Child.FOREVER })
       if handle == nil then return nil, tostring(why) end
       running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
     end
