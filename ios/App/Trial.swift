@@ -34,7 +34,7 @@ extension Sheet {
       out.append("\(range.location) \"\(content.substring(with: range))\" \(its.map { "\($0.key.rawValue): \(says($0.value))" }.sorted().joined(separator: ", "))")
     }
     manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: textContainer)) { box, used, _, glyphs, _ in out.append("line at \(glyphs.location): \(plain(box)), \(plain(used))") }
-    return out + subviews.compactMap { ($0 as? UITextField).map { "field \($0.text ?? "") \(plain($0.frame))" } } + ["places \(stride(from: 0, to: all.length, by: 3).map(letters.from))"]
+    return out + subviews.compactMap { $0 as? UITextField }.sorted { $0.frame.minY < $1.frame.minY }.map { "field \($0.text ?? "") \(plain($0.frame))" } + ["places \(stride(from: 0, to: all.length, by: 3).map(letters.from))"]
   }
 }
 #endif
