@@ -48,6 +48,7 @@ Edits.presses = nil
 --- Opens what `rest` names, as the rules of /mnt/plumb say (lib/plumb.tl). `word` is the name at the mouse. If the text names no file, the page can search for it
 --- after the byte `at`. `line` is the whole line that was clicked, in the output of a program.
 function Edits.plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
+  if String.trim(rest) == "" then return end
   local its = parts[from.waits or from.id] or from
   local message: mut {string: Json.Value} = { data = rest, src = its.id, wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
   if at ~= nil then message["at"] = at end
@@ -502,10 +503,12 @@ function Edits.viewing()
   ended()
 end
 
---- Returns the window that a message comes from, or else the active column: the window can close while the plumber works.
+--- Returns the window that a message comes from, or else the active column: the window can close while the plumber works. What follows is an act of the person,
+--- if the message does not say that it is `quiet`.
 local function source(message: Plumb.Message): Part
   local from = parts[Json.string_of(message["src"]) or ""]
   if from ~= nil and from.waits ~= nil then from = parts[from.waits!] end
+  Model.by_person = message["quiet"] ~= true
   return from or Layout.active_column()
 end
 
@@ -515,9 +518,12 @@ local function edited(message: Plumb.Message)
   local from = source(message)
   local wdir = Json.string_of(message["wdir"])
   if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)) and data:find("^[/~]") == nil then
-    data = Lines.path(wdir .. "/" .. data) .. (if String.ends_with(data, "/") then "/" else "" end)
+    local path = Lines.path(wdir .. "/" .. data) .. (if String.ends_with(data, "/") then "/" else "" end)
+    -- The name of a window, such as +Errors, can be that of one in another folder.
+    if Fs.stat(path) ~= nil or Start.window_of(data, Model.name_of(from)) == nil then
+      data = path
+    end
   end
-  Model.by_person = message["quiet"] ~= true
   local ok, unopened = Start.open(from, data)
   if ok == nil and line ~= nil then
     -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.

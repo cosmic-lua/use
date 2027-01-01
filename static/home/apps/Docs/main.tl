@@ -272,7 +272,7 @@ Poll.run(function()
       if line ~= typed then typed, change, best = line, change + 1, "" end
       -- The search while the person types can be late.
       if best == "" then find(typed, function(): boolean return true end) end
-      if best ~= "" then assert(Plumb.open(best)) end
+      if best ~= "" then assert(Plumb.open(best, own)) end
     end
   end
 end)

@@ -23,8 +23,8 @@ Opens things by name: write a text to `send`, and the program for that kind of t
 
 ```sh
 cd /mnt/plumb
-plumb plan.md:5                                        # the same as the next line
 echo '{"data": "plan.md:5", "wdir": "/home"}' > send
+plumb plan.md:5                                        # does this for a name in the present folder
 echo '{"data": "make test", "dst": "run"}' > send      # goes to the port `run`, whatever the rules say
 cat rules
 cat image                                              # waits for texts that a rule sends to `image`
@@ -32,13 +32,13 @@ cat image                                              # waits for texts that a 
 
 ## the files
 
-- `send` takes one text as JSON. The write fails if the text goes nowhere: no rule fits, or no program reads the port after 5 seconds.
+- `send` takes one text as JSON. The write fails if the text goes nowhere: no rule fits, or no program reads the port.
 - `rules` is your file [plumbing.tl](/use/plumbing.tl), which says what goes where. A write puts the new rules into `~/plumbing.tl`, or fails and names the line with the error.
 - Each other file is a port. A read waits for the next text, which is a line of JSON, and all programs that read a port get it. A name with a small letter at its start is a port as soon as a program reads it. The listing has those of the rules.
 
 ## the ports of the windows
 
-- `edit` shows a file, a folder or a window, such as `plan.md:5,7`.
+- `edit` shows a file, a folder or a window, such as `plan.md:5,7` or `+Errors`.
 - `web` opens a tab of the browser.
 - `run` runs a line of the shell.
 
@@ -79,7 +79,7 @@ Plumb.AT = "/mnt/plumb"
 local NAME <const> = "plumbing.tl"
 local RULE <const> = Shape.record_of("Plumb.Rule"):strict()
 local RULES <const> = Shape.list(RULE.spec)
---- How long a text waits for a program that reads its port, and for the service itself as the machine starts.
+--- How long after its start the service waits for the first program that reads a port, and how long a program waits for the service as the machine starts.
 local READER_MOST <const>, SERVICE_MOST <const> = Clock.seconds(5), Clock.seconds(10)
 --- The files that are no ports.
 local OTHERS <const>: {string: boolean} = { rules = true, send = true }
@@ -173,9 +173,8 @@ end
 
 --- Returns the full path of the file that `data` names in the folder `wdir`. It can have lines at its end, as in `plan.md:5,7`.
 local function path_of(data: string, wdir: string): string
-  local name = if Fs.stat(data) == nil then data:gsub(":%d[%d,:]*$", "") else data end
-  if name == "~" or String.starts_with(name, "~/") then return Own.HOME .. name:sub(2) end
-  return if String.starts_with(name, "/") then name else wdir .. "/" .. name end
+  local path = if String.starts_with(data, "/") then data elseif data == "~" or String.starts_with(data, "~/") then Own.HOME .. data:sub(2) else wdir .. "/" .. data end
+  return if Fs.stat(path) == nil then path:gsub(":%d[%d,:]*$", "") else path end
 end
 
 --- A program that reads a port, and the lines that it has not read yet.
@@ -187,6 +186,7 @@ end
 --- Returns the files of the service, in a task of [`Poll.run`].
 function Plumb.service(): Service.At
   local ports: mut {string: mut {Reader}} = {}
+  local late <const> = Clock.monotonic_ns() + READER_MOST
   local read_text, rules: string?, {Plumb.Rule} = nil, {}
 
   --- Returns the rules of now. With an error in the person's file, which the windows tell, they are those that came with cosmic.
@@ -226,7 +226,6 @@ function Plumb.service(): Service.At
     end
     out["data"], out["wdir"], out["dst"] = its, wdir, port
     local line = assert(Json.encode(out)) .. "\n"
-    local late = Clock.monotonic_ns() + READER_MOST
     while #(ports[port!] or {}) == 0 do
       if Clock.monotonic_ns() > late then
         return nil, Failure.new("no program reads /mnt/plumb/" .. port!)
@@ -347,27 +346,30 @@ function Plumb.send(message: Plumb.Message, patience?: integer): (true) | (nil, 
   end
 end
 
---- Does what a press on `data` does, for this program: a file opens beside the window where the person ran it.
-function Plumb.open(data: string): (true) | (nil, Failure)
+--- Does what a press on `data` does, for this program: a file opens beside the window `from`, or else beside the one where the person ran the program.
+function Plumb.open(data: string, from?: string): (true) | (nil, Failure)
   local message: mut {string: Json.Value} = { data = data, wdir = assert(sys.getcwd()) }
-  local from = Env.get("FROMID") or ""
-  if from ~= "" then message["src"] = from end
+  local src = from or Env.get("FROMID")
+  if src ~= nil then message["src"] = src end
   return Plumb.send(message)
 end
 
 --- Calls `told` with each message for the port `name`, until this task is cancelled. Opens the port again after the service was away.
 function Plumb.follow(name: string, told: function(message: Plumb.Message))
+  local rest = Clock.ms(50)
   repeat
+    rest = math.min(rest * 2, Clock.seconds(1))
     local socket = Service.socket("plumb")
     local file = if socket ~= nil and Fs.stat(socket) ~= nil then Stream.open(Plumb.AT .. "/" .. name) else nil end
     if file ~= nil then
+      rest = Clock.ms(50)
       for line in Stream.lines(file, 64 << 20):each() do
         local message, _ = Json.decode_object(line)
         if message ~= nil then told(message) end
       end
       local _, _ = file:close()
     end
-  until Clock.sleep(Clock.ms(50)) == nil
+  until Clock.sleep(rest) == nil
 end
 
 return Plumb

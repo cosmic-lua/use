@@ -160,6 +160,19 @@ local function test_a_press_without_the_plumber()
   end, { files = { ["s.md"] = "one\ntwo\n", ["services/plumb.tl"] = "local x = = 1\n" } })
 end
 
+--- A text that goes nowhere holds no other one, and a press on spaces does nothing.
+local function test_presses_that_go_nowhere()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb a.txt")
+    desk:window("a.txt")
+    desk:select("a.txt", "   ")
+    desk:ctl("a.txt", "look 4")
+    desk:line("home.md", "plumb b.md")
+    desk:drawn("b.md", "two")
+    assert(desk:has("/") == nil and desk:has("+Errors") == nil, desk:picture())
+  end, { files = { ["a.txt"] = "one   two\n", ["b.md"] = "two\n" } })
+end
+
 --- The windows read their ports again after the service was away.
 local function test_the_plumber_starts_again()
   Desk.run(function(desk)
@@ -191,9 +204,9 @@ local function test_the_plumber_as_files()
       end)
       assert(got:find(out, 1, true) ~= nil, got)
     end
-    prints("until ls /mnt/plumb 2> /dev/null; do sleep 0.1; done", "README\nedit\nrules\nsend\nweb\n")
-    -- A text waits for the first reader of its port. It gets all fields.
-    prints("(read -r line < /mnt/plumb/image; echo \"$line\" > one) & echo '{\"data\": \"a.png\", \"dst\": \"image\", \"mine\": 5}' > /mnt/plumb/send; wait; cat one", '"mine":5')
+    prints("until ls /mnt/plumb 2> /dev/null; do sleep 0.1; done", "README\nedit\n")
+    -- The reader of a port gets all fields.
+    prints("(read -r line < /mnt/plumb/image; echo \"$line\" > one) & echo '{\"data\": \"a.png\", \"dst\": \"image\", \"mine\": 5}' > msg; until cat msg > /mnt/plumb/send 2> /dev/null; do sleep 0.05; done; wait; cat one", '"mine":5')
     prints("echo '{\"data\": \"#12\"}' > /mnt/plumb/send; echo $?", "0\n")
     desk:heard("browse", function(said): boolean
       return said.text == "https://github.com/cosmic-lua/cosmic/pull/12"
@@ -202,8 +215,13 @@ local function test_the_plumber_as_files()
     prints("echo 'local a: T = { { to = \"Edit\" } } return a' > /mnt/plumb/rules", "plumbing.tl:1: 1.to: write the name of a port")
     assert(desk:file("plumbing.tl") == nil)
     -- A name is relative to the folder where the program runs, and a file that the windows serve opens too.
-    prints("cd proj; plumb a.md", "")
+    desk:line("home.md", "echo hi")
+    desk:text("+echo", "hi")
+    prints("cd proj; plumb +echo; plumb a.md", "")
     desk:window("proj/a.md")
+    assert(desk:has("+Errors") == nil, desk:picture())
+    prints("mkdir 'my docs'; echo one > 'my docs/a.md'; cd 'my docs'; plumb a.md", "")
+    desk:text("+Errors", "my docs/a.md: a window cannot show this file")
     desk:line("home.md", "plumb /mnt/acme/index")
     desk:window("/mnt/acme/index")
     prints("echo '{\"data\": \"x\", \"dst\": \"nobody\"}' > /mnt/plumb/send", "no program reads /mnt/plumb/nobody")
