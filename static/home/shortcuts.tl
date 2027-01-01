@@ -1,5 +1,5 @@
 -- The line that each key runs. A key does the same as the line when you type it after the bar of a tag and press Enter.
--- The line can be any command (~/guide/commands.md), such as `Put` or `Column 2`, or a line of the shell.
+-- The line can be any command (/use/guide/commands.md), such as `Put` or `Column 2`, or a line of the shell.
 -- If the cursor is in a tag, All, Undo and Redo apply to the text of the tag.
 -- Cmd also means Ctrl, except on a Mac: there Ctrl+A, Ctrl+E, Ctrl+K and similar keys work as in a shell.
 -- Alt means Option. The other names are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.

@@ -259,10 +259,12 @@ function Window.todo(steps: string) local _ = Host.use("todo", { steps = steps }
 --- last line is `exit` and its status.
 function Window.try(program: string, args?: {string}): string
   -- The command of an app finds its modules also from another folder.
-  local apps = path("~/apps/")
-  local app = if String.starts_with(path(program), apps) then path(program):sub(#apps + 1):match("^([%a_][%w_-]*)/main%.tl$") else nil end
+  local whole = path(program)
+  local mine = path("~/apps/")
+  local apps = if String.starts_with(whole, mine) then mine else "/use/apps/" end
+  local app = if String.starts_with(whole, apps) then whole:sub(#apps + 1):match("^([%a_][%w_-]*)/main%.tl$") else nil end
   local is_file = program:find("/", 1, true) ~= nil or String.ends_with(program, ".tl")
-  local words: mut {string} = { if app ~= nil then app elseif is_file then "cosmic " .. quoted(path(program)) else quoted(program) end }
+  local words: mut {string} = { if app ~= nil then app elseif is_file then "cosmic " .. quoted(whole) else quoted(program) end }
   for _, one in ipairs(args or {}) do
     words[#words + 1] = quoted(one)
   end

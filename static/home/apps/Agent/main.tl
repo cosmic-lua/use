@@ -526,7 +526,13 @@ Poll.run(function()
         note = "**" .. (if model == "" then "There is no model yet." else model .. " uses its own sign-in and no key." end) .. "** For an agent with a key, press `Model`."
         return
       end
-      assert(Own.keep(its))
+      if Own.FACTOTUM ~= "" and Talks.backend(its, (model:gsub("^openrouter/", ""))) ~= nil then
+        -- Only the person can delete a key. The next one is asked for after that.
+        assert(Win.write(own .. "/ctl", "forget " .. Own.HOSTS[its]!))
+        note = "Press the button to delete the key for " .. Own.HOSTS[its]! .. ". You can then type another one."
+        return
+      end
+      if Own.FACTOTUM == "" then assert(Own.keep(its)) end
       local _ = settle()
     elseif what == "model" then
       local known = if value ~= "" then Talks.model(value) else nil end
@@ -659,10 +665,12 @@ Poll.run(function()
         in_turn(function()
           -- The event contains only the name of the key.
           if asks ~= "" and String.trim(word(event, "text")) == "key:" .. (Own.HOSTS[asks] or "") then
-            assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!))
+            if Own.FACTOTUM == "" then assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!)) end
             local _ = settle()
           end
         end)
+      elseif kind == "forgot" then
+        in_turn(function() local _ = settle() end)
       end
       -- The person can have changed the list of steps.
       ring()
