@@ -13,7 +13,7 @@ local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "COSMIC_TOOL", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
+Test.policy{ timeout = 240, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
 local function test_an_idle_window_shows_what_another_program_sends()
   Page.run({}, function(it: Page)
@@ -30,11 +30,11 @@ local function test_an_idle_window_shows_what_another_program_sends()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local cosmic = assert(Fs.absolute("bin/cosmic"))
-    local computer <close> = assert(Child.start({ cosmic, "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--service", home .. "/echo.sock" }, {
+    local started = Test.cosmic({ "machine", "--page", tostring(port), "--site", it.url:sub(1, -2), "--service", home .. "/echo.sock" }, {
       cwd = home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-      env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "", PATH = Env.get("PATH") or "" },
-    }))
+      env = { HOME = home, PATH = Env.get("PATH") or "" },
+    })
+    local computer <close> = assert(Child.start(started.argv, started.options))
     local sign_in = Stream.lines(assert(computer.stdout_stream)):next()
     assert(sign_in is string)
     it.url = "http://localhost:" .. tostring(port) .. "/"

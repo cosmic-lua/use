@@ -11,7 +11,7 @@ local Poll = require("cosmic.poll")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "XDG_CACHE_HOME", "COSMIC_TEST_SANDBOX", "COSMIC_TOOL" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
+Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_TEST_SANDBOX" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
 
 local type Object = {string: Json.Value}
 
@@ -39,9 +39,10 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
   replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
   assert(Fs.write(tmp .. "/node.tl", source) and Fs.write(tmp .. "/kept.json", "{}"))
   Poll.run(function()
-    local node = assert(Child.start({ assert(Fs.absolute("bin/cosmic")), tmp .. "/node.tl" }, { stdin = "stream", stdout = "stream", stderr = "null",
+    local started = Test.cosmic({ tmp .. "/node.tl" }, { stdin = "stream", stdout = "stream", stderr = "null",
       ends_with_parent = true, timeout_ns = Child.FOREVER,
-      env = { PATH = Env.get("PATH") or "", HOME = Env.get("HOME") or "", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or "", COSMIC_TOOL = Env.get("COSMIC_TOOL") or "" } }))
+      env = { PATH = Env.get("PATH") or "", HOME = Env.get("HOME") or "" } })
+    local node = assert(Child.start(started.argv, started.options))
     local ready = false
     local page = Poll.spawn(function()
       for line in Stream.lines(assert(node.stdout_stream), 1 << 20):each() do
