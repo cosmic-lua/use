@@ -340,6 +340,8 @@ Poll.run(function()
 
   --- Whether this program runs the agent.
   local holding = false
+  --- How often to try yet to take the agent from a program that had it for one answer: it can be there for a moment after the end.
+  local tries = 0
   local holds = Poll.lock("the window runs its agent outside of a task")
   --- Has this program run the agent, unless another one does.
   local function hold()
@@ -375,6 +377,7 @@ Poll.run(function()
         look()
       end
       done = not told.works and (done or (ready and lines:find('"kind":"end"', 1, true) ~= nil))
+      if lines:find('"kind":"end"', 1, true) ~= nil then tries = 2 end
       ready = true
       ring()
       return text:sub(#lines + 1)
@@ -619,6 +622,10 @@ Poll.run(function()
   -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do
+      if tries > 0 then
+        tries = tries - 1
+        hold()
+      end
       local list, _ = Fs.read(talk() .. "/files/todo")
       if id ~= "" and (list or "") ~= steps then
         steps = list or ""
