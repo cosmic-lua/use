@@ -63,7 +63,7 @@ public final class Page: NSView, Owner, Stage {
   private var layouts = 0
 
   public init(_ name: String, of folders: Folders, seal: Seal, pass: Seal, environment: @escaping (_ name: String) -> Environment) {
-    session = Session(name, of: folders, seal: seal, able: ["Draw", "Keys", "Lock"], environment: environment); self.pass = pass
+    session = Session(name, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Tailnet"], environment: environment); self.pass = pass
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)

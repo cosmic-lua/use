@@ -63,7 +63,7 @@ If a service of your computer has the name of one that this page has itself, suc
 
 Each folder in `/mnt` and `/n` with a `README` is a service, and a machine of your tailnet can use those of another one. So one machine can keep the [feedback](/mnt/bugs/README) or the conversations of all.
 
-On the machine that has the service, offer it at a port. A page in a browser cannot offer a service, but the app for the Mac and `cosmic machine` can:
+On the machine that has the service, offer it at a port. A page in a browser and the apps cannot offer a service, but `cosmic machine` can:
 
 ```sh
 echo 'serve bugs 5642' > /net/tailnet/ctl

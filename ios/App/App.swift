@@ -16,7 +16,7 @@ final class App: UIResponder, UIApplicationDelegate {
     #else
     let seal = Enclave(after: App.active)
     #endif
-    let session = Session(folders.last, of: folders, seal: seal, able: ["Draw", "Keys", "Lock"]) { name in
+    let session = Session(folders.last, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Tailnet"]) { name in
       let root = folders.folder(name), places = Places(disk: root.appendingPathComponent("disk"), root: root)
       return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(places, parts: parts), nap: Nap(places, build: App.build, safe: Closed(name, build: App.build)))
     }

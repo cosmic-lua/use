@@ -111,6 +111,8 @@ local function lay(to: string)
   assert(Fs.remove_tree(to .. "/home/o"))
   assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
   copy("static/boot.tl", to .. "/boot/main.tl")
+  assert(Fs.mkdirs(to .. "/node"))
+  copy("static/tailnet.tl", to .. "/node/tailnet.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   assert(Fs.mkdirs(to .. "/lock"))
