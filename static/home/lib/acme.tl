@@ -455,7 +455,9 @@ local class Files
       if rest:find("^~?/") ~= nil then rest = self.page.short(rest) end
       return self.page.tag(id, rest .. (if window.name ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end))
     elseif word == "tag" then
-      return self.page.tag(id, rest .. (if String.ends_with(rest, "|") then " " else "" end))
+      -- Without a bar, what the person types after the bar stays.
+      local typed = if rest:find("|", 1, true) == nil then " " .. (window.tag:match("|.*$") or "") else "" end
+      return self.page.tag(id, rest .. typed .. (if String.ends_with(rest, "|") then " " else "" end))
     elseif word == "cleartag" then
       return self.page.tag(id, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ")
     elseif word == "delete" then

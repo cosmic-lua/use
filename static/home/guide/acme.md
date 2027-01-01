@@ -90,7 +90,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 ## commands for ctl
 
 - `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
-- `tag plan.md Get Del make |` sets the whole tag. The words become commands.
+- `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
 - `open FILE` and `new FILE` do what the lines in a tag do.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
 - `line WORDS` shows words after the bar. They do not run.
