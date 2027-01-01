@@ -35,6 +35,7 @@ local function said(desk: Desk, words: string): string
   desk:line("home.md", "(" .. words .. ") > said.part 2>&1; mv said.part said")
   local text = desk:wait("the end of " .. words, function(): string? return desk:file("said") end)
   assert(Fs.remove(desk.home .. "/said"))
+  desk:settle()
   return text
 end
 

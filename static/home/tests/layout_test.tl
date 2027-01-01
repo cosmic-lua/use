@@ -417,6 +417,7 @@ local function test_a_program_restores_the_layout()
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
     end)
+    desk:settle()
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
     -- The columns that were in view come back into view.
     assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
@@ -521,6 +522,7 @@ local function test_a_program_opens_in_a_column_by_number()
     desk:wait("the end of the silent program", function(): true?
       return if desk:file("quiet") ~= nil then true else nil end
     end)
+    desk:settle()
     assert(#desk.columns == 3, desk:picture())
     desk:line("home.md", "printf 'column x\\nrun sh one.sh\\n' > /mnt/acme/new/ctl")
     desk:text("+printf", "column")
