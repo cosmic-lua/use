@@ -195,10 +195,10 @@ going.mode = function(part: Part?, takes: boolean)
 end
 
 --- Begins to take words for the text.
-going.asks = function(window: Part, comment: boolean, id?: string)
+going.asks = function(window: Part, comment: boolean)
   local line = going.typing(window)
   if line.how == "look" then going.found(window, "") end
-  line:ask(Model.after_bar(window), comment, id)
+  line:ask(Model.after_bar(window), comment)
 end
 
 --- Ends the search or the words, and brings back the line from before. If `takes` is true, the cursor goes to the text.

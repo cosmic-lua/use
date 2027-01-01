@@ -214,7 +214,7 @@ local function test_a_search_in_a_window()
     desk:ctl("c.txt", "escape")
     now("", "cat", "ls", "")
     -- Words over the selection are a comment on it, also `Look`. Without words, the line returns.
-    desk:ctl("c.txt", "words {}")
+    desk:ctl("c.txt", "words")
     desk:bar("c.txt", "Look ")
     now("", "cat", "Look ", "comment")
     desk:bar("c.txt", "")

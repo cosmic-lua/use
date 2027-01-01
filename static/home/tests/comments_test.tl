@@ -114,13 +114,10 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     folded("true true")
     assert(comment(desk, "s.md", { id = second, folded = false, all = true }) == nil, desk.refused)
     folded("false false")
-    -- A host that shows no groups takes an answer in the tag.
-    desk:line("s.md", "in the tag", true, second)
-    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?; you: in the tag")
     -- `Undo` of a drawing does not know comments.
     desk:ctl("s.md", "draw")
     desk:press("s.md", "Undo")
-    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?; you: in the tag")
+    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
     for _, one in ipairs({ { id = "c9", words = "x" }, { text = "peas", words = "x" }, { text = "", words = "x" }, { text = "beans", words = " " } }) do
       local what: {string: Json.Value} = one
       assert(comment(desk, "s.md", what) ~= nil, "it is refused")

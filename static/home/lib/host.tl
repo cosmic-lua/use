@@ -22,7 +22,7 @@
 --- writes `Look WORDS` in the tag. If the person has typed `Look` themselves, the message `mode` says so first. The program searches at each change of the
 --- tag. Enter is the next match, with `"back":true` in STATE the last one. Escape is `escape`, which ends the search, or a list. `leaves` says that the cursor has left a tag.
 ---
---- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words {}`. The program returns the line that
+--- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words`. The program returns the line that
 --- was there.
 ---
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
@@ -324,8 +324,7 @@ local record Host
   end
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
-  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
-  --- (`words {"id":"k3x9a7bq"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
   --- comment on the selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
   --- `comment {"id":"k3x9a7bq","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"k3x9a7bq","draft":"ye"}` has its words, so that a
   --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
