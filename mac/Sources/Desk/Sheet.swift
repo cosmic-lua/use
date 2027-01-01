@@ -92,7 +92,7 @@ class Sheet: Reader {
     for (n, node) in all.enumerated() {
       let its = spot(n, folds, above), old = n < parts.count ? parts[n] : nil, late = parts.count - (all.count - n)
       // An element from the end keeps its look if the ones before it became more or fewer.
-      let reused = old.flatMap { $0.node == node && $0.place == its && !again($0) ? $0 : nil }, moved = late >= same && late < parts.count && late >= 0 && parts[late].node == node && parts[late].place == its && !again(parts[late]) ? parts[late] : nil
+      let reused = old.flatMap { $0.node == node && !again($0) ? $0 : nil }, moved = late >= same && late < parts.count && late >= 0 && parts[late].node == node && parts[late].place == its && !again(parts[late]) ? parts[late] : nil
       if reused != nil && same == n { same += 1; ends = 0 } else if moved != nil { ends += 1 } else { ends = 0 }
       let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, look.style, short: short))
       new.append(part); folds += its.open.count; above = part.paper.below

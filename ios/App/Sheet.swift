@@ -84,7 +84,7 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
     var new: [Part] = [], folds = 0, above = 0.0, same = 0
     for (n, node) in all.enumerated() {
       let its = spot(n, folds, above)
-      if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
+      if n == same, n < parts.count, parts[n].node == node, !again(parts[n]) { new.append(parts[n]); same += 1 }
       else if case let late = parts.count - (all.count - n), late >= same, parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
       else { let paper = Paper(node, its, look.style, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
