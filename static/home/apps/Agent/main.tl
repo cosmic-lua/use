@@ -428,8 +428,6 @@ Poll.run(function()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
     if holding or id == "" then return end
-    -- The other computer has the keys and the transcript for an API.
-    if far ~= "" and (model == "" or Talks.company(model) ~= nil) then return end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
     looping = Poll.spawn(function()
@@ -535,10 +533,8 @@ Poll.run(function()
   --- Returns the lines of `ctl` for the tools and the folder of an agent with the model `name`. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both. An agent of another computer has both from the start, and works in the folder of its service.
   local function tools_for(name: string): string
-    if Talks.company(name) ~= nil then
-      return "tools machine\n" .. (if far == "" then "dir " .. folder .. "\n" else "" end)
-    end
     if far ~= "" then return "tools own machine\n" end
+    if Talks.company(name) ~= nil then return "tools machine\ndir " .. folder .. "\n" end
     -- The folder of a service is one of its own computer.
     return if String.starts_with(name, "claude") then "tools machine\n" else "" end
   end
@@ -653,19 +649,10 @@ Poll.run(function()
     -- Another window can have changed it.
     look()
     if id ~= "" and value ~= (if name == "model" then model else effort end) then
-      -- Before the first text, an API can take the place of a service, or a service that of an API. They have other tools, and the loop is then elsewhere.
-      local other = far ~= "" and name == "model" and (Talks.company(value) ~= nil) ~= (Talks.company(model) ~= nil)
-      local changed, why = Fs.write(talk() .. "/ctl", name .. " " .. value .. "\n" .. (if other then tools_for(value) else "" end))
+      local changed, why = Fs.write(talk() .. "/ctl", name .. " " .. value .. "\n")
       if changed == nil then
         note = "**" .. tostring(why) .. "**"
         return
-      end
-      local runs = looping
-      if other and runs ~= nil then
-        -- First, so that this window does not take the loop again.
-        model = value
-        runs:cancel()
-        local _, _ = runs:join()
       end
     end
     if name == "model" then model = value else effort = value end
@@ -732,10 +719,6 @@ Poll.run(function()
     local dir = if settings ~= nil then settings["dir"] or Own.HOME else folder end
     local found, _ = Comments.find(where, dir, false, own)
     if found == nil then return false end
-    if far ~= "" and Talks.company(model) ~= nil then
-      note = "**" .. model .. " at " .. far .. " cannot read the files of this machine**, so it cannot work on comments here."
-      return true
-    end
     local text = Comments.listed(found)
     if text == "" then
       note = "There are no open comments " .. (if where ~= "" then "in " .. where else "on the open windows" end) .. "."

@@ -2,7 +2,9 @@
 --- service, and serves the conversations over TCP, as `cosmic agent serve agent --port` does.
 
 local AgentService = require("cosmic.agent.service")
+local Choice = require("cosmic.agent.choice")
 local Clock = require("cosmic.clock")
+local Defer = require("cosmic.defer")
 local Desk = require("tests.desk")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
@@ -10,6 +12,7 @@ local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local type Agent = require("cosmic.agent")
+local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Service = require("cosmic.service")
@@ -40,6 +43,9 @@ local function answers(turn: AgentService.Turn): (true) | (nil, Failure)
   return turn:reply("heard " .. turn.text:upper() .. " with " .. (turn.settings["tools"] or "no tools"))
 end
 
+--- Where the API of a model answers that the other computer has a key for, or "".
+local played = ""
+
 --- Where the other computer serves only its conversations.
 local address = ""
 
@@ -55,7 +61,11 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
       return dir .. "/claude"
     end,
       api = function(_: string, model: string, _: string): (Agent.Options) | (nil, Failure)
-        return nil, Failure.new("mack has no key for " .. model)
+        if played == "" then return nil, Failure.new("mack has no key for " .. model) end
+        local on = assert(Choice.backend(function(variable: string): string?
+          return if variable == "OPENROUTER_BASE_URL" then played elseif variable == "OPENROUTER_API_KEY" then "a key of mack" else nil end
+        end, { provider = "openrouter", model = model }))
+        return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = "You are at mack." }
       end }))
     -- As a computer that serves all its files.
     local whole = Service.folder({ mnt = Service.folder({ agent = agents.at }) })
@@ -159,6 +169,26 @@ local function test_a_model_with_an_api_answers_there()
     desk:text("+Agent", "opus answers at mack")
     desk:say("+Agent", "hello")
     desk:text("+Agent", "mack has no key for opus")
+  end)
+end
+
+--- The other computer asks the API with its own key, and the model uses the window here.
+local function test_a_model_with_an_api_there_sees_this_page()
+  Model.serves(function(said: string, role: string): string | Model.Call
+    if role == "tool" then return "saw " .. said end
+    return { name = "machine_run", input = { code = 'print("window [" .. Env.get("winid") .. "]"); print(Window.text("home.md"))', title = "a test" } }
+  end, function(env, model)
+    played = env["OPENROUTER_BASE_URL"]!
+    local _none <close> = Defer.new(function() played = "" end)
+    far(function(desk)
+      desk:line("home.md", "Agent mack openrouter/maker/played")
+      desk:text("+Agent", "openrouter/maker/played answers at mack")
+      desk:say("+Agent", "look")
+      desk:text("+Agent", "saw window [" .. desk:window("+Agent").id .. "]")
+      desk:text("+Agent", "This page shows text windows")
+      assert(model.tools:find('"run"', 1, true) ~= nil and model.tools:find('"machine_run"', 1, true) ~= nil, model.tools)
+      assert(model.system:find("You are at mack.", 1, true) ~= nil and model.system:find("Your conversation is /n/mack/mnt/agent/", 1, true) ~= nil, model.system)
+    end)
   end)
 end
 

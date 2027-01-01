@@ -2,9 +2,11 @@
 ---
 ---     services/agent.tl [ID]
 ---
---- The window that shows a conversation runs its agent (lib/loops.tl). If there is none, this program starts itself again with the id for that. A service of
+--- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]), which this program asks. The window that shows a
+--- conversation gives the agent its tools (lib/loops.tl). If there is none, this program starts itself again with the id for that. A service of
 --- the computer (`cosmic machine --page --service NAME`), at /n/NAME, can be an agent service too.
 
+local type Agent = require("cosmic.agent")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
@@ -43,7 +45,7 @@ local function database(): (Sqlite.Handle) | (nil, Failure)
   return nil, Failure.new(said .. ". The file is now " .. old)
 end
 
---- Runs the agent of the conversation `talk` in a program of its own, which gets the mounts of this one, until it has answered.
+--- Gives the tools to the conversation `talk` by a program of its own, which gets the mounts of this one, until it has answered.
 local function loop(talk: string): (true) | (nil, Failure)
   local ran, why = Child.run({ assert(Proc.executable()), Own.CAME .. "/services/agent.tl", talk }, { cwd = Own.CAME, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, timeout_ns = Child.FOREVER })
   if ran == nil then return nil, why end
@@ -62,6 +64,13 @@ local function service(name: string): (string) | (nil, Failure)
   return folder
 end
 
+--- Returns how to ask the model `model` for the conversation `talk`, which works in the folder `dir`.
+local function api(talk: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
+  local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
+  if on == nil then return nil, why end
+  return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = Loops.told(talk), where = Loops.place(Talks.AT, talk, dir) }
+end
+
 local id <const> = arg[1]
 if id ~= nil then
   Poll.run(function() assert(Loops.hold(Talks.AT, id, Own.HOME, true)) end)
@@ -72,7 +81,7 @@ local agents: Files.Set? = nil
 assert(Service.run("agent", function(): (Service.At) | (nil, Failure)
   local db, unopened = database()
   if db == nil then return nil, unopened end
-  local set, why = Files.open({ db = db, cwd = Own.HOME, loop = loop, service = service })
+  local set, why = Files.open({ db = db, cwd = Own.HOME, loop = loop, api = api, service = service })
   if set == nil then return nil, why end
   agents = set
   return set.at

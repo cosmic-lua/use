@@ -53,7 +53,7 @@ mount tcp://mack:5641 /n/mack/mnt/agent
 
 To try it in one window without the file, put the mount in the line: `mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack`.
 
-If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. A Claude Code that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
+If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. An agent that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
 
 ## give it work
 

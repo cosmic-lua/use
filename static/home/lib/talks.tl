@@ -20,8 +20,8 @@ local record Talks
     model: string
     state: string
     --- When it began, as `2027-01-01T18:19`, or "".
-    mut at: string
-    mut words: string
+    at: string
+    words: string
   end
   --- The conversations of one computer: its name, or "" for this machine, the newest ones, and how many there are.
   record Place
@@ -95,9 +95,6 @@ function Talks.offers(name: string): boolean
   return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
 end
 
---- When the conversation in the folder began, and the first words there. They do not change, so each log is read once.
-local starts: mut {string: {string}} = {}
-
 --- Returns the newest `most` conversations in the folder `at`, the newest first, and how many there are.
 function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, Failure)
   local index, why = Fs.read(at .. "/index")
@@ -107,44 +104,12 @@ function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, F
     if line ~= "" then lines[#lines + 1] = line end
   end
   local out: mut {Talks.Row} = {}
-  local tasks: mut {Poll.Task} = {}
   for i = #lines, math.max(#lines - most + 1, 1), -1 do
     local one, unread = Json.decode_object(lines[i]!)
     if one == nil then return nil, unread end
-    local row: Talks.Row = { id = Json.string_of(one["id"]) or "", model = Json.string_of(one["model"]) or "", state = Json.string_of(one["state"]) or "", at = "", words = "" }
-    out[#out + 1] = row
-    local known = starts[at .. "/" .. row.id]
-    if known ~= nil then
-      row.at, row.words = known[1]!, known[2]!
-      continue
-    end
-    -- Each read waits for the other computer, so they wait together.
-    tasks[#tasks + 1] = Poll.spawn(function()
-      local there, _ = Fs.open_read(at .. "/" .. row.id .. "/log")
-      if there == nil then return end
-      local log <close> = there
-      local start, _ = log:read(8192)
-      if start is string then
-        row.at = start:match('"at":"(%d+%-%d+%-%d+T%d+:%d+)') or ""
-        local first, _ = Json.decode_object(start:match("^[^\n]*") or "")
-        row.words = if first ~= nil then Json.string_of(first["text"]) or "" else "" end
-        if row.at ~= "" and row.words ~= "" then
-          starts[at .. "/" .. row.id] = { row.at, row.words }
-        end
-      end
-    end)
+    local function its(name: string): string return Json.string_of(one[name]) or "" end
+    out[#out + 1] = { id = its("id"), model = its("model"), state = its("state"), at = its("began"):match("^%d+%-%d+%-%d+T%d+:%d+") or "", words = its("text") }
   end
-  local whole, cut = true, Failure.cancelled()
-  for _, task in ipairs(tasks) do
-    -- If this task is cancelled, its reads must not go on.
-    if not whole then task:cancel() end
-    local joined, unjoined = task:join()
-    if joined == nil and whole then
-      whole, cut = false, unjoined
-      task:cancel()
-    end
-  end
-  if not whole then return nil, cut end
   return out, #lines
 end
 
