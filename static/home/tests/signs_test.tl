@@ -97,3 +97,14 @@ local function test_a_program_asks_for_a_key()
     assert(desk:window("home.md").state!.asks == nil)
   end)
 end
+
+--- No program deletes a key: the page shows a button, and tells the program that the person pressed it.
+local function test_a_program_asks_to_delete_a_key()
+  Desk.run(function(desk)
+    desk:ctl("home.md", "forget api.example.com")
+    local asks = desk:window("home.md").state!.asks!
+    assert(asks.forget == true and asks.host == "api.example.com")
+    desk:ctl("home.md", "forgot key:api.example.com")
+    assert(desk:window("home.md").state!.asks == nil)
+  end)
+end
