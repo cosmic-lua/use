@@ -90,7 +90,7 @@ The machine stores each conversation, also after you close the window. The first
 - `Agents` lists all conversations. Click one to show it.
 - `Agent k3x9a7bq` shows the conversation in a window again. Two windows can show the same one.
 - `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
-- `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `delete` deletes it.
+- `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
 Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
 

@@ -444,8 +444,11 @@ function Edits.viewing()
         now[#now + 1] = name .. "\n" .. text
       end
     end
-    local parts_text, _ = Fs.read(Own.CAME .. "/lib/parts.tl")
-    local all = table.concat(now, "\n") .. (parts_text or "")
+    -- A view also changes with each module that it requires.
+    for _, module in ipairs(Own.modules(table.concat(now, "\n") .. '\nrequire("lib.views")')) do
+      now[#now + 1] = module
+    end
+    local all = table.concat(now, "\n")
     if all == stamp then return end
     local first = stamp == ""
     stamp, Model.views, Model.drawings, Model.made_count, broken = all, there, {}, 0, {}
@@ -461,7 +464,7 @@ function Edits.viewing()
   end
   look()
   local looking = Poll.spawn(function()
-    Own.follow({ Own.CAME .. "/views", Own.CAME .. "/lib/parts.tl" }, look)
+    Own.follow({ Own.CAME .. "/views", Own.CAME .. "/lib" }, look)
   end)
   local queue: Channel.Queue<true> = Channel.new({ capacity = 1, overflow = "drop_newest" })
   Model.calls = queue

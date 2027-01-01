@@ -5,7 +5,6 @@
 ---
 --- A bug has a conversation, pointers to the texts that it is about, as a mark has one (lib/marks.tl), and files such as an image of the screen.
 
-local Changes = require("lib.changes")
 local Clock = require("cosmic.clock")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
@@ -175,7 +174,7 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
     local _, _ = db:close()
     return nil, old
   end
-  local changes = Changes.new()
+  local changes = Service.changes()
 
   --- Says in `event` that `by` said `text`.
   local function told(id: string, op: string, by: string?, text: string)
@@ -361,12 +360,12 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
         local state, why = state_of(id)
         if state == nil then return nil, why end
         return "state " .. state .. "\n"
-      end, function(name: string, value: string): (true) | (nil, Failure)
-        if name ~= "state" or (value ~= "open" and value ~= "closed") then
+      end, { state = function(value: string): (true) | (nil, Failure)
+        if value ~= "open" and value ~= "closed" then
           return nil, Failure.new("write `state open` or `state closed`")
         end
         return set(id, value)
-      end),
+      end }),
       said = Service.posts(said, function(text: string): (true) | (nil, Failure)
         return say(id, who, text)
       end),

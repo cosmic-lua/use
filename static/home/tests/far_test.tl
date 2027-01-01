@@ -83,7 +83,7 @@ end
 --- Begins a conversation at the other computer, as a program there does, and returns its id.
 local function begun(text: string): string
   local ctl = assert(sys.open("/n/mack/mnt/agent/clone", sys.O_RDWR))
-  local id = assert(assert(sys.read(ctl, 4096)):match("^id (%w+)"))
+  local id = assert(assert(sys.read(ctl, 4096)):match("^(%w+)\n"))
   assert(sys.write(ctl, "model claude/opus\ntools machine\n"))
   assert(sys.close(ctl))
   assert(Fs.write("/n/mack/mnt/agent/" .. id .. "/cons", text))
