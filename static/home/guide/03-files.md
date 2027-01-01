@@ -19,6 +19,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 - Type the name of a file after the bar of a tag and press Enter. A number after the name, such as in `~/home.md:5`, is a line of the file.
 - Type `New list.md` to make a file. An empty window opens, and `Put` makes the file. If the file exists, `New` opens it.
 - Click `New` without a name to open an empty window in the same folder. Its tag starts with the folder. Write the name of the file after it.
+- If a file has a byte that is not text, as a damaged log can, the window shows a box for it. `Put` saves that byte as it was.
 - `Get` loads the file again, for example after a program changed it.
 
 A window works in the folder of its file, and a name that you type begins there. If you type `New list.md` in the tag of `practice/plan.md`, you get `practice/list.md`. A name that begins with `~/` begins in the home folder, in every window.

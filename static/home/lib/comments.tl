@@ -3,6 +3,7 @@
 ---
 --- The name of a comment is that of its text and its id: `plan.md#k3x9a7bq`. The id is enough to find it.
 
+local Bytes = require("lib.bytes")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
@@ -101,7 +102,10 @@ end
 --- Returns the text at `path`, or that of its window `its`, which can have changes that are not saved.
 local function text_of(its: Shown?, path: string): (string) | (nil, Failure)
   if its ~= nil then return Win.read(its.window .. "/body") end
-  return Fs.read(path)
+  local data, why = Fs.read(path)
+  if data == nil then return nil, why end
+  -- The places of a comment count in the text that a window shows.
+  return Bytes.text(data) or data
 end
 
 --- Returns whether the program of the window `id` takes the lines of the person, as an agent does.
