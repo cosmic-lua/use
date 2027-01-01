@@ -59,6 +59,7 @@ local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
@@ -412,6 +413,13 @@ Poll.run(function()
     Start.trouble(Layout.active_column(), text)
   end)
   going.snarf = snarfed
+  local pictured, unpictured = Pictures.serve(Model.tell, function(pid: integer): string?
+    for id, one in pairs(parts) do
+      if one.running ~= nil and one.running!.pid == pid then return id end
+    end
+    return nil
+  end)
+  going.pictures = pictured
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -435,6 +443,9 @@ Poll.run(function()
   end
   if snarfed == nil then
     Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
+  end
+  if pictured == nil then
+    Start.trouble(Layout.in_view(#columns), Pictures.SCREEN .. ": " .. tostring(unpictured))
   end
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
@@ -660,6 +671,7 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
+  if going.pictures ~= nil then going.pictures!.close() end
   for _, task in ipairs(serving) do
     task:cancel()
   end

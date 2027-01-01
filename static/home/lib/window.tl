@@ -174,6 +174,13 @@ function Window.selected(name: string): string
   return text
 end
 
+--- Shows the model a picture of the window `name`, or of the whole page without a name, as the person sees it.
+function Window.picture(name?: string)
+  local data, why = Fs.read(if name ~= nil then Win.AT .. "/" .. id_of(name) .. "/window" else "/dev/screen" end)
+  if data == nil then error(tostring(why), 2) end
+  Host.show(data)
+end
+
 --- Closes a window.
 function Window.close(name: string)
   local ok, why = Win.write(id_of(name) .. "/ctl", "del\n")

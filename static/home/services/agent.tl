@@ -17,6 +17,7 @@ local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 local Sessions = require("cosmic.agent.sessions")
 local type Sqlite = require("cosmic.sqlite")
+local Talks = require("lib.talks")
 
 --- Opens the database of `cosmic agent`. One that this version cannot read goes to another name, and this program then
 --- ends: the person gets the reason, and the next start makes a new one.
@@ -63,7 +64,7 @@ end
 
 local id <const> = arg[1]
 if id ~= nil then
-  Poll.run(function() assert(Loops.hold(id, Own.HOME, true)) end)
+  Poll.run(function() assert(Loops.hold(Talks.AT, id, Own.HOME, true)) end)
   Proc.exit(0)
 end
 

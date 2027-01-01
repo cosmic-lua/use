@@ -60,75 +60,77 @@ end
 --- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
 local lists: mut {string: string} = {}
 
---- What the programs of the agent call by lib/window.tl.
-local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Context): Tools.Result} = {
-  -- The list is the file `files/todo` of the conversation, which its window shows and changes.
-  todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local id = context.session or ""
-    local block = Todo.block(word(input, "steps"))
-    if block == "" then
-      return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
-    end
-    local path = Talks.AT .. "/" .. id .. "/files/todo"
-    local there, _ = Fs.read(path)
-    local now = there or ""
-    if lists[id] ~= nil and lists[id] ~= now then
-      lists[id] = now
-      return bad("The person changed your todo list. It is now:\n\n" .. now .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
-    end
-    local ok, why = Fs.write(path, block)
-    if ok == nil then return bad(why) end
-    lists[id] = block
-    return good("")
-  end,
-  comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)
-    if found == nil then return bad(why) end
-    local text = Comments.listed(found)
-    return good(if text == "" then "There are none." else text end)
-  end,
-  answer = function(input: Tools.Object, _: Tools.Context): Tools.Result
-    local words, closed = word(input, "words"), Json.boolean_of(input["closed"])
-    if closed == nil and String.trim(words) == "" then
-      return bad("the words are empty. Write an answer, or close the comment")
-    end
-    local ok, why = Comments.change(word(input, "id"), words, closed, author())
-    return if ok == nil then bad(why) else good("") end
-  end,
-  comment = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local ok, why = Comments.add(word(input, "name"), context.cwd, word(input, "on"), word(input, "words"), author())
-    return if ok == nil then bad(why) else good("") end
-  end,
-  say = function(input: Tools.Object, _: Tools.Context): Tools.Result
-    local name = word(input, "name")
-    local to = Win.find(name)
-    if to == nil then return bad(name .. ": there is no such window") end
-    if Win.own == "" then
-      return bad("no window shows your conversation, so the other one could not answer you")
-    end
-    local ok, why = Win.say(to.id, word(input, "words"))
-    return if ok == nil then bad(why) else good("") end
-  end,
-  shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local ends = context.deadline_ns
-    -- A little before the program itself ends, so that its output is not lost.
-    local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
-    local settings = Talks.settings(context.session or "") or {}
-    local env = environment(context.session or "")
-    -- What starts another agent of this kind.
-    env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
-    -- `todo` in this line prints its list, which the agent then shows.
-    local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
-    local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", ends_with_parent = true, timeout_ns = left })
-    if ran == nil then return bad(why) end
-    local out = String.as_utf8(ran.stdout or "")
-    if #out > OUTPUT_MOST then
-      out = "… " .. tostring(#out - OUTPUT_MOST) .. " bytes cut …\n" .. String.as_utf8(out:sub(-OUTPUT_MOST))
-    end
-    local status = Child.shell_status(ran)
-    return good(out .. (if status ~= 0 then "\nexit " .. tostring(status) else "" end))
-  end,
-}
+--- Returns what the programs of an agent, whose conversation is in the folder `at`, call by lib/window.tl.
+local function calls(at: string): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
+  return {
+    -- The list is the file `files/todo` of the conversation, which its window shows and changes.
+    todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
+      local id = context.session or ""
+      local block = Todo.block(word(input, "steps"))
+      if block == "" then
+        return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
+      end
+      local path = at .. "/" .. id .. "/files/todo"
+      local there, _ = Fs.read(path)
+      local now = there or ""
+      if lists[id] ~= nil and lists[id] ~= now then
+        lists[id] = now
+        return bad("The person changed your todo list. It is now:\n\n" .. now .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
+      end
+      local ok, why = Fs.write(path, block)
+      if ok == nil then return bad(why) end
+      lists[id] = block
+      return good("")
+    end,
+    comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
+      local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)
+      if found == nil then return bad(why) end
+      local text = Comments.listed(found)
+      return good(if text == "" then "There are none." else text end)
+    end,
+    answer = function(input: Tools.Object, _: Tools.Context): Tools.Result
+      local words, closed = word(input, "words"), Json.boolean_of(input["closed"])
+      if closed == nil and String.trim(words) == "" then
+        return bad("the words are empty. Write an answer, or close the comment")
+      end
+      local ok, why = Comments.change(word(input, "id"), words, closed, author())
+      return if ok == nil then bad(why) else good("") end
+    end,
+    comment = function(input: Tools.Object, context: Tools.Context): Tools.Result
+      local ok, why = Comments.add(word(input, "name"), context.cwd, word(input, "on"), word(input, "words"), author())
+      return if ok == nil then bad(why) else good("") end
+    end,
+    say = function(input: Tools.Object, _: Tools.Context): Tools.Result
+      local name = word(input, "name")
+      local to = Win.find(name)
+      if to == nil then return bad(name .. ": there is no such window") end
+      if Win.own == "" then
+        return bad("no window shows your conversation, so the other one could not answer you")
+      end
+      local ok, why = Win.say(to.id, word(input, "words"))
+      return if ok == nil then bad(why) else good("") end
+    end,
+    shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
+      local ends = context.deadline_ns
+      -- A little before the program itself ends, so that its output is not lost.
+      local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
+      local settings = Talks.settings(at, context.session or "") or {}
+      local env = environment(context.session or "")
+      -- What starts another agent of this kind.
+      env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
+      -- `todo` in this line prints its list, which the agent then shows.
+      local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
+      local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", ends_with_parent = true, timeout_ns = left })
+      if ran == nil then return bad(why) end
+      local out = String.as_utf8(ran.stdout or "")
+      if #out > OUTPUT_MOST then
+        out = "… " .. tostring(#out - OUTPUT_MOST) .. " bytes cut …\n" .. String.as_utf8(out:sub(-OUTPUT_MOST))
+      end
+      local status = Child.shell_status(ran)
+      return good(out .. (if status ~= 0 then "\nexit " .. tostring(status) else "" end))
+    end,
+  }
+end
 
 --- The instructions of each conversation, by its id: agent.md as it was at the first text since this program started. If they changed, the cache of the model
 --- would miss.
@@ -143,18 +145,18 @@ local function told(id: string): string
 end
 
 --- Returns which conversation this is. It has no window, because another one can show the conversation later, and the cache of the model would then miss.
-local function place(id: string, dir: string): string
-  return "Your conversation is /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
+local function place(at: string, id: string, dir: string): string
+  return "Your conversation is " .. at .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
 end
 
---- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
+--- Has the loop of the conversation `id` in the folder `at` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
 --- home folder. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
   local tools: mut {Tools.Tool} = {}
   for _, tool in ipairs(Tools.all()) do
     tools[#tools + 1] = tool
   end
-  for name, run in pairs(CALLS) do
+  for name, run in pairs(calls(at)) do
     tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
   -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
@@ -162,7 +164,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
-  return Loop.hold(Talks.AT, {
+  return Loop.hold(at, {
     id = id,
     db = db,
     cwd = cwd,
@@ -170,7 +172,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     tools = tools,
     -- Also those of its folder.
     modules = { modules[1]!, modules[2]!, modules[3]!, "." },
-    instructions = function(): string return place(id, cwd) .. "\n\n" .. told(id) end,
+    instructions = function(): string return place(at, id, cwd) .. "\n\n" .. told(id) end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
@@ -179,7 +181,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
       if on == nil then return nil, why end
       return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = told(id), tools = tools,
         modules = modules,
-        where = place(id, dir) }
+        where = place(at, id, dir) }
     end,
   }, ready)
 end

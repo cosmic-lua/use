@@ -2,6 +2,7 @@
 
 local Host = require("lib.host")
 local Lines = require("lib.lines")
+local State = require("lib.state")
 
 local record Signs
   record Window
@@ -16,9 +17,8 @@ local record Signs
   end
 end
 
---- The states that a sign shows, the most urgent first. A person does not have to know about a program that is `idle`.
-local URGENT <const>: {string} = { "blocked", "error", "working", "done" }
-local WORDS <const>: {string: string} = { blocked = " waits for you", error = " failed", working = " works", done = " is done" }
+--- What a sign says about a window in each state of [`State.URGENT`].
+local WORDS <const>: {string: string} = { waits = " waits for you", failed = " failed", works = " works", done = " is done" }
 
 --- Returns the sign of each column and of each window by its id. A column has the most urgent state of its windows, in view or not.
 function Signs.of(columns: {Signs.Column}): {string: Host.Sign}
@@ -32,7 +32,7 @@ function Signs.of(columns: {Signs.Column}): {string: Host.Sign}
       out[one.id] = { state = if WORDS[one.state] ~= nil then one.state else nil end, about = Lines.letter(n) .. ": " .. all[n]! }
     end
     local first: string? = nil
-    for _, state in ipairs(URGENT) do
+    for _, state in ipairs(State.URGENT) do
       if first == nil and has[state] == true then first = state end
     end
     out[column.id] = { state = first, about = tostring(i) .. ": " .. (if #all > 0 then table.concat(all, ", ") else "empty" end) }

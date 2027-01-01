@@ -126,12 +126,12 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   func hear(_ it: Message) {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
-    case .did: map?.drops(seen)
+    case .did: windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
     case .ready, .keep, .restart, .switch, .lock, .snarf: break
     case .map: show_map()
-    // The app does not say that it can do this (`able`).
-    case .drawing: break
+    case .drawing where it.id == "page": if let one = current ?? strip.columns.first?.windows.first.flatMap({ windows[$0.id] }) { one.choose(); one.tag_.does("draw", "") }
+    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
 
     case .layout:
       let rows = it.columns ?? []; if mine == it.id || !rows.contains(where: { $0.id == mine }) { mine = nil }
@@ -162,7 +162,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
     case .html: one?.draw(it); room()
-    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
     case .picture:
       if let file = it.name {
         let data = it.data.flatMap { Data(base64Encoded: $0) }, image = data.flatMap { UIImage(data: $0) }
@@ -172,6 +172,8 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    // This app does not have the word `Screen`, so the program does not ask.
+    case .screen: break
     case .info: session.tells("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
@@ -201,7 +203,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break
-    case .answer: one?.answers(it.how ?? "")
+    case .answer: one?.groups.open(it.how ?? "", it.text)
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: _ = its?.act(it.how ?? "", here: one?.asking == true && its?.isFirstResponder == true, asked: true)
     case .browse: if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
@@ -478,7 +480,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   func rests() { DispatchQueue.main.async { if self.window != nil, self.holder(self) == nil { self.becomeFirstResponder() } } }
   /// Scrolls the cursor into view, above the keyboard.
   func shows() {
-    if let text = holder(self) as? Reader { text.scrollRangeToVisible(text.selectedRange) } else if let field = holder(self) as? UITextField, let text = field.superview as? UIScrollView { text.scrollRectToVisible(field.frame.insetBy(dx: 0, dy: -16), animated: false) }
+    if holder(self)?.superview is Group { windows.values.forEach { $0.groups.shows() } } else if let text = holder(self) as? Reader { text.scrollRangeToVisible(text.selectedRange) } else if let field = holder(self) as? UITextField, let text = field.superview as? UIScrollView { text.scrollRectToVisible(field.frame.insetBy(dx: 0, dy: -16), animated: false) }
   }
   override var canBecomeFirstResponder: Bool { true }
   /// The person's file `shortcuts`, for a keyboard.
@@ -495,6 +497,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   @objc private func shortcut(_ one: UIKeyCommand) {
     guard let name = one.propertyList as? String, let does = shortcuts[name] else { return }
     if let one = current, one.writer.field.isFirstResponder, one.writer.key(does) { return }
+    if windows.values.contains(where: { $0.groups.key(does) }) { return }
     let tags = [tag_] + columns.values.map(\.tag_) + windows.values.map(\.tag_)
     (tags.first { $0.isFirstResponder } ?? current?.tag_ ?? tag_).key(does)
   }

@@ -43,7 +43,7 @@ end
 --- Types `text` in the tag of `name`, presses Tab, and checks the result.
 local function tab(desk: Desk, name: string, text: string, wanted: string, asking?: boolean)
   local id = desk:id_of(name)
-  if asking == true then desk:ctl(id, "words {}") end
+  if asking == true then desk:ctl(id, "words") end
   types(desk, id, text)
   local is = key(desk, id, "next", assert(text:find("^", 1, true)) - 1)
   assert(is == wanted, text .. "\n is     " .. is .. "\n wanted " .. wanted)

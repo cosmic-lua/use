@@ -20,7 +20,7 @@ assert(Win.write(Win.own .. "/ctl", "view"))
 Win.resumes()
 State.idle()
 for said in Win.texts() do
-  State.working()
+  State.works()
   local name, id, rest = Win.sender(said)
   local text = String.trim(rest or said)
   assert(Clock.sleep(Clock.ms(100)))

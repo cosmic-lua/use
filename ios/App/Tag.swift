@@ -103,7 +103,7 @@ final class Tag: Text, UITextViewDelegate {
     for word in words where NSMaxRange(word) <= content.length { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
     while presses.count > all.count { presses.removeLast().removeFromSuperview() }
     while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
-    for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; if one.frame != box { one.frame = box } }
+    for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }
   }
   @objc private func pressed(_ one: Press) { press(one.name) }
 
@@ -207,9 +207,11 @@ final class Tag: Text, UITextViewDelegate {
 /// A command in a tag.
 private final class Press: UIControl {
   var name = "", tint = UIColor.link
+  /// The color of the tool with which the person draws now.
+  var lit: UIColor? { didSet { if lit != oldValue { backgroundColor = lit } } }
   override init(frame: CGRect) { super.init(frame: frame); layer.cornerRadius = 4; isAccessibilityElement = true; accessibilityTraits = .button }
   required init?(coder: NSCoder) { fatalError() }
-  override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? tint.withAlphaComponent(0.3) : nil } }
+  override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? tint.withAlphaComponent(0.3) : lit } }
 }
 
 /// Words at the end of a tag. A link in them that begins with `!` runs a command, and looks like a button.

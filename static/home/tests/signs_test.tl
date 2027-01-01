@@ -14,7 +14,7 @@ end
 
 local function test_a_column_has_the_most_urgent_sign_of_its_windows()
   local all = Signs.of({
-    { id = "c1", windows = { { id = "w1", name = "a.txt", state = "" }, { id = "w2", name = "+Demo", state = "done" }, { id = "w3", name = "+make", state = "error" } } },
+    { id = "c1", windows = { { id = "w1", name = "a.txt", state = "" }, { id = "w2", name = "+Demo", state = "done" }, { id = "w3", name = "+make", state = "failed" } } },
     { id = "c2", windows = { { id = "w4", name = "", state = "idle" } } },
     { id = "c3", windows = {} },
   })
@@ -22,9 +22,9 @@ local function test_a_column_has_the_most_urgent_sign_of_its_windows()
     local one = all[id]!
     return one.about .. " [" .. (one.state or "") .. "]"
   end
-  same(sign("c1"), "1: a.txt, +Demo is done, +make failed [error]")
+  same(sign("c1"), "1: a.txt, +Demo is done, +make failed [failed]")
   same(sign("w1"), "a: a.txt []")
-  same(sign("w3"), "c: +make failed [error]")
+  same(sign("w3"), "c: +make failed [failed]")
   same(sign("c2"), "2: a window without a name []")
   same(sign("w4"), "a: a window without a name []")
   same(sign("c3"), "3: empty []")
@@ -70,7 +70,7 @@ local function test_the_program_says_what_the_signs_show()
         return nil
       end)
     end
-    shows("blocked", "+sh waits for you")
+    shows("waits", "+sh waits for you")
     -- A page that loads again gets them again.
     local before = #desk.said
     desk:write("page/again", "")

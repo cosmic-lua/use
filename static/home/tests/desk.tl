@@ -18,6 +18,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
 local Directory = require("cosmic.directory")
+local Codec = require("cosmic.codec")
 local Draw = require("cosmic.draw.srv")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -54,7 +55,7 @@ local record Part
   --- The blocks of it.
   mut blocks?: {Host.Block}
   mut status: string
-  --- The state that its program reports, such as `working`.
+  --- The state that its program reports, such as `works`.
   mut says: string
   --- What the words in its tag are for (`mode`).
   mut mode?: string
@@ -163,6 +164,8 @@ local class Desk
   --- The clipboard: the bytes of each form in base64, by type. With `no_board`, the host refuses with these words.
   mut board: {string: string}
   mut no_board?: string
+  --- The pictures that the host gives, by the id of a window, and "" for the page. The host refuses another window.
+  mut pictures: mut {string: string}
 
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
@@ -189,6 +192,13 @@ local class Desk
       self.sent = self.sent + 1
       local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
       self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })))
+      return
+    end
+    if kind == "screen" then
+      self.sent = self.sent + 1
+      local data = self.pictures[id]
+      local answer = assert(Json.encode({ n = assert(said.n), data = if data ~= nil then Codec.base64(data) else Json.null end, error = if data == nil then "this window is not on the page" else Json.null end }))
+      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/screen", data = answer })))
       return
     end
     if kind == "sel" then
@@ -440,7 +450,7 @@ local class Desk
     end)
   end
 
-  --- Waits until the status of a window, or the state that its program reports with what it says, such as `working: Add`, reads `text`.
+  --- Waits until the status of a window, or the state that its program reports with what it says, such as `works: Add`, reads `text`.
   function status(self, name: string, text: string)
     self:wait("the status " .. text .. " of " .. name, function(): true?
       local part = self:has(name)
@@ -588,8 +598,7 @@ local class Desk
 
   --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
   --- the body.
-  --- `answers` is the id of a comment, if a host without a field for answers asked for an answer to it.
-  function line(self, name: string, words: string, asking?: boolean, answers?: string)
+  function line(self, name: string, words: string, asking?: boolean)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -602,9 +611,7 @@ local class Desk
     local tag = String.trim(old:match("^[^|]*") or "") .. " | " .. words
     -- The page shows what the person types at once. The program does not send it back.
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
-    if asking == true then
-      self:ctl(id, "words " .. assert(Json.encode({ id = answers or Json.null })))
-    end
+    if asking == true then self:ctl(id, "words") end
     self:write(id .. "/tag", tag)
     local at = length(tag)
     local what: mut {string: Json.Value} = { tag = tag, from = at, to = at, fresh = true }
@@ -747,7 +754,7 @@ local function start(home: string, options: Desk.Options): Desk
   end
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = "null", stdout = "inherit", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil, pictures = {} }
   screen.draws = function(id: string, lines: {string})
     -- No page answers any more.
     if desk.closed then return end

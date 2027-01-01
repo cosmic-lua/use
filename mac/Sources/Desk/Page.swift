@@ -151,6 +151,8 @@ public final class Page: NSView, Owner, Stage {
     // `Session` has done these.
     case .ready, .keep, .restart, .switch, .lock, .snarf: break
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    // This app does not have the word `Screen`, so the program does not ask.
+    case .screen: break
     case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
     case .map: show_map()
 

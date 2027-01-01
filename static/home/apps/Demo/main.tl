@@ -116,7 +116,7 @@ end
 local events = Win.events()
 assert(Win.write(own .. "/ctl", "view"))
 show("# Work with an agent\n\nThis demo has " .. tostring(#steps) .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers. The demo is [a program](/use/apps/Demo/main.tl) that you can change.", "[Next](!next) [Close](!close)")
-State.blocked("press Next")
+State.waits("press Next")
 
 local at = 0
 for event in events do
@@ -127,11 +127,11 @@ for event in events do
     local step = assert(steps[at])
     local text = "# " .. tostring(at) .. " of " .. tostring(#steps) .. ": " .. step.title .. "\n\n" .. step.text
     show(text, "*Watch …*")
-    State.working(step.title, ((at - 1) * 100) // #steps)
+    State.works(step.title, ((at - 1) * 100) // #steps)
     step.run()
     if at < #steps then
       show(text, "[Next](!next) [Close](!close)")
-      State.blocked("press Next")
+      State.waits("press Next")
     else
       show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /use/original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
       assert(Win.act(own, "show"))

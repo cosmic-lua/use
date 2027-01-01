@@ -42,10 +42,10 @@ end
 local function test_each_service_explains_itself()
   Desk.run(function(desk)
     -- The services start after the windows.
-    desk:line("home.md", "until ls /mnt/marks/index /mnt/agent/README /mnt/github/README /mnt/plumb/README > /dev/null 2>&1; do sleep 0.1; done; head -n 1 /mnt/*/README > heads; cat /mnt/*/README > all; echo ready")
+    desk:line("home.md", "until ls /mnt/bugs/index /mnt/marks/index /mnt/agent/README /mnt/github/README /mnt/plumb/README > /dev/null 2>&1; do sleep 0.1; done; head -n 1 /mnt/*/README > heads; cat /mnt/*/README > all; echo ready")
     desk:text("+until", "ready")
     local heads, all = desk:file("heads")!, desk:file("all")!
-    for _, name in ipairs({ "acme", "agent", "github", "marks", "plumb", "snarf" }) do
+    for _, name in ipairs({ "acme", "agent", "bugs", "github", "marks", "plumb", "snarf" }) do
       local head = assert(heads:match("==> /mnt/" .. name .. "/README <==\n([^\n]*)"), heads)
       assert(head:find("^[A-Z][^#]+%.$") ~= nil, head)
     end
@@ -54,7 +54,7 @@ local function test_each_service_explains_itself()
       local there = if to:sub(1, 5) == "/use/" then Fs.stat(to:sub(6)) ~= nil else to == "/prog/README" or to:find("^/mnt/%l+/README$") ~= nil end
       assert(there, to)
     end
-    for _, name in ipairs({ "acme", "agent", "github", "marks", "plumb", "snarf" }) do
+    for _, name in ipairs({ "acme", "agent", "bugs", "github", "marks", "plumb", "snarf" }) do
       desk:line("home.md", "/mnt/" .. name .. "/README")
       desk:text("/mnt/" .. name .. "/README", assert(heads:match("/mnt/" .. name .. "/README <==\n([^\n]*)")))
       desk:press("/mnt/" .. name .. "/README", "Del")

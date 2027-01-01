@@ -9,6 +9,7 @@
 ---
 --- A question is the message `snarf` of lib/host.tl. The host writes the answer to `page/snarf`.
 
+local Asks = require("lib.asks")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
@@ -95,14 +96,8 @@ Snarf.TEXT, Snarf.AT = "/dev/snarf", "/mnt/snarf"
 --- The forms that a listing shows, because all hosts know them. A listing does not ask what the clipboard has: some browsers ask the person at each look.
 local KNOWN <const>: {string: {string}} = { text = { "html", "plain" }, image = { "png" } }
 
---- The time that an answer can take, in seconds. If the browser wants a press, the page waits less for it (static/snarf.js).
-local PATIENCE <const> = 90
-
---- A question that waits for its answer.
-local record Asked
-  mut answer?: {string: Json.Value}
-  came: Poll.Notifier
-end
+--- The time that an answer can take. If the browser wants a press, the page waits less for it (static/snarf.js).
+local PATIENCE <const> = Clock.seconds(90)
 
 --- Asks the host, and returns its answer. `how`, `name` and `forms` are those of the message.
 local type Ask = function(how: string, name?: string, forms?: {string: string}): ({string: Json.Value}) | (nil, Failure)
@@ -383,28 +378,9 @@ end
 --- host: it cannot wait for an answer that it must take itself, so it cannot use the clipboard. `trouble` shows a text to the person.
 function Snarf.serve(tell: function(message: Host.Message), trouble: function(text: string)): (Snarf.Served) | (nil, Failure)
   failed = trouble
-  local takes = coroutine.running()
-  local waiting: mut {integer: Asked} = {}
-  local last = 0
+  local asks = Asks.new(tell, "the clipboard", PATIENCE)
   local function ask(how: string, name?: string, forms?: {string: string}): ({string: Json.Value}) | (nil, Failure)
-    if coroutine.running() == takes then
-      return nil, Failure.new("a window cannot wait for the clipboard. Use a command, such as cat /dev/snarf")
-    end
-    last = last + 1
-    local n = last
-    local asked: Asked = { answer = nil, came = Poll.notifier() }
-    waiting[n] = asked
-    tell({ kind = "snarf", n = n, how = how, name = name, forms = forms })
-    local came, why = asked.came:wait(PATIENCE * 1000000000)
-    waiting[n] = nil
-    local answer = asked.answer
-    if answer == nil then
-      if came == nil and why.kind == "cancelled" then return nil, why end
-      return nil, Failure.new("the page did not answer for the clipboard")
-    end
-    local refused = Json.string_of(answer["error"])
-    if refused ~= nil then return nil, Failure.new(refused) end
-    return answer
+    return asks:ask({ kind = "snarf", how = how, name = name, forms = forms })
   end
   local text, untexted = Directory.serve(Snarf.TEXT, function(path: string): Directory.File?
     return if path == "" then form(ask, "text/plain") else nil end
@@ -429,14 +405,7 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
     end
   end)
   return {
-    answers = function(line: string)
-      local answer, _ = Json.decode_object(line)
-      if answer == nil then return end
-      local asked = waiting[Json.integer_of(answer["n"]) or 0]
-      if asked == nil then return end
-      asked.answer = answer
-      asked.came:notify_all()
-    end,
+    answers = function(line: string) asks:answers(line) end,
     close = function()
       text:close()
       forms:close()

@@ -121,10 +121,15 @@ local function runs(line: string, depth: integer): (true) | (nil, Failure)
   for word in line:gmatch("%S+") do
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
   end
+  if words[1] == "mount" and #words == 3 then
+    local mounted, unmounted = Directory.mount(words[3]!, words[2]!)
+    if mounted == nil then return nil, unmounted end
+    return true
+  end
   local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
   if words[1] == "." and #words == 2 then return Names.lines(words[2]!, depth + 1) end
   if words[1] ~= "bind" or how == nil then
-    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, or: . /use/original/namespace")
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, mount tcp://mack:5642 /mnt/bugs, or: . /use/original/namespace")
   end
   local old, new = words[#words - 1]!, words[#words]!
   -- A new home folder has no folder for programs yet.
@@ -145,9 +150,15 @@ function Names.lines(path: string, depth: integer): (true) | (nil, Failure)
     number = number + 1
     local line = String.trim((text:gsub("#.*", "")))
     if line == "" then continue end
-    local ok, bad = runs(line, depth)
-    if ok == nil then
-      assert(Fs.stderr:write(path .. ":" .. tostring(number) .. ": " .. tostring(bad) .. "\n"))
+    local wrong = ""
+    -- A wrong address raises an error.
+    local fine, raised = pcall(function()
+      local ok, bad = runs(line, depth)
+      if ok == nil then wrong = tostring(bad) end
+    end)
+    if not fine then wrong = tostring(raised) end
+    if wrong ~= "" then
+      assert(Fs.stderr:write(path .. ":" .. tostring(number) .. ": " .. wrong .. "\n"))
     end
   end
   return true

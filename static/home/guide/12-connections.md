@@ -19,6 +19,8 @@ plumb 266/changes.diff
 echo 'Good.' >> 266/said
 ```
 
+Other people write these texts, so a button in one of these files shows only as its words.
+
 ## keys
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
@@ -56,6 +58,26 @@ The files of the service `notes` are then in `/n/notes`, for the programs and ag
 Two other values of `--service` give much more. With `--service /cmd`, this page can run any program of your computer, by `/n/cmd`. With `--service /net/unix`, it can connect to each Unix socket that you can connect to, by `/n/unix`. [A machine for the page](/docs/guides/page.md) describes this.
 
 If a service of your computer has the name of one that this page has itself, such as `agent` or `marks`, `/n/NAME` is the one of this page.
+
+## services of another machine
+
+Each folder in `/mnt` and `/n` with a `README` is a service, and a machine of your tailnet can use those of another one. So one machine can keep the [feedback](/mnt/bugs/README) or the conversations of all.
+
+On the machine that has the service, offer it at a port. A page in a browser cannot offer a service, but the app for the Mac and `cosmic machine` can:
+
+```sh
+echo 'serve bugs 5642' > /net/tailnet/ctl
+```
+
+On the other machine, mount it. The folder then has the files of the first machine, for this shell and for what it starts:
+
+```sh
+mount tcp://mack:5642 /mnt/bugs
+```
+
+To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
+
+Each machine that the policy of your tailnet lets through can do all that the files of the service allow. A service knows only the files of its own machine: if it points at a text, as the marks do, it cannot look into yours.
 
 ## lock your files
 
