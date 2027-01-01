@@ -43,29 +43,11 @@ local function test_type_for_a_program_that_reads_cons()
   end)
 end
 
---- A program that starts within the files reads them there.
-local function test_start_within_the_files()
-  Page.run({}, function(it: Page)
-    it:line("home.md", "cd /mnt/acme; ls screens")
-    reads(it, "/mnt/acme/+ls", "main/\n")
-  end)
-end
-
---- The service of the conversations with agents starts after the page, and has its files at /mnt/agent.
-local function test_the_conversations_are_files()
-  Page.run({}, function(it: Page)
-    it:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.2; done")
-    it:text("+until", "clone\nconfirm\nindex")
-    it:is("no service ended", "!!its.window('+Errors')", false)
-  end)
-end
-
---- Each service has a `README`, a pattern finds them all, and the app Docs lists them.
-local function test_each_service_has_a_readme()
+--- The services start in the page as they do without one, where static/home/tests has what they do.
+local function test_the_services_start()
   Page.run({}, function(it: Page)
     it:line("home.md", "until ls /mnt/bugs/index /mnt/marks/index /mnt/agent/README /mnt/github/README > /dev/null 2>&1; do sleep 0.2; done; ls /mnt/*/README")
     it:text("+until", "/mnt/acme/README\n/mnt/agent/README\n/mnt/bugs/README\n/mnt/factotum/README\n/mnt/github/README\n/mnt/marks/README\n/mnt/plumb/README\n/mnt/snarf/README")
-    it:line("home.md", "Docs")
-    it:text("+Docs", "/mnt/marks: The comments")
+    it:is("no service ended", "!!its.window('+Errors')", false)
   end)
 end
