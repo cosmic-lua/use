@@ -15,7 +15,6 @@ local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Keys = require("cosmic.agent.keys")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
@@ -138,8 +137,7 @@ local function keys()
   if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
     assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
   end
-  if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
-  for company, key in pairs(assert(Keys.read(Own.KEYS))) do
+  for company, key in pairs(assert(Own.keys())) do
     local host = Own.HOSTS[company]
     if host ~= nil and not String.starts_with(key, "key:") then
       -- The browser refuses such a key, and this file is its only copy.
@@ -147,7 +145,7 @@ local function keys()
         error("the stored key of " .. company .. " contains a character that is not allowed in a key")
       end
       assert(Fs.stdout:write(assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
-      assert(Keys.keep(Own.KEYS, company, "key:" .. host))
+      assert(Own.keep(company, "key:" .. host))
     end
   end
 end

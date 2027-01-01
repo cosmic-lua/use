@@ -33,7 +33,7 @@ end
 
 --- Returns the settings of the conversation `id`, or nil if there is no such conversation.
 function Talks.settings(id: string): {string: string}?
-  -- Each id has a digit, and `new/ctl` begins a conversation.
+  -- Each id has a digit, and an open of `clone` begins a conversation.
   if id:find("^%w*%d%w*$") == nil then return nil end
   local ctl, _ = Fs.read(Talks.AT .. "/" .. id .. "/ctl")
   if ctl == nil then return nil end
@@ -44,9 +44,9 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its folder `new`, and /n/agent is /mnt/agent.
+--- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
 function Talks.offers(name: string): boolean
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/new") ~= nil
+  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.
@@ -69,12 +69,7 @@ end
 --- Returns what the API of `company` needs for the model `name`, with the person's key. Returns nil and why if it cannot answer, and whether only the key
 --- is missing.
 function Talks.backend(company: string, name: string): (Choice.Backend) | (nil, Failure, boolean)
-  -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
-  if Fs.stat(Own.KEYS) ~= nil then
-    local fits, unfit = Fs.chmod(Own.KEYS, 0x180)
-    if fits == nil then return nil, unfit, false end
-  end
-  local keys, unread = Keys.read(Own.KEYS)
+  local keys, unread = Own.keys()
   if keys == nil then return nil, unread, false end
   return Choice.backend(function(variable: string): string?
     return if variable == Keys.VARIABLES[company] then keys[company] else Env.get(variable) end
