@@ -1,7 +1,7 @@
 --- Shows a text that has bytes outside UTF-8, such as a log with a damaged line, in a window, and gives back exactly its bytes.
 ---
 --- Each such byte becomes one sign: the character U+10FE00 plus the byte, from U+10FE80 to U+10FEFF. No font has a picture for these private characters,
---- so a window shows a box. If a file has one of them already, each of its bytes becomes a sign too, so no two files have the same text.
+--- so a window shows a box. A program that copies the text of a window to a file needs `Bytes.data`. If a file has one of them already, each of its bytes becomes a sign too, so no two files have the same text.
 
 local record Bytes
 end

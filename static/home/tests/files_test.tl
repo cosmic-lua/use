@@ -40,6 +40,9 @@ local function test_a_log_with_a_damaged_line_opens()
     desk:press("bad.log", "Put")
     desk:commands("bad.log", "Get Del Undo")
     assert(desk:file("bad.log") == "one\nbad \xFF byte\ntwo \u{e9}\n", desk:picture())
+    -- A command in `Edit` gets the bytes, and gives bytes.
+    desk:line("bad.log", "Edit ,|tr '\\377' '\\376'")
+    desk:text("bad.log", "one\nbad \u{10FEFE} byte\ntwo \u{e9}\n")
     -- What is no text says so, and does not run as a command.
     desk:line("home.md", "x.bin")
     desk:text("+Errors", "x.bin: the file is not text")
