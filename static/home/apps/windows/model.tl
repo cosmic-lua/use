@@ -110,6 +110,8 @@ local record Part
   mut undone?: mut {Updates.Step}
   --- The name of the file whose text the body was last. The name in the tag can be another one, until `Get` or `Put`.
   mut holds?: string
+  --- How the program goes on, if it has ended and the next text starts it again.
+  mut resumes?: Resumes
   --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
   mut asker?: string
@@ -203,6 +205,12 @@ local record Part
   mut outlined?: boolean
   --- The marks that are drawn on the window.
   mut sheet?: Sheet.Sheet
+end
+
+--- How a program goes on: a line for the shell, and its folder.
+local record Resumes
+  line: string
+  folder: string
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -386,8 +394,8 @@ local record Going
   mut linked: function(window: Part): (string, Part?)
   --- Sends the program of a window what the person typed in its field.
   mut says: function(window: Part, now: boolean): (true) | (nil, Failure)
-  --- Runs the line of a window again there, for a program that has ended.
-  mut starts: function(window: Part, line: string)
+  --- Starts the program of a window again, as it said how it goes on.
+  mut starts: function(window: Part, its: Resumes)
 end
 
 --- The windows and columns, and what changes one of them.
@@ -396,6 +404,7 @@ local record Model
   MOST: Most
   type Drawn = Drawn
   type Part = Part
+  type Resumes = Resumes
   parts: mut {string: Part}
   columns: mut {Part}
   mut page_tag: string
@@ -421,7 +430,7 @@ local columns: mut {Part} = {}
 Model.columns = columns
 Model.page_tag = "Back Newcol Tidy List Map Draw | "
 local going: Going = {
-  starts = function(_: Part, _: string) end,
+  starts = function(_: Part, _: Resumes) end,
   remarked = function(_: Part, _?: boolean)
   end, paged = function(_: Part, _: Shown.Page, _?: boolean)
   end,
@@ -1158,25 +1167,23 @@ function Model.console_rests(window: Part, cons: Cons)
   Model.sent_body(window)
 end
 
---- Ends the console of a program that reads `cons`, whose window is a plain text again. After `fieldon` and after `keepon`, the console stays, and what the
---- program has not read waits for its next start.
-function Model.console_ends(window: Part)
+--- Ends the console or the field of a program, whose window is a plain text again. With `stays`, the window keeps it, and what the program has not read
+--- waits for its next start.
+function Model.console_ends(window: Part, stays: boolean)
   window.early = nil
   local cons = window.cons
-  if cons == nil then return end
-  if cons.field or cons.keeps then
-    window.cons = cons:again()
+  if stays then
+    window.cons = if cons ~= nil then cons:again() else nil end
   else
-    window.cons, window.console = nil, nil
-    cons:close()
+    window.input, window.cons, window.console = nil, nil, nil
+    if cons ~= nil then cons:close() end
   end
 end
 
 --- Starts the program of a console again if it has ended.
 function Model.console_wakes(window: Part)
-  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.field or window.cons!.keeps) then
-    going.starts(window, window.ran!)
-  end
+  local its = window.resumes
+  if window.running == nil and its ~= nil then going.starts(window, its) end
 end
 
 --- Sends a text to the program that reads `cons`. It goes in before the draft of the person.

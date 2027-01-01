@@ -84,6 +84,9 @@ local record Win
   --- Returns the events of the window of this program: `press`, with the word and the values of the forms, and what else happens there. A program that
   --- wants the lines that the person types in the tag too sets `lines`. Otherwise they do what they do in any window.
   events: function(lines?: boolean): function(): Event?
+  --- Says how this program goes on in its window after the page loads again, and with the next text after a failure: in `folder`, or the present one, with
+  --- `words`, or those that it has (/prog/README). They must go on with what it has done, and not do it again. Does nothing in a program that an agent runs.
+  resumes: function(words?: {string}, folder?: string)
   --- Returns the texts that the person and other programs send to the program of this window. The program first writes `fieldon` to `consctl`.
   texts: function(): function(): string?
   --- Returns the name and the id of the window that sent `text`, and the text after that line. Returns nil if the person sent it.
@@ -316,6 +319,23 @@ function Win.events(lines?: boolean): function(): Win.Event?
       local _, _ = Win.write(Win.own .. "/event", assert(Json.encode(event)) .. "\n")
     end
   end
+end
+
+function Win.resumes(words?: {string}, folder?: string)
+  if (Env.get("COSMIC_RESUME") or "") == "" then return end
+  local program = arg[0] or ""
+  local app = program:match("^/.*/apps/([^/]+)/main%.tl$")
+  local argv: mut {string} = if app ~= nil then { app } else { "cosmic", program } end
+  for _, word in ipairs(words or arg) do
+    argv[#argv + 1] = word
+  end
+  local line, why = Json.encode({ dir = folder or assert(sys.getcwd()), argv = argv })
+  if line ~= nil then
+    local ok, unwritten = Fs.write("/prog/self/resume", line .. "\n")
+    if ok ~= nil then return end
+    why = unwritten
+  end
+  local _, _ = Win.write(Win.own .. "/errors", "This program cannot go on after the page loads again: " .. tostring(why) .. "\n")
 end
 
 function Win.texts(): function(): string?

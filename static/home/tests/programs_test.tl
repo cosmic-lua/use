@@ -16,6 +16,7 @@ local String = require("cosmic.string")
 local Win = require("lib.win")
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
+Win.resumes()
 State.idle()
 for said in Win.texts() do
   State.working()
@@ -42,7 +43,10 @@ local SAY <const> = [[
 local Win = require("lib.win")
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.say(arg[1]!, arg[2]!))
-for text in Win.texts() do print(text) end
+for text in Win.texts() do
+  if text:find("^die") ~= nil then require("cosmic.proc").exit(3) end
+  print(text)
+end
 ]]
 
 --- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/win.tl it works in the folder where it was run. A
@@ -89,6 +93,10 @@ local function test_programs_write_to_one_another()
     desk:text("+Echo", "exit 3")
     desk:line("home.md", "echo back >> " .. desk:at("+Echo") .. "/body")
     desk:text("+Echo", "you: back")
+    -- One that has not said how it goes on leaves a plain text.
+    desk:line("+Tell", "die")
+    desk:over("+Tell")
+    assert(desk:window("+Tell").state!.input ~= true, desk:picture())
   end, { files = { ["apps/Echo/main.tl"] = ECHO, ["apps/Tell/main.tl"] = SAY } })
 end
 
@@ -255,7 +263,7 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:comment(id, "about this")
     desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
-  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
+  end, { files = { ["in.sh"] = "echo '{\"dir\":\"'$PWD'\",\"argv\":[\".\",\"./in.sh\"]}' > /prog/resume/$winid\ncd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
 end
 
 local function test_a_program_that_only_looks_takes_no_line()

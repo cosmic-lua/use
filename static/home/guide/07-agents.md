@@ -24,7 +24,7 @@ If your computer has Claude Code, it can be the agent. Then you need no key here
 For this, start two programs on your own computer, each in its own terminal, and open the address that the second one prints:
 
 ```
-cosmic -e 'require("cosmic.agent.claude_service").run()'
+cosmic -e 'require("cosmic.agent.claude_code.srv").run()'
 cosmic machine --page 8100 --service claude
 ```
 

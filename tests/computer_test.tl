@@ -35,7 +35,7 @@ local class Computer
 
   --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
   function start(self, anew?: boolean): string
-    self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_service").run())' })
+    self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_code.srv").run())' })
     local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site, "--service", "claude", "--service", self.home .. "/still.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
     for _, word in ipairs(self.more) do
       words[#words + 1] = word

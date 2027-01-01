@@ -88,6 +88,7 @@ end
 
 local events = Win.every()
 local presses = Win.events()
+Win.resumes()
 Poll.run(function()
   assert(Win.write(own .. "/ctl", "view"))
   draw()

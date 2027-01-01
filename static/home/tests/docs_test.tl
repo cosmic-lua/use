@@ -41,7 +41,7 @@ local function test_each_service_explains_itself()
     end
     -- Their links lead to files of the home folder, or to each other.
     for to in all:gmatch("%]%(([~/][^)]*)%)") do
-      local there = if to:sub(1, 2) == "~/" then Fs.stat(to:sub(3)) ~= nil else to:find("^/mnt/%l+/README$") ~= nil end
+      local there = if to:sub(1, 2) == "~/" then Fs.stat(to:sub(3)) ~= nil else to == "/prog/README" or to:find("^/mnt/%l+/README$") ~= nil end
       assert(there, to)
     end
     for _, name in ipairs({ "acme", "agent", "marks", "snarf" }) do

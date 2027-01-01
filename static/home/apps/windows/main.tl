@@ -42,6 +42,7 @@ local Docs = require("lib.docs")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
@@ -116,11 +117,11 @@ local function store()
   local snapshots: mut {Snapshot} = {}
   for id, part in pairs(parts) do
     -- A program ends with the machine, so store its window only if it contains text.
-    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
+    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil and part.running == nil) then
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
       column = part.windows ~= nil,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -187,6 +188,9 @@ local function some(value: Json.Value?): string?
   return if text == "" then nil else text end
 end
 
+--- The ids of the windows whose programs ran at the end of the last page, and go on with this one.
+local resuming: mut {string: boolean} = {}
+
 --- Restores the stored state. Returns false if there is none.
 local function back(): boolean
   local text = Kept.page()
@@ -240,6 +244,11 @@ local function back(): boolean
   end
   local offers = Able.tag(Model.page_tag, gone)
   Model.page_tag, going.lacking = offers.text, offers.lacking
+  local resumes: mut {string: boolean} = {}
+  local labels, _ = Fs.list("/prog/resume")
+  for _, id in ipairs(labels or {}) do
+    resumes[id] = true
+  end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     -- An older version stored the windows themselves in this list.
     local id = Json.string_of(row)
@@ -264,13 +273,20 @@ local function back(): boolean
       part.holds = if data ~= nil or Docs.holds(Model.name_of(part)) then Model.name_of(part) else nil end
       part.body = data or if Docs.holds(Model.name_of(part)) then "" else tostring(why) end
     end
-    -- The program that drew this text has ended, so nothing would handle its buttons.
-    if one["running"] == true and part.rendered and part.input ~= true then
-      part.body, part.console = "", if part.console ~= nil then 0 else nil end
+    part.resumes = if resumes[part.id] == true then Start.resumes(part.id) else nil end
+    if part.resumes == nil then
+      -- The program that drew this text has ended, so nothing would handle its buttons.
+      if one["running"] == true and part.rendered and part.input ~= true then part.body = "" end
+      -- Nothing would show a hidden window without a text again.
+      if one["away"] == true and part.ran ~= nil and part.input ~= true and part.console == nil then
+        continue
+      end
+      part.input, part.console = nil, nil
+    elseif one["running"] == true then
+      resuming[part.id] = true
     end
     if part.console ~= nil then
-      local cons = Cons.new(false, false)
-      cons.keeps, part.cons, part.updates = true, cons, Updates.new()
+      part.cons, part.updates = Cons.new(false, false), Updates.new()
     end
     if one["away"] == true then part.away, part.waits = true, "" end
     parts[part.id] = part
@@ -295,7 +311,7 @@ local function back(): boolean
   -- A hidden window whose program is gone could not come back, so such windows move to a column of their own.
   local apart: Part? = nil
   for _, one in ipairs(Commands.ordered()) do
-    if ok ~= nil and one.away == true then
+    if ok ~= nil and one.away == true and resuming[one.id] ~= true then
       local to = apart or Layout.new_column()
       apart = to
       one.away, one.waits = nil, nil
@@ -405,6 +421,10 @@ Poll.run(function()
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
   Model.tell({ kind = "ready" })
+  for _, part in ipairs(Commands.ordered()) do
+    -- A press can have started it already.
+    if resuming[part.id] == true and part.resumes ~= nil then Start.again(part, part.resumes!) end
+  end
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then
     Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))

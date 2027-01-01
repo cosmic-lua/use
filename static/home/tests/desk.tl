@@ -16,11 +16,13 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
+local Programs = require("cosmic.proc.srv")
 local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -750,6 +752,9 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
       assert(Fs.copy_tree(name, root .. "/" .. folder .. "/" .. name))
     end
   end
+  -- As `cosmic machine` has it, also for the next machine of this desk.
+  assert(Env.set("XDG_STATE_HOME", root .. "/state"))
+  local _programs <close> = assert(Directory.serve("/prog", Programs.open()))
   for name, text in pairs(its.files or {}) do
     local path = root .. "/home/" .. name
     if text == false then

@@ -257,6 +257,7 @@ Poll.run(function()
     end)
   end
   look()
+  Win.resumes()
   for event in events do
     local kind = Json.string_of(event["kind"])
     if kind == "tag" then
@@ -264,6 +265,7 @@ Poll.run(function()
       local now = String.trim((tag or ""):match("|(.*)$") or "")
       if now ~= typed then
         typed, change, best = now, change + 1, ""
+        Win.resumes({ typed })
         look()
       end
     elseif kind == "line" then

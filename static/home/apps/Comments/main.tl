@@ -102,6 +102,7 @@ local function show(where: string)
   end)
   Poll.spawn(function() Pins.follow(soon) end)
   local presses = Win.events()
+  Win.resumes()
   draw()
   Win.does(own, "view\ntop\n")
   for event in presses do

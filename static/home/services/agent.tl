@@ -1,4 +1,4 @@
---- Serves the conversations with agents as files ([`cosmic.agent.files`]), at /mnt/agent for all programs (lib/served.tl). The app Agent shows one in a window.
+--- Serves the conversations with agents as files ([`cosmic.agent.srv`]), at /mnt/agent for all programs (lib/served.tl). The app Agent shows one in a window.
 ---
 ---     services/agent.tl [ID]
 ---
@@ -8,7 +8,7 @@
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
-local Files = require("cosmic.agent.files")
+local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
 local Loops = require("lib.loops")
 local Own = require("lib.own")

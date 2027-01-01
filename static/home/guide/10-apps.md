@@ -120,6 +120,7 @@ bicycle 19 23 26
 ## apps that keep running
 
 - An app runs until you click `Stop`, also if you reload the page.
+- After `Restart`, or a new version of the page, an app goes on if it has said how, by `Win.resumes` of [lib/win.tl](~/lib/win.tl). `Counter` does this after each press.
 - To start an app each time the machine starts, add a line to [start.sh](~/start.sh), such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
 - `Clock` is an app that needs no window. It shows the time at the top right.
 - A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to [lib/served.tl](~/lib/served.tl). It starts with the machine, and again if it ends.
