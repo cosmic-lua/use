@@ -1,5 +1,5 @@
---- Serves the pull requests of GitHub as files ([`cosmic.github.srv`]), at /mnt/github for all programs (lib/served.tl).
+--- Serves the pull requests of GitHub as files ([`lib.github_files`]), at /mnt/github for all programs (lib/served.tl).
 
-local GithubFiles = require("cosmic.github.srv")
+local GithubFiles = require("lib.github_files")
 
 assert(GithubFiles.run("github"))

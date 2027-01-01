@@ -1,4 +1,4 @@
---- The pull requests of GitHub for a person (apps/Pulls). They are files in /mnt/github ([`cosmic.github.srv`]), whose `README` tells what each one has.
+--- The pull requests of GitHub for a person (apps/Pulls). They are files in /mnt/github ([`lib.github_files`]), whose `README` tells what each one has.
 --- This module names them, reads them, and writes the texts that a window shows.
 
 local Failure = require("cosmic.failure")
