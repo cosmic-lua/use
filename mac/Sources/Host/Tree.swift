@@ -27,10 +27,12 @@ public struct Node: Equatable, Sendable {
 
 private let EMPTY: Set = ["br", "hr", "img", "input"]
 private let NAMES = ["lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{a0}", "amp": "&"]
+/// An escape of HTML. Swift reads an expression each time that it comes to it, so this one stands here.
+nonisolated(unsafe) private let ESCAPE = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(\w+));/
 /// Returns `text` without the escapes of HTML.
 private func plain(_ text: String) -> String {
   guard text.utf8.contains(38) else { return text }
-  return text.replacing(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(\w+));/) { found in
+  return text.replacing(ESCAPE) { found in
     if let name = found.3 { return NAMES[String(name)] ?? String(found.0) }
     let code = found.1.flatMap { UInt32($0) } ?? found.2.flatMap { UInt32($0, radix: 16) }
     return code.flatMap(UnicodeScalar.init).map { String($0) } ?? String(found.0)
