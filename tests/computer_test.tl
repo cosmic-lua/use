@@ -97,6 +97,10 @@ local function test_the_page_of_a_computer()
     it:text("+ls", "echo.sock")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:text("+Claude", "ran run")
+    -- A page that loads again ends the command, and the agent hears of that.
+    it:reload()
+    it:text("+Claude", "It printed the machine with the tools is gone.")
+    it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
     -- The person signs in again with the same passkey, and the conversation is there.

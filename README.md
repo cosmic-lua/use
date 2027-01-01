@@ -107,7 +107,8 @@ gh workflow run ios.yml -f what=builds  # say what Apple did with the last build
 
 The Mac app goes to TestFlight as the macOS platform of the same app, after its tests: `gh workflow run mac.yml -f upload=true`. App Store Connect
 must have that platform first. This app runs in the App
-Sandbox, so it cannot start Claude Code. It uses the `cosmic machine --page 8100` that the person starts.
+Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and the
+`cosmic machine --page` that the person starts (static/home/guide/07-agents.md).
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
