@@ -213,6 +213,14 @@ local function test_a_window_out_of_view_works_and_the_view_stays()
   end)
 end
 
+--- A program that starts within the files reads them there.
+local function test_start_within_the_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd /mnt/acme; ls screens")
+    reads(desk, "/mnt/acme/+ls", "main/\n")
+  end)
+end
+
 local function test_columns_are_directories_with_names()
   Desk.run(function(desk)
     local view = sh(desk, "cat screens/main/view")

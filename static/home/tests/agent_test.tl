@@ -748,6 +748,16 @@ local function test_a_service_of_the_computer()
       desk:text("+Claude2", "heard MAY I")
       desk:text("+Claude", "heard MAY I")
       assert(desk:window("+Claude").body:find("May the agent", 1, true) == nil, desk:picture())
+      -- Nobody touches the windows, and both show what a program sends to the agent.
+      local id = talk_of(desk, "+Claude")
+      desk:line("home.md", "echo foo > /mnt/agent/" .. id .. "/cons")
+      desk:text("+Claude", "heard FOO")
+      desk:text("+Claude2", "heard FOO")
+      desk:wait("the same text in both", function(): true?
+        return if desk:window("+Claude").body == desk:window("+Claude2").body then true else nil end
+      end)
+      desk:line("home.md", "ls /mnt/agent | grep '[0-9]'; echo listed")
+      assert(desk:text("+ls", "listed").body == id .. "\nlisted\n", "a word that names nothing began a conversation: " .. desk:picture())
       -- A conversation stays with its service.
       desk:line("+Claude", "Model sonnet")
       desk:text("+Claude", "begin a new one for sonnet")
