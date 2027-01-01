@@ -43,9 +43,8 @@ local function test_the_sign_in_to_github()
   Page.run({}, function(it: Page)
     local polls, made, lasts = 0, 0, 200
     local codes = 0
-    local entered, refuses, brief, limited = false, false, false, false
+    local entered, refuses, limited = false, false, false
     local got: mut {string} = {}
-    local asked: mut {string} = {}
     --- The next token, which ends after `seconds`. One that ends in 200 s is renewed at its first use.
     local function token(seconds: integer): Browser.Reply
       made = made + 1
@@ -56,7 +55,6 @@ local function test_the_sign_in_to_github()
       if request.method == "OPTIONS" then return { status = 204, headers = HEADERS } end
       local body = form(request.body)
       assert(body["client_id"] == CLIENT, request.body)
-      asked[#asked + 1] = body["grant_type"] or "code"
       if request.url:find("/github%.com/login/device/code$") ~= nil then
         codes = codes + 1
         return reply(200, { device_code = "dc-secret", user_code = "WDJB-MJHT", verification_uri = "https://github.com/login/device", interval = 1, expires_in = 900 })
@@ -65,7 +63,7 @@ local function test_the_sign_in_to_github()
         if refuses or body["refresh_token"] ~= "ghr_" .. tostring(made) then
           return reply(200, { error = "bad_refresh_token" })
         end
-        return token(if brief then 200 else 28800 end)
+        return token(28800)
       end
       assert(body["device_code"] == "dc-secret", request.body)
       polls = polls + 1
@@ -126,73 +124,22 @@ local function test_the_sign_in_to_github()
     same(taken(), "POST /repos/a/b/pulls Bearer ghu_2")
     same(it:sh("echo $GITHUB_TOKEN"), "key:api.github.com")
     same(it:sh("grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /home /disk /tmp /use; echo none"), "none")
-    -- A program that asks for a token itself gets only its name, also at the address of the Worker.
-    for _, address in ipairs({ "https://github.com/login/oauth/access_token?a=b", "https://cosmic-sign-in.cosmic-as.workers.dev/github.com/login/oauth/access_token" }) do
-      local said = it:sh("cosmic -e 'print(assert(require(\"cosmic.oauth\").post(\"" .. address .. "\", { { name = \"grant_type\", value = \"refresh_token\" }, { name = \"refresh_token\", value = \"ghr_" .. tostring(made) .. "\" } }, { client_id = \"" .. CLIENT .. "\", timeout_ns = 9000000000 })).body)'")
-      assert(said:find('"access_token":"key:api.github.com"', 1, true) ~= nil and said:find("gh[ur]_") == nil, said)
-    end
+    -- A program that asks the Worker for a token gets nothing.
+    local said = it:sh("cosmic -e 'print(assert(require(\"cosmic.http\").request(\"POST\", \"https://cosmic-sign-in.cosmic-as.workers.dev/github.com/login/oauth/access_token\", { body = \"grant_type=refresh_token&refresh_token=ghr_2\", timeout_ns = 9000000000 })).status)'")
+    same(said, "404")
 
-    -- A token that the person types is theirs: it stays when the one of the sign-in ends, which is soon.
-    brief = true
-    it:click(it:part("+GitHub", "a, button", "Sign in again"))
-    it:is("the sign-in", "its.text('+GitHub').includes('Sign in again')", false)
-    it:text("+GitHub", "octocat")
-    it:line("home.md", "echo hidden api.github.com ghp_ Type a token > " .. it:files("home.md") .. "/ctl")
-    it:is("the field", "!!document.querySelector('input.secret')", true)
-    it:click("input.secret")
-    it:type("ghp_0123456789")
-    it:press("Enter")
-    it:is("no field", "!!document.querySelector('input.secret')", false)
-    taken()
-    asked = {}
-    ask("GET", "/repos/a/b")
-    same(taken(), "GET /repos/a/b Bearer ghp_0123456789")
-    same(table.concat(asked, " "), "")
+    -- No sign-in and no key takes the place of this one. The person deletes it, and the window starts the next one.
+    entered = false
+    it:click(it:part("+GitHub", "a, button", "Delete the sign-in"))
+    it:click(it:part("+GitHub", "button.secret"))
+    it:text("+GitHub", "WDJB-MJHT")
     -- The next one ends soon, and GitHub refuses to renew it.
-    refuses, brief = true, false
-    lasts = 1
-    it:click(it:part("+GitHub", "a, button", "Sign in again"))
-    it:is("the sign-in", "its.text('+GitHub').includes('Sign in again')", false)
+    refuses, entered, lasts = true, true, 5
     it:text("+GitHub", "octocat")
-    assert(Clock.sleep(Clock.ms(1100)))
+    assert(Clock.sleep(Clock.ms(5100)))
     taken()
     ask("GET", "/repos/a/b")
     same(taken(), "GET /repos/a/b ")
-  end, true)
-end
-
---- Another service needs only a line in services.json. This one asks for a scope, and its token does not end.
-local function test_the_sign_in_to_another_service()
-  Page.run({}, function(it: Page)
-    local signed, scope, entered = "", "", false
-    assert(it.page:answer("*/home/services.json", function(_): Browser.Reply?
-      return { headers = { ["content-type"] = "application/json" }, body = '[{"name":"Other","host":"api.other.example","code":"https://id.other.example/device","token":"https://id.other.example/token","client":"app-1","scope":"read write","variable":"OTHER_TOKEN"}]' }
-    end))
-    assert(it.page:answer("https://cosmic-sign-in.*", function(request: Browser.Request): Browser.Reply?
-      local body = form(request.body)
-      if request.url:find("/id%.other%.example/device$") ~= nil then
-        scope = body["scope"] or ""
-        return reply(200, { device_code = "dc", user_code = "AB-1", verification_uri = "https://other.example/enter", interval = 1 })
-      end
-      assert(request.url:find("/id%.other%.example/token$") ~= nil and body["device_code"] == "dc", request.url)
-      if not entered then return reply(400, { error = "authorization_pending" }) end
-      return reply(200, { access_token = "secret-1", token_type = "Bearer" })
-    end))
-    assert(it.page:answer("https://api.other.example/*", function(request: Browser.Request): Browser.Reply?
-      if request.method == "OPTIONS" then return { status = 204, headers = HEADERS } end
-      signed = header(request, "authorization")
-      return reply(if signed ~= "" then 200 else 401 end, {})
-    end))
-    it:go()
-    it:sh("mkdir -p ~/apps/Other")
-    it:put("apps/Other/main.tl", 'require("lib.services").window("Other", function(token: string): string return if require("cosmic.http").get("https://api.other.example/me", { timeout_ns = 9000000000, headers = { Authorization = "Bearer " .. token } })!.status == 200 then "You are in." else "" end end)\n')
-    it:line("home.md", "Other")
-    it:text("+Other", "AB-1")
-    entered = true
-    it:text("+Other", "You are in.")
-    same(scope, "read write")
-    same(it:sh("echo $OTHER_TOKEN"), "key:api.other.example")
-    same(signed, "Bearer secret-1")
   end, true)
 end
 

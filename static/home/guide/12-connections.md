@@ -12,7 +12,11 @@ After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as yo
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
 
-You can add a key for any host. Click [Add a key for api.example.com](<!echo hidden api.example.com sk- Type a key of Example \> /mnt/acme/$FROMID/ctl>) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!echo hidden \> /mnt/acme/$FROMID/ctl>). The line behind the first button is:
+[Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. While the window is open, a request that needs a missing key waits, and the window asks you for the key.
+
+Programs also find the list as a file: `cat /mnt/factotum/ctl`. In the apps for the Mac and the iPhone there is no such file yet, and no `Keys`.
+
+An app can also show a field for a key in its own window. Click [Add a key for api.example.com](<!echo hidden api.example.com sk- Type a key of Example \> /mnt/acme/$FROMID/ctl>) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!echo hidden \> /mnt/acme/$FROMID/ctl>). The line behind the first button is:
 
 ```sh
 echo hidden api.example.com sk- Type a key of Example > /mnt/acme/$FROMID/ctl

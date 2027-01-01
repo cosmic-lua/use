@@ -1,5 +1,5 @@
 --- The conversations of the machine at /mnt/agent (static/home/services/agent.tl), in a page that loads again in the middle of an answer. The agent is a
---- service at a socket of the computer. Without a page, cosmic/agent/files_test.tl has the rest.
+--- service at a socket of the computer. Without a page, cosmic/agent/srv_test.tl has the rest.
 
 local AgentService = require("cosmic.agent.service")
 local Channel = require("cosmic.channel")
