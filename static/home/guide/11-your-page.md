@@ -40,7 +40,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 
 ## have more than one
 
-An environment has its own files, keys and windows. [Switch](!Switch) lists yours, and a click on a name opens it. `Switch work` opens the environment `work`, and makes it if it is new. `Switch /` opens the first one. Choose any name with small letters, numbers, `_`, `-` and `.`. The programs of the one that you leave stop, and go on when you come back.
+An environment has its own files, keys and windows. [Switch](!Switch) lists yours, and a click on a name opens it. `Switch work` opens the environment `work`, and makes it if it is new. `Switch /` opens the first one. Choose any name with small letters, numbers, `_`, `-` and `.`. The programs of the one that you leave end, and those that can go on do so when you come back, as after `Restart`.
 
 The apps open the one that you used last. On an iPhone or an iPad, programs work for about half a minute after you leave the app, or until you lock the device, and go on when you come back. In the page, `work` has the address [use.cosmic.as/~work](https://use.cosmic.as/~work). Each one can be open in its own tab at the same time, and `Lock` locks only the one where you use it.
 

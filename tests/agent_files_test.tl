@@ -15,7 +15,7 @@ local Test = require("cosmic.test")
 
 Test.policy{ timeout = 240, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
---- The program in the page. It begins a conversation, and prints each piece of the answer and then the transcript.
+--- The program in the page. It begins a conversation, writes its id to the file `talk`, and prints each piece of the answer.
 local ASKS <const> = [=[
 local Fs = require("cosmic.fs")
 local Poll = require("cosmic.poll")
@@ -26,6 +26,7 @@ Poll.run(function()
   assert(sys.write(ctl, "model echo\n"))
   local id = assert(assert(sys.read(ctl, 100)):match("^id (%w+)"))
   assert(sys.close(ctl))
+  assert(Fs.write("talk", id))
   assert(Fs.write("/mnt/agent/" .. id .. "/cons", "tell me"))
   local cons <close> = assert(Fs.open_read("/mnt/agent/" .. id .. "/cons"))
   while true do
@@ -35,9 +36,6 @@ Poll.run(function()
     print("got " .. piece)
     assert(Fs.stdout:sync())
   end
-  -- Each text has its time before it.
-  local body = assert(Fs.read("/mnt/agent/" .. id .. "/body")):gsub("%d+%-%d+%-%d+T[%d:]+Z\n\n", "")
-  print("from here\n" .. body .. "to here")
 end)
 ]=]
 
@@ -74,12 +72,14 @@ local function test_a_page_that_loads_again_has_the_whole_answer()
     -- The service starts a moment after the page.
     it:line("home.md", "until ls /mnt/agent > /dev/null 2>&1; do sleep 0.1; done; cosmic asks.tl")
     it:text("+until", "got before")
-    -- The machine goes with its page, and the agent works on without it. The program goes on in the next page.
+    -- The machine ends with its page, and so does the program. The agent works on without them.
     assert(it.page:go(it.url .. "sign-in"))
     assert(goes_on:send(true))
     assert(said:receive() == true)
     it:go()
-    it:text("+until", "got before\ngot  and after\nfrom here\n> tell me\n\nbefore and after\nto here")
+    it:line("home.md", "until cat /mnt/agent/$(cat talk)/body 2> /dev/null; do sleep 0.1; done")
+    it:text("+until", "> tell me")
+    it:text("+until", "before and after")
     service:close()
     talks.close()
     assert(computer:stop())

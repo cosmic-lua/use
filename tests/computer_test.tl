@@ -120,7 +120,7 @@ local function test_the_page_of_a_computer()
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
-    -- The machine that goes on has the service too.
+    -- The machine has the service after that too.
     it:line("home.md", "cat /n/notes/today")
     it:text("+cat", "rain")
     -- A program of the page keeps its name when the computer has one that is the same.
@@ -142,8 +142,10 @@ end))
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
     it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "claude", "mine", "notes", "still" } })
-    it:line("home.md", "tail -n 1 /n/mine/today")
-    it:text("+tail", "from the page")
+    -- The program ended with the page before. It gets its name again.
+    it:line("home.md", "cosmic mine.tl")
+    it:line("home.md", "until tail -n 1 /n/mine/today 2> /dev/null; do sleep 0.1; done")
+    it:text("+until", "from the page")
     it:line("+Claude", "recall")
     it:text("+Claude", "I know who are you, run while")
     computer:stop()
