@@ -1,6 +1,7 @@
 --- The marks on texts as files (lib/marks.tl).
 
 local Clock = require("cosmic.clock")
+local Conversations = require("cosmic.service.conversations")
 local Directory = require("cosmic.directory")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -47,6 +48,12 @@ end
 local function refused(path: string, text: string, words: string)
   local ok, why = Fs.append(path, text)
   assert(ok == nil and tostring(why):find(words, 1, true) ~= nil, tostring(why))
+end
+
+local function test_a_program_for_other_conversations_works_with_marks(tmp: string)
+  served(tmp, function(at: string, plan: string)
+    Conversations.check(at, assert(Json.encode({ path = plan, on = { quote = "two cups" }, text = "which ones?" })))
+  end)
 end
 
 local function test_a_comment_and_its_answers(tmp: string)
