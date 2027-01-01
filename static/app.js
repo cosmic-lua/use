@@ -212,12 +212,12 @@ class Tag {
   get fresh_open() { return !finger && performance.now() - (this.opened ?? -1000) < 250; }
   /**
    * At rest, a tag shows its name and the words after the bar. The commands between them show while the mouse or the cursor is in the tag. Then `…` stands for
-   * them, in the color of a command if the text is not saved.
+   * them, in the color of a command if the text is not saved. A text without a bar is what the page itself says, such as `Locked`, and stays.
    */
   folds() {
     const {element, short, owner, hovers} = this, line = element.parentElement; if (!line) return;
     line.classList.toggle('lined', Boolean(this.line) && !this.mode); const text = element.textContent, bar = text.indexOf('|'), left = (bar < 0 ? text : text.slice(0, bar)).trim(), named = owner.kind === 'window' ? owner.name && left.startsWith(owner.name) ? owner.name : /^\S*[./+]\S*/.exec(left)?.[0] ?? '' : '', more = left.length > named.length;
-    const rests = more && !hovers && !(document.activeElement === element) && !owner.drawing?.tool; if (!rests && !this.at_rest) return;
+    const rests = bar >= 0 && more && !hovers && !(document.activeElement === element) && !owner.drawing?.tool; if (!rests && !this.at_rest) return;
     const put = this.words.some(([from, to]) => text.slice(from, to) === 'Put' && !this.dim.some(([one]) => one === from)), its = [named, `${text.slice(bar + 1)}`];
     if (this.short_name.textContent !== its[0]) this.short_name.textContent = its[0]; this.short_more.textContent = '…'; this.short_more.classList.toggle('put', put); if (this.short_line.textContent !== `|${its[1]}`) this.short_line.textContent = `|${its[1]}`;
     this.at_rest = rests; line.classList.toggle('rests', rests);
