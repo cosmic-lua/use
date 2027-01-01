@@ -115,12 +115,21 @@ local function files()
       changed[whole(name)] = true
     end
   end
-  for _, name in ipairs(names) do
-    if changed[whole(name)] ~= true then
-      local first = assert(text_of(CAME .. "/" .. name))
-      if text_of(HOME .. "/" .. name) ~= first then put(HOME .. "/" .. name, first) end
-      if text_of(MADE .. "/" .. name) ~= first then put(MADE .. "/" .. name, first) end
+  -- Each file by itself takes twice as long at the first start of a page. A file in a group has its copy last: one that differs from its copy counts
+  -- as changed by the person, but for one that came with the page. The groups are small, so that an interrupted start leaves few of those.
+  for from = 1, #names, 32 do
+    local home: mut {string: string} = {}
+    local copies: mut {string: string} = {}
+    for at = from, math.min(from + 31, #names) do
+      local name = names[at]!
+      if changed[whole(name)] ~= true then
+        local first = assert(text_of(CAME .. "/" .. name))
+        if text_of(HOME .. "/" .. name) ~= first then home[name] = first end
+        if text_of(MADE .. "/" .. name) ~= first then copies[name] = first end
+      end
     end
+    assert(Volume.write_files(HOME, home))
+    assert(Volume.write_files(MADE, copies))
   end
   -- Removes unchanged files that this version of the page does not have.
   local made, _ = Fs.walk(MADE)
