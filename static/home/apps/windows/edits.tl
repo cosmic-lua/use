@@ -347,7 +347,9 @@ end
 --- Returns the words of a command for the text of a window: a line that starts with `|`, `<` or `>`, or the text after `Edit`. Returns nil for any
 --- other line.
 function Edits.text_command(line: string): string?
-  return if line:find("^[|<>]") ~= nil then line else line:match("^Edit%s+(.+)$") end
+  local words = if line:find("^[|<>]") ~= nil then line else line:match("^Edit%s+(.+)$") end
+  -- The app `Edit` prints its help.
+  return if words == "--help" then nil else words end
 end
 
 --- Runs all views in one program, which is generated here with a `require` for each view. The file `views/NAME.tl` draws the blocks NAME. The

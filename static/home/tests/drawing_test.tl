@@ -255,9 +255,9 @@ end
 local function test_the_tag_has_the_tools_while_the_person_draws()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")
-    desk:commands("s.md", "Edit Get Del")
+    desk:commands("s.md", "Source Get Del")
     desk:press("s.md", "Draw")
-    desk:commands("s.md", "Edit Get Del Pen Arrow Box Text Erase Done")
+    desk:commands("s.md", "Source Get Del Pen Arrow Box Text Erase Done")
     assert(drawn(desk, "s.md", "").tool == "pen")
     desk:press("s.md", "Box")
     assert(drawn(desk, "s.md", "").tool == "box")
@@ -268,7 +268,7 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     local mark = stored(desk, 1)[1]!
     assert(#mark.shapes == 2 and mark.on.quote == "two cups" and mark.path:find("/s%.md$") ~= nil and both[2]!.id == mark.id .. "-2")
     -- `Undo` is about the marks now.
-    desk:commands("s.md", "Edit Get Del Undo Pen Arrow Box Text Erase Done")
+    desk:commands("s.md", "Source Get Del Undo Pen Arrow Box Text Erase Done")
     desk:press("s.md", "Undo")
     drawn(desk, "s.md", "two cups")
     desk:press("s.md", "Redo")
@@ -279,7 +279,7 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     desk:press("s.md", "Erase")
     local left = drawn(desk, "s.md", "Cook").marks!
     desk:press("s.md", "Done")
-    desk:commands("s.md", "Edit Get Del")
+    desk:commands("s.md", "Source Get Del")
     assert(drawn(desk, "s.md", "Cook").tool == nil)
     -- The next drawing is a mark of its own, and one without shapes is gone.
     box(desk, "s.md", "two cups")
@@ -294,7 +294,7 @@ end
 local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")
-    desk:press("s.md", "Edit")
+    desk:press("s.md", "Source")
     box(desk, "s.md", "two cups")
     drawn(desk, "s.md", "two cups")
     desk:type("s.md", "Now:\n" .. TEXT)
@@ -406,7 +406,7 @@ local function test_shapes_keep_their_ids_when_one_goes()
     for _ = 1, 6 do
       desk:press("s.md", "Undo")
     end
-    desk:commands("s.md", "Edit Get Del Redo Pen Arrow Box Text Erase Done")
+    desk:commands("s.md", "Source Get Del Redo Pen Arrow Box Text Erase Done")
   end, { files = { ["s.md"] = TEXT } })
 end
 

@@ -6,7 +6,7 @@ Each agent has a field for messages at the bottom of its window. If you leave a 
 
 A text without a file can go to an agent too, so that you can prepare it beside your other windows. Type a name that starts with a plus, such as `+Plan`, after the bar of a tag and press Enter. Write your text in that window, write the name of the agent after the bar of `+Plan`, and click `Send`. The window is then empty for the next text, and `Undo` brings the last one back. If you select words, `Send` sends only those. If you name no agent, the text goes to the agent that you wrote to last.
 
-[Comments](06-comments.md) do not belong to one agent. Each agent can work on them: click `Comments` in its tag, or give each agent another folder, such as `Comments practice/`. Each answer has the name of the agent that wrote it.
+[Comments](06-comments.md) do not belong to one agent. Each agent can work on them: click `Work` in its tag, or give each agent another folder, such as `Work practice/`. Each answer has the name of the agent that wrote it.
 
 ## start more agents
 

@@ -47,7 +47,7 @@ local function test_the_address_of_a_short_comment_finds_its_word_again()
     local all = addresses(desk, 6)
     -- Lines come above.
     local above <const> = "A window here.\n\n"
-    desk:press("w.md", "Edit")
+    desk:press("w.md", "Source")
     desk:type("w.md", above:rep(6) .. WORDS)
     desk:press("w.md", "View")
     for i, start in ipairs(starts) do
@@ -70,7 +70,7 @@ local function test_an_address_names_the_lines_of_a_block()
     for words, to in pairs(addresses(desk, 3)) do
       assert(to:find("/w.md:" .. words:match("%S+$")! .. "#", 1, true) ~= nil, words .. ": " .. to)
     end
-    desk:press("w.md", "Edit")
+    desk:press("w.md", "Source")
     desk:follow("+Comments", "w.md:6")
     desk:selected("w.md", "a quoted window")
   end, { files = { ["w.md"] = WORDS } })
@@ -81,7 +81,7 @@ local function test_an_address_whose_words_are_gone_says_so()
     desk:line("home.md", "plumb s.md")
     comment(desk, "s.md", "Two b.", "hm")
     local to = addresses(desk, 1)["hm"]!
-    desk:press("s.md", "Edit")
+    desk:press("s.md", "Source")
     desk:type("s.md", "One a. Six f. Three c.\n")
     desk:ctl("home.md", "plumb " .. to)
     desk:text("+Errors", "s.md:1: the text no longer contains the words of that address")

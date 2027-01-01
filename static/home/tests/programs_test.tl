@@ -3,6 +3,7 @@
 local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Help = require("lib.help")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
@@ -226,10 +227,10 @@ end
 local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    desk:write(id .. "/tag", "home.md Edit Get ls Del | ")
+    desk:write(id .. "/tag", "home.md Source Get ls Del | ")
     desk:press("home.md", "ls")
     desk:text("+ls", "hello.sh")
-    desk:press("home.md", "Edit")
+    desk:press("home.md", "Source")
     desk:type("home.md", "changed")
     desk:commands("home.md", "View Get ls Del Undo Put")
   end, { files = { ["hello.sh"] = "echo built\n" } })
@@ -319,4 +320,56 @@ local function test_a_hidden_program_that_ends_is_no_receiver_any_more()
       return if desk:window("+Plan").status:find("+Ear", 1, true) == nil then true else nil end
     end)
   end, { files = { ["apps/Ear/main.tl"] = EAR } })
+end
+
+--- Returns whether the program in the file `path`, or a module that it requires, answers `--help`.
+local function answers(path: string): boolean
+  local source = assert(Fs.read(path))
+  if source:find("\n *Help%.answer%(%)") ~= nil then return true end
+  for module in source:gmatch('require%("(lib%.[%w_]+)"%)') do
+    if answers(module:gsub("%.", "/") .. ".tl") then return true end
+  end
+  return false
+end
+
+local function test_each_app_has_help_and_is_in_the_list_of_commands()
+  local list = assert(Fs.read("guide/commands.md"))
+  for _, name in ipairs(assert(Fs.list("apps"))) do
+    local help = assert(Help.of(assert(Fs.read("apps/" .. name .. "/main.tl"))), name .. " has no comment at its start")
+    assert(answers("apps/" .. name .. "/main.tl"), name .. " does not answer --help: require lib.win")
+    -- The list of `Do` shows the first sentence, so it says what the app does.
+    assert(help:find("^%u") ~= nil, name .. ": " .. help)
+    -- This one is the page.
+    assert(name == "windows" or list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
+  end
+end
+
+local function test_help_is_the_comment_at_the_start()
+  assert(Help.of("local x = 1\n--- Later.\n") == nil)
+  assert(Help.of("--- Rolls\n--- a die.\n---\n---     Dice 6   rolls\n---     Dice     asks\n--- After it.\n---\n--- - one\n---   more\n--- - two\n\n--- Not this.\n") ==
+      "Rolls a die.\n\n    Dice 6   rolls\n    Dice     asks\nAfter it.\n\n- one more\n- two\n")
+end
+
+local function test_help_of_an_app_in_a_tag_a_script_and_a_shell()
+  Desk.run(function(desk)
+    -- These are words that the page does itself, and some take any words.
+    for _, one in ipairs({ { "Del", "Closes the window" }, { "Edit", "Changes the text" }, { "New", "Opens files" }, { "Move", "Moves the window" } }) do
+      desk:line("home.md", one[1]! .. " --help")
+      desk:text("+" .. one[1]!, one[2]!)
+      desk:over("+" .. one[1]!)
+    end
+    desk:line("page", "Map --help")
+    desk:text("+Map", "Shows all windows")
+    desk:line("home.md", "Comments --help")
+    desk:text("+Comments", "\n    Comments answer ID WORDS ")
+    desk:line("home.md", "Bare --help")
+    desk:text("+Bare", "Bare has no help.")
+    desk:line("home.md", "Mine --help | tr a-z A-Z")
+    desk:text("+Mine", "ROLLS A DIE.")
+    -- In a shell it prints there, also for an app that has a window of its own.
+    desk:line("home.md", "win")
+    desk:text("+win", "$ ")
+    desk:types("+win", "Mine --help; Look --help\n")
+    desk:text("+win", "Rolls a die.\nFinds words in the text")
+  end, { files = { ["apps/Bare/main.tl"] = 'local Win = require("lib.win")\nprint(Win.own)\n', ["apps/Mine/main.tl"] = '--- Rolls\n--- a die.\n\nlocal Win = require("lib.win")\nprint(Win.own)\n' } })
 end
