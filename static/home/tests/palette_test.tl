@@ -149,7 +149,7 @@ local function test_do_begins_with_the_commands_of_the_tag()
   Desk.run(function(desk)
     local home = desk:window("home.md").id
     types(desk, home, "Do ")
-    assert(String.starts_with(listed(desk), ">Edit Get Del Left "), listed(desk))
+    assert(String.starts_with(listed(desk), ">Source Get Del Left "), listed(desk))
     types(desk, home, "")
     -- In the page, the commands of the window where the person was are first, and they are for that window.
     desk:line("home.md", "New plan.md")

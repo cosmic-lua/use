@@ -48,11 +48,11 @@ local function test_undo_redo_and_put_keep_their_place()
     desk:press("m.txt", "Put")
     has("m.txt", "m.txt Undo Put |", "Put")
     -- A rendered text cannot be typed in, so its tag has only the commands that do something.
-    has("home.md", "home.md Edit Get Del |", "")
-    desk:press("home.md", "Edit")
+    has("home.md", "home.md Source Get Del |", "")
+    desk:press("home.md", "Source")
     has("home.md", "home.md View Get Del Undo Redo Put |", "Undo Redo Put")
     desk:press("home.md", "View")
-    has("home.md", "home.md Edit Get Del |", "")
+    has("home.md", "home.md Source Get Del |", "")
   end, { files = { ["l.txt"] = LIST } })
 end
 
@@ -95,6 +95,8 @@ local function test_edit_changes_a_text()
     desk:selected("l.txt", "ig")
     desk:line("l.txt", "Edit nonsense")
     desk:text("+Errors", "Edit: there is no command `nonsense`")
+    desk:line("l.txt", "Edit")
+    desk:text("+Errors", "Source shows the source of the text")
     -- A program does not use the selection of the person.
     desk:line("home.md", "printf '%s\\n' 'edit ,s/[][]//g' > " .. desk:at("l.txt") .. "/ctl")
     is(desk, "l.txt", "pear\nfig two\nkiwi pie\n")

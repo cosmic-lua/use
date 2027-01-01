@@ -50,7 +50,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   edit = function(window: Part, rest: string): (true) | (nil, Failure)
-    if rest ~= "" then return Edits.edited(window, rest) end
+    if rest == "" then return nil, Failure.new("Edit: write a command after it, such as Edit s/old/new/g. Source shows the source of the text") end
+    return Edits.edited(window, rest)
+  end,
+  source = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
     Model.stated(window)
     return true
@@ -186,7 +189,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     end
     local order = Folder.turned(window.order or "name", rest)
     if order == nil then
-      return nil, Failure.new("Sort: there is no column " .. rest .. ". Write size, changed or name")
+      return nil, Failure.new("Sort: " .. (if rest ~= "" then "there is no column " .. rest .. ". Write" else "write what to sort by:" end) .. " size, changed or name")
     end
     window.order = order
     return Start.get(window)
@@ -420,13 +423,6 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   end,
   swap = function(column: Part, rest: string): (true) | (nil, Failure)
     return going.swaps(column, rest)
-  end,
-  sort = function(column: Part): (true) | (nil, Failure)
-    table.sort(assert(column.windows), function(a: Part, b: Part): boolean
-      return Model.name_of(a) < Model.name_of(b)
-    end)
-    Layout.laid()
-    return true
   end,
   delcol = function(column: Part): (true) | (nil, Failure)
     -- The windows move below those of the column that gets the space. If this is the only column, its windows close.
@@ -1661,8 +1657,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   table.sort(names)
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Draw", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
-    else { "New", "Sort", "Map", "Delcol" } end
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "Source", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
+    else { "New", "Map", "Delcol" } end
   for _, one in ipairs(Able.of(known)) do
     commands_here[#commands_here + 1] = one
   end

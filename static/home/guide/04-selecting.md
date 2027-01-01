@@ -57,9 +57,9 @@ A line that starts with one of these signs works on the text of the window. If y
 - `<date` puts the output of `date` at the cursor, or in place of the selected words.
 - `>wc` gives the text to `wc` and shows the output in a new window.
 
-Try it with the plan. Click `Edit`, select the four lines of the list below `Bring`, and replace the line after the bar of its tag with `|sort`. The tag then ends with `| |sort`. Press Enter. `Undo` reverses it.
+Try it with the plan. Click `Source`, select the four lines of the list below `Bring`, and replace the line after the bar of its tag with `|sort`. The tag then ends with `| |sort`. Press Enter. `Undo` reverses it.
 
-`Edit` with words changes the text without the shell:
+`Edit` changes the text without the shell:
 
 - `Edit s/old/new/g` replaces each `old` with `new`. Without `g`, it replaces only the first one.
 - `Edit 5,8d` deletes the lines 5 to 8.

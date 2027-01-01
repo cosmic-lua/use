@@ -85,7 +85,7 @@ local part: Tour.Part = {
         Tour.plan()
         Tour.close({ ECHO })
         Tour.look(PLAN)
-        Tour.write(PLAN, "ctl", "edit")
+        Tour.write(PLAN, "ctl", "source")
         Tour.pause()
         Tour.write(PLAN, "body", Tour.body(PLAN) .. "\n[Say hello](<!echo hello>)\n")
         Tour.pause()

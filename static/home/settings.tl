@@ -9,7 +9,7 @@ local settings: Settings.File = {
   -- `tag` has the words after the name.
   column = { tag = "New Sort Delcol" },
   -- `Model` and `Effort` in the tag of an agent write `model`, such as "opus" for the API of Anthropic or "claude/opus" for Claude Code, and `effort`, such as "high".
-  agent = { tag = "Comments Model Effort Key", model = "", effort = "" },
+  agent = { tag = "Work Model Effort Key", model = "", effort = "" },
 }
 
 return settings

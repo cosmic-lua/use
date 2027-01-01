@@ -226,10 +226,10 @@ end
 local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    desk:write(id .. "/tag", "home.md Edit Get ls Del | ")
+    desk:write(id .. "/tag", "home.md Source Get ls Del | ")
     desk:press("home.md", "ls")
     desk:text("+ls", "hello.sh")
-    desk:press("home.md", "Edit")
+    desk:press("home.md", "Source")
     desk:type("home.md", "changed")
     desk:commands("home.md", "View Get ls Del Undo Put")
   end, { files = { ["hello.sh"] = "echo built\n" } })
