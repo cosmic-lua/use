@@ -1766,7 +1766,7 @@ going.came = function(text: string): (true) | (nil, Failure)
     if one.windows ~= nil then
       continue
     elseif apps[(one.ran or ""):match("^[%w_-]+") or ""] == true then
-      Start.shell(one, one.ran!, nil, nil, nil, true)
+      Start.again(one, Start.resumes(one.id) or { line = one.ran!, folder = one.folder or Start.folder_of(one) })
     elseif not one.changed and not Model.prints(one) and paths[Model.place(Model.name_of(one))] == true then
       local ok, unread = Start.get(one)
       if ok == nil then return nil, unread end

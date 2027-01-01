@@ -256,6 +256,7 @@ elseif #arg > 0 then
 end
 
 local events = Win.events()
+Win.resumes()
 assert(Win.write(own .. "/ctl", "view"))
 local what = "start"
 local function show()
