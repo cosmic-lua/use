@@ -28,6 +28,30 @@ strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column show
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
+// The clipboard as files, in a clipboard that no other program uses.
+let board = NSPasteboard.withUniqueName()
+func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
+  let asks = json(["kind": "snarf", "n": 7, "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
+  return try! JSONSerialization.jsonObject(with: Data(Snarf.answer(it, board).utf8)) as! [String: Any]
+}
+func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
+func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+_ = snarf("copy", ["forms": ["text/plain": coded("übër"), "text/html": coded("<b>übër</b>")]])
+expect("a copy has both forms for other programs", board.string(forType: .string) == "übër" && board.string(forType: .html) == "<meta charset='utf-8'><b>übër</b>", board.types ?? [])
+expect("a read gives a form as it was written", form("text/html") == Data("<b>übër</b>".utf8), snarf("read"))
+expect("the types are those of the web", Set(snarf("types")["types"] as? [String] ?? []) == ["text/plain", "text/html"], snarf("types"))
+let dot = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+board.clearContents(); board.setData(dot.tiffRepresentation, forType: .tiff)
+expect("a TIFF is a PNG too", form("image/png").flatMap { NSBitmapImageRep(data: $0) }?.pixelsWide == 3, snarf("types"))
+board.clearContents(); board.setData(NSAttributedString(string: "rich").rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
+expect("a rich text is HTML too", form("text/html").map { String(decoding: $0, as: UTF8.self) }?.contains("rich") == true, snarf("types"))
+board.clearContents(); expect("an empty clipboard adds nothing to the history", Snarf.kept("paste", board) == nil)
+board.setString("wren", forType: .string)
+expect("the history keeps what is pasted", Snarf.kept("paste", board) == #"{"forms":{"text/plain":"d3Jlbg=="},"how":"paste"}"#, Snarf.kept("paste", board) ?? "")
+board.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+expect("the history leaves out a password", Snarf.kept("paste", board) == nil)
+board.releaseGlobally()
+
 // The marks.
 let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"picture":true,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
 expect("a box keeps its distance from each side of its words", ends[0].placed(on: CGRect(x: 10, y: 20, width: 30, height: 10)).points == [CGPoint(x: 6, y: 18), CGPoint(x: 44, y: 32)])
@@ -726,8 +750,8 @@ expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECON
 until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
 
 // The Claude Code of this computer.
-page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)
-page.ask("+Claude", "run echo $((6*7))"); until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
+page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet answers here, with low effort") == true }
+until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
 page.box("+Claude"); picture("agent")
 
 /// Writes a program for the shell and returns its path.

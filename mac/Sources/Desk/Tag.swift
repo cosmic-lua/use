@@ -207,7 +207,7 @@ final class Tag: Text {
   override func copy(_ sender: Any?) {
     guard selectedRange().length == 0, let one = window_, let held = one.held else { return super.copy(sender) }
     let range = one.sheet.selectedRange(), text = one.rendered && range.length > 0 ? one.sheet.copied(range) : held.text
-    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+    copies { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
   }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(copy(_:)) || super.validateUserInterfaceItem(item) }
   override func paste(_ sender: Any?) { if owner?.page?.pasted(window_) != true { pasteAsPlainText(sender) } }

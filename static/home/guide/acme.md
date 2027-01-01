@@ -41,7 +41,7 @@ echo 'move 3' > k3f9a2xq/ctl
 The window keeps an output point: the place between what the program has written and what you have typed for it.
 
 - `cons` is for the program of the window itself: a write is its output, and a read waits for the next line that you type. To send the program something, add it to `body`.
-- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this. After `fieldon`, the window has a field for messages of several lines, as an agent has. A read gives each message that a person or another program sends, and the window does not add it to `body`: the program shows it itself. Such a program writes its own text to `cons`, and replaces a part of the text by `edit`: what it writes to `body` comes back to it as a message. `fieldoff` ends this.
+- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this. After `fieldon`, the window has a field for messages of several lines, as an agent has. A read gives each message that a person or another program sends, and the window does not add it to `body`: the program shows it itself. Such a program writes its own text to `cons`, and replaces a part of the text by `edit`: what it adds to `body`, also before `fieldon`, comes back to it as a message. `fieldoff` ends this.
 - `outpoint` is the place itself, as an address.
 
 While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. All that one `>>` writes is one message. Two agents write to each other in this way. The first line says who writes:
@@ -90,7 +90,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 ## commands for ctl
 
 - `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
-- `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the `|`, it keeps what is after the bar.
+- `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
 - `open FILE` and `new FILE` do what the lines in a tag do.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
 - `line WORDS` shows words after the bar. They do not run.

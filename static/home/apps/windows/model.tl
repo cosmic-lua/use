@@ -26,6 +26,7 @@ local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -96,6 +97,8 @@ local record Part
   mut console?: integer
   --- What was sent to the program of the window, if it reads the file `cons` (lib/acme.tl). `console` is then the output point.
   mut cons?: Cons
+  --- The texts that were added to the body while the program ran and did not use `cons` yet. They are for the program if it writes `fieldon`.
+  mut early?: mut {string}
   --- Whether the output of a console ended with `\r`: what follows replaces its last line, as in a terminal.
   mut returned?: boolean
   --- The folder of the program, if the name of the window cannot show it: a name in a tag is one word.
@@ -359,6 +362,8 @@ local record Going
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
   mut info?: string
+  --- The clipboard as files.
+  mut snarf?: Snarf.Served
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
@@ -1120,7 +1125,8 @@ end
 function Model.console_field(window: Part): Cons
   if window.cons == nil or not window.cons!.field then
     if window.cons ~= nil then window.cons!:close() end
-    window.cons, window.console = Cons.new(false, window.rendered, {}), nil
+    window.cons, window.console = Cons.new(false, window.rendered, window.early or {}), nil
+    window.early = nil
   end
   return window.cons!
 end
@@ -1133,7 +1139,7 @@ function Model.console_of(window: Part): Cons
     local file = window.running == nil and Fs.basename(window.holds or "+"):sub(1, 1) ~= "+"
     window.cons, window.console = Cons.new(file, window.rendered), #window.body
     window.updates = window.updates or Updates.new()
-    window.old, window.rendered = nil, false
+    window.old, window.rendered, window.early = nil, false, nil
     Model.stated(window)
     Model.offer(window)
   end
@@ -1155,6 +1161,7 @@ end
 --- Ends the console of a program that reads `cons`, whose window is a plain text again. After `fieldon` and after `keepon`, the console stays, and what the
 --- program has not read waits for its next start.
 function Model.console_ends(window: Part)
+  window.early = nil
   local cons = window.cons
   if cons == nil then return end
   if cons.field or cons.keeps then
