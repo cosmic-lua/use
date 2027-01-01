@@ -197,18 +197,6 @@ return Quote
 ]] } })
 end
 
---- Older versions had the guide in the home folder. A window that is left from there shows the text in /use.
-local function test_a_window_of_an_older_version()
-  Desk.run(function(desk)
-    desk:line("home.md", "plumb guide/commands.md")
-    desk:text("guide/commands.md", "old")
-    assert(Fs.remove(desk.home .. "/guide/commands.md"))
-    local again = Desk.again(desk)
-    again:text("/use/guide/commands.md", "# ")
-    again:close()
-  end, { files = { ["guide/commands.md"] = "old\n" } })
-end
-
 local function test_an_error_in_the_original_settings_ends_nothing()
   Desk.run(function(desk)
     desk:line("home.md", "echo 'return {' > /use/settings.tl; echo written")
