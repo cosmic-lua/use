@@ -1,4 +1,4 @@
---- What the log of a conversation tells (`ID/log` of /mnt/agent, [`cosmic.agent.files`]), as the text of a window. All that show one conversation read
+--- What the log of a conversation tells (`ID/log` of /mnt/agent, [`cosmic.agent.srv`]), as the text of a window. All that show one conversation read
 --- the same lines, so they show the same. The time is on a line of its own before each text for the agent and before each answer. The window shows it as
 --- `5m ago`.
 ---
