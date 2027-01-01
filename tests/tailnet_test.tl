@@ -1,0 +1,137 @@
+--- The node of the page's tailnet (static/tailnet.tl) without a browser. The test plays the page, which answers the questions of the node.
+
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
+local Directory = require("cosmic.directory")
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
+local Net = require("cosmic.net")
+local Poll = require("cosmic.poll")
+local Stream = require("cosmic.stream")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "XDG_CACHE_HOME", "COSMIC_TEST_SANDBOX", "COSMIC_TOOL" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
+
+local type Object = {string: Json.Value}
+
+--- A control server that refuses each connection.
+local UP <const> = "up server=http://127.0.0.1:9 serverkey=mkey:" .. ("9"):rep(64)
+
+--- Returns a port that is free.
+local function free(): string
+  local listener <close> = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+  return tostring(listener.address.port)
+end
+
+--- Runs the node, and `body` with the path of its files. `answer` gets each state to keep, and returns what the page says of it.
+local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string))
+  local port = free()
+  local source = assert(Fs.read("static/tailnet.tl"))
+  local function replaces(from: string, to: string)
+    local at, last = source:find(from, 1, true)
+    assert(at ~= nil and last ~= nil, from)
+    source = source:sub(1, at - 1) .. to .. source:sub(last + 1)
+  end
+  replaces("= 1, 2, 3\n", "= " .. free() .. ", " .. free() .. ", " .. port .. "\n")
+  replaces('Fs.read("/kept.json")', "Fs.read(" .. Json.quote(tmp .. "/kept.json") .. ")")
+  -- No read blocks in a page. Here a pipe does, unless it is told not to.
+  replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
+  assert(Fs.write(tmp .. "/node.tl", source) and Fs.write(tmp .. "/kept.json", "{}"))
+  Poll.run(function()
+    local node = assert(Child.start({ assert(Fs.absolute("bin/cosmic")), tmp .. "/node.tl" }, { stdin = "stream", stdout = "stream", stderr = "null",
+      ends_with_parent = true, timeout_ns = Child.FOREVER,
+      env = { PATH = Env.get("PATH") or "", HOME = Env.get("HOME") or "", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or "", COSMIC_TOOL = Env.get("COSMIC_TOOL") or "" } }))
+    local ready = false
+    local page = Poll.spawn(function()
+      for line in Stream.lines(assert(node.stdout_stream), 1 << 20):each() do
+        local said = assert(Json.decode_object(line))
+        if said["ready"] == true then ready = true end
+        local keep = Json.object_of(said["keep"])
+        if keep ~= nil then
+          Poll.spawn(function()
+            local why = answer(keep)
+            assert(node.stdin_stream!:write(assert(Json.encode({ id = if said["id"] ~= nil then said["id"]! else 0 end, error = why or Json.null })) .. "\n"))
+          end)
+        end
+      end
+    end)
+    while not ready do assert(Clock.sleep(Clock.ms(10))) end
+    do
+      local _ <close> = assert(Directory.mount(tmp .. "/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(port))))))
+      body(tmp .. "/net")
+    end
+    page:kill()
+    assert(node:stop())
+  end)
+end
+
+local function state(at: string): string, string
+  local status = assert(Json.decode_object(assert(Fs.read(at .. "/status"))))
+  return Json.string_of(status["state"]) or "", Json.string_of((Json.array_of(status["health"]) or {})[1]) or ""
+end
+
+--- The page takes its time to keep the state, and the person leaves meanwhile. No node then goes on to join, and no key comes back.
+local function test_to_leave_ends_a_join_that_waits_for_the_page(tmp: string)
+  for _, leave in ipairs({ "down", "logout" }) do
+    local root = tmp .. "/" .. leave
+    assert(Fs.mkdirs(root))
+    local kept: mut {Object} = {}
+    local slow = true
+    with_node(root, function(keep: Object): string?
+      kept[#kept + 1] = keep
+      if slow then assert(Clock.sleep(Clock.ms(400))) end
+      return nil
+    end, function(at: string)
+      local failed = ""
+      local up = Poll.spawn(function()
+        local done, why = Fs.write(at .. "/ctl", UP)
+        failed = if done == nil then why.message else "" end
+      end)
+      while #kept == 0 do assert(Clock.sleep(Clock.ms(10))) end
+      assert(Fs.write(at .. "/ctl", leave))
+      assert(up:join())
+      assert(failed:find("another command ended this join", 1, true) ~= nil, failed)
+      slow = false
+      local count = #kept
+      -- A node that still joined would keep its new keys, or tell of its trouble.
+      assert(Clock.sleep(Clock.ms(500)))
+      assert(#kept == count, tostring(#kept - count) .. " more states")
+      assert(state(at) == "Stopped", state(at))
+      local last = kept[#kept]!
+      assert(if leave == "logout" then next(last) == nil else last["page.on"] == "" end, assert(Json.encode(last)))
+    end)
+  end
+end
+
+--- A state that is not stored is no silent loss: the command fails, and the status tells why.
+local function test_a_state_that_is_not_stored(tmp: string)
+  with_node(tmp, function(_: Object): string?
+    return "the storage is full"
+  end, function(at: string)
+    local done, why = Fs.write(at .. "/ctl", UP)
+    assert(done == nil and why.message:find("the storage is full", 1, true) ~= nil, tostring(why))
+    local now, health = state(at)
+    while health == "" do
+      assert(Clock.sleep(Clock.ms(20)))
+      now, health = state(at)
+    end
+    assert(now == "Starting" and health:find("^the last try to join failed") ~= nil, health)
+  end)
+end
+
+--- `authkey=` with no key asks for the approval of a person. The next page must know that, until an `up` without it.
+local function test_the_choice_of_no_key_is_kept(tmp: string)
+  local kept: mut {Object} = {}
+  with_node(tmp, function(keep: Object): string?
+    kept[#kept + 1] = keep
+    return nil
+  end, function(at: string)
+    for _, case in ipairs({ { " authkey=", "yes" }, { "", "" } }) do
+      local first = #kept + 1
+      local _, _ = Fs.write(at .. "/ctl", UP .. case[1]!)
+      assert(kept[first]!["page.keyless"] == case[2], assert(Json.encode(kept[first]!)))
+      assert(Fs.write(at .. "/ctl", "down"))
+    end
+  end)
+end
