@@ -49,6 +49,23 @@ local function test_a_reload_keeps_what_runs()
   end)
 end
 
+--- `Restart` starts a program again that said how it goes on, and a shell in its folder.
+local function test_programs_go_on_after_a_restart()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "Counter 3 2")
+    it:click(it:part("+Counter", "a", "More"))
+    it:is("the count", "/Count: 5/.test(its.text('+Counter'))", true)
+    it:sh("mkdir proj")
+    it:line("home.md", "cd proj; win")
+    it:text("proj/+win", "$ ")
+    it:restart()
+    it:is("the count goes on", "/Count: 5/.test(its.text('+Counter'))", true)
+    it:click(it:part("+Counter", "a", "More"))
+    it:is("the next count", "/Count: 7/.test(its.text('+Counter'))", true)
+    it:is("the shell", "its.text('proj/+win').trim()", "$")
+  end)
+end
+
 --- The addresses of the site: an example of the documentation that runs in the page, and one of the earlier desktop.
 local function test_addresses()
   Page.run({}, function(it: Page)

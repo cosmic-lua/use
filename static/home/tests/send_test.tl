@@ -11,6 +11,7 @@ local State = require("lib.state")
 local Win = require("lib.win")
 assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
+Win.resumes()
 State.idle()
 for text in Win.texts() do print("heard " .. text:sub(1, -2)) end
 ]]
