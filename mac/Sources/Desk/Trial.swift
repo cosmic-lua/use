@@ -503,6 +503,9 @@ public final class Watch: NSObject {
     // Nothing is drawn in the middle of a change.
     guard !one.scroll.quiet, let bar = one.scroll.verticalScroller else { return }
     let now = One(place: bar.doubleValue, part: Double(bar.knobProportion), high: Double(one.view.frame.height), seen: bar.alphaValue > 0)
-    if all.last != now { all.append(now) }
+    if all.last != now {
+      all.append(now)
+      if now.place < 0.999 || all.dropLast().last.map({ $0.place < 0.999 }) == true { print("TRIAL \(now) follows \(one.follows) height \(one.view.textHeight) frame \(one.view.frame) clip \(one.scroll.contentView.bounds) state \(one.state)\n" + Thread.callStackSymbols.prefix(30).joined(separator: "\n")) }
+    }
   }
 }
