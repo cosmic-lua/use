@@ -128,7 +128,7 @@ body { user-select: none; -webkit-user-select: none; }
 .under::highlight(c-heading), .c-heading { color: var(--c-heading); } .under::highlight(c-link), .c-link { color: var(--c-link); } .under::highlight(c-mark), .c-mark { color: var(--c-mark); } .under::highlight(c-quote), .c-quote { color: var(--c-quote); } .under::highlight(c-strong), .c-strong { color: var(--c-strong); } .c-added { color: var(--c-added); } .c-removed { color: var(--c-removed); }
 [hidden] { display: none !important; }
 /* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
-.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } :is(.drawing, .groups) > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
 .ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
@@ -143,8 +143,8 @@ body { user-select: none; -webkit-user-select: none; }
 .message > .draft { max-width: var(--width); max-height: 100%; padding: 4px 8px; overflow: auto; } .message > button { flex: none; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
 .does { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-top: 5px; } .does > button { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; } .group.closed > .does::after { content: 'closed meanwhile'; flex-basis: 100%; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
 /* The words of the mark are deleted. */
-.ink .gone { opacity: .4; stroke-dasharray: 2 6; }
-.draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
+.ink .gone { opacity: .4; stroke-dasharray: 2 6; } .ink .rubbed { opacity: .25; }
+.ink { pointer-events: none; } .draws .ink .hit { pointer-events: stroke; } .draws .ink :is(text.hit, circle) { pointer-events: all; } .draws .ink .mark { cursor: pointer; } .draws .ink .chosen { cursor: move; } .draws .ink circle { cursor: grab; }
 .draws > .body, .draws > .plain > .typed { cursor: crosshair; touch-action: none; } .draws[data-tool=text] > :is(.body, .plain) { cursor: text; }
 .draws > .body * { cursor: inherit; }
 .label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }

@@ -100,7 +100,7 @@ public final class Pens {
     case .arrow: out.addLines(between: mark.points); out.addLines(between: mark.head)
     case .box: if mark.points.count == 2 { let box = CGRect(x: mark.points[0].x, y: mark.points[0].y, width: mark.points[1].x - mark.points[0].x, height: mark.points[1].y - mark.points[0].y), round = min(4, box.width / 2, box.height / 2); out.addRoundedRect(in: box, cornerWidth: round, cornerHeight: round) }
     case .text: out.addRect(paper(mark, brush))
-    case .comment: break
+    case .comment, .erase: break
     }
     return out
   }
@@ -117,6 +117,7 @@ public final class Pens {
       context.saveGState(); defer { context.restoreGState() }
       let mine = mark.id != nil && mark.id == chosen, path = path(mark, brush)
       if mark.pale { context.setAlpha(0.4); context.setLineDash(phase: 0, lengths: [2, 6]) }
+      if let id = mark.id, rubbed.contains(id) { context.setAlpha(0.25) }
       context.setStrokeColor(brush.pen); context.setFillColor(brush.paper)
       if mine { context.saveGState(); context.setShadow(offset: .zero, blur: 6, color: brush.pen) }
       context.addPath(path)
@@ -151,6 +152,16 @@ public final class Pens {
   /// A press of the pointer: the mark under it, the selected mark and its end that it moves, and the points to which it went.
   private struct Drag { var over: Placed?, from: Placed?, end: Int?, trail: [CGPoint], moves = false }
   private var drag: Drag?
+  /// The marks that the eraser has crossed since the press, in this order.
+  private var rubbed: [String] = []
+  private func rubs(from: CGPoint, to: CGPoint) {
+    // A fast pointer jumps, so the points between are crossed too.
+    let steps = max(Int((hypot(to.x - from.x, to.y - from.y) / 4).rounded(.up)), 1)
+    for n in 0...steps {
+      let part = CGFloat(n) / CGFloat(steps)
+      if let id = under(CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))?.id, !rubbed.contains(id) { rubbed.append(id) }
+    }
+  }
   /// The pointer is down at a point of the text. A drag draws, or moves the selected mark or one of its ends. A click selects the mark there.
   public func begins(_ first: CGPoint) {
     let over = under(first), mine = all.first { $0.id != nil && $0.id == chosen }
@@ -159,18 +170,21 @@ public final class Pens {
     let near = far.indices.filter { abs(far[$0].0) < min(reach, room.width) && abs(far[$0].1) < min(reach, room.height) && hypot(far[$0].0, far[$0].1) < reach }
     let end = near.min { hypot(far[$0].0, far[$0].1) < hypot(far[$1].0, far[$1].1) }
     drag = Drag(over: over, from: end != nil || (over != nil && over?.id == chosen) ? mine : nil, end: end, trail: [first])
+    if tool == .erase && drag?.from == nil { chosen = nil; rubs(from: first, to: first); changed() }
   }
   public func moves(_ to: CGPoint) {
     guard var its = drag else { return }
     its.trail.append(to); its.moves = its.moves || hypot(to.x - its.trail[0].x, to.y - its.trail[0].y) > reach / 3; drag = its
+    if tool == .erase && its.from == nil { rubs(from: its.trail[its.trail.count - 2], to: to); changed(); return }
     if its.moves { draws = drawn(its); changed() }
   }
   /// The pointer does something else, such as a scroll.
-  public func drops() { drag = nil; draws = nil; changed() }
+  public func drops() { drag = nil; rubbed = []; draws = nil; changed() }
   /// The pointer is up, after a second quick click if `twice` is true. Returns the place of the text that the person writes now, if there is one.
   public func ends(twice: Bool) -> Words? {
     guard let its = drag else { return nil }; let first = its.trail[0]
-    drag = nil; draws = nil; if tool == nil { changed(); return nil }
+    let gone = rubbed; drag = nil; draws = nil; rubbed = []; if tool == nil { changed(); return nil }
+    if tool == .erase && its.from == nil { if !gone.isEmpty { _ = on.tells("erase \(gone.joined(separator: " "))") }; changed(); return nil }
     if its.moves, let mark = drawn(its) { send(mark, end: its.from?.kind == .arrow ? its.end : nil); return nil }
     if twice, let over = its.over, over.kind == .text, let at = over.points.first { return Words(at: at, mark: marks.first { $0.id == over.id }) }
     chosen = its.over?.id; changed()
@@ -184,7 +198,7 @@ public final class Pens {
     case .pen: var one = Placed(.pen); one.strokes = [its.trail]; return one
     case .arrow: return Placed(.arrow, [first, to])
     case .box: return Placed(.box, [CGPoint(x: min(first.x, to.x), y: min(first.y, to.y)), CGPoint(x: max(first.x, to.x), y: max(first.y, to.y))])
-    case .text, .comment, nil: return nil
+    case .text, .comment, .erase, nil: return nil
     }
   }
   /// Takes what the person wrote at `words`. An empty text removes its mark.

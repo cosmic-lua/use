@@ -81,6 +81,18 @@ local function test_a_stroke_is_on_the_words_that_it_covers()
   assert(pen("M42 63L80 64L118 63") == "two cups")
   assert(pen("M42 50L118 51") == "two cups")
   assert(pen("M35 50L80 36L125 50L80 64L35 50") == "two cups")
+  --- Returns the words that a shape is around, and those that it goes through.
+  local function words(kind: Host.Shape, points?: {number}, path?: string): string
+    local mark = taken({ kind = kind, points = points, path = path })
+    return table.concat(mark.encloses or {}, "|") .. " / " .. table.concat(mark.crosses or {}, "|")
+  end
+  local boxed, round = words("box", { 36, 38, 125, 62 }), words("pen", nil, "M35 50L80 36L125 50L80 64L35 50")
+  assert(boxed == "two cups / " and round == "two cups / ", boxed .. ", " .. round)
+  local below = words("pen", nil, "M42 63L80 64L118 63")
+  assert(below == " / two cups", below)
+  -- A line down through two lines of the text names a word of each.
+  local down = words("pen", nil, "M50 42L55 100")
+  assert(down == " / two|the", down)
   local arrow = taken({ kind = "arrow", points = { 60, 65, 60, 78 } })
   assert(arrow.on.text == "two" and arrow.to!.text == "the")
   assert(taken({ kind = "text", points = { 170, 75 }, text = "how many?" }).on.text == "beans")
@@ -273,8 +285,9 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     drawn(desk, "s.md", "two cups")
     desk:press("s.md", "Redo")
     drawn(desk, "s.md", "two cups Cook")
+    -- Without a mark, `Erase` is a tool.
     desk:press("s.md", "Erase")
-    desk:text("+Errors", "Erase: click a mark first")
+    assert(drawn(desk, "s.md", "two cups Cook").tool == "erase")
     desk:window("s.md").held = { mark = both[1]!.id }
     desk:press("s.md", "Erase")
     local left = drawn(desk, "s.md", "Cook").marks!

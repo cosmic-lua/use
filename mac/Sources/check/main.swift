@@ -732,6 +732,8 @@ page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("s
 // Pictures of the page and of windows, as programs get them.
 open("took.md"); page.insert("Some words\n" + String(repeating: "more\n", count: 300), in: "took.md"); settle(); page.press("Put", in: "took.md"); page.scroll("took.md", to: 0); page.press("Draw", in: "took.md"); until("the pen is there") { page.tool("took.md") == "pen" }
 page.press("Box", in: "took.md"); until("and the box") { page.tool("took.md") == "box" }; page.stroke("took.md", from: "Some", to: "words"); until("a mark is drawn") { page.marks("took.md").count == 1 }
+page.press("Erase", in: "took.md"); until("without a selected mark, Erase is a tool") { page.tool("took.md") == "erase" }; page.stroke("took.md", from: "Some", to: "words"); until("and a drag removes the marks that it crosses", page.marks("took.md")) { page.marks("took.md").isEmpty }
+page.press("Undo", in: "took.md"); until("Undo brings the mark back", page.marks("took.md")) { page.marks("took.md").count == 1 }
 page.press("Done", in: "took.md"); until("the drawing ends") { page.tool("took.md") == nil }; settle()
 let taken_ = page.taken("took.md"), owns_ = page.size("took.md") ?? []; expect("a picture of a window has one pixel for each point, and the marks", taken_?.size == owns_ && taken_?.marked == true, [taken_ as Any, owns_])
 map(); let small_ = page.taken("took.md"); expect("so has one in the map", small_?.size == page.size("took.md") && small_?.marked == true, [small_ as Any, page.size("took.md") as Any]); page.press("Map", in: nil); until("the map closes") { !page.maps }; settle()
