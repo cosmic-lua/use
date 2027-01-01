@@ -568,7 +568,9 @@ Edits.PORTS = {
   end,
   run = function(message: Plumb.Message)
     local from, line, wdir = source(message), Json.string_of(message["data"]) or "", Json.string_of(message["wdir"])
-    if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line end
+    if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then
+      line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
+    end
     Start.shell(from, line)
   end,
 }

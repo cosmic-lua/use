@@ -237,7 +237,9 @@ function Data.read(content: string, names?: string): Data.Read
   while true do
     skip()
     local from = at
-    if (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) == nil then break end
+    if (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) == nil then
+      break
+    end
     local name, module = text:sub(from, at - 1):match("^local%s+([%w_]+).-[\"']([%w_.]+)[\"']%s*%)$")
     if name ~= nil and module ~= nil then modules[name] = module end
   end

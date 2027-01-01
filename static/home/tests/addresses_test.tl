@@ -372,7 +372,9 @@ local function test_rules_by_window_and_folder()
     -- A line that goes nowhere stops no other line.
     desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do
-      desk:heard("browse", function(said): boolean return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n end)
+      desk:heard("browse", function(said): boolean
+        return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n
+      end)
     end
     desk:text("+printf", "fits: no-file")
     -- The windows tell an error in a file that is taken in.

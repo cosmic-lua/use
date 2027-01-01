@@ -187,7 +187,9 @@ local function read_rules(name: string, text: string, others: {string}, texts: m
     if rules ~= nil then
       for path in pairs(file.lines) do
         local field = path:match("^" .. tostring(i) .. "%.(%a+)$")
-        if field ~= nil and field ~= "rules" then file:fault(at .. field, "a rule with `rules` can have no other field") end
+        if field ~= nil and field ~= "rules" then
+          file:fault(at .. field, "a rule with `rules` can have no other field")
+        end
       end
       -- `use.plumbing` is /use/plumbing.tl, and another name is a file in the home folder.
       local came = rules:match("^use%.(.+)$")
@@ -261,8 +263,12 @@ function Plumb.meant(rules: {Plumb.Ready}, message: Plumb.Message, looks: Plumb.
   local data, click = Json.string_of(message["data"]) or "", Json.integer_of(message["click"])
   for _, ready in ipairs(rules) do
     local rule = ready.rule
-    if ready.from ~= nil and not ready.from!:test(Json.string_of(message["from"]) or "") then continue end
-    if ready.wdir ~= nil and not ready.wdir!:test(Json.string_of(message["wdir"]) or "") then continue end
+    if ready.from ~= nil and not ready.from!:test(Json.string_of(message["from"]) or "") then
+      continue
+    end
+    if ready.wdir ~= nil and not ready.wdir!:test(Json.string_of(message["wdir"]) or "") then
+      continue
+    end
     local part, match = part_of(ready, data, click)
     if part == nil then continue end
     local its, place: string, Plumb.Place? = part, nil
@@ -285,8 +291,12 @@ function Plumb.meant(rules: {Plumb.Ready}, message: Plumb.Message, looks: Plumb.
           return (if match == nil or n > (ready.some!).group_count then "" else match:group(n) or "" end) .. rest
         end
         local word = first .. rest
-        if String.starts_with(word, "file") then return (if place ~= nil then place.file else "" end) .. word:sub(5) end
-        if String.starts_with(word, "addr") then return (if place ~= nil then place.addr else "" end) .. word:sub(5) end
+        if String.starts_with(word, "file") then
+          return (if place ~= nil then place.file else "" end) .. word:sub(5)
+        end
+        if String.starts_with(word, "addr") then
+          return (if place ~= nil then place.addr else "" end) .. word:sub(5)
+        end
         return nil
       end))
     end
@@ -336,7 +346,9 @@ local function place_of(data: string, wdir: string, exists: function(path: strin
   local name, lines = all:match("^(.+):(%d[%d,]*)$")
   if name == nil or not exists(path_of(name, wdir)) then
     -- A program can print more after the line, such as a column.
-    local found = Lines.address(all, function(one: string): boolean return exists(path_of(one, wdir)) end)
+    local found = Lines.address(all, function(one: string): boolean
+      return exists(path_of(one, wdir))
+    end)
     name, lines = (found or ""):match("^(.+):(%d+)$")
     if name == nil then name, lines = all, "" end
   end
@@ -357,7 +369,9 @@ local function shows(data: string, wdir: string): boolean
     if name ~= nil and name ~= "" then
       names[path_of(name, Own.HOME)] = true
       -- `+Claude` is enough for the window `proj/+Claude`.
-      if data:sub(1, 1) == "+" and Fs.basename(name) == data:gsub(":%d[%d,]*$", "") then return true end
+      if data:sub(1, 1) == "+" and Fs.basename(name) == data:gsub(":%d[%d,]*$", "") then
+        return true
+      end
     end
   end
   return place_of(data, wdir, function(path: string): boolean return names[path] == true end) ~= nil
@@ -413,7 +427,9 @@ function Plumb.service(): Service.At
   --- Gives `line` to the port. As the service starts, waits for the first program that reads it.
   local function given(port: string, line: string): (true) | (nil, Failure)
     while not gives(port, line) do
-      if Clock.monotonic_ns() > late then return nil, Failure.new("no program reads /mnt/plumb/" .. port) end
+      if Clock.monotonic_ns() > late then
+        return nil, Failure.new("no program reads /mnt/plumb/" .. port)
+      end
       local ok, why = Clock.sleep(Clock.ms(20))
       if ok == nil then return nil, why end
     end
@@ -441,7 +457,7 @@ function Plumb.service(): Service.At
     if port ~= nil then return given(port, assert(Json.encode(out)) .. "\n") end
     local meant = Plumb.meant(current(), out, {
       file = function(part: string): Plumb.Place?
-        return place_of(part, wdir, function(path: string): boolean 
+        return place_of(part, wdir, function(path: string): boolean
           -- The windows write the documentation when they show its first page.
           return Fs.stat(path) ~= nil or (Docs.holds(path) and not Docs.written())
         end)
@@ -451,7 +467,9 @@ function Plumb.service(): Service.At
     })
     if meant == nil then
       local name = Plumb.part(data, click)
-      if #name > SHOWN_MOST then return nil, Failure.new(UNFIT .. name:sub(1, assert(utf8.offset(name, 0, SHOWN_MOST)) - 1) .. "…") end
+      if #name > SHOWN_MOST then
+        return nil, Failure.new(UNFIT .. name:sub(1, assert(utf8.offset(name, 0, SHOWN_MOST)) - 1) .. "…")
+      end
       return nil, Failure.new(UNFIT .. name .. ". To create a file, run the line: New " .. name)
     end
     local kept: mut {string: Json.Value} = {}
