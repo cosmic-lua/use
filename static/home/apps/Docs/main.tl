@@ -61,10 +61,13 @@ local function row(name: string, address: string, about: string, code: boolean):
   return { "[" .. label .. "](" .. address .. ")", about }
 end
 
---- The services with a `README`, and the task that reads them. Each look at the page for no words reads them again.
+--- The services with a `README`, and the task that reads them. Each search reads them again, because one can start later, and works with those that are
+--- there.
 local services: {Docs.Service} = {}
 local reading: Poll.Task? = nil
 local function read_services(): Poll.Task
+  local now = reading
+  if now ~= nil and not now:has_ended() then return now end
   local task = Poll.spawn(function() services = Docs.services() end)
   reading = task
   return task
@@ -209,9 +212,9 @@ local function find(words: string, still: function(): boolean)
   -- Show the names at once. The search takes longer.
   if #out > 0 then show(results()) end
   State.working("Searching")
-  local read = reading or read_services()
+  local read = read_services()
   local more = searched(words)
-  local _, _ = read:join()
+  if #services == 0 then local _, _ = read:join() end
   if not still() then return end
   State.idle()
   add(serving(words, true))
