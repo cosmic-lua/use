@@ -33,7 +33,7 @@ Both kinds of agent have the same tools: they work in this machine and not on th
 - `opus answers here by the API of Anthropic`: the agent of cosmic, with your key.
 - `claude/opus answers here`: Claude Code on your computer.
 
-Claude Code works on if you close the page, and the window shows later what it did. An agent with your key stops with the page.
+Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
 ## give it work
 
@@ -42,7 +42,7 @@ Type in the field at the bottom of the agent's window. Enter begins a new line t
 - `Which of the things to bring does a cat like?`
 - `Add a section about the weather to the plan.`
 
-A busy agent reads your message at its next step. Cmd+Shift+Enter interrupts the agent, and it continues with your text. For one line, you can also type after the bar of the tag and press Enter.
+A busy agent with your key reads your message at its next step, and Claude Code after its answer. Cmd+Shift+Enter interrupts the agent, and it continues with your text. For one line, you can also type after the bar of the tag and press Enter.
 
 The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it.
 
@@ -72,7 +72,7 @@ The machine stores each conversation, also after you close the window. The first
 
 Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
 
-- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`.
+- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`. Those of Claude Code are sessions of the home folder.
 - `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.
 - `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT id, cwd, model FROM sessions"` lists the sessions of all folders.
 

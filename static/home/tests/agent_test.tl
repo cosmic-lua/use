@@ -706,6 +706,29 @@ local function test_a_conversation_without_a_window()
   end)
 end
 
+--- A text that comes before the new window is ready is a message too.
+local function test_a_text_for_an_agent_that_starts()
+  Model.run(function(said) return "I heard " .. said end, function(desk, _)
+    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; echo at once >> /mnt/acme/$id/body")
+    desk:text("+OpenRouter2", "I heard at once")
+  end)
+end
+
+--- The question of a window without a model is no text for the agent when its program starts again.
+local function test_a_window_that_asks_for_a_model_starts_again()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("home.md", "Agent")
+    desk:text("+Agent", "Which model?")
+    local again = Desk.again(desk)
+    again:line("+Agent", "openrouter/maker/played")
+    again:text("+Agent", "answers here")
+    again:line("+Agent", "one")
+    again:text("+Agent", "I heard one")
+    assert(#model.told == 1, table.concat(model.told, "|"))
+    again:close()
+  end)
+end
+
 --- The line that an agent of a service is told for its first call prints the instructions, also in another folder than the home folder.
 local function test_the_first_call_of_an_agent_elsewhere()
   Poll.run(function()

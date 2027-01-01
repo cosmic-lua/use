@@ -3,7 +3,7 @@
 --- - `bin/cosmic cmd/mac/main.tl check` tests the windows of the app. The pictures of the tests are in o/mac/check. The program in tests/computer
 ---   stands in for Claude Code;
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It needs a Mac where this app
----   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the `cosmic machine --page` of the person;
+---   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the service and the `cosmic machine --page` of the person;
 --- - `bin/cosmic cmd/mac/main.tl trial` makes o/mac/trial/cosmic trial.app and opens it. This is for the trial branch alone. The app has its own id, so its
 ---   disk and keys are not those of the app from TestFlight, and it uses the computer of `cmd/try`;
 --- - `bin/cosmic cmd/mac/main.tl upload` signs the app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of

@@ -23,6 +23,8 @@ local record Settings
     --- The model and the effort that a new agent starts with, or "".
     model?: string
     effort?: string
+    --- Nothing uses this any more. A file of a person can still have it, and an unknown key is a fault.
+    claude_socket?: string
   end
   record File
     page?: Page
