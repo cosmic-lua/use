@@ -251,7 +251,7 @@ Poll.run(function()
     end
     if effort == "" and company == "any" then effort = last.effort! end
   end
-  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
+  assert(Win.write(own .. "/ctl", "stops\nview"))
   if before_restart == nil then words_in_tag() end
 
   local told = Told.new()
