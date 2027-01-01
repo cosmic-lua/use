@@ -27,7 +27,6 @@ local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Keys = require("cosmic.agent.keys")
 local Loops = require("lib.loops")
 local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
@@ -423,7 +422,7 @@ Poll.run(function()
   --- Begins the conversation. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both.
   local function begin(): (true) | (nil, Failure)
-    local ctl, why, errno = sys.open(Talks.AT .. "/new/ctl", sys.O_RDWR)
+    local ctl, why, errno = sys.open(Talks.AT .. "/clone", sys.O_RDWR)
     if ctl == nil then return nil, Failure.of_errno(errno, why, "/mnt/agent") end
     local its = assert(assert(sys.read(ctl, 4096)):match("^id (%w+)"))
     -- The folder of a service is one of its own computer.
@@ -529,7 +528,7 @@ Poll.run(function()
         note = "**" .. (if model == "" then "There is no model yet." else model .. " uses its own sign-in and no key." end) .. "** For an agent with a key, press `Model`."
         return
       end
-      assert(Keys.keep(Own.KEYS, its))
+      assert(Own.keep(its))
       local _ = settle()
     elseif what == "model" then
       local known = if value ~= "" then Talks.model(value) else nil end
@@ -665,7 +664,7 @@ Poll.run(function()
         in_turn(function()
           -- The event contains only the name of the key.
           if asks ~= "" and String.trim(word(event, "text")) == "key:" .. (Own.HOSTS[asks] or "") then
-            assert(Keys.keep(Own.KEYS, asks, "key:" .. Own.HOSTS[asks]!))
+            assert(Own.keep(asks, "key:" .. Own.HOSTS[asks]!))
             local _ = settle()
           end
         end)

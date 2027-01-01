@@ -22,7 +22,7 @@ local Poll = require("cosmic.poll")
 local sys = require("cosmic.sys")
 
 Poll.run(function()
-  local ctl = assert(sys.open("/mnt/agent/new/ctl", sys.O_RDWR))
+  local ctl = assert(sys.open("/mnt/agent/clone", sys.O_RDWR))
   assert(sys.write(ctl, "model echo\n"))
   local id = assert(assert(sys.read(ctl, 100)):match("^id (%w+)"))
   assert(sys.close(ctl))
