@@ -922,14 +922,18 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     -- What goes on after the next start of this program stays as it is.
-    window.wakes = nil
-    local its = if going.over then nil else Start.resumes(window.id) end
     if going.over or window.running ~= handle then return end
-    local takes = window.input == true or window.console ~= nil
     -- After a failure, and after `Stop`, a program that takes texts goes on with the next one.
-    window.resumes = if takes and status ~= 0 then its else nil end
-    if its ~= nil and window.resumes == nil then forget(window.id) end
-    if window.running ~= handle then return end
+    local takes = window.input == true or window.console ~= nil
+    if takes and status ~= 0 then
+      window.wakes = nil
+      local its = Start.resumes(window.id)
+      if going.over or window.running ~= handle then return end
+      window.resumes = its
+    else
+      -- The window must not wait for this: the next line of the person can already come.
+      Poll.spawn(function() forget(window.id) end)
+    end
     window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
     Model.console_ends(window, window.resumes ~= nil)
     if parts[window.id] == nil then return end

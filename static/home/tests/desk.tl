@@ -142,6 +142,8 @@ local class Desk
   writer: Stream.Writer
   mut ready: boolean
   mut ended: boolean
+  --- Whether the page is closed ([`Desk.close`]).
+  mut closed: boolean
   mut sent: integer
   mut did: integer
   --- The number of the last [`Desk.write`]. The harness also sends the sizes of the parts.
@@ -689,7 +691,9 @@ local class Desk
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
   function close(self)
-    local _, _ = sys.close(self.input)
+    -- A second close would close a file of somebody else.
+    if not self.closed then local _, _ = sys.close(self.input) end
+    self.closed = true
     assert(self.child:wait(Clock.seconds(10)))
   end
 end
@@ -720,12 +724,13 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, closed = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))
       desk:take(said)
-      if said.kind == "layout" then desk:room() end
+      -- After `close`, the program can still say something, and nobody can write to it.
+      if said.kind == "layout" and not desk.closed then desk:room() end
     end
     desk.ended = true
   end)
