@@ -579,7 +579,7 @@ function Files.acme_page(): Acme.Page
       end
       -- The view stays where it is, also if a column or a window comes or moves.
       local view = going.view
-      local first, tops, before = view.first, view.tops, going.recently
+      local first, tops, before, acts = view.first, view.tops, going.recently, going.acts
       local ok, why = Commands.control(part, line)
       local moved = view.first ~= first and parts[first] ~= nil
       if moved then view.first = first end
@@ -590,8 +590,8 @@ function Files.acme_page(): Acme.Page
       end
       if moved then
         going.shows(nil, true)
-        -- While the view was elsewhere, a window there can have become the active one.
-        if going.recently ~= before and in_view(parts[before]) then
+        -- While the view was elsewhere, a window there can have become the active one. The person can also have chosen one meanwhile.
+        if going.recently ~= before and going.acts == acts and in_view(parts[before]) then
           going.chooses(parts[before]!)
           names(parts[before]!)
         end
