@@ -6,8 +6,8 @@
 ---     Agent [COMPANY] ID
 ---     Agent NAME [MODEL [EFFORT] | ID]
 ---
---- The first two begin a conversation, and the third one shows one of /mnt/agent/index. The last one does the same with the conversations that another
---- computer serves (`cosmic agent serve agent`) and this machine has at /n/NAME. Without more words, it lists them. COMPANY is `anthropic`, `gemini`, `openai` or `openrouter`, whose API
+--- The first two begin a conversation, and the third one shows one of the list that `Agents` shows. The last one does the same with the conversations that another
+--- computer serves (`cosmic agent serve agent`) and this machine has at /n/NAME/mnt/agent. Without more words, it lists them. COMPANY is `anthropic`, `gemini`, `openai` or `openrouter`, whose API
 --- answers with the person's key, or the name of an agent service of the computer, such as `claude`. With `any` or nothing, the window lists the models,
 --- if none was chosen before. The apps Claude, Gemini, GPT and OpenRouter pass theirs.
 ---
@@ -61,8 +61,11 @@ local function refuses(why: string): never
   Proc.exit(1)
 end
 
---- The name of the computer that has the conversations, or "" for this machine, and the folder where they are.
-local function place_given(): string, string
+--- What a refusal says of the computers that did not answer.
+local silent = ""
+
+--- The name of the computer that has the conversations, or "" for this machine, the folder where they are, and the word after the name.
+local function place_given(): string, string, string
   local first <const>, second <const> = arg[1] or "", arg[2] or ""
   local where = Talks.far(first)
   -- A service such as `claude` can be away while /mnt/agent has the conversation. If that has none, it can be one of a computer that does not answer yet,
@@ -71,17 +74,28 @@ local function place_given(): string, string
     -- This can wait for a while, and what comes meanwhile is a text for the agent.
     assert(Win.write(own .. "/consctl", "fieldon"))
     Talks.wait()
-    if Talks.settings(Talks.AT, second) == nil then where = "/n/" .. first end
+    if Talks.settings(Talks.AT, second) == nil then where = Talks.there(first) end
   end
-  if where == nil then return "", Talks.AT end
-  return first, where
+  if where ~= nil then return first, where, second end
+  -- `Agent ID` shows a conversation of any computer.
+  if second == "" and Talks.is_id(first) and Talks.model(first) == nil then
+    assert(Win.write(own .. "/consctl", "fieldon"))
+    Talks.wait()
+    if Talks.settings(Talks.AT, first) == nil then
+      local asked = Talks.find(first)
+      local other, away = asked.found[1], asked.away
+      if other ~= nil then return other, Talks.there(other), first end
+      if #away > 0 then silent = ". There is no answer from " .. table.concat(away, ", ") end
+    end
+  end
+  return "", Talks.AT, second
 end
 
-local far <const>, AT <const> = place_given()
+local far <const>, AT <const>, next_word <const> = place_given()
 
 --- What the words of this program say: the conversation or "", the company, the name of the other computer or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
-  local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
+  local first, second, third = arg[1] or "", next_word, arg[3] or ""
   if far ~= "" then
     if Talks.is_id(second) then
       local settings = Talks.settings(AT, second)
@@ -116,7 +130,7 @@ local function given(): string, string, string, string
   end
   local model = Talks.model(first)
   if model == nil then
-    refuses("Agent: no such conversation, company, model or agent service: " .. first .. ". For the agents of another computer, run `cosmic agent serve agent --port 5641` there and `mount tcp://NAME:5641 /n/NAME` here")
+    refuses("Agent: no such conversation, company, model or agent service: " .. first .. silent .. ". For the agents of another computer, run `cosmic agent serve agent --port 5641` there and `mount tcp://NAME:5641 /n/NAME/mnt/agent` here")
   end
   return "", "any", model, second
 end
@@ -170,12 +184,7 @@ local function far_menu(name: string, at: string): string
   else
     out[1] = "**The conversations of " .. name .. "**" .. (if count is integer and count > #rows then ", the newest " .. tostring(#rows) .. " of " .. tostring(count) else "" end) .. "\n"
     for _, row in ipairs(rows) do
-      -- Only words, so that nothing in them is Markdown.
-      local words = String.trim((row.words:gsub("[^%w\128-\255.,:;?/' -]+", " "):gsub("%s+", " ")))
-      if utf8.len(words) == nil then words = "" end
-      local ends = utf8.offset(words, 61)
-      if ends ~= nil and ends <= #words then words = words:sub(1, ends - 1) .. "…" end
-      out[#out + 1] = "- [" .. (if words ~= "" then words else row.id end) .. "](<!" .. row.id .. ">) " .. row.model .. (if row.at ~= "" then ", " .. row.at:gsub("T", " ") .. " UTC" else "" end) .. (if row.state ~= "idle" then ", **" .. row.state .. "**" else "" end)
+      out[#out + 1] = Talks.item(row, row.id, "")
     end
   end
   out[#out + 1] = "\n**A new one there**, with its keys and its Claude Code:\n\n" .. far_models()
@@ -303,7 +312,8 @@ Poll.run(function()
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
   if Fs.read("/prog/self/resume") == nil then words_in_tag() end
-  Win.resumes()
+  -- With the name of its computer: that one can answer late after the page loads again.
+  Win.resumes(if far ~= "" and id ~= "" then { far, id } else nil end)
 
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.
