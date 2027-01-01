@@ -213,7 +213,7 @@ local function test_words_that_name_nothing()
     desk:line("home.md", "Agent acme")
     desk:text("+Agent", "no such conversation, company, model or agent service: acme")
     desk:line("+Agent", "Agent k3f9a2xq")
-    desk:text("+Agent", "service: k3f9a2xq")
+    desk:text("+Agent", "/mnt/agent has this conversation no more")
   end)
 end
 
@@ -288,4 +288,35 @@ local function test_a_local_conversation_whose_service_is_away()
       desk:text("+Agent", "The conversation is /mnt/agent/" .. id)
     end)
   end)
+end
+
+--- As after the page loads again before the tailnet is there. The page starts no service of its own.
+local function test_a_computer_that_is_away_at_the_start()
+  far(function(desk, wakes)
+    desk:line("home.md", "Agents")
+    desk:text("+Agents", "/mnt/agent** does not answer now")
+    desk:line("home.md", "Agents list")
+    desk:text("+Agents2", "Agents: ")
+    desk:line("home.md", "Agent claude/opus")
+    desk:text("+Agent", "mack does not answer")
+    desk:say("+Agent", "hello")
+    desk:text("+Agent", "Your words wait")
+    local _now <close> = wakes()
+    desk:text("+Agent", "heard HELLO with own machine")
+    assert(desk:window("+Agent").body:find("does not answer", 1, true) == nil, desk:picture())
+    desk:text("+Agents", "hello")
+  end, nil, true)
+end
+
+--- The computer takes the connection, and then says nothing.
+local function test_a_computer_that_is_silent()
+  far(function(desk)
+    local _silent <close> = assert(Net.listen(Net.unix(assert(sys.getcwd()) .. "/agent.sock")))
+    desk:line("home.md", "Agent k3f9a2xq")
+    desk:text("+Agent", "mack does not answer")
+    desk:line("home.md", "Agent opus")
+    desk:text("+Agent2", "mack does not answer")
+    desk:line("home.md", "Agents")
+    desk:text("+Agents", "/mnt/agent** does not answer now")
+  end, nil, true)
 end

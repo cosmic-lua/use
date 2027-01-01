@@ -37,7 +37,7 @@ Claude Code works on if you close the page. Only a command that it runs in this 
 
 ## have the same agents on all your machines
 
-One computer of your [tailnet](12-connections.md) can serve the conversations for all your machines. Run this there. It joins the tailnet as a machine of its own with the name `agent`, and prints where you sign it in the first time:
+One computer of your [tailnet](12-connections.md) can serve the conversations for all your machines. Run this there. It joins the tailnet as a machine of its own with the name `agent`, and prints where you sign it in the first time, and its address. If the tailnet has another machine with that name, the address has a name such as `agent-1`:
 
 ```sh
 cosmic serve agent --hostname agent
@@ -51,7 +51,7 @@ mount tcp://agent:564 /mnt/agent
 
 `Agents` and `Agent` now work with those conversations, and this page serves none of its own. The agents use the keys and the Claude Code of the computer that serves, and this page needs none. If you close the window, the agent works on, and the next window shows what it did, on any machine.
 
-An agent that you begin here works with the files of the computer that serves, and while a window here shows it, also with this page.
+An agent that you begin here works with the files of the computer that serves, and while a window here shows it, also with this page. A program there runs for it only if that computer serves with `--commands`.
 
 ## give it work
 
@@ -89,7 +89,7 @@ The machine stores each conversation, also after you close the window. The first
 - `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
 - `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
-Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
+Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. If another computer serves the conversations, its database has them. Type these lines after the bar of the tag of `plan.md`:
 
 - `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`. Those of Claude Code are sessions of the home folder.
 - `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.

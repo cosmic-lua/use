@@ -4,7 +4,6 @@
 ---     Agents list    prints them: the id, the model, the state and the first words
 
 local Clock = require("cosmic.clock")
-local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
@@ -17,22 +16,33 @@ local own <const> = Win.own
 --- How many conversations are in the list.
 local MOST <const> = 50
 
-local function fails(why: Failure | string): never
-  local _, _ = Fs.stderr:write("Agents: " .. tostring(why) .. "\n")
+local function fails(why: string): never
+  local _, _ = Fs.stderr:write("Agents: " .. why .. "\n")
   Proc.exit(1)
 end
 
 --- Prints the list.
 local function print_all()
   Talks.wait()
-  local rows, count = Talks.list(MOST)
-  if rows == nil then fails(count) end
-  for _, row in ipairs(rows) do
-    print(table.concat({ row.id, row.model, row.state, String.trim((row.words:gsub("%s+", " "))) }, "\t"))
-  end
-  if count > #rows then
-    local _, _ = Fs.stderr:write("Agents: there are " .. tostring(count) .. ", and these are the newest " .. tostring(#rows) .. "\n")
-  end
+  -- A computer that is gone without a word never answers.
+  local trouble = Talks.AT .. " does not answer"
+  local asks = Poll.spawn(function()
+    local rows, count = Talks.list(MOST)
+    if rows == nil then
+      trouble = tostring(count)
+      return
+    end
+    trouble = ""
+    for _, row in ipairs(rows) do
+      print(table.concat({ row.id, row.model, row.state, String.trim((row.words:gsub("%s+", " "))) }, "\t"))
+    end
+    if count > #rows then
+      local _, _ = Fs.stderr:write("Agents: there are " .. tostring(count) .. ", and these are the newest " .. tostring(#rows) .. "\n")
+    end
+  end)
+  local _, _ = asks:join(Clock.seconds(10))
+  asks:cancel()
+  if trouble ~= "" then fails(trouble) end
 end
 
 --- Returns the text of the window.

@@ -66,17 +66,17 @@ local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
+  -- The other computer can answer later, as after the page loads again. So this does not ask it.
+  local id = if Talks.is_id(second) then second else first end
+  if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil then
+    return id, if id == second then first else "any" end, "", ""
+  end
   local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first)
   -- `Claude ID` shows a conversation too, also while that service is away.
   local named = if second ~= "" and Talks.settings(second) ~= nil then second else first end
   local settings = Talks.settings(named)
   if settings ~= nil then
     return named, if named == second then first else "any" end, settings["model"] or "", settings["effort"] or ""
-  end
-  -- As after the page loads again: the other computer can answer later.
-  local id = if Talks.is_id(second) then second else first end
-  if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil and not Talks.lacks(id) then
-    return id, if id == second then first else "any" end, "", ""
   end
   if first == "" or is_company then
     local company = if first == "" then "any" else first end
@@ -233,7 +233,7 @@ Poll.run(function()
   local events = Win.events()
   -- First, so that what comes now is a text for the agent.
   assert(Win.write(own .. "/consctl", "fieldon"))
-  if far == "" then Talks.wait() end
+  Talks.wait()
   local id, company, model, effort = given()
   if id == "" then
     local last = Settings.now().agent!
@@ -263,6 +263,8 @@ Poll.run(function()
   local caught = id == ""
   --- Whether the other computer does not answer now, and whether a text that waits is to go once it answers.
   local away, resend = false, false
+  --- Whether the conversation is to begin once the other computer answers.
+  local begins = false
   --- The text that goes to another computer now, or whose write failed, and whether the log has shown it since: that computer can have taken it all the same.
   local sending: string? = nil
   local came = false
@@ -408,7 +410,7 @@ Poll.run(function()
       end
       done = not told.works and (done or (caught and lines:find('"kind":"end"', 1, true) ~= nil))
       if lines:find('"kind":"end"', 1, true) ~= nil then tries = 2 end
-      ready, caught = true, true
+      ready, caught, away = true, true, false
       if resend then
         resend = false
         Poll.spawn(sends_again)
@@ -530,6 +532,11 @@ Poll.run(function()
     choosing, needs, note = false, nil, ""
     if id == "" then
       local begun, why = begin()
+      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") == nil then
+        begins, away = true, true
+        return missing("needs " .. Talks.AT, "")
+      end
+      begins, away = false, false
       if begun == nil then
         return missing("needs " .. Talks.AT, "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
@@ -710,6 +717,11 @@ Poll.run(function()
         tries = math.max(tries - 1, 0)
         hold()
       end
+      if begins and Fs.stat(Talks.AT .. "/index") ~= nil then
+        in_turn(function()
+          if begins then local _ = settle() end
+        end)
+      end
       local list, _ = Fs.read(talk() .. "/files/todo")
       if id ~= "" and (list or "") ~= steps then
         steps = list or ""
@@ -717,7 +729,21 @@ Poll.run(function()
       end
     end
   end)
-  local _ = settle()
+  if far == "" then
+    local _ = settle()
+  else
+    -- It can be gone without a word, and this then waits.
+    Poll.spawn(function()
+      in_turn(function() local _ = settle() end)
+    end)
+    Poll.spawn(function()
+      if Clock.sleep(Clock.seconds(3)) == nil or (if id ~= "" then caught else needs ~= nil end) then
+        return
+      end
+      ready, away = true, true
+      ring()
+    end)
+  end
   Poll.spawn(function()
     for event in events do
       local kind = event["kind"]

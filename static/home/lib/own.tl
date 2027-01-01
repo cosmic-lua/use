@@ -7,6 +7,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
+local Service = require("cosmic.service")
 local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Watch = require("cosmic.watch")
@@ -67,8 +68,20 @@ function Own.text(name: string): string
   return text or ""
 end
 
---- Returns what a line of the file `namespace` mounts at `at` (static/boot.tl), such as `tcp://agent:564`, the same service of another machine. Returns nil if none does.
+--- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, or else
+--- what a line of the file `namespace` mounts there (static/boot.tl). Returns nil if the service is one of this page.
 function Own.mounted(at: string): string?
+  -- The last one is the newest.
+  local there: string? = nil
+  local mounts, _ = Fs.read("/prog/self/ns")
+  for from, path in (mounts or ""):gmatch('"from":"([^"]*)","path":"([^"]*)"') do
+    if path == at then there = from end
+  end
+  if there ~= nil then
+    if there:find("^%l+://") ~= nil then return there end
+    local own, _ = Service.socket(Fs.basename(at))
+    if there == own then return nil end
+  end
   if Env.get("PLAIN") == "1" then return nil end
   for line in Own.text("namespace"):gmatch("[^\n]+") do
     local from, path = line:match("^%s*mount%s+(%S+)%s+([^%s#]+)")

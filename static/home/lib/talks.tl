@@ -34,8 +34,9 @@ Talks.COMPANIES = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI
 --- Before the name of a model of OpenRouter, which has a slash as the models of an agent service do.
 local ROUTED <const> = "openrouter/"
 
---- Waits until /mnt/agent answers, for at most 20 seconds. Its program starts with the page, beside that of the windows.
+--- Waits until /mnt/agent answers, for at most 20 seconds. Its program starts with the page, beside that of the windows. Does not wait for another machine.
 function Talks.wait()
+  if Own.mounts(Talks.AT) then return end
   local ends <const> = Clock.monotonic_ns() + Clock.seconds(20)
   while Fs.stat(Talks.AT .. "/index") == nil and Clock.monotonic_ns() < ends do
     if Clock.sleep(Clock.ms(50)) == nil then return end
