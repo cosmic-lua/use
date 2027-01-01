@@ -193,7 +193,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
-    if State.seen(window.records or {}, window.running ~= nil) then
+    if State.is_result(window.report) then
+      window.report = if window.running ~= nil then { state = "idle" } else nil end
       going.stated(window)
       going.log(window, "state")
     end
