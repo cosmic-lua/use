@@ -27,6 +27,7 @@ local Poll = require("cosmic.poll")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
+local Volume = require("cosmic.volume")
 
 --- A selection, as the page sends it.
 local type Held = {string: Json.Value}
@@ -114,6 +115,8 @@ local class Desk
     height?: integer
     --- Whether the documentation of cosmic is there, which takes a second. Without this, no name has documentation.
     docs?: boolean
+    --- Whether the home folder is on a disk of cosmic, as in the page.
+    disk?: boolean
   end
   --- The home folder of this desk.
   home: string
@@ -715,6 +718,8 @@ local function start(home: string, options: Desk.Options): Desk
   local files = assert(Directory.serve("/dev/draw", screen:files()))
   local root = Fs.dirname(home)
   local env: mut {string: string} = { HOME = home, DOCS = root .. "/docs", XDG_CACHE_HOME = Desk.cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
+  -- A socket cannot be on a disk of cosmic.
+  if options.disk == true then env["XDG_STATE_HOME"] = root .. "/state" end
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
@@ -749,6 +754,12 @@ end
 function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local its = options or {}
   local root <const> = assert(Fs.mkdtemp("desk-"))
+  local disk: Volume.Open? = nil
+  if its.disk == true then
+    local volume = assert(Volume.open(root .. "/machine.db"))
+    assert(volume:mount(root .. "/home"))
+    disk = volume
+  end
   for _, name in ipairs({ "home", "came", "tmp", "docs" }) do
     assert(Fs.mkdirs(root .. "/" .. name))
   end
@@ -781,6 +792,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   does(desk)
   local _, _ = desk.child:close()
   desk.files:close()
+  if disk ~= nil then assert(disk:close()) end
 end
 
 --- Runs `does` with a desk that has just started.

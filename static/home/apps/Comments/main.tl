@@ -61,7 +61,7 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
     local address = item.name .. ":" .. item.lines
     local id = item.id
     -- The full path, because a name such as `~/plan.md` is not one in every link.
-    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. "\n"
+    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. (if item.old ~= nil then " [Old text](<" .. item.old! .. ">)" else "" end) .. "\n"
     out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
     for _, said in ipairs(item.says) do
       out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)

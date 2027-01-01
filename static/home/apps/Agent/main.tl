@@ -50,12 +50,6 @@ local EFFORTS <const> = Complete.EFFORTS
 
 --- The event of a press, with the values of the forms.
 local type Event = {string: Json.Value}
---- What this window waits for: its words for the tag, and the kind of lib/state.tl.
-local record Needs
-  msg: string
-  kind: string
-end
-
 local function word(event: Event, name: string): string return Json.string_of(event[name]) or "" end
 
 --- Ends this program, because its words name nothing that is there.
@@ -256,7 +250,7 @@ Poll.run(function()
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.
   local note = ""
-  local needs: Needs? = nil
+  local needs: string? = nil
   --- Whether the window has asked for a model, so that a typed name chooses one, and the company whose key it asks for, or "".
   local choosing, asks = false, ""
   --- The texts that wait until an agent can answer.
@@ -304,11 +298,10 @@ Poll.run(function()
   local function report()
     local state: string = if needs ~= nil or #told.questions > 0 then "blocked" elseif told.works then "working" elseif told.why ~= nil and told.why ~= "stopped" then "error"
       elseif done and told.why == nil and Win.sender(told.asked) == nil then "done" else "idle" end
-    local msg, kind = "", ""
+    local msg = ""
     local progress: integer? = nil
     if state == "blocked" then
-      local its: Needs = needs or { msg = "asks", kind = "permission" }
-      msg, kind = its.msg, its.kind
+      msg = needs or "asks"
     elseif state == "error" then
       msg = told.why!
     elseif state == "working" then
@@ -316,10 +309,10 @@ Poll.run(function()
       msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and now ~= nil then ", " else "" end) .. (now or "")
       progress = if now ~= nil then Todo.percent(steps) else nil end
     end
-    local all = table.concat({ state, msg, kind, tostring(progress) }, "\n")
+    local all = table.concat({ state, msg, tostring(progress) }, "\n")
     if all == reported then return end
     reported = all
-    State.tell(state, { msg = msg, kind = kind, progress = progress })
+    State.tell(state, msg, progress)
   end
 
   --- Shows what is new.
@@ -446,13 +439,13 @@ Poll.run(function()
   --- Asks for the model or its key if one is missing. Otherwise begins the conversation, if there is none yet, and gives it the texts that waited.
   --- Returns whether an agent can answer.
   local function settle(): boolean
-    local function missing(msg: string, kind: string, why: string): boolean
-      needs, note = { msg = msg, kind = kind }, why
+    local function missing(msg: string, why: string): boolean
+      needs, note = msg, why
       return false
     end
     if model == "" then
       choosing = true
-      return missing("needs a model", "question", menu(company))
+      return missing("needs a model", menu(company))
     end
     local its = Talks.company(model)
     local name = model:match("^[^/]+") or model
@@ -464,29 +457,29 @@ Poll.run(function()
           asks = its
           assert(Win.write(own .. "/ctl", "hidden " .. host .. " " .. (Own.BEGINS[its] or "") .. " Type a key of " .. called .. " and press Enter"))
         end
-        return missing("needs a key", "auth", "**" .. model .. "** needs a key of " .. called .. ". The key is stored outside of the machine and goes only to " .. host .. ". No program or agent can read it.")
+        return missing("needs a key", "**" .. model .. "** needs a key of " .. called .. ". The key is stored outside of the machine and goes only to " .. host .. ". No program or agent can read it.")
       elseif on == nil then
         asks_no_more()
-        return missing("needs another model", "question", "**" .. model .. "** cannot answer: " .. tostring(why))
+        return missing("needs another model", "**" .. model .. "** cannot answer: " .. tostring(why))
       end
     elseif not Talks.offers(name) then
       asks_no_more()
       choosing = true
-      return missing("needs " .. name, "question", unreached(name) .. " [Try again](<!model " .. model .. ">)" .. (if company == "claude" then "\n\n" .. menu(company) else "" end))
+      return missing("needs " .. name, unreached(name) .. " [Try again](<!model " .. model .. ">)" .. (if company == "claude" then "\n\n" .. menu(company) else "" end))
     end
     asks_no_more()
     choosing, needs, note = false, nil, ""
     if id == "" then
       local begun, why = begin()
       if begun == nil then
-        return missing("needs /mnt/agent", "question", "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
+        return missing("needs /mnt/agent", "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
     end
     hold()
     while #held > 0 do
       local sent, why = Fs.write(talk() .. "/cons", held[1]!)
       if sent == nil then
-        return missing("needs its agent", "question", "**The agent does not take your words:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
+        return missing("needs its agent", "**The agent does not take your words:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
       table.remove(held, 1)
     end
