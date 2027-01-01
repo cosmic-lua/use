@@ -34,8 +34,9 @@ local function test_new_begins_a_file()
 end
 
 local function test_columns_line_up()
-  assert(Lines.tab("no tab") == 8 and Lines.tab("a\tb\n") == 8 and Lines.tab("12345678\tb\n") == 10)
-  assert(Lines.tab("\u{e9}\u{e9}345678\tb\n") == 10, "letters count, and not bytes")
+  assert(Lines.tab("no tab") == 8 and Lines.tab("a\tb\n") == 8 and Lines.tab("12345678\tb\n") == 12)
+  assert(Lines.tab("\u{e9}\u{e9}34567890\tb\n") == 12, "letters count, and not bytes")
+  assert(Lines.tab("\tJan\tFeb\nall the shops\t1\t2\none\t1\t2\n") == 16, "a table can have an empty cell at the start of a line")
   assert(Lines.tab("a\tthe last cell of a line can be long\n") == 8)
   assert(Lines.tab("name of a thing\t= 1\n\tcode\n") == 8 and Lines.tab("\ta long word\tb\n") == 8, "code keeps its tab stops")
   assert(Lines.tab(("x"):rep(90) .. "\tb\n") == 40 and Lines.tab(("x"):rep(30) .. ("\tb"):rep(6)) == 16)
@@ -48,11 +49,11 @@ local function test_columns_line_up()
       end)
     end
     desk:line("home.md", "t.tsv")
-    stops("t.tsv", 14)
+    stops("t.tsv", 16)
     desk:type("t.tsv", "a\tb\n")
     stops("t.tsv", 8)
     desk:line("home.md", "cat t.tsv; echo")
-    stops("+cat", 14)
+    stops("+cat", 16)
   end, { files = { ["t.tsv"] = "twelve chars\tb\nc\td\n" } })
 end
 

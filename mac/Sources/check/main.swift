@@ -520,7 +520,7 @@ let changed_ = Page.changes(); expect("after random changes, a rendered text loo
 // The program finds the widest cell, and the tab stops fit it.
 page.line(nil, #"printf 'NAME\tLENGTH\nGo\tshort\nProgramming Language\tlong\n'"#); page.enter(); until("the columns of an output line up", (page.place("short", in: "+printf"), page.place("long", in: "+printf"))) {
   guard let short = page.place("short", in: "+printf"), let long = page.place("long", in: "+printf"), let first = page.place("Programming Language", in: "+printf") else { return false }
-  return abs(short.minX - long.minX) < 0.5 && abs(long.minX - first.minX - first.width / 20 * 22) < 1
+  return abs(short.minX - long.minX) < 0.5 && abs(long.minX - first.minX - first.width / 20 * 24) < 1
 }
 page.press("Del", in: "+printf"); until("+printf closes", page.names) { page.tag("+printf") == nil }
 

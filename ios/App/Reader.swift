@@ -201,9 +201,14 @@ final class Body: Reader {
   /// The distance of the tab stops, in letters. The program finds it, so that columns line up (`Lines.tab` in static/home/lib/lines.tl).
   var tab = 8 {
     didSet {
-      if tab == oldValue { return }
-      textStorage.addAttribute(.paragraphStyle, value: stops, range: NSRange(location: 0, length: content.length)); typingAttributes = attributes
+      if tab != oldValue { align() }
     }
+  }
+  private var aligned = 8
+  /// Gives the text its tab stops. A word that is not finished yet, such as in Japanese, must keep its look, so then the next `paint` does it.
+  private func align() {
+    if tab == aligned || markedTextRange != nil { return }
+    aligned = tab; textStorage.addAttribute(.paragraphStyle, value: stops, range: NSRange(location: 0, length: content.length)); typingAttributes = attributes
   }
   private var stops: NSParagraphStyle {
     let one = NSMutableParagraphStyle(); one.tabStops = []; one.defaultTabInterval = CGFloat(tab) * ("0" as NSString).size(withAttributes: [.font: look.mono]).width; return one
@@ -256,7 +261,7 @@ final class Body: Reader {
   private func paint() {
     // A word that is not finished yet, such as in Japanese, must keep its look.
     guard markedTextRange == nil else { return }
-    let all = NSRange(location: 0, length: content.length)
+    align(); let all = NSRange(location: 0, length: content.length)
     textStorage.beginEditing(); textStorage.addAttribute(.foregroundColor, value: look.text, range: all)
     if colors.kind.count <= Self.most { for (n, kind) in colors.kind.enumerated() where colors.to[n] <= all.length { textStorage.addAttribute(.foregroundColor, value: look.color(of: kind), range: NSRange(location: colors.from[n], length: colors.to[n] - colors.from[n])) } }
     textStorage.endEditing(); typingAttributes = attributes
