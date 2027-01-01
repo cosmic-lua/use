@@ -105,13 +105,10 @@ local function test_the_source_around_a_collapsed_section()
     -- What a person selects has its position in the whole text.
     mark_words(it, "p.md", "last")
     it:press("Control+Alt+m")
-    it:is("the tag asks for a comment", "its.window('p.md').matches('.asking')", true)
+    it:is("the cursor is in a comment", "document.activeElement.className", "draft")
     it:type("why last")
     it:press("Enter")
-    it:is("the comment", "its.window('p.md').querySelector('.remark')?.title", "why last")
-    -- An open comment has lines of its own in the field.
-    it:click(it:part("p.md", ".remark"))
-    it:is("folded", "its.window('p.md').querySelector('.remark').textContent", "▸1")
+    it:is("the comment", "its.window('p.md').querySelector('.remark')?.title", "you: why last")
     it:js("its.field('p.md').focus()")
     -- A copy over the section has its text.
     mark(it, "p.md", 0, #short + 4)

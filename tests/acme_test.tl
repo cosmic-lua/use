@@ -69,3 +69,21 @@ local function test_each_service_has_a_readme()
     it:text("+Docs", "/mnt/marks: The comments")
   end)
 end
+
+--- The page draws a picture of a window from a copy of its elements and its styles. It has the colors of the screen.
+local function test_a_picture_of_a_window()
+  Page.run({ width = 1000, height = 700 }, function(it: Page)
+    it:put("s.txt", "a line of some words")
+    it:line("home.md", "plumb s.txt")
+    it:text("s.txt", "some words")
+    it:sh("cp " .. it:files("s.txt") .. "/picture w.png; cp /mnt/acme/screens/main/picture all.png")
+    it:line("home.md", "plumb all.png")
+    it:is("the picture of the page", "(it => it && it.naturalWidth === innerWidth * devicePixelRatio && it.naturalHeight === innerHeight * devicePixelRatio)(its.window('all.png')?.querySelector('.body img'))", true)
+    it:line("home.md", "plumb w.png")
+    it:is("the picture of the window", "its.window('w.png')?.querySelector('.body img')?.naturalWidth > 100", true)
+    it:is("it has letters on the color of the page", [[(it => { const all = document.createElement('canvas'); all.width = it.naturalWidth; all.height = it.naturalHeight;
+      const on = all.getContext('2d'); on.drawImage(it, 0, 0); const {data} = on.getImageData(0, 0, all.width, all.height), paper = getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g).map(Number);
+      let same = 0, other = 0; for (let n = 0; n < data.length; n += 4) paper.every((one, at) => data[n + at] === one) ? same++ : other++;
+      return [same > other, other > 200]; })(its.window('w.png').querySelector('.body img'))]], { true, true })
+  end)
+end

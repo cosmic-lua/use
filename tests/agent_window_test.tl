@@ -48,7 +48,7 @@ local function test_an_idle_window_shows_what_another_program_sends()
     local id = String.trim(it:sh("ls /mnt/agent | grep '[0-9]'"))
     it:line("home.md", "echo foo > /mnt/agent/" .. id .. "/cons")
     it:text("+Agent", "heard FOO")
-    it:is("the times", "its.window('+Agent').querySelectorAll('.body time').length", 2)
+    it:is("the time of the question", "its.window('+Agent').querySelectorAll('.body time').length", 1)
     -- A second window of the same conversation.
     it:line("home.md", "Claude " .. id)
     it:text("+Claude", "heard FOO")

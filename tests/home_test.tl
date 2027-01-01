@@ -34,6 +34,7 @@ end
 --- The style of the person's file, at once and before the program runs, and `?plain` without it.
 local function test_the_style_of_the_person()
   Page.run({}, function(it: Page)
+    assert(it.page:send("Emulation.setEmulatedMedia", { features = Json.array({ { name = "prefers-color-scheme", value = "light" } }) }))
     it:is("the first style", COLORS, { "rgb(10, 10, 10)", "rgb(23, 23, 23)" })
     local GUIDE <const> = "/use/guide/11-your-page.md"
     it:click(it:part("home.md", "a", "Your page"))
