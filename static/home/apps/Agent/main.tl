@@ -23,6 +23,7 @@ local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
 local Complete = require("lib.complete")
 local Env = require("cosmic.env")
+local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -339,13 +340,18 @@ Poll.run(function()
 
   --- Whether this program runs the agent.
   local holding = false
+  local holds = Poll.lock("the window runs its agent outside of a task")
   --- Has this program run the agent, unless another one does.
   local function hold()
+    -- One at a time: a text must not go before this is done.
+    local locked, _ = holds:acquire()
+    if locked == nil then return end
+    local _released <close> = Defer.new(function() holds:release() end)
     if holding or id == "" then return end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
     Poll.spawn(function()
-      local _, _ = Loops.hold(id, folder, function() local _, _ = known:try_send(true) end)
+      local _, _ = Loops.hold(id, folder, false, function() local _, _ = known:try_send(true) end)
       holding = false
       known:close()
     end)
@@ -378,6 +384,8 @@ Poll.run(function()
       local event, _ = sys.open(talk() .. "/event", sys.O_RDONLY)
       local log, _ = sys.open(talk() .. "/log", sys.O_RDONLY)
       if event ~= nil and log ~= nil then
+        -- Also after /mnt/agent was away.
+        hold()
         local rest = ""
         while true do
           local more, _ = sys.pread(log, 65536, at + #rest)

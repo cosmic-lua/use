@@ -5,7 +5,7 @@
 ---     print(Window.change("plan.md", "teh", "the")) -- plan.md:16
 ---
 --- Each function raises if it fails. A window has priority over a file: its text has the unsaved changes of the person. The module uses calls of the
---- program that serves the agents ([`Host.use`], apps/agents), so it works only in a program that an agent runs. The worker compiles it for each
+--- program that runs the agent ([`Host.use`], lib/loops.tl), so it works only in a program that an agent runs. The worker compiles it for each
 --- program, so it requires few modules: what needs more is a call.
 
 local Env = require("cosmic.env")
