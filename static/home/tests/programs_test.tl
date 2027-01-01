@@ -353,7 +353,7 @@ end
 local function test_help_of_an_app_in_a_tag_a_script_and_a_shell()
   Desk.run(function(desk)
     -- These are words that the page does itself, and some take any words.
-    for _, one in ipairs({ { "Del", "Closes the window" }, { "Edit", "Shows the text" }, { "New", "Opens files" }, { "Move", "Moves the window" } }) do
+    for _, one in ipairs({ { "Del", "Closes the window" }, { "Edit", "Changes the text" }, { "New", "Opens files" }, { "Move", "Moves the window" } }) do
       desk:line("home.md", one[1]! .. " --help")
       desk:text("+" .. one[1]!, one[2]!)
       desk:over("+" .. one[1]!)

@@ -33,3 +33,16 @@ local function test_the_search_of_the_documentation()
     at("the name of a file", "/docs/cosmic.csv")
   end, true)
 end
+
+--- The app Docs has the `README` of the machine's own services too, which the tests without a browser do not have.
+local function test_the_services_of_the_machine()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "Docs")
+    it:text("+Docs", "/prog")
+    it:text("+Docs", "/cmd")
+    local heads = it:sh("head -n 1 /mnt/*/README /prog/README /cmd/README; grep -l . /prog/*/status")
+    for _, part in ipairs({ "==> /mnt/acme/README <==", "==> /prog/README <==\nThe programs", "==> /cmd/README <==\nRuns commands", "/status\n" }) do
+      assert(heads:find(part, 1, true) ~= nil, heads)
+    end
+  end)
+end
