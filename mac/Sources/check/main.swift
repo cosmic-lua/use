@@ -130,7 +130,9 @@ let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathCo
   while !right() && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
   expect(what, right(), is_()); return right()
 }
-func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
+var laid_ = ""
+func lays() { let now = page.names.map { $0.split(separator: " ").map { "\($0)=\(Int(page.height(String($0)) ?? -1))" }.joined(separator: " ") }.joined(separator: " | "); if now != laid_ { laid_ = now; print("LAID \(now)") } }
+func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }; lays() }
 func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
 
 let began = Date()
