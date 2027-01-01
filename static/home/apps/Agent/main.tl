@@ -532,6 +532,10 @@ Poll.run(function()
     choosing, needs, note = false, nil, ""
     if id == "" then
       local begun, why = begin()
+      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") ~= nil then
+        -- It was gone without a word, and is back.
+        begun, why = begin()
+      end
       if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") == nil then
         begins, away = true, true
         return missing("needs " .. Talks.AT, "")
@@ -737,7 +741,7 @@ Poll.run(function()
       in_turn(function() local _ = settle() end)
     end)
     Poll.spawn(function()
-      if Clock.sleep(Clock.seconds(3)) == nil or (if id ~= "" then caught else needs ~= nil end) then
+      if Clock.sleep(Clock.seconds(3)) == nil or (if id ~= "" then ready else needs ~= nil end) then
         return
       end
       ready, away = true, true

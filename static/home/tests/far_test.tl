@@ -45,12 +45,16 @@ end
 --- Where the API of a model answers that the other computer has a key for, or "".
 local played = ""
 
+--- The folder that has the sockets of the other computer.
+local there = ""
+
 --- Runs `does` with a desk that has the conversations of the other computer. That one answers from the call of `wakes` on, until what this returns is closed, if
 --- `sleeps` is true. Otherwise it always answers.
 local function far(does: function(desk: Desk, wakes: function(): Directory.Served), runs?: function(body: function()), sleeps?: boolean)
   local run = runs or Poll.run
   run(function()
     local dir <const> = assert(Fs.mkdtemp("far-"))
+    there = dir
     local talks = assert(AgentService.new({ answers = answers, tools = { "own", "machine" } }, dir .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(dir .. "/claude.sock"), talks.at))
     local _there <close> = assert(Directory.mount(dir .. "/claude", Net.unix(dir .. "/claude.sock")))
@@ -214,6 +218,9 @@ local function test_words_that_name_nothing()
     desk:text("+Agent", "no such conversation, company, model or agent service: acme")
     desk:line("+Agent", "Agent k3f9a2xq")
     desk:text("+Agent", "/mnt/agent has this conversation no more")
+    -- The window says after 3 seconds that the computer does not answer.
+    assert(Clock.sleep(Clock.seconds(4)))
+    assert(desk:window("+Agent").body:find("does not answer", 1, true) == nil, desk:picture())
   end)
 end
 
@@ -308,15 +315,44 @@ local function test_a_computer_that_is_away_at_the_start()
   end, nil, true)
 end
 
---- The computer takes the connection, and then says nothing.
-local function test_a_computer_that_is_silent()
-  far(function(desk)
-    local _silent <close> = assert(Net.listen(Net.unix(assert(sys.getcwd()) .. "/agent.sock")))
+--- Runs `during` while the other computer takes connections and says nothing, and `later` once it answers.
+local function silent(during: function(desk: Desk), later: function(desk: Desk))
+  far(function(desk, wakes)
+    local socket = there .. "/agent.sock"
+    local says_nothing <close> = assert(Net.listen(Net.unix(socket)))
+    during(desk)
+    assert(Fs.remove(socket))
+    local _now <close> = wakes()
+    local _, _ = says_nothing:close()
+    later(desk)
+  end, nil, true)
+end
+
+local function test_a_new_conversation_at_a_silent_computer()
+  silent(function(desk)
+    desk:line("home.md", "Agent claude/opus")
+    desk:text("+Agent", "mack does not answer")
+  end, function(desk)
+    desk:text("+Agent", "claude/opus answers at mack")
+  end)
+end
+
+local function test_a_conversation_of_a_silent_computer()
+  silent(function(desk)
     desk:line("home.md", "Agent k3f9a2xq")
     desk:text("+Agent", "mack does not answer")
-    desk:line("home.md", "Agent opus")
-    desk:text("+Agent2", "mack does not answer")
+  end, function(desk)
+    desk:text("+Agent", "has this conversation no more")
+  end)
+end
+
+local function test_the_list_of_a_silent_computer()
+  silent(function(desk)
     desk:line("home.md", "Agents")
     desk:text("+Agents", "/mnt/agent** does not answer now")
-  end, nil, true)
+    desk:line("home.md", "Agents list")
+    desk:text("+Agents2", "Agents: /mnt/agent does not answer")
+  end, function(desk)
+    desk:text("+Agents", "There are no conversations")
+  end)
 end
