@@ -43,15 +43,15 @@ An agent can also live on another computer of your [tailnet](12-connections.md),
 cosmic agent serve agent --port 5641
 ```
 
-Then type this line here:
+Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), and load the page again:
 
 ```sh
-mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack
+mount tcp://mack:5641 /n/mack/mnt/agent
 ```
 
-`Agents` then lists your conversations and those of `mack` together. `Agent mack` lists only those of `mack`. Click one to show it, or a model to begin a new one there. `Agent k3x9a7bq` finds that one on any computer, and `Agent mack claude/opus` begins one.
+`Agents` now lists your conversations and those of `mack` together. Click one to show it. `Agent k3x9a7bq` shows one at once, on any computer. `Agent mack` lists only those of `mack`, with the models for a new one there, and `Agent mack claude/opus` begins one.
 
-To have `mack` also after the page loads again, put the line `mount tcp://mack:5641 /n/mack/mnt/agent` in your file `namespace` ([Connections](12-connections.md)).
+To try it in one window without the file, put the mount in the line: `mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack`.
 
 If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. A Claude Code that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
 

@@ -76,10 +76,15 @@ local function place_given(): string, string, string
   if where ~= nil then return first, where, second end
   -- `Agent ID` shows a conversation of any computer.
   if second == "" and Talks.is_id(first) and Talks.model(first) == nil then
+    assert(Win.write(own .. "/consctl", "fieldon"))
     Talks.wait()
     if Talks.settings(Talks.AT, first) == nil then
-      local other = Talks.find(first)
+      local asked = Talks.find(first)
+      local other, away = asked.found[1], asked.away
       if other ~= nil then return other, Talks.there(other), first end
+      if #away > 0 then
+        refuses("Agent: this machine has no conversation " .. first .. ", and there is no answer from " .. table.concat(away, ", "))
+      end
     end
   end
   return "", Talks.AT, second
@@ -306,7 +311,8 @@ Poll.run(function()
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
   if Fs.read("/prog/self/resume") == nil then words_in_tag() end
-  Win.resumes()
+  -- With the name of its computer: that one can answer late after the page loads again.
+  Win.resumes(if far ~= "" and id ~= "" then { far, id } else nil end)
 
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.

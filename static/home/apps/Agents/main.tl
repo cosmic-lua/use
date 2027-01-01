@@ -49,9 +49,19 @@ end
 --- Prints the list.
 local function print_all()
   Talks.wait()
-  for _, one in ipairs(merged(Talks.all(MOST))) do
+  local asked = Talks.all(MOST)
+  local places, away = asked.found, asked.away
+  for _, one in ipairs(merged(places)) do
     local words = String.trim((one.row.words:gsub("%s+", " ")))
     print(table.concat({ one.row.id, if one.name ~= "" then one.name else "-" end, one.row.model, one.row.state, words }, "\t"))
+  end
+  for _, place in ipairs(places) do
+    if place.count > #place.rows then
+      local _, _ = Fs.stderr:write("Agents: " .. (if place.name ~= "" then place.name else "this machine" end) .. " has " .. tostring(place.count) .. ", and these are the newest " .. tostring(#place.rows) .. "\n")
+    end
+  end
+  for _, name in ipairs(away) do
+    local _, _ = Fs.stderr:write("Agents: no answer from " .. name .. "\n")
   end
 end
 
@@ -69,7 +79,7 @@ local function page(places: {Talks.Place}, away: {string}): string
     end
   end
   for _, name in ipairs(away) do
-    out[#out + 1] = "\n**" .. name .. "** does not answer now."
+    out[#out + 1] = "\n**" .. (if name ~= "" then name else Talks.AT end) .. "** does not answer now."
   end
   return table.concat(out, "\n") .. "\n"
 end
@@ -78,7 +88,7 @@ end
 local function show()
   local written = ""
   local places: mut {string: Talks.Place} = {}
-  -- The computers that had conversations here and do not answer now.
+  -- What does not answer now.
   local away: mut {string: true} = {}
   local function draw()
     local now: mut {Talks.Place} = {}
@@ -103,11 +113,23 @@ local function show()
     follows[name] = true
     Poll.spawn(function()
       repeat
-        local rows, count = Talks.list(if name == "" then Talks.AT else Talks.there(name) end, MOST)
-        if rows ~= nil and count is integer then
-          places[name], away[name] = { name = name, rows = rows, count = count }, nil
-        elseif name ~= "" and places[name] ~= nil then
-          places[name] = nil
+        -- A computer that is gone without a word never answers.
+        local got, why: Talks.Place?, Failure? = nil, nil
+        local asks = Poll.spawn(function()
+          local rows, count = Talks.list(if name == "" then Talks.AT else Talks.there(name) end, MOST)
+          if rows == nil then
+            why = count
+          else
+            got = { name = name, rows = rows, count = count }
+          end
+        end)
+        local _, _ = asks:join(Clock.seconds(10))
+        asks:cancel()
+        places[name], away[name] = nil, nil
+        local place = got
+        if place ~= nil then
+          places[name] = place
+        elseif not Talks.none(why) then
           away[name] = true
         end
         draw()
@@ -132,14 +154,21 @@ local function show()
     if text == "new" then
       assert(Win.start("Agent", own))
     elseif Talks.is_id(text:match("^[%w._-]+ (%w+)$") or text) then
-      local line, shown = "Agent " .. text, false
+      local name, id = text:match("^(%S+) (%w+)$")
+      local talk = (if name ~= nil then Talks.there(name) else Talks.AT end) .. "/" .. (id or text)
+      local there: string? = nil
       for _, one in ipairs(assert(Win.all())) do
-        if one.runs and one.ran == line and not shown then
-          assert(Win.act(one.id, "show"))
-          shown = true
+        -- The first line of its window names the conversation.
+        local body = if one.runs then Win.read(one.id .. "/body") else nil end
+        if body ~= nil and there == nil and (body:match("^[^\n]*") or ""):find(talk, 1, true) ~= nil then
+          there = one.id
         end
       end
-      if not shown then assert(Win.start(line, own)) end
+      if there ~= nil then
+        assert(Win.act(there, "show"))
+      else
+        assert(Win.start("Agent " .. text, own))
+      end
     end
   end
 end

@@ -29,6 +29,11 @@ local record Talks
     rows: {Talks.Row}
     count: integer
   end
+  --- What a question to all computers gave: what those have that answer, and the names of those that do not.
+  record Everywhere<T>
+    found: {T}
+    away: {string}
+  end
   --- The folder of the conversations.
   AT: string
   --- The companies that have models with an API, and the names of their products.
@@ -86,7 +91,8 @@ end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
 function Talks.offers(name: string): boolean
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil
+  -- /n/NAME with an `index` has conversations itself, and is in the wrong place ([`Talks.there`]).
+  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
 end
 
 --- When the conversation in the folder began, and the first words there. They do not change, so each log is read once.
@@ -122,13 +128,23 @@ function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, F
         row.at = start:match('"at":"(%d+%-%d+%-%d+T%d+:%d+)') or ""
         local first, _ = Json.decode_object(start:match("^[^\n]*") or "")
         row.words = if first ~= nil then Json.string_of(first["text"]) or "" else "" end
-        if row.at ~= "" and row.words ~= "" then starts[at .. "/" .. row.id] = { row.at, row.words } end
+        if row.at ~= "" and row.words ~= "" then
+          starts[at .. "/" .. row.id] = { row.at, row.words }
+        end
       end
     end)
   end
+  local whole, cut = true, Failure.cancelled()
   for _, task in ipairs(tasks) do
-    local _, _ = task:join()
+    -- If this task is cancelled, its reads must not go on.
+    if not whole then task:cancel() end
+    local joined, unjoined = task:join()
+    if joined == nil and whole then
+      whole, cut = false, unjoined
+      task:cancel()
+    end
   end
+  if not whole then return nil, cut end
   return out, #lines
 end
 
@@ -140,6 +156,11 @@ function Talks.item(row: Talks.Row, press: string, name: string): string
   local ends = utf8.offset(words, 61)
   if ends ~= nil and ends <= #words then words = words:sub(1, ends - 1) .. "…" end
   return "- [" .. (if words ~= "" then words else row.id end) .. "](<!" .. press .. ">) " .. row.model .. (if name ~= "" then " at **" .. name .. "**" else "" end) .. (if row.at ~= "" then ", " .. row.at:gsub("T", " ") .. " UTC" else "" end) .. (if row.state ~= "idle" then ", **" .. row.state .. "**" else "" end)
+end
+
+--- Returns whether `why` says that the computer answers and has no such file. So it is no computer with conversations.
+function Talks.none(why?: Failure): boolean
+  return why ~= nil and (why.errno == sys.ENOENT or why.errno == sys.ENOTDIR)
 end
 
 --- Returns the names in /n, each of which can be another computer with conversations. This asks none of them.
@@ -162,41 +183,60 @@ function Talks.names(): {string}
   return out
 end
 
---- Calls `asks` with each of [`Talks.names`] at once, and returns when all have answered, or after 3 seconds: a computer can be out of reach.
-local function each_name(asks: function(name: string))
+--- Calls `asks` with each of [`Talks.names`] at once, and returns when all have answered, or after 3 seconds. Returns the names that did not answer. `asks`
+--- returns nil and why if it has no answer.
+local function each_name(asks: function(name: string): (true) | (nil, Failure)): {string}
+  local away: mut {string} = {}
   Poll.within(function()
-    local tasks: mut {Poll.Task} = {}
-    for _, name in ipairs(Talks.names()) do
-      tasks[#tasks + 1] = Poll.spawn(function() asks(name) end)
+    local tasks: mut {string: Poll.Task} = {}
+    local names = Talks.names()
+    for _, name in ipairs(names) do
+      away[#away + 1] = name
+      tasks[name] = Poll.spawn(function()
+        local answered, why = asks(name)
+        if answered == nil and not Talks.none(why) then return end
+        for i, one in ipairs(away) do
+          if one == name then table.remove(away, i) end
+        end
+      end)
     end
     local ends = Clock.monotonic_ns() + Clock.seconds(3)
-    for _, task in ipairs(tasks) do
+    for _, name in ipairs(names) do
+      local task = tasks[name]!
       local _, _ = task:join(math.max(ends - Clock.monotonic_ns(), 0))
       task:cancel()
     end
   end)
+  return away
 end
 
---- Returns the name of another computer that has the conversation `id`, or nil if none that answers has it.
-function Talks.find(id: string): string?
+--- Returns the names of the other computers that have the conversation `id`.
+function Talks.find(id: string): Talks.Everywhere<string>
   local found: mut {string} = {}
-  each_name(function(name: string)
-    if Talks.settings(Talks.there(name), id) ~= nil then found[#found + 1] = name end
+  local away = each_name(function(name: string): (true) | (nil, Failure)
+    local there, why = Fs.stat(Talks.there(name) .. "/" .. id .. "/ctl")
+    if there == nil then return nil, why end
+    found[#found + 1] = name
+    return true
   end)
   table.sort(found)
-  return found[1]
+  return { found = found, away = away }
 end
 
---- Returns the newest `most` conversations of this machine and of each other computer that answers.
-function Talks.all(most: integer): {Talks.Place}
+--- Returns the newest `most` conversations of this machine and of each other computer.
+function Talks.all(most: integer): Talks.Everywhere<Talks.Place>
   local out: mut {Talks.Place} = {}
-  local function add(name: string, at: string)
+  local function add(name: string, at: string): (true) | (nil, Failure)
     local rows, count = Talks.list(at, most)
-    if rows ~= nil and count is integer then out[#out + 1] = { name = name, rows = rows, count = count } end
+    if rows == nil then return nil, count end
+    out[#out + 1] = { name = name, rows = rows, count = count }
+    return true
   end
-  add("", Talks.AT)
-  each_name(function(name: string) add(name, Talks.there(name)) end)
-  return out
+  local _, _ = add("", Talks.AT)
+  local away = each_name(function(name: string): (true) | (nil, Failure)
+    return add(name, Talks.there(name))
+  end)
+  return { found = out, away = away }
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.

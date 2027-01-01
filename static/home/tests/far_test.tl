@@ -40,6 +40,9 @@ local function answers(turn: AgentService.Turn): (true) | (nil, Failure)
   return turn:reply("heard " .. turn.text:upper() .. " with " .. (turn.settings["tools"] or "no tools"))
 end
 
+--- Where the other computer serves only its conversations.
+local address = ""
+
 --- Runs `does` with a desk that has the other computer at /n/mack. `/n/neo` is the same one, and answers from the call of `wakes` on, until what that returns is closed.
 local function far(does: function(desk: Desk, wakes: function(): Directory.Served))
   Poll.run(function()
@@ -60,7 +63,7 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
     local port = assert(free.address.port)
     assert(free:close())
     local _serves <close> = assert(Directory.listen(Net.tcp("127.0.0.1", port), agents.at))
-    assert(Fs.write("address", "tcp://127.0.0.1:" .. tostring(port)))
+    address = "tcp://127.0.0.1:" .. tostring(port)
     local _mack <close> = assert(Directory.listen(Net.unix(dir .. "/mack.sock"), whole))
     local _here <close> = assert(Directory.mount("/n/mack", Net.unix(dir .. "/mack.sock")))
     local _later <close> = assert(Directory.mount("/n/neo", Net.unix(dir .. "/neo.sock")))
@@ -209,7 +212,7 @@ end
 local function test_a_mount_in_the_same_line()
   far(function(desk)
     begun("hello")
-    desk:line("home.md", "mount " .. Fs.read("address")! .. " /n/pi/mnt/agent; Agent pi")
+    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agent pi")
     desk:text("+mount", "The conversations of pi")
   end)
 end
@@ -273,14 +276,18 @@ local function test_one_list_of_all_agents()
     local id = begun("plan a walk")
     desk:line("home.md", "Agents")
     desk:text("+Agents", "[plan a walk](<!mack " .. id .. ">) claude/opus at **mack**")
-    -- /n/neo did not answer until now.
+    desk:text("+Agents", "**neo** does not answer now")
     local neo = wakes()
     desk:text("+Agents", "claude/opus at **neo**")
     neo:close()
     desk:text("+Agents", "**neo** does not answer now")
     desk:follow("+Agents", "plan a walk")
     desk:text("+Agent", "heard PLAN A WALK")
+    -- The window is there already.
+    desk:follow("+Agents", "plan a walk")
     desk:line("home.md", "Agents list")
+    desk:text("+Agents2", "no answer from neo")
+    assert(desk:has("+Agent2") == nil)
     desk:text("+Agents2", id .. "\tmack\tclaude/opus\tidle\tplan a walk")
   end)
 end
@@ -300,10 +307,33 @@ end
 local function test_a_mount_of_the_agents_alone()
   far(function(desk)
     local id = begun("hello")
-    local names = Service.folder({ ns = Service.file({ read = function(): string return '{"from":"tcp://pi:5641","path":"/n/pi/mnt/agent"}\n' end }) })
+    local names = Service.folder({ ns = Service.file({ read = function(): string
+      return '{"from":"tcp://pi:5641","path":"/n/pi/mnt/agent"}\n'
+    end }) })
     local socket = Net.unix(assert(sys.getcwd()) .. "/names.sock")
     local _serves <close> = assert(Directory.listen(socket, names))
-    desk:line("home.md", "mount " .. assert(Fs.read("address")) .. " /n/pi/mnt/agent; mount names.sock /prog/self; Agents list")
+    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; mount names.sock /prog/self; Agents list")
     desk:text("+mount", id .. "\tpi\tclaude/opus\tidle\thello")
+  end)
+end
+
+--- The computer gives its list, and then nothing more.
+local function test_a_computer_that_falls_silent()
+  far(function(desk)
+    local silent = Service.folder({ mnt = Service.folder({ agent = Service.folder({
+      index = Service.file({ read = function(): string
+        return '{"id":"k3x9a7bq","model":"claude/opus","state":"idle"}\n'
+      end }),
+      k3x9a7bq = Service.folder({ log = Service.file({ read = function(): string
+        local _, _ = Clock.sleep(Clock.seconds(3600))
+        return ""
+      end }) }) }) }) })
+    local socket = Net.unix(assert(sys.getcwd()) .. "/silent.sock")
+    local _serves <close> = assert(Directory.listen(socket, silent))
+    desk:line("home.md", "mount silent.sock /n/silent; Agents list; echo over")
+    desk:text("+mount", "no answer from silent")
+    desk:text("+mount", "over")
+    desk:line("home.md", "Agent k3x9a7bz")
+    desk:text("+Agent", "no answer from neo")
   end)
 end
