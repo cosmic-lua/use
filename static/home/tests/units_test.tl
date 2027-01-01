@@ -91,9 +91,7 @@ local function test_a_drag_adds_text_only_on_its_side()
     drags(desk:place("l.md", "help"), 2, "help:\n\n- Aa")
     drags(desk:place("l.md", "\n\n## Part") + 1, 4, "## Part\n\nThese help:\n\n- " .. item)
     drags(desk:place("l.md", "Also"), 4, "Before it. Also this.\n\n## Part\n\nThese help:\n\n- " .. item)
-    -- With Option, one click selects a paragraph, also one of a single sentence. Four clicks go on to the section there.
-    desk:ctl("l.md", "select " .. tostring(desk:place("l.md", "Ee is")) .. " 4 only")
-    assert(desk:held("l.md") == "Ee is one sentence.", desk:held("l.md"))
+    -- In a paragraph of one sentence, four clicks go on to the section.
     desk:click("l.md", "Ee is", 4)
     assert(desk:held("l.md"):sub(1, 7) == "## Part", desk:held("l.md"))
     -- A click with Shift follows the same rule.

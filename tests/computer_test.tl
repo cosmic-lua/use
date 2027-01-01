@@ -1,9 +1,12 @@
 local Child = require("cosmic.child")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
+local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Page = require("tests.page")
 local Poll = require("cosmic.poll")
+local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
@@ -15,6 +18,8 @@ local class Computer
   port: integer
   --- The site that it gives.
   site: string
+  --- More options of the command.
+  mut more: {string}
   mut process?: Child.Handle
   mut claude?: Child.Handle
 
@@ -34,7 +39,11 @@ local class Computer
     local sockets <const> = self.home .. "/.local/state/cosmic/srv"
     assert(Fs.mkdirs(sockets))
     self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_service").run())' })
-    local process = self:starts({ "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--socket", sockets })
+    local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--socket", sockets, "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
+    for _, word in ipairs(self.more) do
+      words[#words + 1] = word
+    end
+    local process = self:starts(words)
     self.process = process
     for line in Stream.lines(assert(process.stdout_stream)):each() do
       if not (anew == true) then return line end
@@ -69,7 +78,7 @@ local function test_the_page_of_a_computer()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil, claude = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil, claude = nil }
     -- A server that answers what it gets.
     local echo = assert(Net.listen(Net.unix(home .. "/echo.sock")))
     local serving = Poll.spawn(function()
@@ -82,6 +91,19 @@ local function test_the_page_of_a_computer()
         end)
       end
     end)
+    -- A service, and another one that the person does not name.
+    local day = "a sunny day\n"
+    local function notes(): Service.At
+      return Service.folder({ today = Service.file({
+        read = function(): string return day end,
+        write = function(text: string): (true) | (nil, Failure)
+          day = text
+          return true
+        end,
+      }) })
+    end
+    local named = assert(Directory.listen(Net.unix(home .. "/notes.sock"), notes()))
+    local other = assert(Directory.listen(Net.unix(home .. "/secret.sock"), notes()))
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
@@ -95,6 +117,12 @@ local function test_the_page_of_a_computer()
     it:text("+Claude", "sonnet with low, told nothing.")
     it:line("home.md", "ls /run")
     it:text("+ls", "echo.sock")
+    it:line("home.md", "ls /n; cat /n/notes/today; echo rain > /n/notes/today; cat /n/notes/today")
+    it:text("+ls", "notes")
+    it:text("+ls", "a sunny day\nrain")
+    it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "notes" } })
+    it:line("home.md", "echo /n/secret*; until ls -d /mnt/agent/new 2> /dev/null; do sleep 0.1; done")
+    it:text("+echo", "/n/secret*\n/mnt/agent/new")
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:text("+Claude", "ran run")
     -- A page that loads again ends the command, and the agent hears of that.
@@ -103,17 +131,36 @@ local function test_the_page_of_a_computer()
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
+    -- The machine that goes on has the service too.
+    it:line("home.md", "cat /n/notes/today")
+    it:text("+cat", "rain")
+    -- A program of the page keeps its name when the computer has one that is the same.
+    it:put("mine.tl", [[
+local Service = require("cosmic.service")
+assert(Service.run("mine", function(): Service.At
+  return Service.folder({ today = Service.file({ read = function(): string return "from the page\n" end }) })
+end))
+]])
+    it:line("home.md", "cosmic mine.tl")
+    it:line("home.md", "until cat /n/mine/today 2> /dev/null; do sleep 0.1; done")
+    it:text("+until", "from the page")
     -- The person signs in again with the same passkey, and the conversation is there.
     computer:stop()
     it:line("+Claude", "are you there")
     it:text("+Claude", "Your words wait.")
+    computer.more = { "--service", home .. "/mine.sock" }
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
+    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "mine", "notes" } })
+    it:line("home.md", "tail -n 1 /n/mine/today")
+    it:text("+tail", "from the page")
     it:line("+Claude", "recall")
     it:text("+Claude", "I know who are you, run while")
     computer:stop()
     serving:cancel()
+    named:close()
+    other:close()
     assert(echo:close())
   end, true)
 end
@@ -137,7 +184,7 @@ local function test_a_passkey_that_is_stored_late()
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port = assert(free.address.port)
     assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil, claude = nil }
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil, claude = nil }
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(it.page:go(first))
