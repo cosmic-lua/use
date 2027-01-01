@@ -58,6 +58,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
+- `Keys`: list, add and delete the keys of your services. `Keys api.example.com` asks for the key of that host.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
 - `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
 - `Clock`: show the time at the top.

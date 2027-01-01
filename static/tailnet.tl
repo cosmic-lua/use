@@ -6,16 +6,23 @@
 --- - `WAYS` takes a connection of a program. The first line names where it goes: `ID tcp HOST PORT`, or `ID tls HOST PORT` for one whose TLS is this
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
---- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.files`]), with which programs read and change the state.
+--- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
---- /kept.json holds the state of an earlier page. A line of JSON on the standard output tells the page the state to keep (`keep`) and whether the page
---- is on a tailnet (`on`), or that the connection ID came to its end and was not cut (`whole`).
+--- /kept.json holds the state of an earlier page. The service of the keys (keys.mjs) keeps the state, and the auth key of the person. Programs can read
+--- neither. Each line of the standard output is a JSON object for the page:
+---
+--- - `id` and `keep`, the state to keep, with `on`, which tells whether the page is on a tailnet.
+--- - `id` and `auth_key`, the URL of the control server whose auth key the node needs.
+--- - `whole`, the ID of a connection that came to its end and was not cut.
+---
+--- A line on the standard input answers the one with the same `id`: `value` is the auth key, if there is one, and `error` tells what failed.
 
 local Clock = require("cosmic.clock")
+local Defer = require("cosmic.defer")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
-local Files = require("cosmic.tailscale.files")
+local Files = require("cosmic.tailscale.srv")
 local Fs = require("cosmic.fs")
 local HostName = require("cosmic.net.host_name")
 local Json = require("cosmic.json")
@@ -41,16 +48,61 @@ local WAIT <const> = Clock.seconds(20)
 --- The time between two tries to join, at first and at most.
 local RETRY <const>, RETRY_MOST <const> = Clock.seconds(1), Clock.seconds(60)
 
+--- A question to the page, until what asked has the answer.
+local record Question
+  --- Wakes what asked.
+  bell: Poll.Notifier
+  mut answered: boolean
+  mut value?: string
+  mut error?: string
+end
+
+--- The questions without an answer, by `id`.
+local questions: mut {integer: Question} = {}
+local last = 0
+
+--- Asks the page for `what`, and waits for the value that it gives, or false if there is none.
+local function ask(what: mut {string: Json.Value}): (string | false) | (nil, Failure)
+  last = last + 1
+  local id, mine: integer, Question = last, { bell = Poll.notifier(), answered = false }
+  what["id"], questions[id] = id, mine
+  local _ <close> = Defer.new(function() questions[id] = nil end)
+  assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
+  while not mine.answered do
+    local woken, why = mine.bell:wait()
+    if woken == nil then return nil, why end
+  end
+  local value, failed = mine.value, mine.error
+  if failed ~= nil then return nil, Failure.new(failed) end
+  if value == nil then return false end
+  return value
+end
+
+--- Takes the answers of the page.
+local function listen()
+  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), math.maxinteger):each() do
+    local said = assert(Json.decode_object(line))
+    local one = questions[Json.integer_of(said["id"]) or 0]
+    if one ~= nil then
+      one.value, one.error, one.answered = Json.string_of(said["value"]), Json.string_of(said["error"]), true
+      one.bell:notify_all()
+    end
+  end
+end
+
 --- The state that outlives the page: the keys of the node, which [`cosmic.tailnet`] names, and under `page.` what the person chose.
 local class Kept is Tailnet.State
   mut values: mut {string: string}
 
-  function tell(self)
+  --- Returns true once the page has stored the state.
+  function store(self): (true) | (nil, Failure)
     local out: mut {string: Json.Value} = {}
     for name, value in pairs(self.values) do
       out[name] = value
     end
-    assert(Fs.stdout:write(assert(Json.encode({ keep = out, on = self.values["page.on"] == "yes" })) .. "\n"))
+    local stored, why = ask({ keep = out, on = self.values["page.on"] == "yes" })
+    if stored == nil then return nil, Failure.within(why, "the state of the node is not stored") end
+    return true
   end
 
   function read(self, name: string): (string | false) | (nil, Failure)
@@ -61,8 +113,7 @@ local class Kept is Tailnet.State
 
   function write(self, name: string, value: string): (true) | (nil, Failure)
     self.values[name] = value
-    self:tell()
-    return true
+    return self:store()
   end
 
   --- Returns the choice `name`, or "".
@@ -70,11 +121,16 @@ local class Kept is Tailnet.State
     return self.values["page." .. name] or ""
   end
 
-  function choose(self, choices: {string: string})
+  --- Changes the choices, and leaves it to [`store`] to keep them.
+  function set(self, choices: {string: string})
     for name, value in pairs(choices) do
       self.values["page." .. name] = value
     end
-    self:tell()
+  end
+
+  function choose(self, choices: {string: string}): (true) | (nil, Failure)
+    self:set(choices)
+    return self:store()
   end
 end
 
@@ -87,6 +143,8 @@ end
 local node: Tailnet.Node? = nil
 --- Whether the node has joined, the address where a person approves it, and why the last try failed.
 local joined, login, trouble = false, "", ""
+--- Why the stored auth key did not work, or "".
+local unkeyed = ""
 
 local function noted(line: string)
   local _, _ = Fs.stderr:write("tailnet: " .. line .. "\n")
@@ -112,8 +170,9 @@ local lent: Lent = { over = true }
 --- What joins, while the node has not joined.
 local joining: Poll.Task? = nil
 
---- Returns a node with the person's choices, which keeps its keys in `state`. `auth_key` joins without a person.
-local function made(state: Lent, auth_key: string): (Tailnet.Node) | (nil, Failure)
+--- Returns a node with the person's choices, which keeps its keys in `state`. `auth_key` joins without a person. If it is nil, the node uses the one that
+--- the service of the keys has for the control server, if it must sign in. With "", it uses none.
+local function made(state: Lent, auth_key?: string): (Tailnet.Node) | (nil, Failure)
   local control = kept:chosen("control")
   local public: Key.Public? = nil
   if kept:chosen("control_key") ~= "" then
@@ -129,9 +188,15 @@ local function made(state: Lent, auth_key: string): (Tailnet.Node) | (nil, Failu
     control_url = control,
     control_key = public,
     auth_key = auth_key,
+    stored_key = if auth_key == nil then function(server: string): (string | false) | (nil, Failure)
+      return ask({ auth_key = server })
+    end else nil end,
     derp_http = control:find("^http://") ~= nil,
     exit_node = if exit ~= "" then exit else nil end,
-    log = noted,
+    log = function(line: string)
+      noted(line)
+      if line:find("^the stored auth key ") ~= nil and not state.over then unkeyed = line end
+    end,
     on_login_url = function(url: string)
       if not state.over then login = url end
     end,
@@ -140,7 +205,7 @@ end
 
 local function stop()
   local was, task = node, joining
-  node, joining, joined, login, trouble = nil, nil, false, "", ""
+  node, joining, joined, login, trouble, unkeyed = nil, nil, false, "", "", ""
   lent.over = true
   if was ~= nil then was:close() end
   -- The node closes no connection on which it still waits for the person's approval.
@@ -148,7 +213,7 @@ local function stop()
 end
 
 --- Joins the tailnet, and tries again until that succeeds or the page leaves.
-local function join(auth_key: string): (true) | (nil, Failure)
+local function join(auth_key?: string): (true) | (nil, Failure)
   stop()
   local state: Lent = { over = false }
   local first, why = made(state, auth_key)
@@ -161,9 +226,10 @@ local function join(auth_key: string): (true) | (nil, Failure)
       if state.over then return end
       login = ""
       if up ~= nil then
-        joining, joined, trouble = nil, true, ""
+        joining, joined, trouble, unkeyed = nil, true, "", ""
         -- A later page knows the names of the tailnet by this, before its node has joined.
-        kept:choose({ suffix = mine:suffix() })
+        local stored, unstored = kept:choose({ suffix = mine:suffix() })
+        if stored == nil then noted(unstored.message) end
         return
       end
       trouble = lost.message
@@ -303,7 +369,7 @@ local function present(): TsNode.Status
     active = false, exit_node = false, exit_node_option = false, relay = "", direct = "" } else nil end
   return { version = if now ~= nil then now.version else "" end, backend_state = if login ~= "" then "NeedsLogin" elseif on then "Starting" else "Stopped" end,
     auth_url = if login ~= "" then login else nil end, self = me, addresses = {}, tailnet = "", magic_dns_suffix = "", magic_dns = false, cert_domains = {}, peers = {}, users = {},
-    health = if not on then { "this page is not on a tailnet: run Tailnet" } elseif trouble ~= "" then { "the last try to join failed, and the page tries again: " .. trouble } else {} end }
+    health = if not on then { "this page is not on a tailnet: run Tailnet" } elseif trouble ~= "" then { "the last try to join failed, and the page tries again: " .. trouble } elseif unkeyed ~= "" then { unkeyed } else {} end }
 end
 
 --- Returns the state as tailscaled gives it.
@@ -364,8 +430,7 @@ local function use_exit(name: string): (true) | (nil, Failure)
     local ok, why = up:use_exit_node(nil)
     if ok == nil then return nil, why end
   end
-  kept:choose({ exit = name, exit_address = address })
-  return true
+  return kept:choose({ exit = name, exit_address = address })
 end
 
 --- What the files of /net/tailnet control.
@@ -387,11 +452,15 @@ local class Page is Files.Control
       local fine, why = TailKey.parse_public("machine", key)
       if fine == nil then return nil, why end
     end
-    kept:choose({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end })
-    local begun, why = join(how.authkey or "")
+    kept:set({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end,
+      keyless = if how.authkey == "" then "yes" else "" end })
+    -- No wait comes before the join starts: another command in between could leave, and this would join again.
+    local begun, why = join(how.authkey)
     if begun == nil then return nil, why end
-    -- Another command can end this join.
     local mine = lent
+    local stored, unstored = kept:store()
+    if stored == nil then return nil, unstored end
+    -- Another command can end this join.
     while not mine.over and not joined and login == "" and trouble == "" do
       local slept, cancelled = Clock.sleep(Clock.ms(50))
       if slept == nil then return nil, cancelled end
@@ -406,16 +475,14 @@ local class Page is Files.Control
   --- Leaves the tailnet. The next join is the same machine again.
   function down(self): (true) | (nil, Failure)
     stop()
-    kept:choose({ on = "" })
-    return true
+    return kept:choose({ on = "" })
   end
 
   --- Leaves the tailnet and deletes the keys of this machine.
   function logout(self): (true) | (nil, Failure)
     stop()
     kept.values = {}
-    kept:tell()
-    return true
+    return kept:store()
   end
 
   function exit(self, name: string): (true) | (nil, Failure)
@@ -464,7 +531,10 @@ end
 
 --- Joins the tailnet if an earlier page was on it, and leads the connections of the programs.
 local function begin()
-  if kept:chosen("on") == "yes" then assert(join("")) end
+  Poll.spawn(listen)
+  if kept:chosen("on") == "yes" then
+    assert(join(if kept:chosen("keyless") == "yes" then "" else nil end))
+  end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", WAYS), { backlog = 1024 }))
   Poll.spawn(function()
     while true do
