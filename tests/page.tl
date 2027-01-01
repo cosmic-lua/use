@@ -25,7 +25,7 @@ local ITS <const> = [=[
   const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
   const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
   // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
-  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
+  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); its.hears?.({data}); }); } };
   const names = new Map(), states = new Map(); let shown = [];
   globalThis.its = {
     all, middle,

@@ -1,5 +1,6 @@
 import Host
 import UIKit
+import os
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the form of static/app.js for the iPhone and the iPad.
@@ -48,6 +49,9 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   /// How many windows a column shows.
   private var rows = 3
   private var rooming: Timer?, swiped = false
+  private var trial: Trial?
+  fileprivate var now: Strip { strip }
+  fileprivate var phone: Bool { small }
 
   init(_ session: Session) {
     self.session = session
@@ -86,6 +90,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     case .starts: accessibilityIdentifier = nil
     case .runs: room()
     case .ready: let name = session.opened.name; accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"
+      if ProcessInfo.processInfo.environment["TRIAL"] != nil, trial == nil { trial = Trial(self); trial?.starts() }
     case .switched: drawings.forget()
     case .confirmed, .ends: break
     }
@@ -124,6 +129,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     return known?.image ?? known?.xml.flatMap { drawings.picture($0, for: file) }
   }
   func hear(_ it: Message) {
+    let begun = CACurrentMediaTime(); trial?.hears(it, begun); defer { if it.kind == .layout { trial?.laid(CACurrentMediaTime() - begun) } }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did: windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
@@ -558,4 +564,70 @@ final class Full: UIView {
     window.addSubview(self)
   }
   required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A trial, not for main: the time from an act of a drag to the layout that answers it.
+@MainActor private final class Trial {
+  private let page: Page, log = Logger(subsystem: "as.cosmic.app", category: "trial")
+  private final class Act { let at = CACurrentMediaTime(); var layout: Double?, over: Double? }
+  private var acts: [Int: Act] = [:], all: [Act] = [], came = 0.0, lays: [Double] = [], link: CADisplayLink?, tick: (@MainActor (CADisplayLink) -> Void)?
+  init(_ page: Page) { self.page = page }
+  func hears(_ it: Message, _ now: Double) {
+    if it.kind == .layout { came = now }
+    if it.kind == .did, let n = it.n, let act = acts.removeValue(forKey: n) { act.over = now; if came >= act.at { act.layout = came } }
+  }
+  func laid(_ took: Double) { lays.append(took * 1000) }
+  private func put(_ act: (String, String)) { let one = Act(); page.write(act.0, act.1); acts[page.calls] = one; all.append(one) }
+  private func sleep(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+  private func settle() async { for _ in 0..<1500 { if acts.isEmpty { return }; await sleep(10) } }
+  private func rank(_ of: [Double], _ p: Double) -> String { let s = of.sorted(); return s.isEmpty ? "-" : String(format: "%.1f", s[min(s.count - 1, Int(p * Double(s.count)))]) }
+  private func say(_ name: String, _ more: String = "") {
+    let ms = all.compactMap { one in one.layout.map { ($0 - one.at) * 1000 } }
+    log.notice("TRIAL \(name, privacy: .public): n \(self.all.count) none \(self.all.count - ms.count) lost \(self.acts.count) p50 \(self.rank(ms, 0.5), privacy: .public) p95 \(self.rank(ms, 0.95), privacy: .public) max \(self.rank(ms, 1), privacy: .public) over8 \(ms.filter { $0 > 8.3 }.count) over16 \(ms.filter { $0 > 16.7 }.count) lay50 \(self.rank(self.lays, 0.5), privacy: .public) lay95 \(self.rank(self.lays, 0.95), privacy: .public)\(more, privacy: .public)")
+    all = []; lays = []; acts = [:]
+  }
+  @objc private func ticks(_ link: CADisplayLink) { tick?(link) }
+  private func makers() -> [(String, (Int) -> (String, String))] {
+    let strip = page.now, a = strip.columns[0], b = strip.columns[1], w = a.windows[0].id, v = strip.seen.map { strip.columns[$0] }
+    var out: [(String, (Int) -> (String, String))] = [("move a window", { ("\(w)/ctl", "move \([a, b][$0 % 2].id) 1") }), ("move a column", { ("\(a.id)/ctl", "move \(1 + $0 % 2)") })]
+    if !page.phone {
+      if let two = v.first(where: { $0.windows.filter(\.seen).count > 1 }) { let id = two.windows.filter(\.seen)[1].id; out.append(("rows", { ("\(id)/ctl", "divide \(200 + $0 % 100)") })) }
+      if v.count > 1 { let id = v[1].id; out.append(("columns", { ("\(id)/ctl", "divide \(400 + $0 % 100)") })); let x = v[0].windows.first { $0.seen }?.id ?? w; out.append(("drop", { ("\(x)/ctl", "drop \([v[0], v[1]][$0 % 2].id) \(100 + $0 % 300)") })) }
+    }
+    return out
+  }
+  private func round(_ setup: String) async {
+    let strip = page.now
+    log.notice("TRIAL setup \(setup, privacy: .public): columns \(strip.columns.count) windows \(strip.columns.reduce(0) { $0 + $1.windows.count }) in view \(strip.seen.reduce(0) { $0 + strip.columns[$1].windows.filter(\.seen).count }) frames \(UIScreen.main.maximumFramesPerSecond) cores \(ProcessInfo.processInfo.processorCount)")
+    for k in makers().indices {
+      let name = makers()[k].0, make = makers()[k].1; lays = []
+      for n in 1...60 { put(make(n)); await settle(); await sleep(40) }
+      say("\(name), one at a time")
+      for per in [1, 2] {
+        var n = 0, frames = 0, missed = 0, long = 0, was = came, last = 0.0
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+          tick = { [weak self] link in
+            guard let self else { return }
+            if last > 0, link.timestamp - last > 0.025 { long += 1 }; last = link.timestamp
+            if frames > 0, self.came == was { missed += 1 }; was = self.came; frames += 1
+            if frames > 240 { self.tick = nil; done.resume(); return }
+            for _ in 0..<per { n += 1; self.put(make(n)) }
+          }
+        }
+        await settle(); say("\(name), \(per) each frame", " missed \(missed) long \(long)"); await sleep(300)
+      }
+    }
+  }
+  func starts() {
+    let link = CADisplayLink(target: self, selector: #selector(ticks)); link.add(to: .main, forMode: .common); self.link = link
+    Task { @MainActor in
+      await sleep(4000)
+      func run(_ column: Int, _ line: String) async { let id = page.now.columns[0].windows.first?.id ?? page.now.columns[0].id; page.write("\(id)/ctl", "start-in \(column) \(line)"); await sleep(1200) }
+      await run(1, "seq 200"); await run(2, "seq 201"); await run(2, "seq 202"); await sleep(2000)
+      await round("few")
+      for c in 1...8 { for n in 1...3 { await run(c, "seq \(200 + c * 10 + n)") } }
+      await sleep(4000); await round("many")
+      log.notice("TRIAL done"); page.accessibilityIdentifier = "trial done"
+    }
+  }
 }

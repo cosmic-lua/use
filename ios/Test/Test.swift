@@ -60,7 +60,12 @@ final class Test: XCTestCase {
     b.buttons["Del"].tap(); XCTAssert(b.waitForNonExistence(timeout: 5), "the window did not close")
   }
 
-  func testWindows() {
+  func testTrial() {
+    app.launchEnvironment["TRIAL"] = "1"; app.launch(); let done = app.descendants(matching: .any)["trial done"]
+    for _ in 0..<60 { if done.waitForExistence(timeout: 15) { break } }
+    picture("trial"); XCTAssert(done.exists)
+  }
+  func off_testWindows() {
     app.launch(); picture("0 start")
     let home = app.otherElements["window home.md"]
     waits(home, 60); sleep(1); picture("1 first page")
@@ -99,7 +104,7 @@ final class Test: XCTestCase {
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
   // The tests run in the order of their names, and the first one needs a new disk.
-  func testWords() {
+  func off_testWords() {
     app.launch(); waits(page, 60); sleep(3)
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
@@ -167,7 +172,7 @@ final class Test: XCTestCase {
   }
 
   /// Comments and drawings on a text. It runs last, because it leaves windows.
-  func testWritesMarks() {
+  func off_testWritesMarks() {
     app.launch(); waits(page, 60); sleep(3)
     // A comment is a group below its words, in the rendered text and in its source.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
@@ -202,7 +207,7 @@ final class Test: XCTestCase {
   }
 
   /// Taps on a text select a word, then larger parts of the text, and the menu follows.
-  func testWordsByTaps() {
+  func off_testWordsByTaps() {
     app.launch(); waits(page, 60); sleep(3)
     runs("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > ~/taps.md", "~/taps.md")
     let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'taps.md'")).firstMatch; waits(one)

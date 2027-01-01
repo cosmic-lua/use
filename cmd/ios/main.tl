@@ -58,7 +58,7 @@ local function test(device: string): boolean
   local booted = assert(Child.run({ assert(Proc.find("xcrun")), "simctl", "bootstatus", device, "-b" }, { timeout_ns = Clock.seconds(60 * 8) }))
   if Child.shell_status(booted) ~= 0 then return false end
   -- An app without a signature has no keychain, and the machine is not saved. This one names nobody.
-  return Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-quiet", "-destination", "platform=iOS Simulator,name=" .. device,
+  return Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-configuration", "Release", "-quiet", "-destination", "platform=iOS Simulator,name=" .. device,
     "-derivedDataPath", "o/ios/build", "-resultBundlePath", "o/ios/test.xcresult", "ARCHS=arm64", "CODE_SIGN_IDENTITY=-", "COSMIC_COMMIT=" .. (Commit.now() or ""), "test" })
 end
 
