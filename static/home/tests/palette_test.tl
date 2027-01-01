@@ -184,7 +184,7 @@ local function test_do_closes_the_window_of_a_program_that_takes_lines()
   end, { files = { ["apps/Hears/main.tl"] = [[
 local Win = require("lib.win")
 local events = Win.events()
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 print("ready")
 for event in events do
   print(tostring(event["kind"]) .. " " .. tostring(event["text"]))

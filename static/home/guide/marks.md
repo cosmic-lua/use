@@ -14,6 +14,8 @@ echo state closed > k3x9a7bq/ctl             # it goes to archive/
 cat archive/index                            # a line for each closed mark
 ```
 
+The windows show these marks. What you draw there between `Draw` and `Done` is one mark, and so is each comment with its answers ([Comments](06-comments.md)). A mark that you make before the text of a window has a file belongs to the window. It is closed when the window closes.
+
 ## all marks
 
 - `index` has a line of JSON for each open mark, the oldest first. So `grep '"path":"/home/plan.md"' index` prints those on one text.

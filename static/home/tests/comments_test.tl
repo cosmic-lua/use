@@ -1,7 +1,6 @@
---- Comments on texts: their file, the command `comment` of `ctl`, and the app Comments (lib/comments.tl).
+--- Comments on texts: the command `comment` of `ctl`, and the app Comments (lib/comments.tl).
 
 local Desk = require("tests.desk")
-local Drawing = require("lib.drawing")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Shown = require("lib.shown")
@@ -50,19 +49,6 @@ local function id_of(desk: Desk, name: string, n: integer, all: string): string
   return talks(desk, name, all).comments![n]!.id
 end
 
-local function test_the_file_has_the_comments_as_a_person_reads_them()
-  local from = assert(TEXT:find("two cups", 1, true))
-  local mark = Drawing.comment(TEXT, from, from + 9, { at = "2026-12-29T05:00:00Z", text = "enough <for> ten?" })
-  local more: {Drawing.Mark} = { { id = mark.id, kind = "comment", on = mark.on, closed = true, says = { mark.says![1]!, { at = "2026-12-29T05:01:00Z", by = "+Claude", text = "Yes.\nFor eleven." } } } }
-  local svg = assert(Drawing.write(more, TEXT, "s.md"))
-  assert(svg:find("“two cups”", 1, true) ~= nil and svg:find("enough &lt;for&gt; ten?", 1, true) ~= nil, svg)
-  local again = assert(Drawing.read(svg, TEXT))
-  assert(#again == 1 and again[1]!.on.text == "two cups" and again[1]!.closed == true)
-  local said = again[1]!.says!
-  assert(mark.id:find("^%l%w%w%w%w%w%w%w$") ~= nil and again[1]!.id == mark.id, mark.id)
-  assert(#said == 2 and said[1]!.by == nil and said[1]!.text == "enough <for> ten?" and said[2]!.by == "+Claude" and said[2]!.text == "Yes.\nFor eleven.", svg)
-end
-
 local function test_a_text_begins_with_its_writer_and_its_time()
   local AT <const> = "2020-01-02T03:04:05Z"
   local time = '<time datetime="' .. AT .. '" data-short="Jan 2, 2020" data-long="Thursday, January 2, 2020 at 3:04:05 AM UTC" tabindex="0">' .. AT .. "</time>"
@@ -105,7 +91,6 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
     assert(comment(desk, "s.md", { id = first, closed = true }) == nil)
     talks(desk, "s.md", "you: how long?")
-    assert(desk:file("s.md.marks.svg")!:find("white ones", 1, true) ~= nil)
     assert(comment(desk, "s.md", { id = first, closed = false }) == nil)
     talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
     -- The program knows which comments show only their sign. To show one opens it.
@@ -127,8 +112,6 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     folded("false true")
     assert(comment(desk, "s.md", { id = second, folded = true, all = true }) == nil, desk.refused)
     folded("true true")
-    assert(comment(desk, "s.md", { id = first, words = "" }) == nil, desk.refused)
-    folded("false true")
     assert(comment(desk, "s.md", { id = second, folded = false, all = true }) == nil, desk.refused)
     folded("false false")
     -- A host that shows no groups takes an answer in the tag.
@@ -190,11 +173,11 @@ local function test_unsent_words_keep_a_closed_comment()
     -- Without words in its field, it goes.
     assert(comment(desk, "s.md", { id = id, draft = "x" }) == nil and comment(desk, "s.md", { id = id, draft = " " }) == nil)
     assert(#closed("") == 0)
-    -- So does a comment whose file is gone, also when its first letter comes after that.
+    -- So does a comment that is deleted, also when its first letter comes after that.
     assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
     local other = id_of(desk, "s.md", 1, "you: how many?")
     local before = #desk.said
-    desk:line("home.md", "rm s.md.marks.svg")
+    desk:line("home.md", "echo delete > /mnt/marks/" .. other .. "/ctl")
     desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
     assert(comment(desk, "s.md", { id = other, draft = "t" }) == nil)
     local late = desk:heard("drawing", function(said): boolean
@@ -209,9 +192,9 @@ local function test_unsent_words_keep_a_closed_comment()
     local moved = desk:heard("drawing", function(said): boolean
       return #(said.comments or {}) == 2
     end, before).comments!
-    assert(moved[2]!.id == other and moved[2]!.on.from == from + 4, tostring(moved[2]!.on.from) .. " " .. tostring(from))
+    assert(moved[1]!.id == other and moved[1]!.on.from == from + 4, tostring(moved[1]!.on.from) .. " " .. tostring(from))
     local window = desk:id_of("s.md")
-    assert(comment(desk, "s.md", { id = moved[1]!.id, draft = "so" }) == nil)
+    assert(comment(desk, "s.md", { id = moved[2]!.id, draft = "so" }) == nil)
     before = #desk.said
     desk:write(window .. "/tag", " | ")
     desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
@@ -220,7 +203,7 @@ local function test_unsent_words_keep_a_closed_comment()
     local again = desk:heard("drawing", function(said): boolean
       return #(said.comments or {}) > 0
     end, before).comments![1]!
-    assert(again.id == moved[1]!.id and again.draft == "so", again.id)
+    assert(again.id == other and again.draft == "t", again.id)
     -- Words that cannot be added go back into the field.
     assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
     desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
@@ -240,7 +223,6 @@ local function test_a_script_finds_answers_and_closes_comments()
     end
     -- One on a file that no window shows.
     assert(prints("Comments add food/t.md peas 'fresh ones?'", "end") == "end\n")
-    assert(desk:file("food/t.md.marks.svg")!:find("fresh ones?", 1, true) ~= nil)
     -- Without a folder, the comments on the open windows. With one, also those on the other files below it.
     local open = prints("Comments list", "enough?")
     assert(open:find('^s%.md#%w+ at s%.md:3 on "two cups"\n  the person, 20[^\n]*Z: enough%?\nend\n$') ~= nil, open)
@@ -257,8 +239,8 @@ local function test_a_script_finds_answers_and_closes_comments()
     assert(prints("Comments open " .. peas, "end") == "end\n")
     prints("Comments list food", "fresh ones?")
     prints("Comments list foo", "foo: there is no such folder, file or window")
-    prints("Comments answer nothing x", "write the name of a comment, such as plan.md#k3x9a7bq")
-    prints("Comments close food/t.md#c7", "there is no comment c7 on food/t.md")
+    prints("Comments answer no-name x", "write the name of a comment, such as plan.md#k3x9a7bq")
+    prints("Comments close food/t.md#c7", "there is no comment food/t.md#c7")
   end, { files = { ["s.md"] = TEXT, ["food/t.md"] = "Some peas.\n" } })
 end
 
@@ -288,7 +270,17 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     desk:follow("+Comments", "Open again")
     talks(desk, "s.md", "you: enough?; you: for eight")
     desk:text("+Comments", "1 open comment on")
-  end, { files = { ["s.md"] = TEXT } })
+    -- A text that no window shows opens at its comment.
+    desk:line("home.md", "Comments add food/t.md peas 'fresh ones?'; echo made")
+    desk:text("+Comments2", "made")
+    desk:press("+Comments2", "Del")
+    desk:line("home.md", "Comments food/")
+    desk:text("+Comments2", "fresh ones?")
+    desk:follow("+Comments2", "Answer")
+    desk:text("food/t.md", "Some peas.")
+    assert(desk:commented("food/t.md", "fresh ones?") == "peas")
+    desk:selected("food/t.md", "peas")
+  end, { files = { ["s.md"] = TEXT, ["food/t.md"] = "Some peas.\n" } })
 end
 
 local function test_the_commands_know_whether_words_are_a_comment()
@@ -343,21 +335,7 @@ local function test_a_text_without_a_file_has_comments()
   end)
 end
 
-local function test_a_text_under_a_new_name_takes_its_comments_along()
-  Desk.run(function(desk)
-    desk:line("home.md", "plumb s.md")
-    desk:select("s.md", "two cups")
-    desk:comment("s.md", "enough?")
-    desk:commented("s.md", "enough?")
-    desk:write(desk:window("s.md").id .. "/tag", "new.md Edit Get Del | ")
-    desk:window("s.md").tag = "new.md Edit Get Del | "
-    desk:press("new.md", "Put")
-    assert(desk:commented("new.md", "enough?") == "two cups")
-    assert(desk:file("new.md.marks.svg") ~= nil and desk:file("s.md.marks.svg") ~= nil)
-  end, { files = { ["s.md"] = TEXT } })
-end
-
-local function test_a_damaged_file_of_marks_does_not_hide_the_others()
+local function test_an_open_block_in_a_comment_does_not_take_the_buttons_behind_it()
   Desk.run(function(desk)
     desk:line("home.md", "plumb food/t.md")
     desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"; echo end]])
@@ -365,10 +343,42 @@ local function test_a_damaged_file_of_marks_does_not_hide_the_others()
     desk:over("+Comments")
     desk:commented("food/t.md", "enough?\n```\nhalf a block")
     desk:line("home.md", "Comments ./food")
-    -- The damaged file is named, and an open block in a comment does not take the buttons behind it.
-    desk:text("+Comments", "> Cannot read food/s.md.marks.svg: ")
     desk:text("+Comments", "> enough?\n> ```\n> half a block")
-    desk:line("home.md", "Comments list food")
-    desk:text("+Comments2", "cannot read food/s.md.marks.svg: ")
-  end, { files = { ["food/t.md"] = TEXT, ["food/s.md"] = TEXT, ["food/s.md.marks.svg"] = "<svg><g" } })
+  end, { files = { ["food/t.md"] = TEXT } })
+end
+
+local function test_a_comment_from_before_the_text_had_a_file()
+  Desk.run(function(desk)
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "first thing")
+    desk:select("+Plan", "first")
+    desk:comment("+Plan", "why first?")
+    desk:commented("+Plan", "why first?")
+    desk:write(desk:window("+Plan").id .. "/tag", "n#1.md Edit Get Del Put | ")
+    desk:window("+Plan").tag = "n#1.md Edit Get Del Put | "
+    desk:press("n#1.md", "Put")
+    desk:wait("the file", function(): true?
+      return if desk:file("n#1.md") ~= nil then true else nil end
+    end)
+    desk:line("home.md", "Comments list 'n#1.md'; echo end")
+    local listed = desk:text("+Comments", "why first?").body
+    desk:press("+Comments", "Del")
+    desk:line("home.md", "Comments close '" .. assert(listed:match("^%S+")) .. "'; echo end")
+    assert(desk:text("+Comments", "end").body == "end\n", desk:picture())
+  end)
+end
+
+local function test_a_mark_on_a_window_that_is_gone_is_closed()
+  Desk.run(function(desk)
+    desk:line("home.md", [[until echo '{"path": "/mnt/acme/k3x9a7bq/body", "on": {"offset": 0, "quote": "a", "before": "", "after": ""}, "text": "why?"}' > /mnt/marks/new; do sleep 0.1; done 2>/dev/null; until grep -q why /mnt/marks/archive/index; do sleep 0.1; done; echo it is closed]])
+    desk:text("+until", "it is closed")
+  end)
+end
+
+local function test_the_list_has_the_comments_on_a_deleted_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "Comments add food/t.md 'two cups' enough?; rm food/t.md; Comments list food")
+    local all = desk:text("+Comments", "enough?").body
+    assert(all:find('on "two cups", which is deleted', 1, true) ~= nil, all)
+  end, { files = { ["food/t.md"] = TEXT } })
 end

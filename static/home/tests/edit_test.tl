@@ -113,7 +113,6 @@ local function test_a_typed_line_about_a_selection_is_a_command_or_a_comment()
     desk:selected("c.md", "here")
     desk:line("c.md", "|tr a-z A-Z")
     desk:text("c.md", "One cat HERE.")
-    assert(desk:file("c.md.marks.svg") == nil, desk:picture())
     desk:click("c.md", "there", 2)
     desk:comment("c.md", "Edit the second")
     desk:commented("c.md", "Edit the second")
@@ -122,7 +121,9 @@ local function test_a_typed_line_about_a_selection_is_a_command_or_a_comment()
     desk:selected("c.md", "again")
     desk:line("c.md", "echo a line")
     desk:text("+echo", "a line")
-    assert(desk:file("c.md.marks.svg")!:find("echo a line", 1, true) == nil, desk:picture())
+    desk:line("c.md", "Comments list c.md")
+    local all = desk:text("+Comments", "Edit the second").body
+    assert(all:find("echo a line", 1, true) == nil and all:find("tr a-z", 1, true) == nil, all)
   end, { files = { ["c.md"] = CATS } })
 end
 

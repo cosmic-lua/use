@@ -9,7 +9,7 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 local ECHO <const> = [[
 local State = require("lib.state")
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
 State.idle()
 for text in Win.texts() do print("heard " .. text:sub(1, -2)) end

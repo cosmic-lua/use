@@ -40,7 +40,8 @@ local record Acme
     point?: integer
     --- Whether Enter only breaks the line.
     holds: boolean
-    raw: boolean
+    --- Whether it has a field for messages, and its program shows the texts itself.
+    field: boolean
     --- Whether the next text starts the program again after it has ended.
     keeps: boolean
   end
@@ -90,7 +91,7 @@ local record Acme
     start: function(line: string, from?: string, column?: string): (string) | (nil, Failure)
     --- Does what a person does with a key, a click or a word of a tag, in a window, a column, or the page. Unlike `control`, this can move the view.
     act: function(id: string?, line: string): (true) | (nil, Failure)
-    --- Reads or replaces a text that belongs to no window, such as `page/layout`, or one of a window that has no better file yet, such as `ID/drawing`.
+    --- Reads or replaces a text that belongs to no window, such as `page/layout`.
     get: function(path: string): (string) | (nil, Failure)
     set: function(path: string, text: string): (true) | (nil, Failure)
     --- Runs a line of `ctl` for a window or a column, or for the page without an id.
@@ -111,8 +112,8 @@ local record Acme
     --- Whether a text that is added to the window is a message to its program.
     hears: function(id: string): boolean
     hold: function(id: string, holds: boolean): (true) | (nil, Failure)
-    --- Sets whether the program shows what it gets itself (raw mode).
-    raw: function(id: string, raw: boolean): (true) | (nil, Failure)
+    --- Sets whether the window has a field for messages. Its program then shows the texts itself.
+    field: function(id: string, field: boolean): (true) | (nil, Failure)
     --- Sets whether the window stays one for its program after that has ended: the next text starts the program again.
     keep: function(id: string, keeps: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
@@ -147,7 +148,7 @@ local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "drawing", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
@@ -710,8 +711,6 @@ local class Files
           return page.status(id, line)
         end),
       }
-    elseif name == "drawing" then
-      return self:text(id .. "/drawing", true)
     elseif name == "marks" then
       return { write = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
         return page.set(id .. "/marks", data)
@@ -735,16 +734,18 @@ local class Files
     elseif name == "consctl" then
       return {
         read = reads(function(window: Acme.Window): string
-          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.raw then "rawon\n" else "rawoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
+          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.field then "fieldon\n" else "fieldoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return self:lines(data, function(line: string): (true) | (nil, Failure)
             local word = String.trim(line)
             if word == "" then return true end
-            if word == "rawon" or word == "rawoff" then return page.raw(id, word == "rawon") end
+            if word == "fieldon" or word == "fieldoff" then
+              return page.field(id, word == "fieldon")
+            end
             if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
-              return nil, Failure.new(word .. ": write holdon, holdoff, rawon, rawoff, keepon or keepoff")
+              return nil, Failure.new(word .. ": write holdon, holdoff, fieldon, fieldoff, keepon or keepoff")
             end
             return page.hold(id, word == "holdon")
           end)
@@ -904,7 +905,7 @@ local class Files
     end
     if path == "" then
       return { names = function(): {string}
-        local names: mut {string} = { "columns", "comments", "event", "index", "new", "screens" }
+        local names: mut {string} = { "columns", "event", "index", "new", "screens" }
         for _, column in ipairs(page.columns()) do
           for _, id in ipairs(column.windows) do
             names[#names + 1] = id
@@ -917,17 +918,6 @@ local class Files
       end }
     elseif path == "index" then
       return { read = function(): string return self:index() end }
-    elseif path == "comments" then
-      -- TODO: this goes when marks have a service of their own, /mnt/marks.
-      return {
-        read = function(): (string) | (nil, Failure) return page.get("page/comments") end,
-        append = function(data: string): (true) | (nil, Failure)
-          return self:lines(data, function(line: string): (true) | (nil, Failure)
-            if String.trim(line) == "" then return true end
-            return page.control(nil, "comment " .. line)
-          end)
-        end,
-      }
     elseif path == "event" then
       return { open = function(_: Directory.How): Directory.Open
         local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
