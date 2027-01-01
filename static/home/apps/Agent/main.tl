@@ -673,7 +673,7 @@ end
 
 --- Adds the words of this program to the tag. It adds each word only once, because the person can remove it.
 local function words_in_tag()
-  local left, right = assert(Win.read(own .. "/tag")):match("^([^|]*)(.*)$")
+  local left = assert(Win.read(own .. "/tag")):match("^[^|]*")
   local out = String.trim(left or "")
   for _, one in ipairs(WORDS) do
     if offered[one] ~= true and (" " .. out .. " "):find(" " .. one .. " ", 1, true) == nil then
@@ -681,7 +681,7 @@ local function words_in_tag()
     end
   end
   if out ~= String.trim(left or "") then
-    assert(Win.write(own .. "/ctl", "tag " .. out .. " " .. (right or "")))
+    assert(Win.write(own .. "/ctl", "tag " .. out))
   end
 end
 
