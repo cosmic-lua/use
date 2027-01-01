@@ -29,6 +29,13 @@ local function part(text: string, from: integer, long: integer): string
   return text:sub(Lines.byte(text, from) + 1, Lines.byte(text, from + long))
 end
 
+--- Markup at the end of a text that grows is not complete yet. A block is, as soon as its last line is there.
+local function test_the_end_of_a_growing_text()
+  for text, wanted in pairs({ ["Look:\n\n```\nls\n```"] = "Look:\n\n```\nls\n```", ["Look:\n\n```lua\nx = 1"] = "Look:\n\n```lua\nx = 1", ["a\n\n#"] = "a\n\n", ["a `b"] = "a `b`", ["a `"] = "a " }) do
+    same(Shown.settled(text), wanted)
+  end
+end
+
 local WAYS <const>: Shown.Ways = {
   views = { form = true, meter = true, steps = true, todo = true },
   view = function(name: string, its: string): string
