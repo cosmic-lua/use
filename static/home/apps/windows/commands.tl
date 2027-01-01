@@ -180,7 +180,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   del = function(window: Part): (true) | (nil, Failure)
-    Start.close(window)
+    Start.del(window)
     return true
   end,
   -- `sort COLUMN` sorts the files in the window of a folder.

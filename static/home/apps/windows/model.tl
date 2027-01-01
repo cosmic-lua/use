@@ -194,6 +194,8 @@ local record Part
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
+  --- Whether the window closes as soon as its program has no more work ([`Start.del`]).
+  mut leaving?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
   mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.
