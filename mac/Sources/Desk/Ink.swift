@@ -45,7 +45,11 @@ final class Ink: NSView, NSTextFieldDelegate {
 
   // MARK: The person
 
-  override func hitTest(_ point: NSPoint) -> NSView? { tool == nil ? nil : super.hitTest(point) }
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    // The comments are in the text, and the person can use them while drawing.
+    guard tool != nil, let its = super.hitTest(point), its !== self || !owner.groups.holds(owner.view.convert(point, from: superview)) else { return nil }
+    return its
+  }
   override func resetCursorRects() { if tool != nil { addCursorRect(bounds, cursor: .crosshair) } }
   override func scrollWheel(with event: NSEvent) { owner.scroll.scrollWheel(with: event) }
   override func keyDown(with event: NSEvent) {

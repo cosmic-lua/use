@@ -80,6 +80,8 @@ final class Groups {
     }
   }
 
+  /// Whether a group or its sign is at a point of the text.
+  func holds(_ point: NSPoint) -> Bool { shown.values.contains { [$0, $0.sign].contains { $0.superview === owner.view && $0.frame.contains(point) } } }
   func say(_ id: String, _ what: [String: Any]) { owner.page?.write("\(owner.id)/ctl", "comment \(json(what.merging(["id": id]) { $1 }))") }
   func choose() { owner.choose() }
   func leave() { owner.window?.makeFirstResponder(owner.view) }

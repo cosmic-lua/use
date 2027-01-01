@@ -185,7 +185,8 @@ final class Test: XCTestCase {
     let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
     // The drag moved the box, whose sides are still as long as they were.
     let shapes = marks.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.flatMap { $0["shapes"] as? [[String: Any]] ?? [] }, boxes = shapes.filter { $0["kind"] as? String == "box" }.compactMap { $0["points"] as? [Double] }
-    XCTAssert(boxes.count == 1 && boxes[0].count == 4 && abs(boxes[0][2] - boxes[0][0] - 96) < 6 && abs(boxes[0][3] - boxes[0][1] - 34) < 6, marks)
+    let box = boxes.first ?? []; XCTAssert(boxes.count == 1 && box.count == 4, marks)
+    let wide: Double = box[2] - box[0], high: Double = box[3] - box[1]; XCTAssert(abs(wide - 96) < 6 && abs(high - 34) < 6, marks)
   }
 
   func testWordsByTaps() {
