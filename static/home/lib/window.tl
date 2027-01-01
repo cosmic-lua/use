@@ -163,11 +163,16 @@ function Window.show(address: string)
   step("showed " .. (if address:match(":%d+[%d,]*$") ~= nil then address else linked(address) end))
 end
 
---- Returns the windows: those of each column, then the hidden ones.
+--- Returns the windows: those of each column, then the hidden ones. A name below the home folder starts with ~/, so that it is good in each folder.
 function Window.list(): {Win.Row}
   local all, why = Win.all()
   if all == nil then error(tostring(why), 2) end
-  return all
+  local out: mut {Win.Row} = {}
+  for n, one in ipairs(all) do
+    local first = one.name:sub(1, 1)
+    out[n] = { ...one, name = if first == "" or first == "/" or first == "~" then one.name else "~/" .. one.name end }
+  end
+  return out
 end
 
 --- Returns the id of the window `name`.
@@ -196,12 +201,15 @@ function Window.save(name: string)
   if ok == nil then error(tostring(why), 2) end
 end
 
---- Makes the column `name`, if there is none with this name or number.
+--- Makes the column `name`, if there is none with this name. The windows make one with a number themselves.
 local function column(name: string)
+  if name:find("^%d+$") ~= nil then return end
   local folder = Win.AT .. "/columns/" .. name
   if Fs.stat(folder) ~= nil then return end
   local ok, why = Fs.mkdirs(folder)
-  if ok == nil then error(tostring(why), 3) end
+  if ok == nil then
+    error("no column has the name " .. name .. ", and none can get it (" .. tostring(why) .. "). Use one word that starts with a letter, or a number", 3)
+  end
 end
 
 --- Moves a window to the end of the column `to`, and makes this column if it is not there.
@@ -222,9 +230,11 @@ function Window.run(line: string, to?: string): string
 end
 
 --- Waits until the program of a window ends or does not work any more. Returns its state and its words, such as `waits needs a key`, or
---- `ended` if it told none.
-function Window.wait(name: string): string
-  local state, why = Win.wait(id_of(name))
+--- `ended` if it told none. The window of a program that printed nothing closes with it, so there can be no window for the id.
+function Window.wait(id: string): string
+  local its = Win.find(id)
+  if its == nil then return "ended" end
+  local state, why = Win.wait(its.id)
   if state == nil then error(tostring(why), 2) end
   return if state == "" then "ended" else state end
 end
@@ -267,8 +277,11 @@ function Window.todo(steps: string) local _ = Host.use("todo", { steps = steps }
 --- Runs the app or the file `program` with `args` in the folder of the agent, and returns what it printed, or what the checker says about it. If it failed, the
 --- last line is `exit` and its status.
 function Window.try(program: string, args?: {string}): string
+  -- The command of an app finds its modules also from another folder.
+  local apps = path("~/apps/")
+  local app = if String.starts_with(path(program), apps) then path(program):sub(#apps + 1):match("^([%a_][%w_-]*)/main%.tl$") else nil end
   local is_file = program:find("/", 1, true) ~= nil or String.ends_with(program, ".tl")
-  local words: mut {string} = { if is_file then "cosmic " .. quoted(path(program)) else quoted(program) end }
+  local words: mut {string} = { if app ~= nil then app elseif is_file then "cosmic " .. quoted(path(program)) else quoted(program) end }
   for _, one in ipairs(args or {}) do
     words[#words + 1] = quoted(one)
   end
