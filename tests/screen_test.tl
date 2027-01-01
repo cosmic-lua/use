@@ -7,8 +7,8 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 
 local PAGE <const>, WHOLE <const> = "await (await import('/screen.js')).picture()", "{x: 0, y: 0, width: innerWidth, height: innerHeight}"
 
---- How many of 1,000 squares may look different, because the browser draws a few letters in an image a part of a pixel away.
-local MOST <const> = 3
+--- How many of 1,000 squares may look different, because the picture of a selection is a row of pixels lower.
+local MOST <const> = 5
 
 --- How a picture differs from a screenshot of the browser.
 local record Compared
@@ -20,7 +20,7 @@ local record Compared
 end
 
 --- Compares `picture`, an expression for a PNG in base64, with a screenshot of the place `box` in the page, and fails if a person can see a difference.
-local function same(it: Page, picture: string, box: string, most?: integer)
+local function same(it: Page, picture: string, box: string)
   it:still()
   local got = it:get([[async shot => {
     const pixels = async (data, x, y, size) => {
@@ -33,15 +33,12 @@ local function same(it: Page, picture: string, box: string, most?: integer)
     // The light of a square of 8 by 8 pixels. The browser can smooth letters in an image in another way, which changes their pixels and not their light.
     const light = ({data, width}, x, y) => { let sum = 0; for (let n = 0; n < 64; n++) { const at = 4 * ((y + (n >> 3)) * width + x + n % 8); sum += data[at] + data[at + 1] + data[at + 2]; } return sum / 192; };
     let other = 0, all = 0;
-    const both = new OffscreenCanvas(500, 300), on = both.getContext('2d'); for (const [n, it] of [mine, real].entries()) { const one = new OffscreenCanvas(it.width, it.height); one.getContext('2d').putImageData(new ImageData(it.data, it.width, it.height), 0, 0); on.drawImage(one, 0, n * 150); }
-    const seen = navigator.userAgent + ' ' + new Uint8Array(await (await both.convertToBlob()).arrayBuffer()).toBase64();
     for (let y = 0; y + 8 <= mine.height; y += 8) for (let x = 0; x + 8 <= mine.width; x += 8) { all++; if (Math.abs(light(mine, x, y) - light(real, x, y)) > 12) other++; }
-    return {wider: mine.width - Math.round(width), higher: mine.height - Math.round(height), other: Math.ceil(1000 * other / all), seen};
+    return {wider: mine.width - Math.round(width), higher: mine.height - Math.round(height), other: Math.ceil(1000 * other / all)};
   }]], Codec.base64(assert(it.page:screenshot())))
   local facts = assert(Json.object_of(got))
-  print("TRIAL " .. tostring(Json.string_of(facts["seen"])))
   local found: Compared = { wider = assert(Json.integer_of(facts["wider"])), higher = assert(Json.integer_of(facts["higher"])), other = assert(Json.integer_of(facts["other"])) }
-  assert(found.wider == 0 and found.higher == 0 and found.other <= (most or MOST) - 99, ("%d wider, %d higher, %d of 1,000 squares differ"):format(found.wider, found.higher, found.other))
+  assert(found.wider == 0 and found.higher == 0 and found.other <= MOST, ("%d wider, %d higher, %d of 1,000 squares differ"):format(found.wider, found.higher, found.other))
 end
 
 --- A picture shows what the browser shows (screen.js), and a program reads it as a file.
@@ -64,8 +61,7 @@ local function test_lists_and_selections_are_in_a_picture()
   Page.run({}, function(it: Page)
     it:window("home.md")
     it:js("() => { const it = its.tag('home.md'); it.focus(); getSelection().selectAllChildren(it); }")
-    -- The browser draws the selection a row of pixels higher than the letters.
-    same(it, PAGE, WHOLE, 12)
+    same(it, PAGE, WHOLE)
     it:js("() => { getSelection().collapse(its.tag('home.md'), 0); const list = Object.assign(document.createElement('div'), {className: 'choices', popover: 'manual', textContent: 'heron, wren and finch'}); its.window('home.md').before(list); Object.assign(list.style, {left: '60px', top: '120px'}); list.showPopover(); }")
     same(it, PAGE, WHOLE)
   end)
