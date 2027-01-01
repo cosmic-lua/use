@@ -2,7 +2,7 @@
 
 Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a shell and in a script, a command is for the window of the shell or the script.
 
-`NAME --help` tells what the command or the app `NAME` does and which words it takes, such as `Move --help` or `Comments --help`. Only `Look --help` in the tag of a window searches for that word.
+`NAME --help` tells what the command or the app `NAME` does and which words it takes, such as `Move --help` or `Comments --help`. In the tag of a window, `Look --help` searches for that word. In the tag of an agent, such a line goes to the agent as a message.
 
 ## in the tag of a window
 

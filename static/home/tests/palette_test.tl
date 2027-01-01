@@ -277,3 +277,21 @@ local function test_no_word_that_the_host_lacks()
     last:close()
   end, { env = env })
 end
+
+local function test_help_of_a_word_with_a_list_ends_the_list()
+  Desk.run(function(desk)
+    for _, place in ipairs({ "page", desk:window("home.md").id }) do
+      for _, word in ipairs({ "Do", "Go" }) do
+        types(desk, place, word .. " --help")
+        desk:wait("the list", function(): true?
+          return if listed(desk) == "nothing fits" then true else nil end
+        end)
+        desk:enter(place)
+        desk:text("+" .. word, "Finds a ")
+        desk:wait("the end of the list", function(): true?
+          return if listed(desk) == "" then true else nil end
+        end)
+      end
+    end
+  end)
+end

@@ -325,7 +325,7 @@ end
 --- Returns whether the program in the file `path`, or a module that it requires, answers `--help`.
 local function answers(path: string): boolean
   local source = assert(Fs.read(path))
-  if source:find("\nHelp.answer()", 1, true) ~= nil then return true end
+  if source:find("\n *Help%.answer%(%)") ~= nil then return true end
   for module in source:gmatch('require%("(lib%.[%w_]+)"%)') do
     if answers(module:gsub("%.", "/") .. ".tl") then return true end
   end
@@ -336,12 +336,11 @@ local function test_each_app_has_help_and_is_in_the_list_of_commands()
   local list = assert(Fs.read("guide/commands.md"))
   for _, name in ipairs(assert(Fs.list("apps"))) do
     local help = assert(Help.of(assert(Fs.read("apps/" .. name .. "/main.tl"))), name .. " has no comment at its start")
-    -- The page runs this one itself.
-    if name == "windows" then continue end
     assert(answers("apps/" .. name .. "/main.tl"), name .. " does not answer --help: require lib.win")
     -- The list of `Do` shows the first sentence, so it says what the app does.
     assert(help:find("^%u") ~= nil, name .. ": " .. help)
-    assert(list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
+    -- This one is the page.
+    assert(name == "windows" or list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
   end
 end
 

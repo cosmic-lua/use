@@ -67,6 +67,12 @@ local Updates = require("lib.updates")
 local Words = require("lib.words")
 local sys = require("cosmic.sys")
 
+do
+  -- Lua allows no more names in this file.
+  local Help = require("lib.help")
+  Help.answer()
+end
+
 local type Part = Model.Part
 local parts <const> = Model.parts
 local going <const> = Model.going
