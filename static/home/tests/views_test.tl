@@ -2,6 +2,7 @@
 
 local Chart = require("views.chart")
 local Desk = require("tests.desk")
+local Diff = require("views.diff")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Parts = require("lib.parts")
@@ -344,4 +345,61 @@ local function test_the_source_keeps_the_rendered_text()
     desk:press("g.md", "View")
     desk:drawn("g.md", 'class="language-big"')
   end, { files = { ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n', ["g.md"] = "```big\nhello\n```\n\none\n\ntwo\n", ["h.md"] = "```big\nhi\n```\n" } })
+end
+
+--- Returns what a diff shows: each heading, and the lines with `{COLOR:` before those of a color and `}` after them.
+local function seen(text: string): string
+  return (Parts.html(Diff(text)):gsub("<@[%d,]+>", ""):gsub("</?div[^>]*>", ""):gsub('<span class="c%-(%l+)">', "{%1:"):gsub("</span>", "}"):gsub("</?pre>", ""):gsub("</?code>", ""):gsub("</?small>", ""))
+end
+
+local function test_a_diff_has_a_heading_for_each_file()
+  local function same(text: string, wanted: string)
+    local is = seen(text)
+    assert(is == wanted, is)
+  end
+  -- In a hunk, `--- x` is a removed line.
+  same("diff --git a/lib/a.tl b/lib/a.tl\nindex 1..2 100644\n--- a/lib/a.tl\n+++ b/lib/a.tl\n@@ -1,3 +1,3 @@ f\n one\n--- two\n+++ 2\n+<3>\n-x\n",
+    "<h3>lib/a.tl +2 −2</h3>{comment:@@ -1,3 +1,3 @@ f\n} one\n{removed:--- two\n}{added:+++ 2\n+&lt;3&gt;\n}{removed:-x\n}")
+  same("diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\ndiff --git a/c b/c\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/c\n@@ -0,0 +1 @@\n+c\n\\ No newline at end of file\n",
+    "<h3>b was a</h3>similarity index 100%\nrename from a\nrename to b\n<h3>c new +1</h3>{comment:@@ -0,0 +1 @@\n}{added:+c\n}{comment:\\ No newline at end of file\n}")
+  -- Without git, and with a message before it and a signature after it.
+  same("Fix it\n---\n\n--- a.txt\t2027-01-01\n+++ b.txt\t2027-01-02\n@@ -1 +1 @@\n-a\n+b\n-- \n2.4\n",
+    "Fix it\n---\n\n<h3>b.txt +1 −1</h3>{comment:@@ -1 +1 @@\n}{removed:-a\n}{added:+b\n}-- \n2.4\n")
+  -- The message of a second commit, a mode with changed lines, and a copy.
+  same("@@@ not\ndiff --git a/s.sh b/s.sh\nold mode 100644\nnew mode 100755\nindex 1..2\n--- a/s.sh\n+++ b/s.sh\n@@ -1 +1,2 @@\n a\n+b\nFrom 2\n\nSay\ndiff --git a/c/a b/c/b\ncopy from c/a\ncopy to c/b\n",
+    "@@@ not\n<h3>s.sh mode 100755 +1</h3>{comment:@@ -1 +1,2 @@\n} a\n{added:+b\n}From 2\n\nSay\n<h3>c/b copy of c/a</h3>copy from c/a\ncopy to c/b\n")
+  -- The number of lines in a hunk is too small, and a hunk has none.
+  same("--- a/x\n+++ b/x\n@@ -1,1 +1,1 @@\n-a\n+b\n\n@@ -5 +7 @@\n-e\n+f\n",
+    "<h3>x +2 −2</h3>{comment:@@ -1,1 +1,1 @@\n}{removed:-a\n}{added:+b\n}\n{comment:@@ -5 +7 @@\n}{removed:-e\n}{added:+f\n}")
+  same("--- a/x\n+++ b/x\n@@\n-a\n--- b\n@@ f\n+c\n--- a/y\n+++ b/y\n@@\n+d\n",
+    "<h3>x +1 −2</h3>{comment:@@\n}{removed:-a\n--- b\n}{comment:@@ f\n}{added:+c\n}<h3>y +1</h3>{comment:@@\n}{added:+d\n}")
+  -- The message after a file without changed lines is not about that file.
+  same("diff --git a/a b/b\nrename from a\nrename to b\n-- \n2.4\n\nFrom 2\nnew file format\nrename to be clear\n",
+    "<h3>b was a</h3>rename from a\nrename to b\n-- \n2.4\n\nFrom 2\nnew file format\nrename to be clear\n")
+  same("diff --git a/a b/b\nrename from a\nrename to b\n\nSee:\n@@ -1 +1 @@\n-a\n", "<h3>b was a</h3>rename from a\nrename to b\n\nSee:\n@@ -1 +1 @@\n-a\n")
+  -- The place of a name is that of the name alone.
+  assert(Parts.html(Diff("--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n")):find("<@7,", 1, true) ~= nil)
+  -- A merge has a sign for each old text.
+  same("diff --cc l.md\nindex 1,2..3\n--- a/l.md\n+++ b/l.md\n@@@ -1,2 -1,2 +1,2 @@@\n  one\n--- item\n++two\n",
+    "<h3>l.md +1 −1</h3>{comment:@@@ -1,2 -1,2 +1,2 @@@\n}  one\n{removed:--- item\n}{added:++two\n}")
+  -- Names in quotes, without the folders of git, with a space, and with the ends of lines of Windows.
+  same('diff --git "a/\\303\\251 x" "b/\\303\\251 x"\nBinary files differ\ndiff --git c/a.c c/a.c\nBinary files differ\ndiff --git a/q b/r.png b/q b/r.png\nBinary files differ\n',
+    "<h3>é x</h3>Binary files differ\n<h3>c/a.c</h3>Binary files differ\n<h3>q b/r.png</h3>Binary files differ\n")
+  same("diff --git a/x b/x\r\ndeleted file mode 100644\r\n--- a/x\r\n+++ /dev/null\r\n@@ -1 +0,0 @@\r\n-x\r\n",
+    "<h3>x deleted −1</h3>{comment:@@ -1 +0,0 @@\r\n}{removed:-x\r\n}")
+  same(" a\n-b\n+c", " a\n{removed:-b\n}{added:+c}")
+  same("", "<span>There is no change.}")
+end
+
+--- A file `.diff` and a block `diff` show in this way, and `Source` shows the source.
+local function test_a_diff_shows_its_colors()
+  local patch = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-one\n+two\n"
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb x.diff")
+    desk:drawn("x.diff", '<span class="c-added">+two')
+    desk:press("x.diff", "Source")
+    desk:text("x.diff", "+++ b/x")
+    desk:line("home.md", "plumb d.md")
+    desk:drawn("d.md", '<span class="c-removed">-one')
+  end, { files = { ["x.diff"] = patch, ["d.md"] = "```diff\n-one\n+two\n```\n" } })
 end
