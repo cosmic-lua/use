@@ -81,7 +81,7 @@ local function test_a_store_has_all_windows()
     for n = 1, 30 do
       again:line("page", "New b" .. tostring(n))
     end
-    again:window("b30")
+    local late = again:window("b30").id
     assert(Fs.remove(desk.home .. "/hold"))
     local page = again:wait("the list of the windows", function(): string?
       return again:file("page.json")
@@ -99,6 +99,7 @@ local function test_a_store_has_all_windows()
     table.sort(listed)
     table.sort(placed)
     assert(#listed > 6 and table.concat(listed, " ") == table.concat(placed, " "), page)
+    assert(page:find(late, 1, true) == nil, page)
     again:close()
   end, { files = { ["lib/kept.tl"] = slow } })
 end
