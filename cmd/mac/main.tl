@@ -13,12 +13,14 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Commit = require("site.commit")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Message = require("cmd.mac.message")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
@@ -163,7 +165,7 @@ local function computer(): (Child.Handle, string)
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
   assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person", "--service", out .. "/services/notes.sock" }, {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
@@ -192,7 +194,11 @@ local function check()
       end)
     end
   end)
+  assert(Fs.mkdirs(OUT .. "/check/services"))
+  local notes = assert(Directory.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/services")) .. "/notes.sock"),
+    Service.folder({ today = Service.file({ read = function(): string return "a sunny day\n" end }) })))
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
+  notes:close()
   serving:cancel()
   assert(echo:close())
   assert(process:stop())

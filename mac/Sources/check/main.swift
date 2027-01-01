@@ -718,6 +718,9 @@ expect("a socket carries all bytes, and the end of each direction", echoes("/run
 expect("and so does any other Unix socket of the computer", echoes("/run/computer" + person, many) == many)
 expect("where nothing listens, nothing comes", echoes("/run/computer/nobody.sock", Data("a".utf8)).isEmpty)
 expect("a name that is not there is refused", computer.connect("/run/nobody.sock") < 0)
+// The services of the computer, as files. A name that a program of the machine has in /srv is not one of the computer.
+page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
+expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
 // As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
 let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer)), others = out.appendingPathComponent("other/root/run")
 try! FileManager.default.createDirectory(at: others, withIntermediateDirectories: true)

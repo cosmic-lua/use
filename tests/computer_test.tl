@@ -1,9 +1,12 @@
 local Child = require("cosmic.child")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
+local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Page = require("tests.page")
 local Poll = require("cosmic.poll")
+local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
@@ -21,7 +24,7 @@ local class Computer
   function start(self, anew?: boolean): string
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/bin/cosmic"
-    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock" }, {
+    local process = assert(Child.start({ cosmic, "machine", "--page", tostring(self.port), "--site", self.site, "--socket", self.home .. "/echo.sock", "--service", self.home .. "/notes.sock" }, {
       cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "",
         PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
@@ -66,6 +69,19 @@ local function test_the_page_of_a_computer()
         end)
       end
     end)
+    -- A service, and another one that the person does not name.
+    local day = "a sunny day\n"
+    local function notes(): Service.At
+      return Service.folder({ today = Service.file({
+        read = function(): string return day end,
+        write = function(text: string): (true) | (nil, Failure)
+          day = text
+          return true
+        end,
+      }) })
+    end
+    local named = assert(Directory.listen(Net.unix(home .. "/notes.sock"), notes()))
+    local other = assert(Directory.listen(Net.unix(home .. "/secret.sock"), notes()))
     local first = computer:start()
     it.url = "http://localhost:" .. tostring(port) .. "/"
     assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
@@ -80,6 +96,10 @@ local function test_the_page_of_a_computer()
     it:text("+Claude", "sonnet with low, told agent.md.")
     it:line("home.md", "ls /run")
     it:text("+ls", "echo.sock")
+    it:line("home.md", "ls /n; cat /n/notes/today; echo rain > /n/notes/today; cat /n/notes/today")
+    it:text("+ls", "notes")
+    it:text("+ls", "a sunny day\nrain")
+    it:is("no other service", "await (await fetch('/services')).json()", { services = { "notes" } })
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
     it:text("+Claude", "ran while [ ! -e later ]")
     it:reload()
@@ -97,6 +117,8 @@ local function test_the_page_of_a_computer()
     it:text("+Claude", "I know who are you, run while")
     assert(computer.process!:stop())
     serving:cancel()
+    named:close()
+    other:close()
     assert(echo:close())
   end, true)
 end

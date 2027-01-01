@@ -1,20 +1,20 @@
 import Foundation
 
-/// The `cosmic machine --page` that the person starts in a terminal of this computer. It gives the programs of the machine the Unix sockets of the computer over
-/// WebSockets, as /guides/page of the documentation describes: `/run/NAME.sock` is the socket NAME, and `/run/computer/PATH` is the one at /PATH. This is the native
-/// form of sockets.mjs in cosmic. Any thread can call its functions.
+/// The `cosmic machine --page` that the person starts in a terminal of this computer. It gives the programs of the machine the services and the Unix sockets of the
+/// computer over WebSockets, as /guides/page of the documentation describes: `/srv/NAME` is the service NAME, whose files are then at `/n/NAME`, `/run/NAME.sock` is
+/// the socket NAME, and `/run/computer/PATH` is the one at /PATH. This is the native form of services.mjs and sockets.mjs in cosmic. Any thread can call its functions.
 public final class Computer: @unchecked Sendable {
   /// Its address, such as `http://localhost:8100`.
   public let address: String
-  /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
-  private let file: URL, folder: URL
+  /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder with the files of the machine.
+  private let file: URL, root: URL
   private let session: URLSession
   /// It comes from the file each time, because another environment can have signed in since.
   private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
   /// `cookie` is the folder of that file. Without it, that is the folder of the disk.
   public init(_ places: Places, cookie its: URL? = nil) {
-    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); root = places.disk.appendingPathComponent("root")
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800
@@ -35,29 +35,37 @@ public final class Computer: @unchecked Sendable {
     try Data(came.utf8).write(to: file, options: .atomic); chmod(file.path, 0o600)
     await look(); return true
   }
-  /// Asks for the names of the sockets, and puts them into the folder of the machine. There are none before the sign-in.
+  /// Asks for the names of the services and the sockets, and puts them into the folders of the machine. There are none before the sign-in.
   public func look() async {
-    struct Names: Decodable { var sockets: [String] }
-    var asks = request("/sockets", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
+    await look("services", in: "srv", end: ""); await look("sockets", in: "run", end: ".sock")
+  }
+  private func look(_ kind: String, in name: String, end: String) async {
+    var asks = request("/\(kind)", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
     let came: (Data, URLResponse)?
     // A computer that only answers late keeps its names.
     do { came = try await session.data(for: asks) } catch URLError.timedOut { return } catch { came = nil }
-    let names = came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []
+    let names = came.flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0.0)[kind] } ?? [], folder = root.appendingPathComponent(name)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    // The names from here are empty files. A link there is one that the person made.
-    let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
-    let old = Set(all.filter { let its = try? $0.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0 && $0.pathExtension == "sock" }.map(\.lastPathComponent))
-    for name in old.subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
-    for name in files.subtracting(all.map(\.lastPathComponent)) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
+    // The names from here are empty files. A link there is one that the person made, and a program of the machine that listens there writes its file.
+    let files = Set(names.map { $0 + end }), all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in Set(all.filter { $0.hasSuffix(end) && offers(folder.appendingPathComponent($0)) }).subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+    for name in files.subtracting(all) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
+  }
+  /// Returns whether `file` is a name that `look` put there.
+  private func offers(_ file: URL) -> Bool {
+    let its = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0
   }
   /// Connects a program to the Unix socket at `path` in the machine. Returns a descriptor for the program, or a number of errno below 0. This waits for the connection.
   public func connect(_ path: String) -> Int32 {
-    let name: String, there: String?
-    if path.hasPrefix("/run/computer/") { (name, there) = ("computer", String(path.dropFirst("/run/computer".count))) }
+    let name: String, there: String?; var kind = "sockets"
+    if path.hasPrefix("/srv/") {
+      // A service of the machine itself is not one of the computer.
+      (kind, name, there) = ("services", String(path.dropFirst(5)), nil); if !offers(root.appendingPathComponent(path)) { return -ENOENT }
+    } else if path.hasPrefix("/run/computer/") { (name, there) = ("computer", String(path.dropFirst("/run/computer".count))) }
     else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) } else { return -ENOENT }
     var ends: [Int32] = [0, 0]
     if socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) != 0 { return -errno }
-    let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", asks = request("/sockets/\(safe)", scheme: "ws", waits: 604800), task = session.webSocketTask(with: asks)
+    let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", asks = request("/\(kind)/\(safe)", scheme: "ws", waits: 604800), task = session.webSocketTask(with: asks)
     // One message of the page can have the output of a program.
     task.maximumMessageSize = 1 << 27
     if Joint(task, ends[0], there).start() { return ends[1] }
