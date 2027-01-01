@@ -81,10 +81,12 @@ function Files.lay(text: string): (true) | (nil, Failure)
         windows[#windows + 1] = { part = window, size = share, windows = {}, seen = (Json.object_of(one) or {})["seen"] == true }
       end
     end
+    local own = Json.integer_of(its["rows"])
+    if own ~= nil and own < 1 then own = nil end
     if column ~= false then
-      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true, rows = Json.integer_of(its["rows"]) }
+      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true, rows = own }
     elseif #windows > 0 then
-      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true, rows = Json.integer_of(its["rows"]) }
+      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true, rows = own }
     end
   end
   --- The windows that the layout does not name, and their columns.

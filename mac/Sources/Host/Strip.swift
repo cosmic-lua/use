@@ -54,13 +54,13 @@ public struct Strip {
   }
   private func shown(_ n: Int) -> [Int] { columns[n].windows.indices.filter { columns[n].windows[$0].seen } }
   /// Moves the window `id` into the column with the number `to`, at the height `y` of the windows in view, which have `room` points. It takes the rest of the
-  /// window at that place. A column shows `rows` windows. The sizes of both columns must be in points.
+  /// window at that place. A column shows `rows` windows, or its own number. The sizes of both columns must be in points.
   public mutating func put(window id: String, into to: Int, y: Double, room: Double, rows: Int) {
     guard let from = column(of: id), let was = columns[from].windows.firstIndex(where: { $0.id == id }), from != to || columns[from].windows.count > 1 else { return }
     var part = columns[from].windows.remove(at: was)
     let left = shown(from)
     if !left.isEmpty { columns[from].windows[left[max(left.filter { $0 < was }.count - 1, 0)]].size += part.size }
-    if from != to { show(rows, of: from, from: left.first ?? 0) }
+    if from != to { show(columns[from].rows ?? rows, of: from, from: left.first ?? 0) }
     let seen = shown(to), least = Self.lowest, first = seen.first ?? 0; var all = columns[to].windows, at = all.count
     if seen.isEmpty { part.size = room }
     else if y < least / 2 {
@@ -73,7 +73,7 @@ public struct Strip {
     }
     all.insert(part, at: at); columns[to].windows = all
     // The view moves as little as possible.
-    let top = first + (at <= first ? 1 : 0); show(rows, of: to, from: at < top ? at : max(top, at - rows + 1))
+    let top = first + (at <= first ? 1 : 0), rows = columns[to].rows ?? rows; show(rows, of: to, from: at < top ? at : max(top, at - rows + 1))
   }
 
   /// The width of the column with the number `n`: that of its place, or for a column out of view, of the place where it would be.

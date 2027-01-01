@@ -413,6 +413,8 @@ local function test_a_program_restores_the_layout()
     desk:ctl("+Far", "move 4")
     desk:ctl(desk.column_ids[3]!, "delcol")
     columns(desk, "home.md +Beside | +echo | +Far +Plan")
+    -- No column shows fewer windows than one.
+    desk:put("before", ((desk:file("before") or ""):gsub('"windows":', '"rows":0,"windows":')))
     desk:line("home.md", "cat before > /mnt/acme/columns/layout; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
@@ -421,6 +423,12 @@ local function test_a_program_restores_the_layout()
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
     -- The columns that were in view come back into view.
     assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
+    desk:line("home.md", "cat /mnt/acme/columns/layout > after")
+    local after = desk:wait("the layout after", function(): string?
+      local text = desk:file("after") or ""
+      return if text ~= "" then text else nil end
+    end)
+    assert(not after:find('"rows"', 1, true), after)
   end)
 end
 
