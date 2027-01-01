@@ -95,9 +95,14 @@ local function runs(line: string): (true) | (nil, Failure)
   for word in line:gmatch("%S+") do
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
   end
+  if words[1] == "mount" and #words == 3 then
+    local mounted, unmounted = Directory.mount(words[3]!, words[2]!)
+    if mounted == nil then return nil, unmounted end
+    return true
+  end
   local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
   if words[1] ~= "bind" or how == nil then
-    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps")
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, or mount tcp://mack:5642 /mnt/bugs")
   end
   local old, new = words[#words - 1]!, words[#words]!
   -- A new home folder has no folder for programs yet.
@@ -117,9 +122,15 @@ local function namespace()
     number = number + 1
     local line = String.trim((text:gsub("#.*", "")))
     if line == "" then continue end
-    local ok, why = runs(line)
-    if ok == nil then
-      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. tostring(why) .. "\n"))
+    local wrong = ""
+    -- A wrong address raises an error.
+    local fine, raised = pcall(function()
+      local ok, why = runs(line)
+      if ok == nil then wrong = tostring(why) end
+    end)
+    if not fine then wrong = tostring(raised) end
+    if wrong ~= "" then
+      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. wrong .. "\n"))
     end
   end
 end
@@ -154,12 +165,13 @@ local function keys()
 end
 
 assert(Fs.mkdirs(CACHE))
--- Older versions of the apps kept /use and /docs in volumes on the disk.
+-- Older versions of the apps kept these beside the disk: /use and /docs in volumes, and what programs can make again.
+local OLD <const>: {string: boolean} = { use = true, docs = true, builds = true, measures = true, carried = true }
 local disk = Env.get("DISK")
 if disk ~= nil then
   for _, name in ipairs(assert(Fs.list(disk))) do
-    if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
-      assert(Fs.remove(disk .. "/" .. name))
+    if OLD[name:match("^[^.]*") or ""] == true then
+      assert(Fs.remove_tree(disk .. "/" .. name))
     end
   end
 end

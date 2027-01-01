@@ -28,7 +28,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 - [plumbing.tl](/use/plumbing.tl) sets what opens when you click a link or a word. The line `{ match = "BUG-([0-9]+)", to = "web", data = "https://bugs.example.com/%1" },` before the others opens BUG-12 in the browser. Programs open things by the same rules ([/mnt/plumb](/mnt/plumb/README)).
 - [agent.md](/use/agent.md) has the first text for new agents.
 - [start.sh](/use/start.sh) runs when the machine starts.
-- [namespace](/use/namespace) puts your folders `~/apps`, `~/lib`, `~/services` and `~/views` before those in `/use`, when the machine starts.
+- [namespace](/use/namespace) puts your folders `~/apps`, `~/lib`, `~/services` and `~/views` before those in `/use`, when the machine starts. It can also mount the [services of another machine](12-connections.md).
 - [/use/apps/](/use/apps/) and [/use/lib/](/use/lib/) have the programs, with yours among them. The app [windows](/use/apps/windows/main.tl) draws this page and runs the commands in the tags.
 
 ## when something does not work

@@ -4,6 +4,7 @@ local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Quote = require("lib.quote")
 local Service = require("cosmic.service")
 local Shape = require("cosmic.shape")
@@ -196,7 +197,7 @@ function Pins.follow(told: function(id?: string, op?: string))
   repeat
     -- Before the service listens, each try to connect would be an error in the console of a browser.
     local socket = Service.socket("marks")
-    local file = if socket ~= nil and Fs.stat(socket) ~= nil then Stream.open(Pins.AT .. "/event") else nil end
+    local file = if Own.mounts(Pins.AT) or (socket ~= nil and Fs.stat(socket) ~= nil) then Stream.open(Pins.AT .. "/event") else nil end
     if file ~= nil then
       told()
       for line in Stream.lines(file):each() do

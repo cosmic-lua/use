@@ -39,4 +39,4 @@ Before you first do one of these, print its page with `Window.text`. Some add fu
 - /use/guide/agent-apps.md: write an app or a program that continues
 - /use/guide/agent-others.md: work with other agents, answer a message `From +NAME`
 - /use/guide/agent-machine.md: git, keys, the network, past conversations
-/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, as /mnt/acme/README for windows.
+/prog (programs that run), /cmd (starts commands) and each folder in /mnt and /n are services. Before you use one, print its README, such as of /mnt/acme (windows) or /mnt/bugs (feedback).

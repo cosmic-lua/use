@@ -495,7 +495,13 @@ local class Files
   function one_column(self, column: Acme.Column): Directory.File
     return {
       names = function(): {string} return { "new", table.unpack(column.windows) } end,
-      remove = function(name: string): (true) | (nil, Failure) return self:close(name) end,
+      remove = function(name: string): (true) | (nil, Failure)
+        -- The window can be in another column by now.
+        for _, id in ipairs(column.windows) do
+          if id == name then return self:close(name) end
+        end
+        return nil, Failure.system(sys.ENOENT, name)
+      end,
       move = function(from: string, name: string): (true) | (nil, Failure)
         local id = from:match("[^/]+$") or ""
         if self.page.window(id) == nil then

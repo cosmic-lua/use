@@ -24,14 +24,23 @@ local record Served
   ALL: {One}
 end
 
-Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
+Served.ALL = { { name = "agent", at = "/mnt/agent" }, { name = "bugs", at = "/mnt/bugs" }, { name = "marks", at = "/mnt/marks" }, { name = "github", at = "/mnt/github" }, { name = "plumb", at = "/mnt/plumb", soon = true } }
 
 --- The first and the longest time between the end of a service and its next start. The time doubles after each run that was shorter than `LONG`.
 local SOON <const>, LATE <const>, LONG <const> = Clock.ms(500), Clock.seconds(60), Clock.seconds(30)
 
+--- Returns the services that run here. One that `namespace` mounts from another machine does not.
+function Served.here(): {Served.One}
+  local out: mut {Served.One} = {}
+  for _, one in ipairs(Served.ALL) do
+    if not Own.mounts(one.at) then out[#out + 1] = one end
+  end
+  return out
+end
+
 --- Puts the files of all services at their folders, for this program and those that it starts. Nothing connects before a program uses one.
 function Served.mount(): (true) | (nil, Failure)
-  for _, one in ipairs(Served.ALL) do
+  for _, one in ipairs(Served.here()) do
     local path, unmade = Service.socket(one.name)
     if path == nil then return nil, unmade end
     local mounted, why = Directory.mount(one.at, Net.unix(path))

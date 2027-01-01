@@ -35,6 +35,24 @@ Both kinds of agent have the same tools: they work in this machine and not on th
 
 Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
+## use an agent on another computer
+
+An agent can also live on another computer of your [tailnet](12-connections.md), such as `mack`, and you visit it from here. Run this on that computer. Add `cosmic agent serve` in a second terminal if Claude Code is to answer too:
+
+```sh
+cosmic agent serve agent --port 5641
+```
+
+Then type this line here:
+
+```sh
+mount tcp://mack:5641 /n/mack; Agent mack
+```
+
+The window lists the conversations of `mack`. Click one to show it, or a model to begin a new one there. `Agent mack k3x9a7bq` shows that one at once, and `Agent mack claude/opus` begins one.
+
+If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. A Claude Code that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
+
 ## give it work
 
 Type in the field at the bottom of the agent's window. Enter begins a new line there. Click `Send`, or press Cmd+Enter (Ctrl+Enter if you have no Mac). Try these messages, one after the other:
