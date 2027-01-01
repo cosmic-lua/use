@@ -222,8 +222,8 @@ local record Host
   --- What the number of a column or the letter of a window shows.
   record Sign
     --- `blocked`, `error`, `working` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
-    --- A host fills the background for the first two, because they need the person, and puts dots below the letter: one while the program goes on
-    --- (`working`, `blocked`), two if it is over (`done`, `error`). Work that takes less than a second does not show.
+    --- A host fills the background: orange for the first two, because they need the person, gray for `working` and blue for `done`. Work that takes less
+    --- than a second does not show.
     state?: string
     --- What it stands for, in words, such as `3: +Demo waits for you, b.txt`.
     about: string
