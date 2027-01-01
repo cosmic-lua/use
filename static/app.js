@@ -5,6 +5,7 @@
 import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
+import {clipboard, copied} from './snarf.js';
 import './times.js';
 
 /** Returns an element with a class and its children. */
@@ -1053,9 +1054,9 @@ function picture(file, data) {
   for (const img of document.querySelectorAll('img[data-file]')) if (img.dataset.file === file) img.src = known.url;
 }
 /** Stores files from outside, and opens each in a new window beside the window `id`. */
-async function bring(files, id = current?.id) {
+async function bring(files, id = current?.id, pasted = false) {
   for (const file of files) {
-    const its = {name: file.name, window: id};
+    const its = {name: file.name, window: id, type: pasted ? file.type : undefined};
     try { its.data = new Uint8Array(await file.arrayBuffer()).toBase64(); } catch (error) { its.fault = error.message; }
     write('page/drop', JSON.stringify(its));
   }
@@ -1064,8 +1065,10 @@ async function bring(files, id = current?.id) {
 addEventListener('paste', event => {
   const files = [...event.clipboardData?.files ?? []], text = event.clipboardData?.getData('text/plain') ?? '';
   if (!files.length || (text && !files.some(({name}) => text.includes(name)))) return;
-  event.preventDefault(); event.stopPropagation(); bring(files);
+  event.preventDefault(); event.stopPropagation(); bring(files, undefined, true);
 }, true);
+// The history of the clipboard has what is copied and pasted in the windows. This runs after the listeners that change what is copied.
+for (const type of ['copy', 'cut', 'paste']) addEventListener(type, event => { const its = copied(event); if (its) write('page/copied', JSON.stringify(its)); });
 // A file that is dropped on a window opens beside it.
 for (const type of ['dragover', 'drop']) addEventListener(type, event => {
   if (!event.dataTransfer.types.includes('Files')) return;
@@ -2268,6 +2271,7 @@ const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'dr
 const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
+  snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
   restart() { goes_on = false; location.reload(); },
   // The page saves this machine as it closes.
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },

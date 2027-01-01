@@ -26,6 +26,7 @@ local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -359,6 +360,8 @@ local record Going
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
   mut info?: string
+  --- The clipboard as files.
+  mut snarf?: Snarf.Served
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
