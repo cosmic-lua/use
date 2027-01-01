@@ -588,8 +588,20 @@ page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the s
 page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
 page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
 
-// The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
+// A stand-in for the pointer moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
+
+// Keys in place of the other buttons of a mouse, as in Plan 9. The stand-in is where the drag ends.
+open("keys.txt"); page.insert("one two\nthree\nuname\n", in: "keys.txt"); settle()
+let clip_ = { NSPasteboard.general.string(forType: .string) ?? "none" }
+page.chord([.option], on: "one two", in: "keys.txt"); expect("Option cuts while the button is down", page.text("keys.txt") == "\nthree\nuname\n" && clip_() == "one two", "\(page.text("keys.txt") ?? "none"), \(clip_())")
+page.chord([.command], on: "three", in: "keys.txt"); expect("and Cmd pastes over the selection", page.text("keys.txt") == "\none two\nuname\n" && page.selection("keys.txt") == "one two", "\(page.text("keys.txt") ?? "none"), \(page.selection("keys.txt") ?? "none")")
+page.select("uname", in: "keys.txt"); page.click("one", in: "keys.txt")
+page.chord([.option, .command], on: "one two", in: "keys.txt"); expect("both copy", page.text("keys.txt") == "\none two\nuname\n" && clip_() == "one two", "\(page.text("keys.txt") ?? "none"), \(clip_())")
+page.click("uname", in: "keys.txt", flags: .option); until("a click with Option runs the word", page.names) { page.text("+uname")?.isEmpty == false }; settle()
+page.press("Del", in: "+uname"); page.press("Del", in: "keys.txt"); settle()
+
+// The pointer goes along with a click, as in Acme.
 open("way.txt"); page.insert("one apple\ntwo\nthree apple\nfour\napple five\nkinds.tl\n", in: "way.txt"); settle(); page.box("way.txt"); settle()
 page.click("apple", in: "way.txt", flags: .command); until("a click on a word takes the pointer to its next place", there_()) { there_() == "way.txt text apple\nfour\na" }; settle()
 page.click(at: mouse_, in: "way.txt", flags: .command); until("so the same click goes on", there_()) { there_() == "way.txt text apple five\nk" }; settle()

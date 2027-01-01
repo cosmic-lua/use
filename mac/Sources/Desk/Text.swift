@@ -36,6 +36,22 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     needsDisplay = true
   }
 
+  /// The keys that cut and paste while the button is down.
+  var chord: Chord? { didSet { oldValue?.stop() } }
+  /// Lets AppKit select by a drag from `event`. Returns whether a key of the chord ended the drag.
+  final func drags(_ event: NSEvent, _ page: Page?) -> Bool {
+    let chord = Chord(self, page); self.chord = chord
+    super.mouseDown(with: event); return chord.ended()
+  }
+  /// A drag moves the selected text. Option then means a copy of it, and no cut.
+  override func dragSelection(with event: NSEvent, offset: NSSize, slideBack: Bool) -> Bool { chord = nil; return super.dragSelection(with: event, offset: offset, slideBack: slideBack) }
+  /// Cuts or pastes for a key of a chord. A rendered text cannot change, so there Option copies and Cmd does nothing.
+  func does(_ key: NSEvent.ModifierFlags) {
+    if key == .option { if isEditable { cut(nil) } else { copy(nil) }; return }
+    guard isEditable else { return }
+    let from = selectedRange().location; paste(nil)
+    let past = NSMaxRange(selectedRange()); if past > from { setSelectedRange(NSRange(location: from, length: past - from)) }
+  }
   /// The page that shows this text.
   private var home: Page? { var at = superview; while let one = at { if let page = one as? Page { return page }; at = one.superview }; return nil }
   /// Does `act`. If it copied something, the history of the clipboard keeps that.

@@ -176,41 +176,111 @@ local function test_a_selection_stays_in_one_window()
   end)
 end
 
---- Option and a click select a sentence, with Cmd a paragraph. Shift and a drag extend by whole units, and links are not followed.
-local function test_option_click()
+--- A click with Option runs the word, and with Shift too, it follows the word. On a selection it runs that, and after a drag the words of the drag.
+local function test_option_click_runs()
   Page.run({}, function(it: Page)
-    it:put("a.md", "# T\n\nOne two three. Four [five six](home.md) seven. Eight nine.\n\nTen eleven. Twelve.\n")
-    it:put("a.tl", "local a = 1\nif a == 1 then\n  print(a)\nend\n")
+    it:put("a.md", "# T\n\nRun `pwd`, or say hello there. Then whoami. See [home](home.md).\n")
+    it:put("a.txt", "uname\nseq 3 5\n")
     it:line("home.md", "a.md")
-    it:is("the text", "!!its.words('a.md', 'two')", true)
+    it:is("the text", "!!its.words('a.md', 'pwd')", true)
     local function spot(word: string): Browser.Point
       return it:at("word => its.middle(its.words('a.md', word))", word)
     end
-    local function hit(word: string, wanted: string, ...: string)
-      it:click(spot(word), nil, { ... })
-      it:is(word, "getSelection().toString().trim()", wanted)
-    end
-    local count = it:get("its.all('.window').length")
-    hit("two", "One two three.", "Alt")
-    hit("Eight", "One two three. Four five six seven. Eight nine.", "Shift")
-    hit("five", "Four five six seven.", "Alt")
-    hit("nine", "One two three. Four five six seven. Eight nine.", "Alt", "Meta")
-    assert(it:get("its.all('.window').length") == count)
-    local from, to = spot("two"), spot("seven")
+    it:click(spot("pwd"), nil, { "Alt" })
+    it:window("+pwd")
+    it:click(spot("whoami"), { count = 2 })
+    it:is("selected", "its.held('a.md')", "whoami")
+    it:click(spot("whoami"), nil, { "Alt" })
+    it:window("+whoami")
+    it:click(spot("home"), nil, { "Alt", "Shift" })
+    it:is("it follows the word", "its.current()", "home.md")
+    it:line("home.md", "a.txt")
+    it:text("a.txt", "uname")
+    local LINE <const> = [[(x, line) => { const it = its.field('a.txt'), box = it.getBoundingClientRect(), how = getComputedStyle(it);
+      return {x: box.x + parseFloat(how.paddingLeft) + x, y: box.y + parseFloat(how.paddingTop) + parseFloat(how.lineHeight) * (line + 0.5)}; }]]
+    it:click(it:at(LINE, 12, 0), nil, { "Alt" })
+    it:window("+uname")
+    local from, to = it:at(LINE, 1, 1), it:at(LINE, 200, 1)
     assert(it.page:key_down("Alt"))
     it:drag(from, to)
     assert(it.page:key_up("Alt"))
-    it:is("a drag", "getSelection().toString().trim()", "One two three. Four five six seven.")
-    it:line("home.md", "a.tl")
-    it:text("a.tl", "print(a)")
-    local place = it:at([[() => { const it = its.field('a.tl'), box = it.getBoundingClientRect(), how = getComputedStyle(it);
-      return {x: box.x + parseFloat(how.paddingLeft) + 30, y: box.y + parseFloat(how.paddingTop) + parseFloat(how.lineHeight) * 1.5}; }]])
-    local PICKED <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd).trim())(its.field('a.tl'))"
-    it:click(place, nil, { "Alt" })
-    it:is("a line of code", PICKED, "if a == 1 then")
-    it:js("its.field('a.tl').setSelectionRange(0, 0)")
-    it:click(place, nil, { "Alt", "Meta" })
-    it:is("a statement", PICKED, "if a == 1 then\n  print(a)\nend")
+    it:text("+seq", "3\n4\n5")
+    it:put("b.txt", "first\n\nhome.md\n")
+    it:line("home.md", "b.txt")
+    it:text("b.txt", "first")
+    it:is("the current window", "its.current()", "b.txt")
+    it:click(it:at(LINE:gsub("a%.txt", "b.txt"), 12, 2), nil, { "Alt", "Shift" })
+    it:is("it follows the word under the mouse", "its.current()", "home.md")
+  end)
+end
+
+--- While the button that selects is down, Option cuts and Cmd pastes.
+local function test_cut_and_paste_with_the_button_down()
+  Page.run({}, function(it: Page)
+    local about = assert(it.page:send("Target.getTargetInfo"))
+    local context = assert(Json.object_of(about["targetInfo"]))["browserContextId"]!
+    assert(it.page:send("Browser.grantPermissions", { browserContextId = context, permissions = { "clipboardReadWrite", "clipboardSanitizedWrite" } }))
+    it:put("a.txt", "one two\nthree\n")
+    it:put("a.md", "# T\n\nRendered words.\n")
+    it:line("home.md", "a.txt")
+    it:text("a.txt", "three")
+    local VALUE <const> = "its.field('a.txt').value"
+    local PICKED <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('a.txt'))"
+    local LINE <const> = [[(x, line) => { const it = its.field('a.txt'), box = it.getBoundingClientRect(), how = getComputedStyle(it);
+      return {x: box.x + parseFloat(how.paddingLeft) + x, y: box.y + parseFloat(how.paddingTop) + parseFloat(how.lineHeight) * (line + 0.5)}; }]]
+    -- The page is that of a machine that is no Mac, where Ctrl is Cmd.
+    local from, to = it:at(LINE, 0, 0), it:at(LINE, 400, 0)
+    it:drag(from, to, function()
+      it:press("Alt")
+      it:is("cut", VALUE, "\nthree\n")
+      assert(it.page:move(to.x - 50, to.y + 20, 2))
+    end)
+    it:is("the cursor stays", "its.field('a.txt').selectionEnd", 0)
+    it:is("the program has the text", "its.tag('a.txt').textContent.includes('Undo')", true)
+    it:drag(it:at(LINE, 0, 1), it:at(LINE, 400, 1), function()
+      it:press("Control")
+      it:is("paste", VALUE, "\none two\n")
+    end)
+    it:is("the pasted text is selected", PICKED, "one two")
+    -- Both, one after the other, copy. A press on the selection itself would move its text, so a click removes it first.
+    it:click(it:at(LINE, 300, 1))
+    it:drag(it:at(LINE, 0, 1), it:at(LINE, 400, 1), function()
+      it:press("Alt")
+      it:is("cut", VALUE, "\n\n")
+      -- The mouse moves before the next key.
+      assert(it.page:move(from.x, from.y, 2))
+      it:press("Control")
+      it:is("back again", VALUE, "\none two\n")
+    end)
+    -- Two clicks select a word, and the program answers with it.
+    local word = it:at(LINE, 8, 1)
+    it:click(word)
+    assert(it.page:send("Input.dispatchMouseEvent", { type = "mousePressed", x = word.x, y = word.y, button = "left", buttons = 1, clickCount = 2 }))
+    it:is("a word", PICKED, "one")
+    it:press("Alt")
+    it:is("cut", VALUE, "\n two\n")
+    assert(it.page:send("Input.dispatchMouseEvent", { type = "mouseReleased", x = word.x, y = word.y, button = "left", buttons = 0, clickCount = 2 }))
+    it:pause()
+    it:is("nothing is selected", PICKED, "")
+    -- A key without the button changes nothing.
+    it:press("Alt")
+    it:press("Control")
+    it:pause()
+    it:is("the text stays", VALUE, "\n two\n")
+    -- A press on the handle leaves the cursor in the text, but the keys are not for it.
+    it:js("its.field('a.txt').setSelectionRange(1, 5)")
+    it:drag(it:at("() => { const {x, y, width, height} = its.window('a.txt').querySelector('.handle').getBoundingClientRect(); return {x: x + width / 2, y: y + height / 2}; }"), it:at(LINE, 100, 3), function()
+      it:press("Alt")
+      it:pause()
+      it:is("the text stays", VALUE, "\n two\n")
+    end)
+    it:line("home.md", "a.md")
+    it:is("the rendered text", "!!its.words('a.md', 'words')", true)
+    it:drag(it:at("() => { const {left, y} = its.box(its.words('a.md', 'Rendered')); return {x: left + 1, y}; }"), it:at("() => { const {right, y} = its.box(its.words('a.md', 'Rendered')); return {x: right, y}; }"), function()
+      it:press("Alt")
+      it:is("a copy", "await navigator.clipboard.readText()", "Rendered")
+    end)
+    it:is("the text is whole", "!!its.words('a.md', 'Rendered words.')", true)
   end)
 end
 
