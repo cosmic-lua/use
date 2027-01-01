@@ -105,6 +105,8 @@ gh workflow run ios.yml -f what=build   # only compile it
 gh workflow run ios.yml -f what=builds  # say what Apple did with the last builds
 ```
 
+A pull request that changes the source that Xcode compiles for the iPhone app, or what makes that source, also compiles the app.
+
 The Mac app goes to TestFlight as the macOS platform of the same app, after its tests: `gh workflow run mac.yml -f upload=true`. App Store Connect
 must have that platform first. This app runs in the App
 Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and the
