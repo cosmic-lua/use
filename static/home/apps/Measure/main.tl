@@ -5,7 +5,7 @@
 --- - `time` counts all work, for each hour.
 --- - `summary` adds `time` up.
 ---
---- [`KINDS`] below explains the kinds of record.
+--- The list `KINDS` in this program explains the kinds of record.
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")

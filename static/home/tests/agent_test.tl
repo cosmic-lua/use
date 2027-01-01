@@ -487,6 +487,7 @@ for _, one in ipairs(Window.list()) do print(one.name, one.place, one.changed) e
 Window.close(id)
 print(Window.try("~/apps/Words/main.tl", { "a b", "it's" }), Window.try("~/bad.tl"))
 Window.write("~/apps/Fresh/main.tl", 'print("a new app")\n')
+print("help " .. Window.try("todo", { "--help" }))
 print(Window.try("Fresh"), Window.try("~/apps/Fresh/main.tl"))
 Window.write("~/apps/Fresh/main.tl", 'local Win = require("lib.win")\nprint(Win.read("index") is string)\n')
 Host.check("/use/apps/Fresh/main.tl")
@@ -511,7 +512,7 @@ Window.close(id)]])
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Seen: ")
     local told = model.told[#model.told]!
-    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "marks 1\n", "left 0\n", "a new app\n\ta new app\n", "checked\ttrue\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
+    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "help Shows a list of steps", "marks 1\n", "left 0\n", "a new app\n\ta new app\n", "checked\ttrue\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
       assert(told:find(want, 1, true) ~= nil, want .. " is not in:\n" .. told)
     end
     assert(desk:file("plan.md") == "the cat and the dog\nmine\n", desk:file("plan.md"))

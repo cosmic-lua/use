@@ -616,7 +616,7 @@ local class Desk
 
   --- Presses Enter behind the last word of a tag. `more` is the rest of the state, such as `"back":true` for Shift.
   function enter(self, name: string, more?: string)
-    local tag = part_of(self.parts, self:id_of(name)).tag
+    local tag = if name == "page" then self.page_tag else part_of(self.parts, self:id_of(name)).tag end
     local at = tostring(length(tag))
     self:ctl(name, ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(assert(Json.encode(tag)), at, at, if more ~= nil then "," .. more else "" end))
   end

@@ -897,6 +897,8 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     local first = rest:match("^%S+") or ""
     local mine = Own.mine(first)
     local its = if mine then nil else Words.of(rest) end
+    -- This line runs the app, which does not know of the list that the word has opened.
+    if rest:find("^[GD]o%s+%-%-help$") ~= nil then assert(going.pick(part, "gone")) end
     if its ~= nil and its.soon and (word == "run" or its.page or its.takes == "must") then
       return Commands.control(going.target(part, its), its.does)
     end
