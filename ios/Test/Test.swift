@@ -165,7 +165,8 @@ final class Test: XCTestCase {
     // A comment is a group below its words, in the rendered text and in its source.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
     let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md'")).firstMatch, sign = one.buttons["comment sign"], answer = one.textViews["answer"]
-    func said(_ words: String) -> XCUIElement { one.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND identifier != 'answer'", words)).firstMatch }
+    // Each paragraph of a rendered text is an element, with its words as the label. The label of the sign has them too.
+    func said(_ words: String) -> XCUIElement { one.descendants(matching: .any).matching(NSPredicate(format: "(value CONTAINS %@ OR label CONTAINS %@) AND identifier != 'answer' AND identifier != 'comment sign'", words, words)).firstMatch }
     waits(one); waits(sign); waits(answer); waits(said("how many?")); picture("30 comment")
     answer.tap(); waits(app.keyboards.firstMatch); sleep(1); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
     one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
