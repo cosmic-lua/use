@@ -5,11 +5,12 @@ local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Page = require("tests.page")
+local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "COSMIC_TOOL", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
+Test.policy{ timeout = 240, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
 --- A `cosmic machine --page` in a home folder of its own, with a service of Claude Code, which is the stand-in of the folder `computer`.
 local class Computer
@@ -25,12 +26,11 @@ local class Computer
   --- Starts `cosmic` with the words `words`.
   function starts(self, words: {string}): Child.Handle
     local here = assert(Fs.absolute("."))
-    local cosmic = here .. "/bin/cosmic"
-    return assert(Child.start({ cosmic, table.unpack(words) }, {
+    local started = Test.cosmic(words, {
       cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-      env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, COSMIC_TOOL = Env.get("COSMIC_TOOL") or "",
-        PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
-    }))
+      env = { HOME = self.home, COSMIC = assert(Proc.executable()), PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
+    })
+    return assert(Child.start(started.argv, started.options))
   end
 
   --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.

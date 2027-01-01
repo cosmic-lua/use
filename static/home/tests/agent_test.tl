@@ -62,7 +62,15 @@ local function test_an_agent_keeps_its_session()
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
     assert(select(2, listed:gsub("\n%l%w%w%w%w%w%w%w  %d", "")) == 1, listed)
-    again:close()
+    -- It is there too while the agent service that the record names is away.
+    local record = "/prog/resume/" .. again:id_of("+OpenRouter")
+    local text = assert(Fs.read(record)):gsub('"openrouter"', '"still"', 1)
+    assert(text:find('"still"', 1, true) ~= nil, text)
+    assert(Fs.write(record, text))
+    local last = Desk.again(again)
+    last:line("+OpenRouter", "hello again")
+    last:text("+OpenRouter", "I heard hello again")
+    last:close()
   end)
 end
 
@@ -593,6 +601,7 @@ local function test_the_start_of_an_agent_keeps_the_typed_line()
     desk:wait("the start at " .. place, function(): true?
       return if desk:file("at") == place then true else nil end
     end)
+    desk:settle()
     desk:bar("+OpenRouter", "typed " .. place)
     desk:settle()
     assert(Fs.remove(desk.home .. "/hold-" .. place))

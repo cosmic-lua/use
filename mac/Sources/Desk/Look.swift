@@ -23,7 +23,7 @@ struct Look {
     (ink, text, soft, link, field) = (color("ink", .labelColor), color("text", .textColor), color("soft", .secondaryLabelColor), color("link", .linkColor), color("field", .controlBackgroundColor))
     (pick, marked, new, gone, pen) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange), color("pen", .systemOrange))
     frame = soft.blended(withFraction: 0.5, of: paper) ?? soft
-    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c_\($0)", .textColor)) })
+    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong", "added", "removed"].map { ($0, color("c_\($0)", .textColor)) })
     self.size = style.number("size", 16); sans = Self.font(style.sans, self.size, .regular, sans: true)
     let size = style.number("mono_size", 14)
     mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)

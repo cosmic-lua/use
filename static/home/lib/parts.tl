@@ -11,6 +11,12 @@ local String = require("cosmic.string")
 local Svg = require("cosmic.svg")
 
 local record Parts
+  --- Some bytes of a text, and the name of their color, such as `comment`: one of the colors `c_NAME` in theme.tl.
+  record Span
+    offset: integer
+    length: integer
+    kind: string
+  end
   --- A part. Its `kind` decides which fields it uses:
   ---
   ---     row, column    `kids`, side by side or one below another
@@ -27,6 +33,8 @@ local record Parts
   ---     meter          a bar with the label `text`, filled to `part`, from 0 to 1
   ---     button         a button with the label `text`; a press sends or runs `value`
   ---     picture        an image from cosmic.svg
+  ---     heading        `text`, with `value` after it in small letters
+  ---     code           `text` as source code, with the colors of `spans`
   record Node
     kind: string
     text?: string
@@ -37,6 +45,8 @@ local record Parts
     options?: {string}
     kids?: {Node}
     picture?: Svg.Node
+    --- The colors of `code`, in the order of the text.
+    spans?: {Span}
     --- The first byte of `text` in the text of the block, if it has these words. A selection of them is then one of the source. `ats` has the same for
     --- the `value` of a meter, or for each of `options`.
     at?: integer
@@ -67,6 +77,27 @@ local function safe(text?: string): string return Html.raw(Html.escape(text or "
 local function sourced(text?: string, at?: integer): string
   local its = text or ""
   return if at == nil or at < 1 or its == "" then safe(its) else Places.sign(at, #its) .. safe(its) end
+end
+
+--- Returns the text of `code` with its colors.
+local function painted(node: Parts.Node): string
+  local text, at = node.text or "", node.at
+  local out: mut {string} = {}
+  local past = 1
+  local function add(from: integer, to: integer)
+    local words = sourced(text:sub(from, to), if at ~= nil then at + from - 1 else nil end)
+    out[#out + 1] = words
+  end
+  for _, span in ipairs(node.spans or {}) do
+    add(past, span.offset - 1)
+    past = span.offset + span.length
+    local color = safe(span.kind)
+    out[#out + 1] = '<span class="c-' .. color .. '">'
+    add(span.offset, past - 1)
+    out[#out + 1] = "</span>"
+  end
+  add(past, #text)
+  return table.concat(out)
 end
 
 --- Returns the attributes that give the range of the text for a part.
@@ -114,6 +145,10 @@ function Parts.html(node: Parts.Node): string
     return labeled(node, '<progress value="' .. Svg.num(math.max(0, math.min(1, node.part or 0))) .. '"></progress><span class="amount">' .. sourced(node.value, (node.ats or {})[1]) .. "</span>")
   elseif node.kind == "button" then
     return Shown.pressed(node.value or "") .. safe(node.text) .. "</a>"
+  elseif node.kind == "heading" then
+    return "<h3>" .. sourced(node.text, node.at) .. (if node.value ~= nil then " <small>" .. safe(node.value) .. "</small>" else "" end) .. "</h3>"
+  elseif node.kind == "code" then
+    return "<pre><code>" .. painted(node) .. "</code></pre>"
   elseif node.kind == "picture" and node.picture ~= nil then
     return Html.raw(Svg.html(node.picture))
   end

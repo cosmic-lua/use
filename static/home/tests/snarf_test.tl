@@ -17,7 +17,12 @@ local function sh(desk: Desk, lines: string): string
   local name = "ran" .. tostring(ran)
   desk:put(name .. ".sh", lines .. "\n")
   desk:line("page", ("sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
-  return desk:wait("the end of: " .. lines, function(): string? return desk:file(name .. ".out") end)
+  local out = desk:wait("the end of: " .. lines, function(): string?
+    return desk:file(name .. ".out")
+  end)
+  -- The page hears of a change a moment after the program that made it goes on.
+  desk:settle()
+  return out
 end
 
 local function is(got: string, want: string)
