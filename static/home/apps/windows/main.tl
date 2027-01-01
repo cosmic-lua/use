@@ -452,7 +452,7 @@ Poll.run(function()
   for port, told in pairs(Edits.PORTS) do
     serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
   end
-  for _, one in ipairs(Served.here()) do
+  for _, one in ipairs(Served.ALL) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.

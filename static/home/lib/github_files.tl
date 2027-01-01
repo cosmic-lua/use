@@ -992,6 +992,14 @@ local function pull_folder(copy: Copy, name: string, repo: Github.Repository, nu
     if done == nil then return nil, for_person(why) end
     return true
   end
+  --- Does the line `verb rest` of `ctl`, which is in [`CHANGES`].
+  local function mutate(rest: string, verb: string): (true) | (nil, Failure)
+    local mutation = CHANGES[if rest == "" then verb else verb .. " " .. rest end]
+    if mutation == nil then
+      return nil, Failure.new("use state closed, state open, draft or ready")
+    end
+    return change(mutation)
+  end
   return Service.folder({
     status = text_file(told(function(detail: Detail, seen: integer): string
       local object = about(detail.pull)
@@ -1022,20 +1030,22 @@ local function pull_folder(copy: Copy, name: string, repo: Github.Repository, nu
     end),
     ctl = Service.control(told(function(detail: Detail): string
       return (if detail.pull.open then "state open\n" else "state closed\n" end) .. (if detail.pull.draft then "draft\n" else "ready\n" end)
-    end), function(verb: string, rest: string): (true) | (nil, Failure)
-      local mutation = CHANGES[if rest == "" then verb else verb .. " " .. rest end]
-      if mutation ~= nil then return change(mutation) end
-      local done, why: true?, Failure? = nil, nil
-      if verb == "merge" and rest:find("^%x*$") ~= nil then
-        done, why = copy:merge(name, repo, number, rest)
-      elseif verb == "rerun" and rest == "" then
-        done, why = copy:rerun(name, repo, number)
-      else
-        return nil, Failure.new("use one of: state closed, state open, draft, ready, merge, merge COMMIT, rerun")
-      end
-      if done == nil then return nil, for_person(why!) end
-      return true
-    end),
+    end), {
+      state = mutate,
+      draft = mutate,
+      ready = mutate,
+      merge = function(commit: string): (true) | (nil, Failure)
+        if commit:find("^%x*$") == nil then return nil, Failure.new("use merge or merge COMMIT") end
+        local done, why = copy:merge(name, repo, number, commit)
+        if done == nil then return nil, for_person(why) end
+        return true
+      end,
+      rerun = Service.bare(function(): (true) | (nil, Failure)
+        local done, why = copy:rerun(name, repo, number)
+        if done == nil then return nil, for_person(why) end
+        return true
+      end),
+    }),
     event = event_file(function(): (Directory.Open) | (nil, Failure)
       return copy:watch({ [name] = repo }, number)
     end),

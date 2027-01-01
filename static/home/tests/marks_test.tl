@@ -131,7 +131,7 @@ local function test_a_closed_mark_is_in_the_archive(tmp: string)
     assert(sys.close(fd))
     assert(first(at .. "/index")["state"] == "open")
     assert(names(at .. "/archive") == "index" and Fs.read(at .. "/archive/index") == "" and Fs.stat(at .. "/archive/" .. id) == nil)
-    refused(at .. "/" .. id .. "/ctl", "closed\n", "state closed")
+    refused(at .. "/" .. id .. "/ctl", "closed\n", "no such command. Use delete or state")
     assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
     assert(Fs.stat(at .. "/" .. id) == nil and Fs.read(at .. "/index") == "")
     -- Its id can come back, as after an `Undo`.

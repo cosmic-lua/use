@@ -479,6 +479,9 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       if mark == nil then return nil, why end
       return lines(mark.said)
     end
+    local function take(value: string, name: string): (true) | (nil, Failure)
+      return control(id, name, value)
+    end
     local parts: mut {string: Service.At} = {
       mark = taking(function(): (string) | (nil, Failure)
         local mark, why = mark_of(id)
@@ -488,9 +491,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       ctl = Service.control(function(): string
         local row = db:one("SELECT state FROM marks WHERE id = ?1", { id })
         return if row ~= nil then "state " .. row:text(1) .. "\n" else "" end
-      end, function(name: string, value: string): (true) | (nil, Failure)
-        return control(id, name, value)
-      end),
+      end, { state = take, delete = take }),
       said = taking(read_said, function(text: string): (true) | (nil, Failure)
         return answer(id, nil, text)
       end),
