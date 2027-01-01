@@ -62,7 +62,7 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/
 - `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write only what you know, such as `{"quote": "two cups"}`, `{"line": 12}` or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
 - `text` is the first text of the conversation, only in what you write to `new`.
 - `shapes` is the drawing, a list of shapes. A circle and an arrow that belong together are one mark.
-- `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/home/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). In what you write it does nothing.
+- `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/home/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). It stays while the mark is at the same point. In what you write it does nothing.
 - `by` is the name of the agent that made the mark. The person has none.
 - `at` is when it was made or drawn again, and `state` is `open` or `closed`.
 
