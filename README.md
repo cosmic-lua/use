@@ -118,9 +118,10 @@ Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and 
 tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
 ([`cmd/pin/main.tl`]). `gh workflow run pin.yml` starts it at once.
 
-If one of them fails, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own. To repair a move by hand:
+If one of them fails, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
+and when one passes, the branches are deleted. To repair a move by hand:
 
-1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, or start from the branch.
+1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, on a branch of your own.
 2. Run the checks above and change what they ask for.
 3. Open a pull request with the pin and these changes.
 
