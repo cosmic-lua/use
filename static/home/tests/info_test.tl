@@ -15,7 +15,7 @@ local function test_info_shows_what_the_host_tells()
       assert(body:find(text, 1, true) ~= nil, text .. " is not in: " .. body)
     end
     assert(body:find("**cosmic**: unknown", 1, true) == nil, body)
-  end, { files = { ["apps/Clock/main.tl"] = "print(1)\n" } })
+  end, { files = { ["apps/Clock/main.tl"] = "print(1)\n" }, keys = { "api.example.com" } })
 end
 
 local function test_info_only_prints_in_another_window()

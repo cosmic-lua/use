@@ -136,18 +136,12 @@ function Model.run(answers: function(said: string, role: string): string | Model
   Model.serves(answers, function(env, model)
     local none: Desk.Options = {}
     local its = options or none
-    local files: mut {string: string | false} = { ["keys.json"] = '{"openrouter":"key:openrouter.ai"}' }
-    if its.files ~= nil then
-      for name, text in pairs(its.files!) do
-        files[name] = text
-      end
-    end
     Desk.within(function(desk)
       desk:line("home.md", "OpenRouter " .. NAME)
       desk:text("+OpenRouter", "answers here")
       desk:select("home.md", "")
       does(desk, model)
-    end, { files = files, width = its.width, height = its.height, env = env })
+    end, { files = its.files, keys = { "openrouter.ai" }, width = its.width, height = its.height, env = env })
   end)
 end
 

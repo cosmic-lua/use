@@ -14,7 +14,6 @@ local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
@@ -25,6 +24,8 @@ local Volume = require("cosmic.volume")
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The folder of the disk.
 local DISK <const> = Env.get("DISK") or "/disk"
+--- Whether the host is the page.
+local PAGE <const> = Env.get("DISK") == nil
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
 
@@ -155,37 +156,8 @@ local function namespace()
   end
 end
 
---- Gives the host the `key` for the server `host` (message `keep` in home/lib/host.tl).
-local function give(host: string, key: string)
-  local draw <const> = "/dev/draw/"
-  local new <close> = assert(Fs.open_read(draw .. "new"))
-  local id, none = new:read(64)
-  if id == nil or id == false then error("no screen: " .. tostring(none)) end
-  assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
-end
-
---- Moves each key in keys.json to the host, and leaves the name of the key in its place. A host with the word `Keys` has /mnt/factotum for that.
-local function keys()
-  -- Older home folders hold the keys here.
-  local before = HOME .. "/.config/cosmic"
-  if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
-    assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
-  end
-  for company, key in pairs(assert(Own.keys())) do
-    local host = Own.HOSTS[company]
-    if host ~= nil and not String.starts_with(key, "key:") then
-      -- The browser refuses such a key, and this file is its only copy.
-      if key:find("^%s*[!-~]+%s*$") == nil then
-        error("the stored key of " .. company .. " contains a character that is not allowed in a key")
-      end
-      give(host, key)
-      assert(Own.keep(company, "key:" .. host))
-    end
-  end
-end
-
 -- Older versions of the apps kept /use and /docs in volumes on the disk.
-local volumes: {string} = if Env.get("DISK") == nil then {} else assert(Fs.list(DISK)) end
+local volumes: {string} = if PAGE then {} else assert(Fs.list(DISK)) end
 for _, name in ipairs(volumes) do
   if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
     assert(Fs.remove(DISK .. "/" .. name))
@@ -194,7 +166,7 @@ end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.
-if Env.get("DISK") == nil then
+if PAGE then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
@@ -203,12 +175,12 @@ local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
 -- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
--- files. `cosmic machine` serves those of the tailnet in another host.
-if Env.get("DISK") == nil and able("Tailnet") then
+-- files. In another host `cosmic machine` serves them.
+if PAGE and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
-if able("Keys") then
+if PAGE and able("Keys") then
   assert(Fs.mkdirs("/mnt"))
   assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
 end
@@ -224,11 +196,6 @@ end
 -- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
 assert(Directory.bind(CAME, "/original"))
 namespace()
-if not able("Keys") then
-  -- The person can edit keys.json, so an error in it must not stop the start.
-  local fine, why = pcall(keys)
-  if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
-end
 assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"

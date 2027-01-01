@@ -62,7 +62,8 @@ local function test_a_click_on_a_command_keeps_the_cursor()
     it:put("a.txt", "one two")
     it:line("page", "New a.txt")
     it:text("a.txt", "one two")
-    it:is("the tag has Undo", "its.tag('a.txt').textContent.includes('Undo')", true)
+    -- A command that comes later would move the word that is clicked.
+    it:is("the tag has all its commands", "['Undo', 'Put'].every(one => its.tag('a.txt').textContent.includes(one))", true)
     local AT <const> = "[document.activeElement === its.field('a.txt'), its.field('a.txt').selectionStart]"
     it:js("its.tag('a.txt').textContent.includes('Less') || (it => { it.textContent = it.textContent.replace('|', 'Less |'); it.dispatchEvent(new Event('input')); })(its.tag('a.txt'))")
     it:js("(it => { it.focus(); it.setSelectionRange(3, 3); })(its.field('a.txt'))")
