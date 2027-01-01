@@ -1,5 +1,5 @@
---- The history of the clipboard: what was copied, cut or pasted in this machine, for the files of lib/snarf.tl. It is a database in the data folder of
---- the person. What was copied in other programs is not here, unless the person pasted it into a window.
+--- The history of the clipboard: what was copied, cut or pasted in this machine, for the files of lib/snarf.tl. It is the database ~/.cache/snarf.db, as
+--- no snapshot (lib/dumps.tl) has the files there: one would keep a pasted password that is deleted here. What was copied in other programs is not here, unless the person pasted it into a window.
 ---
 --- The same content is here once. If it is copied again, it becomes the newest one, and keeps its id.
 ---
@@ -12,6 +12,7 @@ local Fs = require("cosmic.fs")
 local Hash = require("cosmic.hash")
 local Ids = require("lib.ids")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Sqlite = require("cosmic.sqlite")
 local String = require("cosmic.string")
@@ -28,6 +29,8 @@ end
 
 --- The time that a paste stays, in seconds.
 local DAY <const> = 24 * 60 * 60
+
+local DB <const> = Own.HOME .. "/.cache/snarf.db"
 
 local TABLES <const> = [[
   CREATE TABLE IF NOT EXISTS copy (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, how TEXT NOT NULL, digest TEXT NOT NULL UNIQUE) STRICT;
@@ -67,9 +70,9 @@ local ids: mut {string: true} = {}
 local function database(): (Sqlite.Handle) | (nil, Failure)
   local before = opened
   if before ~= nil then return before end
-  local folder, unmade = Fs.data_dir("cosmic")
-  if folder == nil then return nil, unmade end
-  local db, why = Sqlite.open(folder .. "/snarf.db", { writable = true, mode = 0x180 })
+  local made, unmade = Fs.mkdirs(Fs.dirname(DB))
+  if made == nil then return nil, unmade end
+  local db, why = Sqlite.open(DB, { writable = true, mode = 0x180 })
   if db == nil then return nil, why end
   -- What is deleted, such as a pasted password, must also leave the file.
   local ok, untabled = db:exec("PRAGMA secure_delete = ON;" .. TABLES)
@@ -132,9 +135,7 @@ end
 --- Deletes the pastes that are too old, if there is a history.
 function Snarfs.prune(): (true) | (nil, Failure)
   return again(function(): (true) | (nil, Failure)
-    local folder, unmade = Fs.data_dir("cosmic")
-    if folder == nil then return nil, unmade end
-    if opened == nil and Fs.stat(folder .. "/snarf.db") == nil then return true end
+    if opened == nil and Fs.stat(DB) == nil then return true end
     local db, why = pruned()
     if db == nil then return nil, why end
     return true

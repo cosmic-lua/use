@@ -548,7 +548,7 @@ Poll.run(function()
     local ctl, why, errno = sys.open(AT .. "/clone", sys.O_RDWR)
     if ctl == nil then return nil, Failure.of_errno(errno, why, AT) end
     local said, unread, lost = sys.read(ctl, 4096)
-    local its = if said ~= nil then said:match("^id (%w+)") else nil end
+    local its = if said ~= nil then said:match("^(%w+)\n") else nil end
     if its == nil then
       local _, _ = sys.close(ctl)
       return nil, if said == nil then Failure.of_errno(lost, unread, AT) else Failure.new(AT .. " gives no id") end
