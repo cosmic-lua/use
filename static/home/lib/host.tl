@@ -208,6 +208,8 @@ local record Host
     --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
+    --- How many windows it shows, if it has a number of its own. Otherwise that of `strip` counts.
+    rows?: integer
     --- Whether it is in view.
     seen: boolean
   end

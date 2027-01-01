@@ -410,6 +410,33 @@ local function test_the_place_and_the_sizes_after_a_drag()
   is(view, "2,3 500+500")
 end
 
+--- A column can have a number of its own, which counts before that of the page, also in the next run.
+local function test_a_column_has_its_own_number_of_windows()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt", "d.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    local function shows(its: Desk, n: integer)
+      its:wait(tostring(n) .. " windows", function(): true?
+        return if select(2, its:shown():gsub("%S+", "")) == n then true else nil end
+      end)
+    end
+    desk:line("a.txt", "Show 4 Windows")
+    shows(desk, 4)
+    desk:line("page", "Show 2 Windows")
+    desk:heard("strip", function(said): boolean return said.rows == 2 end)
+    shows(desk, 4)
+    local again = Desk.again(desk)
+    shows(again, 4)
+    again:line(again.column_ids[1]!, "Show Windows")
+    shows(again, 2)
+    again:line(again.column_ids[1]!, "Show 1 Window")
+    shows(again, 1)
+    again:close()
+  end)
+end
+
 local function test_a_dropped_window_comes_into_view()
   Desk.run(function(desk)
     for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
@@ -417,7 +444,7 @@ local function test_a_dropped_window_comes_into_view()
       desk:window(name)
     end
     local column = desk.column_ids[1]!
-    desk:line("home.md", "Show 2 Windows")
+    desk:line("page", "Show 2 Windows")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 2 end)
     desk:heard("layout", function(_: Host.Message): boolean
       return select(2, desk:shown():gsub("%S+", "")) == 2

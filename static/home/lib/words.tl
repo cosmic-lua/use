@@ -48,6 +48,7 @@ reads(true, "Column 1", function(rest: string): string?
   return if rest:find("^%d+$") ~= nil then "column " .. rest else nil end
 end)
 reads(true, "Show 3 Windows", function(rest: string): string?
+  if rest == "Windows" then return "windows" end
   local n, what = rest:match("^(%d+) +(%a+)$")
   return if what == "Column" or what == "Columns" then "columns " .. n! elseif what == "Window" or what == "Windows" then "windows " .. n! else nil end
 end)

@@ -44,7 +44,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `List`: list all windows.
 - `Map`: show all windows, small.
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
-- `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
+- `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in this column, or in the tag of the page, in each column without a number of its own. `Show Windows` ends the number of a column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey. `Lock new` makes another passkey, if the first one is gone and the files are not locked.
 - `Switch work`: open the environment `work`, with its own files, keys and windows. `Switch` lists all of them.
