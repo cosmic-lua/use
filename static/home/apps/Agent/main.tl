@@ -23,6 +23,7 @@ local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
 local Complete = require("lib.complete")
 local Env = require("cosmic.env")
+local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -339,13 +340,20 @@ Poll.run(function()
 
   --- Whether this program runs the agent.
   local holding = false
+  --- How often to try yet to take the agent from a program that had it for one answer: it can be there for a moment after the end.
+  local tries = 0
+  local holds = Poll.lock("the window runs its agent outside of a task")
   --- Has this program run the agent, unless another one does.
   local function hold()
+    -- One at a time: a text must not go before this is done.
+    local locked, _ = holds:acquire()
+    if locked == nil then return end
+    local _released <close> = Defer.new(function() holds:release() end)
     if holding or id == "" then return end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
     Poll.spawn(function()
-      local _, _ = Loops.hold(id, folder, function() local _, _ = known:try_send(true) end)
+      local _, _ = Loops.hold(id, folder, false, function() local _, _ = known:try_send(true) end)
       holding = false
       known:close()
     end)
@@ -369,6 +377,7 @@ Poll.run(function()
         look()
       end
       done = not told.works and (done or (ready and lines:find('"kind":"end"', 1, true) ~= nil))
+      if lines:find('"kind":"end"', 1, true) ~= nil then tries = 2 end
       ready = true
       ring()
       return text:sub(#lines + 1)
@@ -378,6 +387,8 @@ Poll.run(function()
       local event, _ = sys.open(talk() .. "/event", sys.O_RDONLY)
       local log, _ = sys.open(talk() .. "/log", sys.O_RDONLY)
       if event ~= nil and log ~= nil then
+        -- Also after /mnt/agent was away.
+        hold()
         local rest = ""
         while true do
           local more, _ = sys.pread(log, 65536, at + #rest)
@@ -611,6 +622,10 @@ Poll.run(function()
   -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do
+      if tries > 0 then
+        tries = tries - 1
+        hold()
+      end
       local list, _ = Fs.read(talk() .. "/files/todo")
       if id ~= "" and (list or "") ~= steps then
         steps = list or ""

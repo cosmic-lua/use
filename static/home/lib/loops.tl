@@ -44,10 +44,11 @@ local function word(input: Tools.Object, name: string): string
   return Json.string_of(input[name]) or ""
 end
 
---- Returns the variables for the programs of the agent. FROM is only for the program of the window ([`Win`]).
+--- Returns the variables for the programs of the agent. FROM and FROMID tell the program of the window who started it, and the programs of the agent come
+--- from its window.
 local function environment(): mut {string: string}
   local env = Env.all()
-  env["FROM"] = nil
+  env["FROM"], env["FROMID"] = nil, Win.own
   return env
 end
 
@@ -134,9 +135,9 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
 --- would miss.
 local systems: mut {string: string} = {}
 
---- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer, and `ready` is
---- called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(id: string, cwd: string, ready?: function()): (true) | (nil, Failure)
+--- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
+--- home folder. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
+function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
   local mine, theirs: mut {Tools.Tool}, mut {Tools.Tool} = {}, {}
   for _, tool in ipairs(Tools.all()) do
     mine[#mine + 1] = tool
@@ -154,6 +155,7 @@ function Loops.hold(id: string, cwd: string, ready?: function()): (true) | (nil,
     id = id,
     db = db,
     cwd = cwd,
+    leaves = leaves,
     tools = theirs,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(), timeout_ns = Child.FOREVER })

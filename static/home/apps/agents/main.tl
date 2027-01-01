@@ -46,7 +46,7 @@ end
 local id <const> = arg[1]
 if id ~= nil then
   Poll.run(function()
-    local done, why = Loops.hold(id, Own.HOME)
+    local done, why = Loops.hold(id, Own.HOME, true)
     if done == nil then
       assert(Fs.stderr:write("agents: " .. tostring(why) .. "\n"))
       Proc.exit(1)
