@@ -1,0 +1,27 @@
+local Page = require("tests.page")
+local Json = require("cosmic.json")
+local Fs = require("cosmic.fs")
+local Codec = require("cosmic.codec")
+local Test = require("cosmic.test")
+Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+local function test_zz()
+  Page.run({}, function(it: Page)
+    it:put("notes.md", "# Heron\n")
+    it:line("home.md", "notes.md")
+    it:window("notes.md")
+    it:still()
+    local at = it:sh("echo " .. it:files("notes.md"))
+    it:js("() => { globalThis.log = []; const t0 = performance.now(); const go = () => { const w = its.window('notes.md'); const s = w.querySelector('.tag').textContent + ' ## ' + w.querySelector('.status')?.textContent + ' ## ' + w.offsetHeight + ' ## ' + w.className + ' ## ' + w.querySelector('.body').innerText.length + ' ## ' + [...CSS.highlights].map(([k, v]) => k + ':' + [...v].filter(r => w.contains(r.startContainer)).map(String).join('|')).join(' '); if (s !== log.at(-1)?.[1]) log.push([Math.round(performance.now() - t0), s]); requestAnimationFrame(go); }; go(); }")
+    it:line("home.md", ("cp %s/window old.png; printf '# Wren\\n\\n- one\\n- two\\n' > %s/body; cp %s/window now.png; sleep 1; cp %s/window later.png; cmp now.png later.png && ! cmp -s old.png now.png && echo fresh; echo done"):format(at, at, at, at))
+    it:text("+cp", "done")
+    local out = it:get("its.text('+cp')")
+    if not tostring(out):find("fresh", 1, true) then
+      local log = assert(Json.encode(it:get("log")))
+      local n = it:sh("base64 -w0 now.png")
+      local l = it:sh("base64 -w0 later.png")
+      assert(Fs.write("/tmp/now.png", assert(Codec.unbase64(n))))
+      assert(Fs.write("/tmp/later.png", assert(Codec.unbase64(l))))
+      error(log .. "\nNOW " .. n .. "\nLATER " .. l)
+    end
+  end)
+end

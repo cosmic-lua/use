@@ -1,0 +1,3 @@
+T="tests/columns_test.tl:test_columns_out_of_view tests/columns_test.tl:test_a_scroll_goes_through_the_windows tests/columns_test.tl:test_drag_in_the_map tests/comments_test.tl:test_a_comment_is_a_group_below_its_paragraph tests/collapse_test.tl:test_sections_collapse tests/selection_test.tl:test_a_click_on_a_command_keeps_the_cursor tests/home_test.tl:test_the_style_of_the_person tests/fields_test.tl:test_a_form_in_a_text tests/zz_test.tl tests/computer_test.tl:test_the_page_of_a_computer tests/agent_files_test.tl"
+end=$(($(date +%s) + 480)); n=0
+while [ $(date +%s) -lt $end ]; do n=$((n+1)); bin/cosmic test --all --jobs 4 $T > out.$n 2>&1 && echo "ROUND $n ok" || { echo "ROUND $n bad"; grep -v '^ok' out.$n; }; done

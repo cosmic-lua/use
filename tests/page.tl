@@ -25,9 +25,12 @@ local ITS <const> = [=[
   const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
   const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
   // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
-  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
+  globalThis.Worker = class extends Worker { postMessage(m, ...r) { try { note('>', m); } catch {} return super.postMessage(m, ...r); } constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { try { note('<', data); } catch {} }); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
+  const noted = []; function note(way, m) { const t = JSON.stringify(m) ?? ''; noted.push(Math.round(performance.now()) + way + t.slice(0, 420)); if (noted.length > 400) noted.shift(); }
+  for (const k of ['keydown', 'pointerdown', 'pointerup', 'focusin', 'scrollend']) addEventListener(k, e => noted.push(Math.round(performance.now()) + ' ' + k + ' ' + (e.key ?? '') + ' ' + (e.clientX ?? '') + ',' + (e.clientY ?? '') + ' ' + (e.target.className ?? '')), true);
   const names = new Map(), states = new Map(); let shown = [];
   globalThis.its = {
+    noted,
     all, middle,
     /** Whether nothing has moved for a tenth of a second. */
     async still() { const was = places(); for (let n = 0; n < 6; n++) { await frame(); if (places() !== was) return false; } return true; },
@@ -133,7 +136,7 @@ local class Page
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
       local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
-      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement?.className} of ${document.activeElement?.closest('.window') && its.name(document.activeElement.closest('.window'))}, the address: ${location.href} ${document.readyState}\\n` + (its.field('+Errors')?.value ?? '')")
+      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement?.className} of ${document.activeElement?.closest('.window') && its.name(document.activeElement.closest('.window'))}, the address: ${location.href} ${document.readyState}\\n` + (its.field('+Errors')?.value ?? '') + its.noted.slice(-120).join('\\n')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
     end
   end

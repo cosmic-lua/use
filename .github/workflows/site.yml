@@ -1,109 +1,18 @@
-# Flow-style YAML, as cosmic lays it out.
 {
-  name: "site",
-
-  # The page at use.cosmic.as. Each change runs the checks and the tests without a browser. A pull request also runs the browser tests, and so does a
-  # run of another branch than main, which the workflow `pin` starts.
-  # On main the site is made at the same time, and is published if the tests pass: when a change lands, and by hand. The cosmic is the
-  # one that bin/cosmic.pin names.
-  "on": {
-    pull_request: {},
-    push: {branches: ["main"]},
-    workflow_dispatch: {},
-  },
-
+  name: "flakes",
+  # A throwaway branch: it repeats the browser tests that fail at times, and prints what the page heard.
+  "on": {push: {branches: ["claude/project-thread-m6si4s-flakes"]}},
   permissions: {contents: "read"},
-
-  # On main one run at a time, so that no run publishes an older site. Of the runs that wait, GitHub keeps the newest.
-  concurrency: {group: "site-${{ github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
-
+  concurrency: {group: "flakes", "cancel-in-progress": true},
   jobs: {
-    test: {
-      "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 15,
-      steps: [
-        {
-          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
-          with: {"persist-credentials": false},
-        },
-        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
-        # They wait more than they compute, so more of them run than there are cores. The first line compiles the largest programs once, for all.
-        # No test can have a sandbox on this runner. COSMIC_TEST_SANDBOX says so for tests/computer_test.tl, which starts a program outside of its tree.
-        {
-          name: "run the tests",
-          "working-directory": "static/home",
-          env: {COSMIC_TREE: ".", COSMIC_TEST_SANDBOX: "0", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"},
-          run: "../../bin/cosmic check tests && ../../bin/cosmic test tests/agent_test.tl:test_a_text_is_sent_to_an_agent && ../../bin/cosmic test --jobs 8 tests",
-        },
-      ],
-    },
-    # They use the Chrome of the runner's image. Nothing from this job is published.
     browser: {
-      if: "github.ref != 'refs/heads/main'",
-      strategy: {"fail-fast": false, matrix: {part: [0, 1, 2]}},
+      strategy: {"fail-fast": false, matrix: {part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}},
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 15,
       steps: [
-        {
-          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
-          with: {"persist-credentials": false},
-        },
+        {uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", with: {"persist-credentials": false}},
         {name: "make the site", run: "bin/cosmic cmd/site make"},
-        {
-          name: "run the browser tests",
-          env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "bin/cosmic test --jobs 3 $(ls tests/*_test.tl | awk \"NR % 3 == $PART\")",
-        },
-      ],
-    },
-    site: {
-      if: "github.ref == 'refs/heads/main'",
-      "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 15,
-      steps: [
-        {
-          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
-          with: {"persist-credentials": false},
-        },
-        {name: "make the site", run: "bin/cosmic cmd/site make && echo \"$GITHUB_SHA\" > o/site/commit.txt"},
-        {
-          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          # The folder .well-known is hidden, and this action leaves such files out by default.
-          with: {name: "site", path: "o/site", "include-hidden-files": true, "retention-days": 1, "if-no-files-found": "error", overwrite: true},
-        },
-      ],
-    },
-    deploy: {
-      needs: ["test", "site"],
-      # Only main gets the token: the environment gives it to no other branch.
-      if: "github.ref == 'refs/heads/main'",
-      environment: {name: "cloudflare", deployment: false},
-      "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 15,
-      steps: [
-        {
-          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
-          with: {"persist-credentials": false},
-        },
-        {
-          uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
-          with: {name: "site", path: "o/site"},
-        },
-        # A run that is started again keeps its commit, but a newer one can be published by then. A published commit that is not in the history of main does not count.
-        {
-          name: "do not replace a newer site by an older one",
-          env: {GH_TOKEN: "${{ github.token }}"},
-          run: "cd \"$RUNNER_TEMP\"; code=$(curl -sS --retry 5 -o up -w '%{http_code}' https://use.cosmic.as/commit.txt); [ \"$code\" != 404 ] || { echo 'the published site names no commit'; exit 0; }; [ \"$code\" = 200 ]; up=$(tr -cd 0-9a-f < up | cut -c1-40); how=$(gh api \"repos/$GITHUB_REPOSITORY/compare/$up...$GITHUB_SHA\" --jq .status 2> why) || { cat why; grep -q 'HTTP 404' why; how=unknown; }; echo \"$GITHUB_SHA is $how of $up\"; [ \"$how\" != behind ]",
-        },
-        {
-          name: "publish it at Cloudflare",
-          env: {CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}", CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"},
-          run: "bin/cosmic cmd/deploy",
-        },
-        {
-          name: "see it at its address",
-          run: "for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/commit.txt?$GITHUB_RUN_ID-$try\" | grep -qx \"$GITHUB_SHA\" && echo \"$GITHUB_SHA is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $GITHUB_SHA\"; exit 1",
-        },
+        {name: "repeat", env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0"}, run: "sh flakes.sh"},
       ],
     },
   },
