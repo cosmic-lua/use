@@ -105,7 +105,7 @@ public final class Session {
     if plain { opened.nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
-      let machine = Machine(try opened.carry.machine(plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), first: "/boot/main.tl", able: able, disk: key, keys: try factotum.key()); self.machine = machine
+      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), disk: key, keys: try factotum.key()); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }

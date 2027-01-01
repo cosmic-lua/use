@@ -255,6 +255,15 @@ expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeInter
 
 page.stop(); page.start()
 until("after a new start the windows are there again", [names, page.names]) { page.ready && page.names == names }
+
+// A window program of the person that fails.
+page.ask("home.md", "mkdir -p ~/apps/windows; echo 'error(\"it is broken\")' > ~/apps/windows/main.tl; echo written"); until("the person changes the window program", page.text("+mkdir") ?? "") { page.text("+mkdir")?.hasPrefix("written") == true }
+page.press("Del", in: "+mkdir"); until("the page is as before", page.names) { page.names == names }; settle(); page.stop(); page.start()
+until("the app tells its status and its error", [page.says_, page.faults]) { page.says_.contains("the window program ended with status 1") && page.faults.contains("it is broken") }
+page.start(plain: true); until("the original program starts", page.names) { page.ready && page.names == names }; settle()
+page.ask("home.md", "rm -r ~/apps/windows; echo removed"); until("the person removes the changed one", page.text("+rm") ?? "") { page.text("+rm")?.hasPrefix("removed") == true }
+page.press("Del", in: "+rm"); until("the page is as before again", page.names) { page.names == names }; page.clear("home.md"); settle(); page.stop(); page.start()
+until("the next start has the windows", [names, page.names]) { page.ready && page.names == names }
 picture("5-again")
 
 // The links of a rendered text.
