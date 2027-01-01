@@ -147,12 +147,11 @@ end
 
 --- Adds the words of the settings to the tag. Only a new window gets them, because the person can remove them.
 local function words_in_tag()
-  local left, right = assert(Win.read(own .. "/tag")):match("^([^|]*)(.*)$")
-  local out = String.trim(left or "")
+  local out = String.trim(assert(Win.read(own .. "/tag")):match("^[^|]*") or "")
   for _, one in ipairs(String.split(Settings.now().agent!.tag!, " ")) do
     if (" " .. out .. " "):find(" " .. one .. " ", 1, true) == nil then out = out .. " " .. one end
   end
-  assert(Win.write(own .. "/ctl", "tag " .. out .. " " .. (right or "")))
+  assert(Win.write(own .. "/ctl", "tag " .. out))
 end
 
 --- Returns how many bytes `one` and `other` have in common at their start.
