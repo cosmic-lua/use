@@ -26,18 +26,10 @@ local Worker = require("cosmic.agent.worker")
 local record Loops
   --- The database of `cosmic agent`, which has the conversations.
   DB: string
-  --- The program for the tool `run` that prints agent.md.
-  READS: string
 end
-
-Loops.READS = [[print(Window.text("~/agent.md"))]]
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
 
---- What an agent service is told of this machine. The model of an API has agent.md itself.
-local WINDOWS <const> = "This is the machine of the person's page of text windows. Your first call in a conversation is `" .. Loops.READS ..
-  "` with output_bytes 65536. It prints the instructions for agents: they describe the windows, " ..
-  "how to change texts so that the person sees it, and what `Window` has. Your window is the one that shows this conversation. "
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
 
@@ -142,18 +134,28 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
 --- would miss.
 local systems: mut {string: string} = {}
 
+--- Returns the first text for each agent, by an API or elsewhere. Claude Code gets it as the instructions of an MCP server, of which it reads 4,096 characters:
+--- these are what cosmic says of the tools, [`place`] and this text.
+local function told(id: string): string
+  local text = systems[id] or Own.text("agent.md")
+  systems[id] = text
+  return text
+end
+
+--- Returns which conversation this is. It has no window, because another one can show the conversation later, and the cache of the model would then miss.
+local function place(id: string, dir: string): string
+  return "Your conversation is /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
+end
+
 --- Has the loop of the conversation `id` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
 --- home folder. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
 function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
-  local mine, theirs: mut {Tools.Tool}, mut {Tools.Tool} = {}, {}
+  local tools: mut {Tools.Tool} = {}
   for _, tool in ipairs(Tools.all()) do
-    mine[#mine + 1] = tool
-    theirs[#theirs + 1] = if tool.name == "run" then { ...tool, description = WINDOWS .. tool.description } else tool end
+    tools[#tools + 1] = tool
   end
   for name, run in pairs(CALLS) do
-    local tool: Tools.Tool = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
-    mine[#mine + 1] = tool
-    theirs[#theirs + 1] = tool
+    tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
   -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
   local modules <const> = { "cosmic", Own.base(Own.app("Agent")), "Window=lib.window" }
@@ -165,20 +167,19 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     db = db,
     cwd = cwd,
     leaves = leaves,
-    tools = theirs,
+    tools = tools,
     -- Also those of its folder.
     modules = { modules[1]!, modules[2]!, modules[3]!, "." },
+    instructions = function(): string return place(id, cwd) .. "\n\n" .. told(id) end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
     api = function(_: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
       local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
       if on == nil then return nil, why end
-      local system = systems[id] or Own.text("agent.md")
-      systems[id] = system
-      return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = system, tools = mine,
+      return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = told(id), tools = tools,
         modules = modules,
-        where = "The id of your conversation is " .. id .. ", and its files are in /mnt/agent/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it." }
+        where = place(id, dir) }
     end,
   }, ready)
 end
