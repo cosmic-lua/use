@@ -255,7 +255,7 @@ page.press("Restart", in: nil); until("Restart ends the machine and starts anoth
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
 
 page.stop(); page.start()
-until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
+until("after a new start the windows are there again", [names, page.names]) { page.ready && page.names == names }
 picture("5-again")
 
 // The links of a rendered text.

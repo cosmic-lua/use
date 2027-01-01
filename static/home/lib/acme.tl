@@ -147,7 +147,7 @@ local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "drawing", "edit", "errors", "event", "marks", "outpoint", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "drawing", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
@@ -670,6 +670,15 @@ local class Files
           return true
         end),
       }
+    elseif name == "rdsel" then
+      return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
+        local dot, why = page.dot(id)
+        if dot == nil then return nil, why end
+        -- `window` is from before the page answered, and its text can be an older one.
+        local now = page.window(id)
+        if now == nil then return nil, no_window(id) end
+        return now.body:sub(dot.from, dot.past - 1)
+      end) }
     elseif name == "edit" then
       return {
         write = writes(function(window: Acme.Window, data: string): (true) | (nil, Failure)

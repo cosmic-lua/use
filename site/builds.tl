@@ -40,6 +40,11 @@ function Builds.make(ui: string, to: string, more?: {string})
     end
     words[#words + 1] = home .. "/main.tl"
   end
+  -- Each start runs the services too (lib/served.tl).
+  for _, name in ipairs((assert(Fs.list(ui .. "/home/services")))) do
+    copied(ui .. "/home/services/" .. name, work .. "/home/services/" .. name)
+    words[#words + 1] = work .. "/home/services/" .. name
+  end
   for _, path in ipairs(more or {}) do
     words[#words + 1] = assert(Fs.absolute(path))
   end

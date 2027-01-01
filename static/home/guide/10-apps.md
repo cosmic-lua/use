@@ -122,6 +122,7 @@ bicycle 19 23 26
 - An app runs until you click `Stop`, also if you reload the page.
 - To start an app each time the machine starts, add a line to [start.sh](~/start.sh), such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
 - `Clock` is an app that needs no window. It shows the time at the top right.
+- A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to [lib/served.tl](~/lib/served.tl). It starts with the machine, and again if it ends.
 - A program can show its state in its tag, as an agent does. Use [lib/state.tl](~/lib/state.tl) in Teal, or `echo works 40% Copying > /mnt/acme/$winid/status` in a script.
 
 Next: [Your page](11-your-page.md)

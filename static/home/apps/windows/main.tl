@@ -58,6 +58,7 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Served = require("lib.served")
 local Start = require("apps.windows.start")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -329,6 +330,7 @@ Poll.run(function()
     Start.trouble(Layout.active_column(), text)
   end)
   going.snarf = snarfed
+  local served, unserved = Served.mount()
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -352,6 +354,7 @@ Poll.run(function()
   if snarfed == nil then
     Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
   end
+  if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
   Model.tell({ kind = "ready" })
@@ -360,6 +363,17 @@ Poll.run(function()
     Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
   end
   local pipes = Poll.spawn(Edits.plumbing)
+  local serving: mut {Poll.Task} = {}
+  for _, one in ipairs(Served.ALL) do
+    if served == nil then break end
+    serving[#serving + 1] = Poll.spawn(function()
+      -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
+      if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
+      Served.keep(one, function(why: string, rest: integer)
+        Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
+      end)
+    end)
+  end
   Poll.spawn(function()
     -- Write the documentation when the start of the page is over, or at once if one of them shows it.
     local readers: mut {Part} = {}
@@ -573,6 +587,9 @@ Poll.run(function()
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
   pipes:cancel()
+  for _, task in ipairs(serving) do
+    task:cancel()
+  end
   drawing:cancel()
   keeping:cancel()
   ticking:cancel()
