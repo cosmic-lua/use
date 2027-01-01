@@ -4,6 +4,7 @@
 --- A mark is a pointer to a path at a time, with the words that it is about (lib/quote.tl). It has a drawing, a conversation, or both. Nothing follows a file: `mv` and `cp` do nothing for its marks,
 --- and a change of the text does nothing for them either. The reader looks for the words in the text of now, by [`Quote.find`].
 
+local Bytes = require("lib.bytes")
 local Clock = require("cosmic.clock")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
@@ -173,7 +174,8 @@ function Marks.point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Fail
     -- Without its errno, the failure reaches the writer in words. The errno alone would seem to be about the file `new`.
     return nil, Failure.new("cannot read the text: " .. tostring(unread) .. ". For a text that is not on the disk, write offset, quote, before and after")
   end
-  local found = Quote.from(body, { offset = offset, line = spot.line, quote = quote, before = spot.before, after = spot.after })
+  -- The offset counts in the text that a window shows.
+  local found = Quote.from(Bytes.text(body) or body, { offset = offset, line = spot.line, quote = quote, before = spot.before, after = spot.after })
   if found == nil then
     return nil, Failure.new(path .. (if quote ~= nil then " does not have the words “" .. quote .. "”" else " has no words" end))
   end
@@ -264,7 +266,7 @@ local function svg(mark: Pins.Mark): (string) | (nil, Failure)
   local Drawing = require("lib.drawing")
   -- The text can be gone. The mark is then drawn without its words, as after a deletion.
   local text, _ = Fs.read(mark.path)
-  return Drawing.picture(Drawing.of({ id = mark.id, path = mark.path, state = "open", at = mark.at, on = mark.on, shapes = pictured(mark.shapes), said = {} }, text or ""), Fs.basename(mark.path))
+  return Drawing.picture(Drawing.of({ id = mark.id, path = mark.path, state = "open", at = mark.at, on = mark.on, shapes = pictured(mark.shapes), said = {} }, Bytes.text(text or "") or ""), Fs.basename(mark.path))
 end
 
 --- Opens the marks in the database file `path`, in a task of [`Poll.run`]. Makes the file if it is missing. `keep` takes the path of a text that gets a mark,
