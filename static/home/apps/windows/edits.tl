@@ -1,5 +1,6 @@
 --- What a press, a search, a word of a tag, typed text and the edit commands do in a window.
 
+local Bytes = require("lib.bytes")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -291,13 +292,13 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   end
   local old = window.body:sub(at.from, at.past - 1)
   if how == ">" then
-    Start.shell(window, rest, Model.prints(window), nil, old)
+    Start.shell(window, rest, Model.prints(window), nil, Bytes.data(old))
     return true
   end
   local cwd = window.folder or Start.folder_of(window)
   local env = Start.shell_env(cwd, window.id, window.id)
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
-    { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", ends_with_parent = true, timeout_ns = Child.FOREVER })
+    { cwd = cwd, env = env, input = if how == "|" then Bytes.data(old) else "" end, stdout = "capture", stderr = "capture", ends_with_parent = true, timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
   going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
@@ -322,7 +323,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
       Start.trouble(window, line .. ": the text changed while the line ran, so the output was discarded")
       return
     end
-    local new = String.as_utf8(result.stdout or "")
+    local new = Bytes.text(result.stdout or "") or String.as_utf8(result.stdout or "")
     -- A command ends its output with a line break, which a part of a line does not have.
     if old:sub(-1) ~= "\n" and at.past <= #window.body + 1 then new = new:gsub("\n$", "") end
     put_text(window, window.body:sub(1, at.from - 1) .. new .. window.body:sub(at.past), { from = at.from, past = at.from + #new })
@@ -695,7 +696,7 @@ function Edits.undo(window: Part, again: boolean): (true) | (nil, Failure)
   Model.set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
   if not Model.prints(window) then
     local saved = if Model.name_of(window) ~= "" then Start.got(Model.name_of(window), window.order) else nil end
-    window.changed = saved ~= window.body
+    window.changed = saved == nil or Bytes.data(saved) ~= Bytes.data(window.body)
   end
   Model.stated(window)
   Start.light(window, step.at, #new)
