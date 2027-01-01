@@ -519,17 +519,22 @@ Poll.run(function()
     unread = true
     going.stir()
   end
+  -- It takes a while to begin with many files, so those that the person changes most are on their own.
+  local own_files: mut {string} = {}
+  local rest: mut {string} = {}
+  for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
+    own_files[#own_files + 1] = name
+    rest[#rest + 1] = Own.CAME .. "/" .. name
+  end
+  -- The person can have an own version of a word.
+  for _, word in ipairs(Words.ALL) do
+    rest[#rest + 1] = "apps/" .. word.name
+  end
   local following = Poll.spawn(function()
-    local files: mut {string} = {}
-    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
-      files[#files + 1] = name
-      files[#files + 1] = Own.CAME .. "/" .. name
-    end
-    -- The person can have an own version of a word.
-    for _, word in ipairs(Words.ALL) do
-      files[#files + 1] = "apps/" .. word.name
-    end
-    Own.follow(files, changed)
+    Own.follow(own_files, changed)
+  end)
+  local others = Poll.spawn(function()
+    Own.follow(rest, changed)
   end)
   -- The files of rules that plumbing.tl takes in.
   local rules: Plumb.Read? = nil
@@ -682,6 +687,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  others:cancel()
   taking:cancel()
   keep()
   going.over = true

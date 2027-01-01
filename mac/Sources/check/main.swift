@@ -342,10 +342,13 @@ func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
   try! one.start(output: { said.output += String(decoding: $0, as: UTF8.self) }, errors: { said.errors += String(decoding: $0, as: UTF8.self) }, ended: { said.status = $0; end.signal() })
   one.write(seal.key); one.close(); end.wait(); return said
 }
-/// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
+/// The files of the open disk and their bytes. Its file alone is not enough, because the last changes can still be in the log beside it. Each page of it has a
+/// checksum, so only cosmic reads it. This program runs in the folder of the repository.
 func rows() -> Data {
-  let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3"); one.arguments = [disk.path + "/machine.db", ".dump"]; one.standardOutput = output
-  try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
+  ["SELECT * FROM file ORDER BY id", "SELECT id, hex(bytes) FROM piece ORDER BY id"].reduce(Data()) { all, ask in
+    let one = Process(), output = Pipe(); one.executableURL = URL(fileURLWithPath: "bin/cosmic"); one.arguments = ["sql", ask, disk.path + "/machine.db"]; one.standardOutput = output
+    try! one.run(); let more = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all + more
+  }
 }
 page.stop(); let rows_ = rows(), files = page.names
 let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)
