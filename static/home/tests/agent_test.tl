@@ -855,7 +855,9 @@ local function test_the_first_text_of_an_agent_elsewhere()
         local input: {string: Json.Value} = { code = code, title = "a test" }
         return assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "run", arguments = input } }))))
       end
-      if #first > 4096 or first:find("You work with a person", 1, true) == nil then return turn:reply(tostring(#first) .. first) end
+      if #first > 4096 or first:find("You work with a person", 1, true) == nil then
+        return turn:reply(tostring(#first) .. first)
+      end
       return turn:reply(first:match("Your conversation is [^\n]*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
     end, tools = { "machine" } }, sockets .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
