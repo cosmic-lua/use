@@ -1,4 +1,7 @@
---- The files in the home folder, which the person can change. The original of each file is in /use, or in the folder that CAME names in a test.
+--- The files that came with cosmic, in /use, and the person's own versions in the home folder.
+---
+--- Programs run from /use. The start of the machine puts the person's folders, such as ~/apps and ~/lib, before those of /use (the file `namespace`), so /use/apps
+--- has the person's version of an app if there is one. A settings file, such as theme.tl, has its own version beside it in the home folder: [`Own.text`].
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -20,7 +23,7 @@ local record Own
 end
 
 Own.HOME = Env.get("HOME") or "/home"
-Own.CAME = Env.get("CAME") or "/use"
+Own.CAME = "/use"
 Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
@@ -55,7 +58,7 @@ function Own.keep(company: string, key?: string): (true) | (nil, Failure)
   return Fs.save(Own.KEYS, text .. "\n", 0x180)
 end
 
---- Returns the path of the file `name`: the person's version, or the original if the person deleted theirs or `PLAIN=1` is set.
+--- Returns the path of the file `name`: the person's version, or the original if there is none or `PLAIN=1` is set.
 function Own.path(name: string): string
   local mine = Own.HOME .. "/" .. name
   return if Env.get("PLAIN") ~= "1" and Fs.stat(mine) ~= nil then mine else Own.CAME .. "/" .. name end
@@ -110,35 +113,20 @@ function Own.source(name: string): string
   return table.concat(all, "\0")
 end
 
---- Returns the path of the program of the app `name`.
+--- Returns the path of the program of the app `name`. It starts in [`Own.CAME`], because cosmic finds the modules of a program, such as [`lib.win`], from
+--- the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect another.
 function Own.app(name: string): string
-  return Own.path("apps/" .. name .. "/main.tl")
-end
-
---- Returns the folder where the program `app` ([`Own.app`]) starts: the home folder, or CAME for an original. cosmic finds the modules of a program, such
---- as [`lib.win`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
---- another.
-function Own.base(app: string): string
-  return Fs.dirname(Fs.dirname(Fs.dirname(app)))
+  return Own.CAME .. "/apps/" .. name .. "/main.tl"
 end
 
 --- Returns true if there is an app with that name.
 function Own.has(name: string): boolean
-  return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.path("apps/" .. name .. "/main.tl")) ~= nil
+  return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.app(name)) ~= nil
 end
 
 --- Returns true if the person has their own version of the app `name`.
 function Own.mine(name: string): boolean
-  local path = Own.path("apps/" .. name .. "/main.tl")
-  if not Own.has(name) or String.starts_with(path, Own.CAME .. "/") then return false end
-  local folder = "/apps/" .. name
-  local names, _ = Fs.list(Own.HOME .. folder)
-  for _, file in ipairs(names or {}) do
-    local came, _ = Fs.read(Own.CAME .. folder .. "/" .. file)
-    local its, _ = Fs.read(Own.HOME .. folder .. "/" .. file)
-    if its ~= nil and its ~= came then return true end
-  end
-  return false
+  return Own.has(name) and String.starts_with(Own.path("apps/" .. name .. "/main.tl"), Own.HOME .. "/")
 end
 
 --- Returns the names of the apps of which the person has an own version.
@@ -155,7 +143,8 @@ end
 --- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
-  local source = Own.text("apps/" .. name .. "/main.tl")
+  local text, _ = Fs.read(Own.app(name))
+  local source = text or ""
   return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
 end
 
@@ -182,26 +171,19 @@ end
 --- Returns the names of all apps.
 function Own.apps(): {string}
   local out: mut {string} = {}
-  local seen: mut {string: boolean} = {}
-  for _, root in ipairs({ Own.HOME, Own.CAME }) do
-    local names, _ = Fs.list(root .. "/apps")
-    for _, name in ipairs(names or {}) do
-      if seen[name] ~= true and name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(root .. "/apps/" .. name .. "/main.tl") ~= nil then
-        seen[name] = true
-        out[#out + 1] = name
-      end
-    end
+  local names, _ = Fs.list(Own.CAME .. "/apps")
+  for _, name in ipairs(names or {}) do
+    if Own.has(name) then out[#out + 1] = name end
   end
   return out
 end
 
---- Returns the shell functions that precede each line: one for each app. An app starts in the home folder ([`Own.app`]) and gets the original folder in
+--- Returns the shell functions that precede each line: one for each app. An app starts in /use ([`Own.app`]) and gets the original folder in
 --- FROM (lib/win.tl). Scripts get the same functions.
 function Own.commands(): string
   local out: mut {string} = {}
   for _, name in ipairs(Own.apps()) do
-    local program = Own.app(name)
-    out[#out + 1] = name .. '() { (cd ' .. Own.base(program) .. ' && FROM="$OLDPWD" cosmic ' .. program .. ' "$@"); }\n'
+    out[#out + 1] = name .. '() { (cd ' .. Own.CAME .. ' && FROM="$OLDPWD" cosmic ' .. Own.app(name) .. ' "$@"); }\n'
   end
   out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
   return table.concat(out)

@@ -549,7 +549,7 @@ local function test_a_folder_with_a_space()
     -- The same line from a window at home runs there, also in that window.
     desk:line("home.md", "ls")
     desk:wait("the files at home", function(): true?
-      return if (desk:has("+ls") or desk:window("home.md")).body:find("same.txt\nservices/\nsettings.tl", 1, true) ~= nil then true else nil end
+      return if (desk:has("+ls") or desk:window("home.md")).body:find("same.txt\nservices/\nviews/", 1, true) ~= nil then true else nil end
     end)
     -- A second shell that comes from there to a folder with a shell gets another name.
     desk:types("+win", "cd ../d; clear\n")

@@ -41,9 +41,14 @@ function Settings.faults(): {string}
   return Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec):sorted()
 end
 
+--- The last settings in /use without an error.
+local first: Data.File? = nil
+
 --- Returns the settings, which have all values. If the person's file has an error, they are those that came with cosmic.
 function Settings.now(): Settings.File
   local came = Data.file(FILE_NAME, Own.original(FILE_NAME), FILE_SHAPE.spec)
+  if #came.faults > 0 and first ~= nil then came = first! end
+  first = came
   local mine = Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec)
   return assert(FILE_SHAPE:into(if #mine.faults == 0 then Data.over(came.values, mine.values) else came.values end))
 end

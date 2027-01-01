@@ -1,7 +1,7 @@
 --- Shows the work with an agent, one step for each press on `Next`. It is also an example: a program can do with the windows all that a person does.
---- Change it, click `Put`, and run `Demo` again.
+--- To change it, copy its folder to ~/apps, and run `Demo` again.
 ---
---- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. /mnt/acme/README describes them, and ~/lib/win.tl reads and writes
+--- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. /mnt/acme/README describes them, and /use/lib/win.tl reads and writes
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
@@ -46,7 +46,7 @@ local right = Win.column("agent")
 assert(Win.write(own .. "/ctl", "tag +demo | "))
 assert(Win.write(own .. "/ctl", "move " .. left))
 
--- The agent is a program too, ~/apps/Script/main.tl. Its answers are fixed.
+-- The agent is a program too, /use/apps/Script/main.tl. Its answers are fixed.
 local agent = assert(Win.run("Script", right))
 assert(Win.write(agent .. "/ctl", "tag demo/+Agent | "))
 -- The page shows only some columns. If it shows one, it is the one of this window, which comes last here.
@@ -115,7 +115,7 @@ end
 
 local events = Win.events()
 assert(Win.write(own .. "/ctl", "view"))
-show("# Work with an agent\n\nThis demo has " .. tostring(#steps) .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers. The demo is [a program](~/apps/Demo/main.tl) that you can change.", "[Next](!next) [Close](!close)")
+show("# Work with an agent\n\nThis demo has " .. tostring(#steps) .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers. The demo is [a program](/use/apps/Demo/main.tl) that you can change.", "[Next](!next) [Close](!close)")
 State.blocked("press Next")
 
 local at = 0
@@ -133,7 +133,7 @@ for event in events do
       show(text, "[Next](!next) [Close](!close)")
       State.blocked("press Next")
     else
-      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: change [its program](~/apps/Demo/main.tl), and run `Demo` again.", "[Close the demo](!close)")
+      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
       assert(Win.act(own, "show"))
       State.done()
     end
