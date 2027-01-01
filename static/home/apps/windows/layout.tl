@@ -258,7 +258,9 @@ function Layout.put_in(column: Part, window: Part, from?: Part)
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
-  if not going.view.single and own > 0 and #windows >= going.view:rows_of(column.id) then at, share = own, 0 end
+  if not going.view.single and own > 0 and #windows >= going.view:rows_of(column.id) then
+    at, share = own, 0
+  end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then Layout.grow(column, before) end
   if share == 0 then share = before.size / 2 end
