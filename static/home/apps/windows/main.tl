@@ -421,7 +421,7 @@ Poll.run(function()
     local moved, unmoved = Kept.leave()
     if moved == nil then unread = tostring(unmoved) end
     local column = Layout.new_column()
-    local ok, why = Start.open(column, "home.md")
+    local ok, why = Start.open(column, "home.md", "program")
     if ok == nil then Start.trouble(column, tostring(why)) end
     if unread ~= "" then Start.trouble(column, unread) end
   end
@@ -445,7 +445,7 @@ Poll.run(function()
   end
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then
-    Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
+    Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"), "program")
   end
   local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
   for port, told in pairs(Edits.PORTS) do

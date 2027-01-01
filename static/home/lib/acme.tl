@@ -4,6 +4,7 @@
 --- The program of the windows (apps/windows/main.tl) serves these files, and gives this module what it knows and can do in an [`Acme.Page`]. Here is only
 --- how a file reads, and what a text that a program writes there means.
 
+local Acts = require("lib.acts")
 local Channel = require("cosmic.channel")
 local Cons = require("lib.cons")
 local Directory = require("cosmic.directory")
@@ -271,8 +272,6 @@ Acme.AT = "/mnt/acme"
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
 local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "window", "xdata" }
---- The commands of the page that move the view. Only `ctl` of a screen does that.
-local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
 local SCREENS <const>: {string: boolean} = { back = true, draw = true, left = true, lock = true, map = true, restart = true, right = true, switch = true }
 --- The other files of a screen, and the texts behind them ([`Page.get`]).
@@ -606,7 +605,8 @@ local class Files
 
   --- Runs a command that is not of these files.
   function rest(self, id: string?, word: string, line: string): (true) | (nil, Failure)
-    if MOVES[word] == true then
+    local act = Acts.of(word)
+    if act ~= nil and act.moves == true then
       return nil, Failure.new(word .. ": this would move the view. Write column NAME, window ID or show 2 columns 3 windows to screens/" .. SCREEN .. "/ctl")
     end
     return self.page.control(id, line)

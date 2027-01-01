@@ -518,7 +518,7 @@ local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
     desk:text("f.md", "two")
     -- A line of `ctl` from a program is only for the part that it names.
     desk:line("home.md", "echo 'do " .. desk.column_ids[1]! .. " del' > /mnt/acme/screens/main/ctl")
-    desk:text("+echo", "no such command")
+    desk:text("+echo", "a command for a window, and not for a column")
     assert(desk:has("home.md") ~= nil, desk:picture())
   end, { files = { ["apps/Here/main.tl"] = 'local Win = require("lib.win")\nassert(Win.from() ~= "")\nprint(table.concat(arg, " "))\n' } })
 end
