@@ -56,7 +56,7 @@ The body of its window is the transcript. The programs that the agent ran are on
 
 You can select words in the transcript and comment on them too. The next `Comments` gives them to this agent.
 
-The box with the letter, at the left of the tag, shows the state. Its lower edge is a dashed line while the agent works, and a full line when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
+The box with the letter, at the left of the tag, shows the state. It has one dot below the letter while the agent works, and two when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
 
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
 - `Comments` gives the open comments to the agent.

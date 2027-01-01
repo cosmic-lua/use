@@ -20,14 +20,13 @@ The first agent usually starts others of its own kind. To get other ones, name t
 
 The new agents stay in a column that waits. Your view does not change. The number of that column at the top right shows how they do:
 
-- A filled number means that an agent needs you.
-- A dashed line below means that an agent works.
-- A wave below means that something failed.
-- A full line below means that an agent is done.
+- One dot below the number means that an agent works.
+- Two dots mean that an agent is done.
+- A filled number means that something needs you: with one dot an agent waits for your answer, and with two dots something failed.
 
 Move the mouse over the number to read it in words.
 
-The wave and the full line go away when you have seen the window.
+The two dots go away when you have seen the window.
 
 Click the number to look at them. You can read each transcript and write to each agent.
 

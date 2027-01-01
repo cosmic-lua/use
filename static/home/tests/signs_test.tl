@@ -86,6 +86,31 @@ local function test_the_program_says_what_the_signs_show()
   end, { files = { ["job.sh"] = "echo begins\necho waits Which one? > /mnt/acme/$winid/status\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho done > /mnt/acme/$winid/status\n" } })
 end
 
+--- A sign for short work would flash.
+local function test_only_longer_work_shows()
+  Desk.run(function(desk)
+    local function works(from: integer): boolean
+      for i = from, #desk.said do
+        for _, its in pairs(desk.said[i]!.signs or {}) do
+          if its.state == "working" then return true end
+        end
+      end
+      return false
+    end
+    desk:line("home.md", "sh job.sh 0.2")
+    desk:text("+sh", "ends\n")
+    desk:over("+sh")
+    assert(not works(1))
+    desk:line("home.md", "sh job.sh 1.2")
+    desk:heard("signs", function(said): boolean
+      for _, its in pairs(said.signs!) do
+        if its.state == "working" then return true end
+      end
+      return false
+    end)
+  end, { files = { ["job.sh"] = "echo works > /mnt/acme/$winid/status\nsleep $1\necho idle > /mnt/acme/$winid/status\necho ends\n" } })
+end
+
 local function test_a_program_asks_for_a_key()
   Desk.run(function(desk)
     desk:ctl("home.md", "hidden api.example.com (a|b)- Type a key of Example")
