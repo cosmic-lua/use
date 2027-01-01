@@ -16,13 +16,17 @@ local record Parts
   ---     row, column    `kids`, side by side or one below another
   ---     text           `text`
   ---     words          `text`, a line of Markdown in which an address such as `a.md:5` is a link
-  ---     fold           `text`, a line that shows `kids` when the person opens it. If the program of the window
-  ---                    is working and this is the last part, the line is `value`. Both are Markdown. Without
-  ---                    `kids`, it is only the line
+  ---     fold           `text`, a line of Markdown that shows `kids` when the person opens it. With `on`, it is open at
+  ---                    first. Without `kids`, it is only the line
+  ---     line           a small line: a sign for the state `value`, `text` as Markdown, and `kids` farther in. The sign is no
+  ---                    input. With `link`, a click on it presses that command. The states are `waiting`, `working`, `done`,
+  ---                    `failed`, `blocked`, and `none` for the empty place of a sign
+  ---     quiet          `text`, a small gray line of Markdown. Its links that press a command look like links
+  ---     space          takes the free space of a `row`. With `on`, it is a line
   ---     field          an input with the label `text` and the value `was`
   ---     check          a checkbox with the label `text`, checked if `on` is true
   ---     step           a line of a list of steps. `text` is Markdown, and `value` is its state: `waiting`, `working`, `done` or
-  ---                    `blocked`. It changes as a `check` does
+  ---                    `blocked`. With `from`, it changes as a `check` does, and otherwise it is a sign
   ---     choice         radio buttons with the label `text`, one for each of `options`; `value` is selected
   ---     meter          a bar with the label `text`, filled to `part`, from 0 to 1
   ---     button         a button with the label `text`; a press sends or runs `value`
@@ -34,6 +38,10 @@ local record Parts
     value?: string
     on?: boolean
     part?: number
+    --- What a `fold` or a `line` has at the right edge, such as `2s`.
+    amount?: string
+    --- The command behind the sign of a `line`.
+    link?: string
     options?: {string}
     kids?: {Node}
     picture?: Svg.Node
@@ -80,6 +88,21 @@ local function labeled(node: Parts.Node, what: string): string
   return "<label><span>" .. sourced(node.text, node.at) .. "</span>" .. what .. "</label>"
 end
 
+--- The sign of each state.
+local SIGNS <const>: {string: string} = { waiting = "○", working = "●", done = "✓", failed = "✗", blocked = "?", none = "" }
+
+--- Returns the sign for a state, which is no input. With `link`, it presses that command.
+local function sign(state: string, link?: string): string
+  local its = SIGNS[state] or ""
+  local said = ' class="state" data-state="' .. safe(state) .. '"'
+  return "<span" .. said .. ' role="img" aria-label="' .. safe(state) .. '">' .. (if link ~= nil then Shown.pressed(link) .. its .. "</a>" else its end) .. "</span>"
+end
+
+--- Returns the end of a line, at the right edge.
+local function amount(node: Parts.Node): string
+  return if node.amount ~= nil then '<span class="took">' .. sourced(node.amount, (node.ats or {})[1]) .. "</span>" else "" end
+end
+
 --- Returns the HTML of a part, with signs for the words that have a place (lib/places.tl).
 function Parts.html(node: Parts.Node): string
   local kids: mut {string} = {}
@@ -94,15 +117,26 @@ function Parts.html(node: Parts.Node): string
   elseif node.kind == "words" then
     return "<span>" .. Shown.linked_line(node.text or "", node.at) .. "</span>"
   elseif node.kind == "fold" then
-    local all = "<span>" .. Shown.linked_line(node.text or "", node.at) .. "</span>"
+    local all = '<span class="what">' .. Shown.linked_line(node.text or "", node.at) .. "</span>" .. amount(node)
     if #kids == 0 then return '<div class="fold">' .. all .. "</div>" end
-    return '<details class="fold"><summary><span class="now">' .. Shown.linked_line(node.value or node.text or "") .. '</span><span class="all">' .. Shown.linked_line(node.text or "") .. '</span></summary><div class="stack">' .. table.concat(kids) .. "</div></details>"
+    -- The page keeps what the person opened or closed, until the view says something else (`data-at`).
+    return '<details class="fold" data-at="' .. (if node.on == true then "open" else "closed" end) .. '"' .. (if node.on == true then " open" else "" end) .. "><summary>" .. all .. '</summary><div class="stack">' .. table.concat(kids) .. "</div></details>"
+  elseif node.kind == "line" then
+    local its = '<div class="act">' .. (if node.value ~= nil then sign(node.value!, node.link) else "" end) .. '<span class="what">' .. Shown.linked_line(node.text or "", node.at) .. "</span>" .. amount(node) .. "</div>"
+    return its .. (if #kids > 0 then '<div class="stack in">' .. table.concat(kids) .. "</div>" else "" end)
+  elseif node.kind == "quiet" then
+    return '<div class="quiet">' .. Shown.linked_line(node.text or "", node.at) .. "</div>"
+  elseif node.kind == "space" then
+    return '<span class="space' .. (if node.on == true then " ruled" else "" end) .. '"></span>'
   elseif node.kind == "field" then
     return labeled(node, '<input autocomplete="off" spellcheck="false" value="' .. safe(node.was) .. '"' .. place(node) .. ">")
   elseif node.kind == "check" then
     return labeled(node, '<input type="checkbox"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. ">")
   elseif node.kind == "step" then
     local state = node.value or "waiting"
+    if node.from == nil then
+      return '<div class="step" data-state="' .. safe(state) .. '">' .. sign(state) .. "<span>" .. Shown.linked_line(node.text or "", node.at) .. "</span></div>"
+    end
     return '<div class="step" data-state="' .. safe(state) .. '"><input type="checkbox" aria-label="' .. safe(state .. ": " .. (node.text or "")) .. '" title="' .. safe(state) .. '"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. "><span>" .. Shown.linked_line(node.text or "", node.at) .. "</span></div>"
   elseif node.kind == "choice" then
     local all: mut {string} = {}

@@ -1324,7 +1324,7 @@ class Window {
   }
   /** Makes the field below the text, for messages to the program of the window. Enter breaks the line there, because a message can have several. */
   writes() {
-    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.message = made('message', field, send);
+    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.above = made('above'); this.above.hidden = true; this.message = made('message', this.above, field, send);
     Object.assign(field, {className: 'draft', rows: 1, ariaLabel: 'Message', placeholder: 'Message'}); Object.assign(send, {type: 'button', textContent: 'Send', title: `Send (${mac ? '⌘' : 'Ctrl+'}Enter)`});
     this.message.hidden = true;
     field.addEventListener('input', () => write(`${this.id}/draft`, field.value));
@@ -1974,7 +1974,9 @@ class Window {
     const next = coming.map(({html}) => { const its = document.createElement('template'); its.innerHTML = html; its.content.querySelectorAll('img[data-file]').forEach(pictured); return its.content.firstElementChild; });
     let from = 0, end = 0;
     // Keep the open state of each `details`.
-    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'); all(next, 'details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'), named = new Map(folds.map(one => [one.querySelector('.act > .state > a')?.dataset.press, one]));
+    // The same fold can have another place now. One whose view says something else begins again.
+    all(next, 'details').forEach((one, n) => { const was = named.get(one.querySelector('.act > .state > a')?.dataset.press ?? '') ?? folds[n]; if (was && was.dataset.at === one.dataset.at) one.open = was.open; });
     this.blocks.splice(first - 1, gone, ...coming.map(({places, size}, n) => ({element: next[n], places, size})));
     const texts = this.blocks.map(({element}) => element); this.collapse(texts);
     /** Keeps the element `one` for the new block number `n`. */
@@ -2462,6 +2464,7 @@ const heard = {
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },
+  above({html}, one) { if (one) { one.above.innerHTML = html; one.above.hidden = !html; } },
   draft({text}, one) { if (one && one.draft.value !== text) one.draft.value = text; },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
