@@ -713,18 +713,17 @@ local function test_a_text_for_an_agent_that_starts()
   end)
 end
 
---- The question of a window without a model is no text for the agent when its program starts again.
-local function test_a_window_that_asks_for_a_model_starts_again()
+--- What a command printed before is no text for the agent that starts in its window.
+local function test_an_agent_in_the_window_of_a_command()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("home.md", "Agent")
-    desk:text("+Agent", "Which model?")
-    local again = Desk.again(desk)
-    again:line("+Agent", "openrouter/maker/played")
-    again:text("+Agent", "answers here")
-    again:line("+Agent", "one")
-    again:text("+Agent", "I heard one")
+    desk:line("home.md", "echo printed before")
+    desk:text("+echo", "printed before")
+    desk:bar("+echo", "Agent openrouter/maker/played")
+    desk:enter("+echo")
+    desk:text("+echo", "answers here")
+    desk:line("+echo", "one")
+    desk:text("+echo", "I heard one")
     assert(#model.told == 1, table.concat(model.told, "|"))
-    again:close()
   end)
 end
 

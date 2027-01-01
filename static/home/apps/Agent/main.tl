@@ -226,10 +226,6 @@ Poll.run(function()
     local _, _ = bell:try_send(true)
   end
   local events = Win.events()
-  -- First, so that a text which comes now is a message. One that came before is in the body.
-  local early <const> = String.trim(assert(Win.read(own .. "/body")))
-  assert(Win.write(own .. "/consctl", "rawon"))
-  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   Talks.wait()
   -- A window that ended is used again, and then it can have shown another conversation, for other words.
   local words <const> = table.concat(arg, " ")
@@ -252,11 +248,9 @@ Poll.run(function()
     end
     if effort == "" and company == "any" then effort = last.effort! end
   end
-  if before_restart == nil then
-    words_in_tag()
-    -- Without a conversation yet, this tells the next start that the window is not new.
-    assert(Fs.write(KEPT, " " .. words))
-  end
+  assert(Win.write(own .. "/consctl", "rawon"))
+  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
+  if before_restart == nil then words_in_tag() end
 
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.
@@ -644,8 +638,6 @@ Poll.run(function()
     end
   end)
   local _ = settle()
-  -- A new window has no other text.
-  if before_restart == nil then hears(early) end
   --- Has the texts and the presses take their turns, so that none passes one that waits.
   local turns = Poll.lock("the window takes a text outside of a task")
   local function in_turn(does: function())

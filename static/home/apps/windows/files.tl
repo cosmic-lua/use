@@ -639,6 +639,11 @@ function Files.acme_page(): Acme.Page
           Model.console_sends(window, text)
           return true
         end
+        if window.running ~= nil and String.trim(text) ~= "" then
+          local early = window.early or {}
+          early[#early + 1] = (text:gsub("\n+$", ""))
+          window.early = early
+        end
         return Files.write(id .. "/body", window.body .. text, false)
       end)
     end,
