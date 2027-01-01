@@ -48,7 +48,7 @@ function Testflight.xcodebuild(words: {string}): boolean
   for _, word in ipairs(words) do
     argv[#argv + 1] = word
   end
-  local result = assert(Child.run(argv, { timeout_ns = Clock.seconds(60 * 28) }))
+  local result = assert(Child.run(argv, { timeout_ns = Clock.seconds(60 * 45) }))
   return Child.shell_status(result) == 0
 end
 

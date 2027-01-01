@@ -98,19 +98,15 @@ expect("records wait for the machine, and too many are counted", kept.count == 1
 expect("the status has links", pieces("<a href=\"!Do%20it\" data-press=\"Do it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it", press: "Do it"), Piece(text: " x")])
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
-final class Held: Keys {
-  private let lock = NSLock(); private var held: [String: String] = [:]
-  var its: [String: String] { all() }
-  func all() -> [String: String] { lock.withLock { held } }
-  func keep(_ key: String?, for host: String) { lock.withLock { held[host] = key } }
-}
+/// Stands for the keychain, with the key of the person's keys.
+final class Held: Secret { var key: Data?; func get() -> Data? { key }; func put(_ key: Data) { self.key = key } }
 /// Stands for the Secure Enclave and for a passkey, which need a person.
 final class Stand: Seal {
   let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
   func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
   func open(_ record: Data) async throws -> Data { asked += 1; if refuses { throw Fault("nobody confirmed") }; return key }
 }
-/// Stands for the keychain.
+/// Stands for the keychain, with the key of a saved machine.
 final class Kept: Safe { var key: Data?; func put(_ key: Data) { self.key = key }; func take() -> Data? { defer { key = nil }; return key } }
 let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
@@ -297,11 +293,12 @@ page.click("Say hello", in: plan); ends("Commands")
 /// Closes the page while a line of the shell runs, and starts it again. Returns whether the program of that line went on.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
   page.ask("home.md", "win"); until("\(what): the shell shows its prompt", page.text("+win") ?? "") { page.text("+win") == "$ " }; settle()
-  page.end("+win", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  page.end("+win", "x=kept; sleep 2; ls /mnt/factotum; echo $x"); page.enter(); settle(0.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
   print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
   meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+win")?.contains("sleep 2") == true }
   print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))
   let goes_on = page.text("+win")?.contains("\nkept\n") == true; if !goes_on { print("     \(page.text("+win") ?? "no shell") \(page.says_)") }
+  if goes_on { expect("\(what): and so does the service of the keys", page.text("+win")?.contains("needkey") == true, page.text("+win") ?? "") }
   page.press("Del", in: "+win"); until("\(what): the shell closes", page.names) { page.tag("+win") == nil }; settle(); return goes_on
 }
 expect("a program goes on after the app was closed", sleeps("closed"))
@@ -311,16 +308,29 @@ expect("without the key of the saved machine the programs start anew", !sleeps("
 /// Types a line in the tag of the page, and waits for the environment `name`.
 func opens(_ name: String, _ line: String) { page.line(nil, line); page.enter(); until("\(line) opens the environment \"\(name)\"", page.named) { page.named == name && page.ready && page.text("home.md") != nil }; settle() }
 page.ask("home.md", "echo first > ~/only.txt"); page.ask("home.md", "win"); until("the shell shows its prompt", page.text("+win") ?? "") { page.text("+win") == "$ " }; settle()
-page.end("+win", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let held_ = keys.its
+page.end("+win", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2)
 opens("work", "Switch Work"); expect("it has a disk and a title of its own", FileManager.default.fileExists(atPath: folders.folder("work").appendingPathComponent("machine.db").path) && desk.window.title == "work - cosmic" && folders.names == ["work"], folders.names)
 expect("it has other windows", page.tag("+win") == nil, page.names)
 page.ask("home.md", "cat ~/only.txt"); until("and other files", page.text("+cat") ?? "") { page.text("+cat")?.contains("only.txt") == true && page.text("+cat")?.contains("first") == false }
-page.gives("a key of work", for: "api.example.com"); expect("and other keys", work.keys.its["api.example.com"] == "a key of work" && keys.its == held_)
+// The person gives a key and deletes it, and no program can do that or read it.
+/// Whether a window shows `words`, with any space between them, such as that of a button.
+func has_(_ words: String, in name: String) -> Bool { page.shown(name)?.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(words) == true }
+page.line(nil, "Keys api.example.com"); page.enter(); until("Keys asks for a key", page.asked("+Keys") ?? "\(page.names)") { page.asked("+Keys")?.contains("Type the key for api.example.com") == true }
+page.gives("short", in: "+Keys"); expect("a key that is too short is refused", page.asked("+Keys")?.hasPrefix("This is not a valid key") == true, page.asked("+Keys") ?? "")
+page.gives("a-key-of-work", in: "+Keys"); until("and a right one is there", page.shown("+Keys") ?? "") { page.asked("+Keys") == nil && has_("api.example.com Delete", in: "+Keys") }
+page.ask("home.md", "cat /mnt/factotum/ctl; echo over"); until("its name is in a file, without the key", page.text("+cat") ?? "") { let its = page.text("+cat") ?? ""; return its.contains("over") && its.contains("api.example.com") && !its.contains("a-key-of-work") }
+expect("and the file with the keys is encrypted", { let file = try? Data(contentsOf: folders.folder("work").appendingPathComponent("keys.db")); return file != nil && !file!.starts(with: Data("SQLite".utf8)) && file!.range(of: Data("a-key-of-work".utf8)) == nil }() && work.keys.key?.count == 32 && work.keys.key != keys.key)
 expect("the next start of the app begins with it", folders.last == "work", folders.last)
 page.line(nil, "Switch work"); page.enter(); until("Switch says that it is open", page.says) { page.says == "This environment is open already" }
 page.line(nil, "Switch"); page.enter(); until("Switch lists both", page.shown("+Switch") ?? "") { let its = page.shown("+Switch") ?? ""; return its.contains("/") && its.contains("work") && its.contains("open now") }
 expect("a name that no folder can have changes nothing", { page.line(nil, "Switch " + String(repeating: "a", count: 300)); page.enter(); settle(1); return page.named == "work" && page.says.contains("cannot open") }(), page.says)
 opens("", "Switch /"); until("the programs of the first one go on", page.text("+win") ?? "\(page.names)") { page.text("+win")?.contains("\nkept\n") == true }
+page.ask("home.md", "cat /mnt/factotum/ctl; echo over"); until("which has other keys", page.text("+cat") ?? "") { page.text("+cat")?.contains("over") == true && page.text("+cat")?.contains("api.example.com") == false }
+page.press("Del", in: "+cat"); until("and its window closes", page.names) { page.tag("+cat") == nil }
+opens("work", "Switch work"); until("the keys of the other one are still there", page.shown("+Keys") ?? "\(page.names)") { has_("api.example.com Delete", in: "+Keys") }
+page.click("Delete", in: "+Keys"); until("a button names the key to delete", page.asked("+Keys") ?? "") { page.asked("+Keys") == "Delete the key for api.example.com" }; picture("keys")
+page.gives(in: "+Keys"); until("and deletes it", page.shown("+Keys") ?? "") { page.asked("+Keys") == nil && page.shown("+Keys")?.contains("There are no keys") == true }
+page.press("Del", in: "+Keys"); until("Keys closes", page.names) { page.tag("+Keys") == nil }; opens("", "Switch /")
 expect("and the app remembers it", folders.last == "" && desk.window.title == "cosmic", folders.last)
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 
@@ -779,10 +789,9 @@ page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+C
 
 // This asks GitHub itself for a code.
 page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
-let shows = page.text("+GitHub") ?? "", waits = keys.its["sign-in api.github.com"].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
-expect("the app keeps the sign-in that waits, and there is no key yet", (waits["code"] as? String).map(shows.contains) == true && waits["device"] != nil && keys.its["api.github.com"] == nil, waits.keys.sorted())
+let code_ = (page.text("+GitHub") ?? "").firstMatch(of: /\n# (\S+)\n/).map { String($0.1) }; expect("the code is there", code_ != nil, page.text("+GitHub") ?? "")
 // The app asks GitHub every 5 seconds. A machine that does not know the code any more would say that it has expired.
-if let code = waits["code"] as? String {
+if let code = code_ {
   page.stop(); page.start(); until("the next machine starts") { page.ready && page.tag("home.md") != nil }
   page.press("GitHub", in: nil); until("and shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
   settle(8); expect("and it still waits for the person", page.text("+GitHub")?.contains(code) == true, page.text("+GitHub") ?? "\(page.names)")

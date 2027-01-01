@@ -102,11 +102,8 @@ if facts.width ~= nil and facts.height ~= nil then
 end
 say("Disk", list(if facts.used ~= nil then size(facts.used!) .. " used" else nil end, if facts.free ~= nil then size(facts.free!) .. " free" else nil end,
   if facts.locked ~= nil then (if facts.locked == true then "locked with a key" else "not locked" end) else nil end))
-if facts.keys ~= nil then
-  local names = { table.unpack(facts.keys!) }
-  table.sort(names)
-  say("Keys", if #names > 0 then table.concat(names, ", ") else "none" end)
-end
+local hosts, unlisted = Own.hosts()
+say("Keys", if hosts == nil then "the list cannot be read: " .. unlisted.message elseif #hosts > 0 then table.concat(hosts, ", ") else "none" end)
 if facts.tailnet ~= nil then say("Tailnet", if facts.tailnet == true then "on" else "off" end) end
 say("Services", services())
 local own = #Own.own()
