@@ -12,9 +12,10 @@ html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior-y: n
 /* Only the text of the active window can be selected, so a selection never covers several windows (app.js). */
 body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
-::selection { background: var(--pick); }
+/* Only one rule, without an element, may color the selection: Chrome compares each other one with each element of a long text (see also `.under::highlight`). */
+::selection { background: var(--picked, var(--pick)); }
 /* The highlight `held` colors the selection in a rendered text (app.js). It ends at the last letter of each line, and also shows while the cursor is in a tag. */
-@supports selector(::highlight(held)) { .body::selection, .body :not(input, textarea)::selection { background: transparent; } }
+@supports selector(::highlight(held)) { .body { --picked: transparent; } .body :is(input, textarea) { --picked: var(--pick); } }
 .page, .column, .window { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .page { height: var(--high, 100%); }
 /* The container of the columns or of the windows. Their sizes are shares (app.js). */
@@ -90,11 +91,11 @@ body { user-select: none; -webkit-user-select: none; }
 .page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
 /* The commands in a tag (app.js). */
-::highlight(command) { color: var(--link); }
+.tag::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
-::highlight(quiet) { color: var(--soft); }
+.tag::highlight(quiet) { color: var(--soft); }
 /* The commands that have nothing to do now, such as `Undo` before a change. */
-::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
+.tag::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 5; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
@@ -112,8 +113,8 @@ body { user-select: none; -webkit-user-select: none; }
 /* The field for a hidden text (app.js). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
-/* Behind the source, the rendered text keeps its layout, so that it is back at once. */
-.window > .body[hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; content-visibility: hidden; }
+/* The source and the rendered text of a window keep their layout while the other one shows, so that each is back at once. */
+.window > :is(.body, .plain)[hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; content-visibility: hidden; }
 .body > * { max-width: var(--width); }
 /* The browser avoids a short last line in a paragraph. The last paragraph of a running program is excluded, because its words would move when more text arrives. */
 .body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
@@ -126,9 +127,9 @@ body { user-select: none; -webkit-user-select: none; }
 .under { color: transparent; }
 /* With syntax colors, the layer behind the field shows the text. The field shows only its cursor and the selection. */
 .colored > .under { color: inherit; } .colored > .typed { color: transparent; caret-color: var(--text); } .colored > .typed::selection { color: var(--text); }
-::highlight(c-comment), .c-comment { color: var(--c-comment); } ::highlight(c-constant), .c-constant { color: var(--c-constant); } ::highlight(c-function), .c-function { color: var(--c-function); } ::highlight(c-keyword), .c-keyword { color: var(--c-keyword); } ::highlight(c-number), .c-number { color: var(--c-number); }
-::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
-::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
+.under::highlight(c-comment), .c-comment { color: var(--c-comment); } .under::highlight(c-constant), .c-constant { color: var(--c-constant); } .under::highlight(c-function), .c-function { color: var(--c-function); } .under::highlight(c-keyword), .c-keyword { color: var(--c-keyword); } .under::highlight(c-number), .c-number { color: var(--c-number); }
+.under::highlight(c-operator), .c-operator { color: var(--c-operator); } .under::highlight(c-property), .c-property { color: var(--c-property); } .under::highlight(c-string), .c-string { color: var(--c-string); } .under::highlight(c-type), .c-type { color: var(--c-type); } .under::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
+.under::highlight(c-heading), .c-heading { color: var(--c-heading); } .under::highlight(c-link), .c-link { color: var(--c-link); } .under::highlight(c-mark), .c-mark { color: var(--c-mark); } .under::highlight(c-quote), .c-quote { color: var(--c-quote); } .under::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
 /* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
 .drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -151,7 +152,7 @@ body { user-select: none; -webkit-user-select: none; }
 .draws > .body, .draws > .plain > .typed { cursor: crosshair; touch-action: none; } .draws[data-tool=text] > :is(.body, .plain) { cursor: text; }
 .draws > .body * { cursor: inherit; }
 .label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }
-::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
+.tag::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
 .body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }

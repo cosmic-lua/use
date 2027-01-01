@@ -1545,6 +1545,8 @@ class Window {
   }
   /** Scrolls so that the text of `anchor` has its height again. */
   stay(anchor) {
+    // The field can have moved behind the rendered text, for another width.
+    if (!this.rendered) this.level();
     const {box} = this, its = this.place_of(anchor.at);
     if (its) box.scrollTop += its.top - box.getBoundingClientRect().top - anchor.y;
     if (!this.rendered) this.level();
