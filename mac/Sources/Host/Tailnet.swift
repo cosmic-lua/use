@@ -31,8 +31,8 @@ public final class Tailnet: @unchecked Sendable {
     if let port = Self.sockets[url] { return opens(port) }
     // The host itself has the programs of this machine and of this computer.
     guard let (_, host, port) = url.wholeMatch(of: /tcp:(\S+):(\d+)/)?.output, host.wholeMatch(of: /127\.[\d.]+|\[::1\]|localhost/) == nil else { return -ENOENT }
-    // After `stop` nothing goes around the tailnet.
-    guard known() else { return turn.withLock { over } ? -ECONNREFUSED : -ENOENT }
+    // After `stop` nothing goes around a tailnet.
+    guard known() else { return turn.withLock { over && (on_ || kept == nil) } ? -ECONNREFUSED : -ENOENT }
     let file = opens(Self.ways); if file < 0 { return file }
     // Only the page needs the number of a connection, for `whole`.
     let line = Data("0 tcp \(host) \(port)\(any ? " any" : "")\n".utf8)
