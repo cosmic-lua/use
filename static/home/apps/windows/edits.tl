@@ -351,7 +351,7 @@ function Edits.text_command(line: string): string?
   return if line:find("^[|<>]") ~= nil then line else line:match("^Edit%s+(.+)$") end
 end
 
---- Runs all views in one program, which is generated here with a `require` for each view. The file `~/views/NAME.tl` draws the blocks NAME. The
+--- Runs all views in one program, which is generated here with a `require` for each view. The file `views/NAME.tl` draws the blocks NAME. The
 --- program starts with the first block, and restarts if a view changes.
 function Edits.viewing()
   local ROOT <const> = HOME .. "/.views"
@@ -364,7 +364,7 @@ function Edits.viewing()
     assert(Fs.mkdirs(ROOT))
     for _, name in ipairs({ "lib", "views" }) do
       if Fs.lstat(ROOT .. "/" .. name) ~= nil then assert(Fs.remove(ROOT .. "/" .. name)) end
-      assert(Fs.symlink(Own.path(name), ROOT .. "/" .. name))
+      assert(Fs.symlink(Own.CAME .. "/" .. name, ROOT .. "/" .. name))
     end
     local all: mut {string} = {}
     for name in pairs(Model.views) do
@@ -429,7 +429,7 @@ function Edits.viewing()
   end
   --- Reads the names of the views, and a value that changes if a view changes.
   local function look()
-    local folder = Own.path("views")
+    local folder = Own.CAME .. "/views"
     local names, _ = Fs.list(folder)
     local now: mut {string} = {}
     local there: mut {string: boolean} = {}
@@ -441,7 +441,7 @@ function Edits.viewing()
         now[#now + 1] = name .. "\n" .. text
       end
     end
-    local parts_text, _ = Fs.read(Own.path("lib/parts.tl"))
+    local parts_text, _ = Fs.read(Own.CAME .. "/lib/parts.tl")
     local all = table.concat(now, "\n") .. (parts_text or "")
     if all == stamp then return end
     local first = stamp == ""
@@ -458,7 +458,7 @@ function Edits.viewing()
   end
   look()
   local looking = Poll.spawn(function()
-    Own.follow({ "views", "lib/parts.tl" }, look)
+    Own.follow({ Own.CAME .. "/views", Own.CAME .. "/lib/parts.tl" }, look)
   end)
   local queue: Channel.Queue<true> = Channel.new({ capacity = 1, overflow = "drop_newest" })
   Model.calls = queue
@@ -503,18 +503,19 @@ function Edits.viewing()
   ended()
 end
 
---- Runs the plumber, which decides what each press means. The person's own version has priority over the original.
+--- Runs the plumber, which decides what each press means. If it ends without an answer, a press opens its text.
 function Edits.plumbing()
-  local OWN <const>, FIRST <const> = Own.path("apps/plumber/main.tl"), Own.CAME .. "/apps/plumber/main.tl"
+  local PATH <const> = Own.app("plumber")
   local running: Child.Handle? = nil
   local lines: (function(): string?)? = nil
   local source = ""
-  --- Sends `line` to the plumber at `path`, whose source is `now`, and returns its answer. Returns nil and the output of the plumber if there is no
-  --- answer.
-  local function said(path: string, now: string, line: string): (string) | (nil, string)
+  --- Sends `line` to the plumber and returns its answer. Returns nil and the output of the plumber if there is no answer.
+  local function said(line: string): (string) | (nil, string)
+    local text, _ = Fs.read(PATH)
+    local now = text or ""
     if running == nil or source ~= now then
       if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = Own.base(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      local handle, why = Child.start({ assert(Proc.executable()), PATH }, { cwd = Own.CAME, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
       if handle == nil then return nil, tostring(why) end
       running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
     end
@@ -540,24 +541,15 @@ function Edits.plumbing()
     running, lines = nil, nil
     return nil, table.concat(printed, "\n")
   end
-  local function own(): string?
-    local text, _ = Fs.read(OWN)
-    return text
-  end
-  local first = assert(Fs.read(FIRST))
   -- Start the plumber before the first press, so that this press does not wait for the start.
-  local _, _ = said(if own() ~= nil then OWN else FIRST end, own() or first, "")
+  local _, _ = said("")
   while true do
     local press = assert(Edits.presses):receive()
     if press == nil or press == false then break end
     local from = parts[press.window] or Layout.active_column()
     local line = assert(Json.encode({ text = press.text, word = press.word or press.text, window = from.id, name = Model.name_of(from), folder = from.folder or Start.folder_of(from) }))
-    local mine = own()
-    local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
-    if answer == nil and mine ~= nil then
-      Start.trouble(from, why .. "\nThe original plumber handled this press instead of yours.")
-      answer, why = said(FIRST, first, line)
-    end
+    local answer, why = said(line)
+    if answer == nil then Start.trouble(from, why) end
     -- The window can close while the plumber works.
     if parts[from.id] == nil then from = Layout.active_column() end
     Model.by_person = press.person

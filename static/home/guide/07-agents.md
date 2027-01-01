@@ -80,6 +80,6 @@ You can also ask an agent, such as `What did I ask about the weather last week?`
 
 ## change how it works
 
-The file [agent.md](~/agent.md) has the instructions that each new agent gets. Add your own preferences there.
+The file [agent.md](/use/agent.md) has the instructions that each new agent gets. To add your own preferences, run `cp /original/agent.md ~` and change [your copy](<!~/agent.md>).
 
 Next: [Several agents](08-several-agents.md)

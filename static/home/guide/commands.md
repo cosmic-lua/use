@@ -24,7 +24,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Selecting and finding](04-selecting.md)).
-- `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
+- `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](/use/lib/edit.tl)).
 
 ## in the tag of a column
 
@@ -67,7 +67,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## keys
 
-On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there:
+On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](/use/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there:
 
 - Cmd+Enter: `Run`.
 - Cmd+Shift+Enter: `Now`.

@@ -512,7 +512,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
     Model.by_person = person
     if ready == nil then return nil, why end
   end
-  -- A fault in a module of an app names its file relative to the folder where the app started ([`Own.base`]).
+  -- A fault in a module of an app names its file relative to /use, where the app started ([`Own.app`]).
   if begin ~= true and from.ran ~= nil and (String.starts_with(name, "apps/") or String.starts_with(name, "lib/")) and not exists(name) and Fs.stat(Own.path(name)) ~= nil then
     name = Own.path(name)
   end
@@ -789,7 +789,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
     local program = Own.app(plain[1]!)
-    there = Own.base(program)
+    there = Own.CAME
     argv[#argv + 1] = program
     for i = 2, #plain do
       argv[#argv + 1] = plain[i]!

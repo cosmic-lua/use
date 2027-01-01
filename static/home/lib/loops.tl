@@ -30,7 +30,7 @@ local record Loops
   READS: string
 end
 
-Loops.READS = [[print(require("lib.window").text("~/agent.md"))]]
+Loops.READS = [[print(require("lib.window").text("]] .. Own.path("agent.md") .. [["))]]
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
 
@@ -154,7 +154,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     theirs[#theirs + 1] = tool
   end
   -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window.
-  local modules <const> = { "cosmic", Own.base(Own.app("Agent")) }
+  local modules <const> = { "cosmic", Own.CAME }
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db

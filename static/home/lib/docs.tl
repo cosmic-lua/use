@@ -242,7 +242,7 @@ function Docs.ready(): (true) | (nil, Failure)
   if state == "done" or Fs.stat(NAMES) ~= nil then return true end
   state = "started"
   local program = Own.app("Docs")
-  local result, why = run({ assert(Proc.executable()), program, "--lay" }, Own.base(program))
+  local result, why = run({ assert(Proc.executable()), program, "--lay" }, Own.CAME)
   state = if result ~= nil and Child.shell_status(result) == 0 then "done" else "" end
   if result == nil then return nil, why end
   if state == "" then

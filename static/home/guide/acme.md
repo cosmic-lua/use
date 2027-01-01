@@ -1,6 +1,6 @@
 # windows as files
 
-A program or an agent can do what you do with a click. The folder /mnt/acme has the windows as files that every command of the shell can use: `cat`, `echo`, `sed`, or a program of your own. The names and their meaning are those of the editor Acme in Plan 9, in its page acme(4). Some files are ours. A program in Teal can use [lib/win.tl](~/lib/win.tl), which reads and writes these files.
+A program or an agent can do what you do with a click. The folder /mnt/acme has the windows as files that every command of the shell can use: `cat`, `echo`, `sed`, or a program of your own. The names and their meaning are those of the editor Acme in Plan 9, in its page acme(4). Some files are ours. A program in Teal can use [lib/win.tl](/use/lib/win.tl), which reads and writes these files.
 
 A window has an id, such as `k3f9a2xq`, and a folder of that name. A name can change, and an id does not. The variable `winid` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line.
 
@@ -52,7 +52,7 @@ printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2w
 
 The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. After `keepon` in `consctl`, it stays one after that too, and the next line starts the program again.
 
-`win` in a tag runs a shell on these files ([lib/shell.tl](~/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
+`win` in a tag runs a shell on these files ([lib/shell.tl](/use/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
 
 ## report a state
 
@@ -65,7 +65,7 @@ echo done Image pushed > /mnt/acme/$winid/status
 
 `waits` means that the program needs you. To show steps in the window of a script, run `todo '[x] Build' '[~] Push' '[ ] Test'`. The next `todo` replaces the list.
 
-In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](~/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
+In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
 
 ## send a text to another window
 

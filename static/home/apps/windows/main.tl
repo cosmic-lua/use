@@ -224,7 +224,15 @@ local function back(): boolean
       if part.console ~= nil then part.console = #part.body end
     end
     if not column and body == nil then
-      local data, why = Start.got(Model.name_of(part), part.order)
+      local named = Model.name_of(part)
+      local data, why = Start.got(named, part.order)
+      if data == nil and named:find("^[/~]") == nil then
+        -- Older versions had the guide and the programs in the home folder.
+        local moved, _ = Start.got(Own.CAME .. "/" .. named, part.order)
+        if moved ~= nil then
+          data, part.tag = moved, Own.CAME .. "/" .. String.trim(part.tag) .. " "
+        end
+      end
       -- The pages of the documentation are not written yet.
       part.holds = if data ~= nil or Docs.holds(Model.name_of(part)) then Model.name_of(part) else nil end
       part.body = data or if Docs.holds(Model.name_of(part)) then "" else tostring(why) end
@@ -423,7 +431,11 @@ Poll.run(function()
   -- Whether one of its files can have changed since it read them.
   local unread = true
   local following = Poll.spawn(function()
-    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }
+    local files: mut {string} = {}
+    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }) do
+      files[#files + 1] = name
+      files[#files + 1] = Own.CAME .. "/" .. name
+    end
     -- The person can have an own version of a word.
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
