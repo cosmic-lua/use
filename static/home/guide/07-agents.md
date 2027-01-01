@@ -43,7 +43,7 @@ One computer of your [tailnet](12-connections.md) can serve the conversations fo
 cosmic serve agent --hostname agent
 ```
 
-Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
+If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
 ```sh
 mount tcp://agent:564 /mnt/agent
