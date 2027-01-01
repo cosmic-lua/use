@@ -91,6 +91,17 @@ final class WindowView: UIView, Owner {
   var most: CGFloat { how == "tag" ? barHeight : state.fits && how == nil ? barHeight + max(textHeight, 76) + 1 : .infinity }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { frame.size = CGSize(width: width, height: max(bounds.height, Strip.lowest)); layoutSubviews() } }
+  /// Does `then` while the window has the size `size` and is not hidden, and puts it back after that. iOS draws nothing in between.
+  func posed<T>(_ size: CGSize, _ then: () throws -> T) rethrows -> T {
+    let was = (frame: frame, hidden: isHidden, places: [body, sheet].map(\.contentOffset), follows: follows, last: last)
+    // A higher window can show more of the end of its text.
+    isHidden = false; frame.size = size; setNeedsLayout(); layoutIfNeeded(); top = { top }()
+    defer {
+      frame = was.frame; setNeedsLayout(); layoutIfNeeded(); isHidden = was.hidden
+      for (one, place) in zip([body, sheet], was.places) { one.contentOffset = place }; (follows, last) = (was.follows, was.last)
+    }
+    return try then()
+  }
   override func layoutSubviews() {
     super.layoutSubviews()
     let high = barHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
