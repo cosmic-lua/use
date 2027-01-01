@@ -148,6 +148,22 @@ function Window.show(address: string)
   if ok == nil then error(tostring(unseen), 2) end
 end
 
+--- Looks at a window as it is on the screen now, or at the whole page without a name: you get a picture after the program. Use it after you changed how
+--- something looks. `name` can also be an image file, such as a screenshot that the person names in a message.
+function Window.look(name?: string)
+  local file = Win.SCREEN .. "/picture"
+  if name ~= nil and name:lower():find("%.[pjgw][npie][gfb]p?g?$") ~= nil then
+    file = path(name)
+  elseif name ~= nil then
+    local one = Win.find(name)
+    if one == nil then error(name .. ": there is no such window or image", 2) end
+    file = Win.AT .. "/" .. one.id .. "/picture"
+  end
+  local data, why = Fs.read(if String.starts_with(file, "/") then file else Win.AT .. "/" .. file end)
+  if data == nil then error(tostring(why), 2) end
+  Host.show(data)
+end
+
 --- Returns the windows: those of each column, then the hidden ones. A name below the home folder starts with ~/, so that it is good in each folder.
 function Window.list(): {Win.Row}
   local all, why = Win.all()

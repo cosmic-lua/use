@@ -182,6 +182,9 @@ local record Host
     "info"
     --- Say what the person has selected in the window `id`: write the JSON of `held` to `ID/sel`.
     "sel"
+    --- Write a picture of the window `id`, or of the page without one, to `ID/picture` or `page/picture`: JSON with the PNG in base64 as `data`, or the
+    --- reason as `fault`.
+    "shot"
     --- Use the clipboard of the computer, for the files of lib/snarf.tl. The host writes the answer to `page/snarf`, as JSON with the same `n`. With `how`
     --- `types`, it has the `types` of all forms in the clipboard, such as `text/plain`. With `read`, it also has `forms`: the bytes of the form
     --- `name`, or of all forms without a name, in base64 and by type. With `copy`, the host makes `forms` the content of the clipboard. If that fails,

@@ -4,6 +4,7 @@
 
 import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
+import {shot} from './shot.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
 import {clipboard, copied} from './snarf.js';
 import './times.js';
@@ -2363,6 +2364,8 @@ machine.onmessage = event => {
 const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'draft'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
+  // An agent looks at a window, or at the page.
+  shot({id}, one) { shot(one?.element).then(data => ({data}), ({message}) => ({fault: message})).then(its => write(`${id ?? 'page'}/picture`, JSON.stringify(its))); },
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },

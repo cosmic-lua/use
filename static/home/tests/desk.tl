@@ -16,6 +16,7 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Codec = require("cosmic.codec")
 local Defer = require("cosmic.defer")
 local Directory = require("cosmic.directory")
 local Draw = require("cosmic.draw.srv")
@@ -185,6 +186,12 @@ local class Desk
       self.sent = self.sent + 1
       local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
       self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })))
+      return
+    end
+    if kind == "shot" then
+      self.sent = self.sent + 1
+      local name = if id == "" then "page" else id end
+      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = name .. "/picture", data = assert(Json.encode({ data = Codec.base64("\137PNG\0\255 " .. name) })) })))
       return
     end
     if kind == "sel" then

@@ -47,6 +47,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `body` is the text, with the changes that are not saved. `>` replaces it, and `>>` adds to it. If a program reads the window, such as a shell or an agent, what you write to `body` is a line or a message for that program.
 - `edit` changes a part of the text in one step. Write a command such as `,s/old/new/g` (all), `5d` or `/word/c/other/`. Or write an address, a line break, and the new text: `printf '5\nnew line\n' > k3f9a2xq/edit`. A command without an address works on the whole text, but `a` and `i` then add at its start: write `$a/words/` for the end. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text. The address of a line includes its line break, so end the new text with one too.
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit`, which does not use it, is safer.
+- `picture` is the window as it is on the screen now, as a PNG. Each read makes a new one. It does not have the selection, the cursor and the colors of code. `screens/main/picture` is the whole page.
 - `rdsel` has the text that the person selected in the window, as it is in `body`, with the signs of Markdown. It is empty if they selected nothing, and for a place that the page shows, such as a match of a search. A read does not use or change `addr`.
 - `tag` is the line at the top. What you write is added at its end. In a window without a name it is the name.
 - `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and the others [below](#commands-for-ctl). A read gives the line of `index`.
@@ -255,7 +256,7 @@ local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "picture", "rdsel", "status", "tag", "values", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
@@ -694,6 +695,17 @@ local class Files
     }
   end
 
+  --- Returns the file with a picture ([`Page.get`]). It is made when a program opens it, so a reader gets the parts of one picture.
+  function picture(self, path: string): Directory.File
+    return { open = function(_: Directory.How): (Directory.Open) | (nil, Failure)
+      local data, why = self.page.get(path)
+      if data == nil then return nil, why end
+      return { read = function(at: integer, count: integer): (string) | (nil, Failure)
+        return data:sub(at + 1, at + count)
+      end }
+    end }
+  end
+
   --- Returns the file `name` of a window.
   function file(self, id: string, name: string): Directory.File?
     local its = self:made(id, name)
@@ -781,6 +793,8 @@ local class Files
           return true
         end),
       }
+    elseif name == "picture" then
+      return self:picture(id .. "/picture")
     elseif name == "rdsel" then
       return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
         local dot, why = page.dot(id)
@@ -1080,6 +1094,7 @@ local class Files
         end)
       end }
     end
+    if path == "screens/" .. SCREEN .. "/picture" then return self:picture("page/picture") end
     local text = TEXTS[path:match("^screens/" .. SCREEN .. "/(%l+)$") or ""]
     if text ~= nil then return self:text(text, text ~= "page/info") end
     local name, below = path:match("^columns/([^/]+)/?(.*)$")

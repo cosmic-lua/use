@@ -389,6 +389,8 @@ local record Going
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
   mut info?: string
+  --- The answers of the host with a picture, by the id of the window, or "page" (`picture` in /mnt/acme).
+  pictures: mut {string: string}
   --- The clipboard as files.
   mut snarf?: Snarf.Served
   --- Prepares a window for the text of another file, `name`.
@@ -476,7 +478,7 @@ local going: Going = {
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
   end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
-  end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
+  end, shows = function() end, lacking = {}, pictures = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: string): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
   end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}

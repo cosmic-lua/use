@@ -3,6 +3,7 @@
 local Acme = require("lib.acme")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
+local Codec = require("cosmic.codec")
 local Commands = require("apps.windows.commands")
 local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
@@ -166,9 +167,35 @@ local function find(path: string): (Part | false, string) | (nil, Failure)
   return part, file
 end
 
+--- Returns a picture of a window or of the page as it is on the screen now, as a PNG.
+local function picture(id: string, window?: Part): (string) | (nil, Failure)
+  if window ~= nil and window.waits ~= nil then
+    return nil, Failure.new("the window " .. id .. " is hidden. Write `show` to its ctl first")
+  end
+  going.pictures[id] = nil
+  Model.tell({ kind = "shot", id = if window ~= nil then id else nil end })
+  -- The first picture takes longer, because the page reads its fonts.
+  for _ = 1, 1000 do
+    if going.pictures[id] ~= nil or Clock.sleep(Clock.ms(10)) == nil then break end
+  end
+  local answer = going.pictures[id]
+  going.pictures[id] = nil
+  if answer == nil then return nil, Failure.new("no page that can make a picture is open") end
+  local what, wrong = Json.decode_object(answer)
+  if what == nil then return nil, wrong end
+  local data = Json.string_of(what["data"])
+  if data == nil then
+    return nil, Failure.new("the page cannot make the picture: " .. (Json.string_of(what["fault"]) or ""))
+  end
+  return Codec.unbase64(data)
+end
+
 local function read(path: string): (string) | (nil, Failure)
   local part, file = find(path)
   if part == nil then return nil, file end
+  if file == "picture" and (part == false or part.windows == nil) then
+    return picture(if part == false then "page" else part.id end, if part == false then nil else part end)
+  end
   if part == false then
     if file == "tag" then
       return Model.page_tag
@@ -305,6 +332,11 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
         sizes.windows[id] = { tag = Json.number_of(one["tag"]) or MOST.tag, text = Json.number_of(one["text"]) or 0, high = Json.number_of(one["high"]), most = Json.number_of(one["most"]) }
       end
     end
+    return true
+  end
+  local pictured = if person then path:match("^(%w+)/picture$") else nil end
+  if pictured ~= nil then
+    going.pictures[pictured] = data
     return true
   end
   if person and path == "page/info" then

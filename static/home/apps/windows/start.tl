@@ -691,6 +691,13 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     Start.trouble(from, tostring(unstored))
     return nil, unstored
   end
+  -- An agent or another program that takes messages gets the name of an image in the next one, which the person can still change.
+  if from.input == true and from.windows == nil and path:lower():find("%.[pjgw][npie][gfb]p?g?$") ~= nil then
+    local draft = (from.draft or ""):gsub("([^%s])$", "%1 ") .. path .. " "
+    from.draft = draft
+    Model.tell({ kind = "draft", id = from.id, text = draft })
+    return true
+  end
   local ok, unopened = Start.open(from, path)
   if ok == nil then
     Start.trouble(from, "The file is stored, but the page cannot show it. " .. tostring(unopened))

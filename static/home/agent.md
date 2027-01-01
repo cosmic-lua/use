@@ -10,6 +10,7 @@ Window.change(name, old, new): string -- the one place with the exact text old
 Window.replace(name, old, new): integer -- every place with the exact text old
 Window.write(name, text) -- the whole text of a file
 Window.show(address) -- shows a place to the person
+Window.look(name?) -- you see a window, the page, or an image file: do this after you change how something looks, and for an image in a message
 Window.selected(name): string -- what the person means by "this" or "here"
 Window.list() -- return it: id, name, place, state, says, changed, runs, ran of each
 Window.save(name) -- only if the person asks
