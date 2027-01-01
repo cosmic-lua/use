@@ -174,7 +174,9 @@ function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?
     -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
     -- Also those of its folder.
     modules = { "cosmic", Own.CAME, "Window=lib.window", "." },
-    instructions = function(): string return Loops.place(at, id, dir) .. "\n\n" .. Loops.told(id) end,
+    instructions = function(): string
+      return Loops.place(at, id, dir) .. "\n\n" .. Loops.told(id)
+    end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
