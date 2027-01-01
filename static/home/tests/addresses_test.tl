@@ -113,7 +113,7 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
     -- A name of a missing file is no address in another file.
     desk:line("home.md", "plumb proj/plan.md-3-old")
-    desk:text("+Errors", "proj/plan.md-3-old: there is no such file")
+    desk:text("+plumb", "proj/plan.md-3-old: there is no such file")
   end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n", ["proj/plan.md-2-z.md"] = "one\nz map\n" } })
 end
 
@@ -194,7 +194,7 @@ local function test_a_click_finds_the_part_that_a_rule_names()
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#291", 1, true)) + 1))
     desk:ctl("a.txt", "look " .. tostring(assert(body:find("#333", 1, true)) + 1))
     desk:line("home.md", "plumb xBUG-15")
-    desk:text("+Errors", "xBUG-15: there is no such file")
+    desk:text("+plumb", "xBUG-15: there is no such file")
   end, { files = { ["a.txt"] = body, ["plumbing.tl"] = (assert(Fs.read("plumbing.tl")):gsub("local plumbing: {Plumb.Rule} = {\n", function(all: string): string
     return all .. '  { match = "BUG-([0-9]+)", to = "web", data = "https://bugs.example.com/%1" },\n  { match = "([a-z]+)\\\\(([1-8])\\\\)", to = "web", data = "https://man.example.com/%2/%1" },\n'
   end)) } })
@@ -297,12 +297,71 @@ local function test_the_plumber_as_files()
     desk:text("+Errors", "my f.txt: a window cannot show this file")
     prints("echo one > top.md; plumb top.md", "")
     desk:window("top.md")
-    prints("cd proj; plumb top.md", "")
-    desk:text("+Errors", "proj/top.md: there is no such file")
+    prints("cd proj; plumb top.md; echo $?", "top.md: there is no such file")
+    prints("cd proj; plumb top.md; echo $?", "1\n")
     desk:line("home.md", "plumb /mnt/acme/index")
     desk:window("/mnt/acme/index")
     prints("echo '{\"data\": \"x\", \"dst\": \"nobody\"}' > /mnt/plumb/send", "no program reads /mnt/plumb/nobody")
   end, { files = { ["proj/a.md"] = "one\n" } })
+end
+
+--- A rule starts the program that reads its port, and gives it each text. The words of a program come to no shell.
+local function test_a_rule_starts_a_program()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb pic.png; plumb pic2.png:3; plumb 'say-it'\\''s; echo no > made'")
+    desk:text("+Seer", '"file":"' .. desk.home .. '/pic.png"')
+    local seen = desk:text("+Seer", '"addr":"3"').body
+    local _, count = seen:gsub("pic2?%.png\"", "")
+    assert(seen:find("words: " .. desk.home .. "/pic.png", 1, true) ~= nil and count >= 2 and desk:has("+Seer2") == nil, seen)
+    desk:text("+Say", "(it's; echo no > made)")
+    assert(desk:file("made") == nil)
+  end, { files = {
+    ["pic.png"] = "a", ["pic2.png"] = "b",
+    ["plumbing.tl"] = [[local p: T = {
+      { match = ".*\\.png(:[0-9]+)?", is = "file", to = "see", start = { "Seer", "%file" } },
+      { match = "say-(.*)", start = { "Say", "(%1)" } },
+    } return p]],
+    ["apps/Say/main.tl"] = "print(arg[1])\n",
+    ["apps/Seer/main.tl"] = [[
+local Stream = require("cosmic.stream")
+print("words: " .. arg[1]!)
+for line in Stream.lines(assert(Stream.open("/mnt/plumb/see"))):each() do print(line) end
+]],
+  } })
+end
+
+--- A rule can ask for a window or a folder, and a file of rules can take in others.
+local function test_rules_by_window_and_folder()
+  Desk.run(function(desk)
+    local function opens(name: string, line: string, address: string)
+      desk:line(name, line)
+      desk:heard("browse", function(said): boolean return said.text == address end)
+    end
+    desk:line("home.md", "plumb proj/a.log; plumb b.md")
+    desk:window("proj/a.log")
+    desk:window("b.md")
+    opens("proj/a.log", "plumb x-1", "https://a.example/log/1")
+    opens("b.md", "plumb x-2", "https://a.example/other/2")
+    opens("b.md", "cd proj; plumb y-3", "https://a.example/proj/3")
+    -- The rules of /use come after those of work.tl.
+    opens("b.md", "plumb '#12'", "https://github.com/cosmic-lua/cosmic/pull/12")
+    -- A change of a file that is taken in counts at once.
+    opens("b.md", "sed -i s/other/new/ work.tl; plumb x-4", "https://a.example/new/4")
+    desk:line("home.md", "echo 'local w = require(\"plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules")
+    desk:text("+echo", "1.rules: plumbing.tl takes in itself")
+    desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"#14\"}\\n' > /mnt/plumb/send")
+    for _, n in ipairs({ "13", "14" }) do
+      desk:heard("browse", function(said): boolean return said.text == "https://github.com/cosmic-lua/cosmic/pull/" .. n end)
+    end
+  end, { files = { ["proj/a.log"] = "one\n", ["b.md"] = "two\n",
+    ["plumbing.tl"] = [[local work = require("work")
+local usual = require("use.plumbing")
+local p: T = { { rules = work }, { rules = usual } } return p]],
+    ["work.tl"] = [[local p: T = {
+      { match = "x-(.)", from = ".*\\.log", to = "web", data = "https://a.example/log/%1" },
+      { match = "x-(.)", to = "web", data = "https://a.example/other/%1" },
+      { match = "y-(.)", wdir = ".*/proj", to = "web", data = "https://a.example/proj/%1" },
+    } return p]] } })
 end
 
 local function test_back_goes_to_where_the_person_was()

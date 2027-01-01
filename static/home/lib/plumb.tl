@@ -9,6 +9,7 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Lines = require("lib.lines")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Regex = require("cosmic.regex")
@@ -34,7 +35,7 @@ cat image                                              # waits for texts that a 
 
 ## the files
 
-- `send` takes one text as JSON. The write fails if the text goes nowhere: no rule fits, or no program reads the port.
+- `send` takes a text as JSON on one line, and can take many lines. The write fails if a text goes nowhere: no rule fits, or no program reads the port and the rule starts none.
 - `rules` is your file [plumbing.tl](/use/plumbing.tl), which says what goes where. A write puts the new rules into `~/plumbing.tl`, or fails and names the line with the error.
 - Each other file is a port. A read waits for the next text, which is a line of JSON, and all programs that read a port get it. A name with a small letter at its start is a port as soon as a program reads it. The listing has those of the rules.
 
@@ -50,6 +51,8 @@ cat image                                              # waits for texts that a 
 - `click`, after a click, is the number of bytes of `data` before it. `data` is then all that stands between two spaces, such as `[see](a.md:5)`. A rule takes its part around the click, and the reader gets only that part.
 - `wdir` is the folder to which a name in the text is relative.
 - `src` is the id of the window that it comes from. A file opens beside it.
+- `from` is the name of that window.
+- `file` and `addr`, which the reader of a port gets if the rule is for files, are the full path of the file and its lines, such as `5,7`.
 - `dst` is the port. If you write it, no rule is asked.
 - `quiet`, if it is true, opens a window without a move of the view to it.
 
@@ -61,21 +64,58 @@ local record Plumb
   record Rule
     match?: string
     is?: string
-    to: string
+    from?: string
+    wdir?: string
+    to?: string
     data?: string
+    start?: {string}
+    rules?: {Rule}
+  end
+  --- A rule as the file has it: `rules` is there the name of a module.
+  record Written
+    match?: string
+    is?: string
+    from?: string
+    wdir?: string
+    to?: string
+    data?: string
+    start?: {string}
+    rules?: string
   end
   --- A rule that is ready to use.
   record Ready
-    rule: Rule
+    rule: Written
     --- The pattern, for a part of a text and for a whole text.
     some?: Regex.Pattern
     whole?: Regex.Pattern
+    from?: Regex.Pattern
+    wdir?: Regex.Pattern
+  end
+  --- The file that a text names, and its lines and words, such as `5,7`.
+  record Place
+    file: string
+    addr: string
+  end
+  --- What a rule makes of a text.
+  record Meant
+    to?: string
+    data: string
+    place?: Place
+    start?: {string}
+  end
+  --- What a text is about, as far as a rule asks.
+  record Looks
+    file: function(text: string): Place?
+    window: function(text: string): boolean
+    docs: function(text: string): string?
   end
   --- The result of reading the rules.
   record Read
     rules: {Ready}
     --- The errors, each with its line.
     faults: {string}
+    --- The text of each file that was read, by its path.
+    texts: {string: string}
   end
   type Message = {string: Json.Value}
 
@@ -86,12 +126,22 @@ end
 Plumb.AT = "/mnt/plumb"
 
 local NAME <const> = "plumbing.tl"
-local RULE <const> = Shape.record_of("Plumb.Rule"):strict()
+local RULE <const> = Shape.record_of("Plumb.Written"):strict()
 local RULES <const> = Shape.list(RULE.spec)
 --- How long after its start the service waits for the first program that reads a port, and how long a program waits for the service as the machine starts.
+--- START_MOST is how long a text waits for the program that a rule started.
+local START_MOST <const> = Clock.seconds(10)
 local READER_MOST <const>, SERVICE_MOST <const> = Clock.seconds(5), Clock.seconds(10)
 --- The files that are no ports.
 local OTHERS <const>: {string: boolean} = { rules = true, send = true }
+
+--- What the service says if no rule fits.
+local UNFIT <const> = "No window has this name, and no rule of /mnt/plumb/rules fits."
+
+--- Returns true if a text went nowhere because no rule fits.
+function Plumb.unfit(why: Failure): boolean
+  return tostring(why):find(UNFIT, 1, true) ~= nil
+end
 
 --- Returns whether `name` can be a port.
 local function is_port(name: string): boolean
@@ -115,30 +165,71 @@ local function part_of(ready: Plumb.Ready, data: string, click?: integer): (stri
   return nil
 end
 
---- Reads the rules from `text`.
-function Plumb.read(text: string): Plumb.Read
-  local file = Data.file(NAME, text, RULES)
-  local rules: {Plumb.Rule} = if #file.faults == 0 then assert(Shape.into(Data.read(text).value, RULES)) else {} end
+--- Returns the pattern `source` for a whole text, or why it is none.
+local function all_of(source: string): (Regex.Pattern) | (nil, Failure)
+  local some, why = Regex.compile(source)
+  if some == nil then return nil, why end
+  return Regex.compile("\\A(?:" .. source .. ")\\z")
+end
+
+--- Reads the rules from `text`, the content of the file `name`, which others took in by `require`. `texts` gets the text of each file that it takes in.
+local function read_rules(name: string, text: string, others: {string}, texts: mut {string: string}): (mut {Plumb.Ready}, {string})
+  local file = Data.file(name, text, RULES, true)
   local ready: mut {Plumb.Ready} = {}
-  for i, rule in ipairs(rules) do
+  if #file.faults > 0 then return ready, file:sorted() end
+  for i, rule in ipairs(assert(Shape.into(Data.read(text, true).value, RULES))) do
     local at = tostring(i) .. "."
-    if not is_port(rule.to) then
+    local rules = rule.rules
+    if rules ~= nil then
+      -- `use.plumbing` is /use/plumbing.tl, and another name is a file in the home folder.
+      local came = rules:match("^use%.(.+)$")
+      local its = (came or rules):gsub("%.", "/") .. ".tl"
+      local path = (if came ~= nil then Own.CAME else Own.HOME end) .. "/" .. its
+      local more, missing = Fs.read(path)
+      texts[path] = more or ""
+      if more == nil then
+        file:fault(at .. "rules", tostring(missing))
+      elseif table.concat(others, "\n"):find(path, 1, true) ~= nil or #others > 8 then
+        file:fault(at .. "rules", its .. " takes in itself")
+      else
+        local theirs, faults = read_rules(its, more, { path, table.unpack(others) }, texts)
+        if faults[1] ~= nil then file:fault(at .. "rules", faults[1]!) end
+        table.move(theirs, 1, #theirs, #ready + 1, ready)
+      end
+      continue
+    end
+    local to, start = rule.to, rule.start
+    if to == nil and start == nil then
+      file:fault(at .. "to", "a rule needs `to` or `start`")
+    elseif to ~= nil and not is_port(to) then
       file:fault(at .. "to", "write the name of a port, such as edit")
     end
-    if rule.is ~= nil and rule.is ~= "file" and rule.is ~= "docs" then
-      file:fault(at .. "is", "write file or docs")
+    if start ~= nil and (start[1] or "") == "" then
+      file:fault(at .. "start", "write the program and its words, such as { \"view\", \"%file\" }")
     end
-    local pattern = rule.match
-    if pattern ~= nil then
-      local some, why = Regex.compile(pattern)
-      local whole, _ = Regex.compile("\\A(?:" .. pattern .. ")\\z")
-      if some == nil or whole == nil then file:fault(at .. "match", tostring(why)) end
-      ready[#ready + 1] = { rule = rule, some = some, whole = whole }
-    else
-      ready[#ready + 1] = { rule = rule }
+    if rule.is ~= nil and rule.is ~= "file" and rule.is ~= "window" and rule.is ~= "docs" then
+      file:fault(at .. "is", "write file, window or docs")
     end
+    --- Returns the pattern in the field `field`.
+    local function pattern(field: string, source: string?): Regex.Pattern?
+      if source == nil then return nil end
+      local its, why = all_of(source)
+      if its == nil then file:fault(at .. field, tostring(why)) end
+      return its
+    end
+    local whole = pattern("match", rule.match)
+    local one: Plumb.Ready = { rule = rule, whole = whole, some = if whole ~= nil then assert(Regex.compile(rule.match!)) else nil end,
+      from = pattern("from", rule.from), wdir = pattern("wdir", rule.wdir) }
+    ready[#ready + 1] = one
   end
-  return { rules = if #file.faults == 0 then ready else {} end, faults = file:sorted() }
+  return if #file.faults == 0 then ready else {} end, file:sorted()
+end
+
+--- Reads the rules from `text`.
+function Plumb.read(text: string): Plumb.Read
+  local texts: mut {string: string} = {}
+  local rules, faults = read_rules(NAME, text, { Own.HOME .. "/" .. NAME }, texts)
+  return { rules = rules, faults = faults, texts = texts }
 end
 
 --- Returns the part of `data` at `click` for a rule without a pattern: all of it, without the punctuation around it. Without `click`, returns `data`.
@@ -146,30 +237,48 @@ function Plumb.part(data: string, click?: integer): string
   return if click == nil then data else Units.name(data, click + 1) end
 end
 
---- Returns the port to which `rules` send the text `data`, and the text for it. Returns nil if no rule fits. `click` is the number of bytes before the click,
---- if there was one. `is_file` says whether a text names a file, and `docs` returns the address of the page about it.
-function Plumb.meant(rules: {Plumb.Ready}, data: string, click: integer?, is_file: function(text: string): boolean, docs: function(text: string): string?): (string, string) | (nil)
+--- Returns what `rules` make of `message`, or nil if no rule fits. Its `click` is the number of bytes of `data` before the click, if there was one.
+function Plumb.meant(rules: {Plumb.Ready}, message: Plumb.Message, looks: Plumb.Looks): Plumb.Meant?
+  local data, click = Json.string_of(message["data"]) or "", Json.integer_of(message["click"])
   for _, ready in ipairs(rules) do
     local rule = ready.rule
+    if ready.from ~= nil and not ready.from!:test(Json.string_of(message["from"]) or "") then continue end
+    if ready.wdir ~= nil and not ready.wdir!:test(Json.string_of(message["wdir"]) or "") then continue end
     local part, match = part_of(ready, data, click)
     if part == nil then continue end
-    if rule.is == "file" and not is_file(part) then continue end
-    local its = part
-    if rule.is == "docs" then
-      local address = docs(part)
+    local its, place: string, Plumb.Place? = part, nil
+    if rule.is == "file" then
+      place = looks.file(part)
+      if place == nil then continue end
+    elseif rule.is == "window" then
+      if not looks.window(part) then continue end
+    elseif rule.is == "docs" then
+      local address = looks.docs(part)
       if address == nil then continue end
       its = address
     end
-    local becomes = rule.data
-    if becomes ~= nil then
-      its = becomes:gsub("%%(%d)", function(digit: string): string
-        local n = math.tointeger(tonumber(digit)) or 0
-        if n == 0 then return part end
-        if match == nil or n > (ready.some!).group_count then return "" end
-        return match:group(n) or ""
-      end)
+    --- Returns `text` with the parts of the match in it.
+    local function filled(text: string): string
+      return (text:gsub("%%([%dfa])(%a*)", function(first: string, rest: string): string?
+        local n = math.tointeger(tonumber(first))
+        if n == 0 then return part .. rest end
+        if n ~= nil then
+          return (if match == nil or n > (ready.some!).group_count then "" else match:group(n) or "" end) .. rest
+        end
+        local word = first .. rest
+        if String.starts_with(word, "file") then return (if place ~= nil then place.file else "" end) .. word:sub(5) end
+        if String.starts_with(word, "addr") then return (if place ~= nil then place.addr else "" end) .. word:sub(5) end
+        return nil
+      end))
     end
-    return rule.to, its
+    local words: mut {string}? = nil
+    if rule.start ~= nil then
+      words = {}
+      for _, word in ipairs(rule.start!) do
+        table.insert(words!, filled(word))
+      end
+    end
+    return { to = rule.to, data = if rule.data ~= nil then filled(rule.data!) else its end, place = place, start = words }
   end
   return nil
 end
@@ -194,10 +303,60 @@ local function documented(name: string): string?
   return address
 end
 
---- Returns the full path of the file that `data` names in the folder `wdir`. It can have lines at its end, as in `plan.md:5,7`.
-local function path_of(data: string, wdir: string): string
-  local path = if String.starts_with(data, "/") then data elseif data == "~" or String.starts_with(data, "~/") then Own.HOME .. data:sub(2) else wdir .. "/" .. data end
-  return if Fs.stat(path) == nil then path:gsub(":%d[%d,:]*$", "") else path end
+--- Returns the full path of `name` in the folder `wdir`.
+local function path_of(name: string, wdir: string): string
+  return if String.starts_with(name, "/") then name elseif name == "~" or String.starts_with(name, "~/") then Own.HOME .. name:sub(2) else Lines.path(wdir .. "/" .. name) end
+end
+
+--- Returns the place that `data` names, such as `plan.md:5,7`, if `exists` says that there is such a path.
+local function place_of(data: string, wdir: string, exists: function(path: string): boolean): Plumb.Place?
+  -- The name itself can contain colons.
+  if exists(path_of(data, wdir)) then return { file = path_of(data, wdir), addr = "" } end
+  local head, fragment = data:match("^(.-)(#:~:text=.+)$")
+  local all = head or data
+  local name, lines = all:match("^(.+):(%d[%d,]*)$")
+  if name == nil or not exists(path_of(name, wdir)) then
+    -- A program can print more after the line, such as a column.
+    local found = Lines.address(all, function(one: string): boolean return exists(path_of(one, wdir)) end)
+    name, lines = (found or ""):match("^(.+):(%d+)$")
+    if name == nil then name, lines = all, "" end
+  end
+  local path = path_of(name!, wdir)
+  if not exists(path) then return nil end
+  return { file = path, addr = (lines or "") .. (fragment or "") }
+end
+
+--- Returns true if a window has the name or the id `data`.
+local function shows(data: string, wdir: string): boolean
+  local rows, _ = Fs.read("/mnt/acme/index")
+  local names: mut {string: boolean} = {}
+  for line in String.lines(rows or "") do
+    local row, _ = Json.decode_object(line)
+    if row == nil then continue end
+    local id, name = Json.string_of(row["id"]), Json.string_of(row["name"])
+    if id ~= nil and id == data then return true end
+    if name ~= nil and name ~= "" then
+      names[path_of(name, Own.HOME)] = true
+      -- `+Claude` is enough for the window `proj/+Claude`.
+      if data:sub(1, 1) == "+" and Fs.basename(name) == data:gsub(":%d[%d,]*$", "") then return true end
+    end
+  end
+  return place_of(data, wdir, function(path: string): boolean return names[path] == true end) ~= nil
+end
+
+--- Returns `words` as a line of the shell, which gives each word as it is to the program.
+local function line_of(words: {string}): string
+  local out: mut {string} = {}
+  for _, word in ipairs(words) do
+    out[#out + 1] = if word:find("^[%w_./:@%%+,-]+$") ~= nil then word else "'" .. word:gsub("'", "'\\''") .. "'" end
+  end
+  return table.concat(out, " ")
+end
+
+--- A text that waits for the program that a rule started.
+local record Held
+  line: string
+  late: integer
 end
 
 --- A program that reads a port, and the lines that it has not read yet.
@@ -210,16 +369,42 @@ end
 function Plumb.service(): Service.At
   local ports: mut {string: mut {Reader}} = {}
   local late <const> = Clock.monotonic_ns() + READER_MOST
-  local read_text, rules: string?, {Plumb.Ready} = nil, {}
+  --- The texts for programs that are on their way.
+  local held: mut {string: mut {Held}} = {}
+  local read_text, read: string?, Plumb.Read = nil, { rules = {}, faults = {}, texts = {} }
 
   --- Returns the rules of now. With an error in the person's file, which the windows tell, they are those that came with cosmic.
   local function current(): {Plumb.Ready}
     local text = Own.text(NAME)
-    if text ~= read_text then
-      local its = Plumb.read(text)
-      read_text, rules = text, if #its.faults == 0 then its.rules else Plumb.read(Own.original(NAME)).rules end
+    local same = text == read_text
+    for path, old in pairs(read.texts) do
+      local now, _ = Fs.read(path)
+      if (now or "") ~= old then same = false end
     end
-    return rules
+    if not same then
+      read_text, read = text, Plumb.read(text)
+    end
+    return if #read.faults == 0 then read.rules else Plumb.read(Own.original(NAME)).rules end
+  end
+
+  --- Gives `line` to all programs that read `port`. Returns false if there is none.
+  local function gives(port: string, line: string): boolean
+    local all = ports[port] or {}
+    for _, reader in ipairs(all) do
+      reader.lines = reader.lines .. line
+      reader.grown:notify_all()
+    end
+    return #all > 0
+  end
+
+  --- Gives `line` to the port. As the service starts, waits for the first program that reads it.
+  local function given(port: string, line: string): (true) | (nil, Failure)
+    while not gives(port, line) do
+      if Clock.monotonic_ns() > late then return nil, Failure.new("no program reads /mnt/plumb/" .. port) end
+      local ok, why = Clock.sleep(Clock.ms(20))
+      if ok == nil then return nil, why end
+    end
+    return true
   end
 
   --- Takes the text that a program wrote to `send`.
@@ -234,34 +419,49 @@ function Plumb.service(): Service.At
     if message["click"] ~= nil and (click == nil or click < 0 or click > #data) then
       return nil, Failure.new("click: write the number of bytes of data before the click")
     end
-    local took = false
-    local port, its = Json.string_of(message["dst"]), data
-    if port == nil then
-      local to, becomes = Plumb.meant(current(), data, click, function(part: string): boolean
-        return Fs.stat(path_of(part, wdir)) ~= nil
-      end, documented)
-      if to == nil then return nil, Failure.new("no rule of /mnt/plumb/rules fits " .. data) end
-      port, its = to, becomes
-      took = true
-    end
     local out: mut {string: Json.Value} = {}
     for name, value in pairs(message) do
-      if name ~= "click" or not took then out[name] = value end
+      out[name] = value
     end
-    out["data"], out["wdir"], out["dst"] = its, wdir, port
-    local line = assert(Json.encode(out)) .. "\n"
-    while #(ports[port!] or {}) == 0 do
-      if Clock.monotonic_ns() > late then
-        return nil, Failure.new("no program reads /mnt/plumb/" .. port!)
+    out["wdir"] = wdir
+    local port = Json.string_of(message["dst"])
+    if port ~= nil then return given(port, assert(Json.encode(out)) .. "\n") end
+    local meant = Plumb.meant(current(), out, {
+      file = function(part: string): Plumb.Place?
+        return place_of(part, wdir, function(path: string): boolean return Docs.holds(path) or Fs.stat(path) ~= nil end)
+      end,
+      window = function(part: string): boolean return shows(part, wdir) end,
+      docs = documented,
+    })
+    if meant == nil then
+      local name = Plumb.part(data, click)
+      return nil, Failure.new(name .. ": there is no such file. " .. UNFIT .. " To create a file, run the line: New " .. name)
+    end
+    local kept: mut {string: Json.Value} = {}
+    for name, value in pairs(out) do
+      if name ~= "click" then kept[name] = value end
+    end
+    kept["data"] = meant.data
+    if meant.place ~= nil then
+      kept["file"], kept["addr"] = meant.place!.file, meant.place!.addr
+    end
+    local to, start = meant.to, meant.start
+    if to ~= nil then kept["dst"] = to end
+    local line = assert(Json.encode(kept)) .. "\n"
+    if start == nil then return given(to!, line) end
+    if to ~= nil and gives(to, line) then return true end
+    if to ~= nil then
+      local waits: mut {Held} = {}
+      for _, one in ipairs(held[to] or {}) do
+        if one.late > Clock.monotonic_ns() then waits[#waits + 1] = one end
       end
-      local ok, why = Clock.sleep(Clock.ms(20))
-      if ok == nil then return nil, why end
+      waits[#waits + 1] = { line = line, late = Clock.monotonic_ns() + START_MOST }
+      held[to] = waits
+      -- The program that the text before started is on its way.
+      if #waits > 1 then return true end
     end
-    for _, reader in ipairs(ports[port!]!) do
-      reader.lines = reader.lines .. line
-      reader.grown:notify_all()
-    end
-    return true
+    kept["data"], kept["dst"] = line_of(start), "run"
+    return given("run", assert(Json.encode(kept)) .. "\n")
   end
 
   --- Returns the file of the port `name`. A read at the offset of the last one gives the same again, because that one was cancelled as its reply came.
@@ -272,6 +472,10 @@ function Plumb.service(): Service.At
       local all: mut {Reader} = ports[name] or {}
       ports[name] = all
       all[#all + 1] = reader
+      for _, one in ipairs(held[name] or {}) do
+        if one.late > Clock.monotonic_ns() then reader.lines = reader.lines .. one.line end
+      end
+      held[name] = nil
       local gave, gave_at = "", -1
       return {
         read = function(at: integer, count: integer): (string) | (nil, Failure)
@@ -309,15 +513,27 @@ function Plumb.service(): Service.At
       end,
     }),
     send = Service.file({ mode = 0x80, open = function(_: Directory.How): Directory.Open
-      local pieces: mut {string} = {}
+      local rest = ""
       return {
-        write = function(data: string): true
-          pieces[#pieces + 1] = data
-          return true
+        -- Each line is a text, and the write of its end fails if it goes nowhere.
+        write = function(data: string): (true) | (nil, Failure)
+          rest = rest .. data
+          while true do
+            local line, after = rest:match("^([^\n]*)\n()")
+            if line == nil then return true end
+            rest = rest:sub(math.tointeger(after)!)
+            if String.trim(line) ~= "" then
+              local ok, why = sent(line)
+              if ok == nil then
+                rest = ""
+                return nil, why
+              end
+            end
+          end
         end,
         close = function(whole: boolean): (true) | (nil, Failure)
-          if not whole or #pieces == 0 then return true end
-          return sent(table.concat(pieces))
+          if not whole or String.trim(rest) == "" then return true end
+          return sent(rest)
         end,
       }
     end }),
@@ -325,7 +541,7 @@ function Plumb.service(): Service.At
     names = function(): {string}
       local has: mut {string: boolean} = {}
       for _, one in ipairs(current()) do
-        has[one.rule.to] = true
+        if one.rule.to ~= nil then has[one.rule.to!] = true end
       end
       for name, all in pairs(ports) do
         if #all > 0 then has[name] = true end
@@ -374,7 +590,13 @@ end
 function Plumb.open(data: string, from?: string): (true) | (nil, Failure)
   local message: mut {string: Json.Value} = { data = data, wdir = assert(sys.getcwd()) }
   local src = from or Env.get("FROMID")
-  if src ~= nil then message["src"] = src end
+  if src ~= nil and src ~= "" then
+    message["src"] = src
+    local its, _ = Fs.read("/mnt/acme/" .. src .. "/ctl")
+    local row, _ = Json.decode_object(its or "")
+    local name = if row ~= nil then Json.string_of(row["name"]) else nil end
+    if name ~= nil then message["from"] = name end
+  end
   return Plumb.send(message)
 end
 

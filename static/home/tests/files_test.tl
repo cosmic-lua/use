@@ -28,7 +28,7 @@ local function test_new_begins_a_file()
     desk:line("home.md", "echo 'do page new by-win.md' > /mnt/acme/screens/main/ctl")
     desk:window("by-win.md")
     desk:line("home.md", "plumb none.md")
-    desk:text("+Errors", "none.md: there is no such file. To create it, run the line: New none.md")
+    desk:text("+plumb", "To create a file, run the line: New none.md")
   end)
 end
 
@@ -53,7 +53,7 @@ local function test_a_window_works_in_the_folder_of_its_name()
     desk:comment("proj/sub/c.md", "below")
     desk:text("proj/+Comments", "[sub/c.md:3]")
     desk:line("proj/b.md", "plumb gone.md")
-    desk:text("proj/+Errors", "gone.md")
+    desk:text("proj/+plumb", "gone.md")
   end, { files = { ["proj/plan.md"] = PLAN, ["proj/b.md"] = "other\n", ["proj/sub/c.md"] = "one\ntwo\nthree words here\n" } })
 end
 

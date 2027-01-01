@@ -1,10 +1,18 @@
 -- What opens when you press a word, a link or a selection, and what `plumb WORDS` opens. The first rule that fits a text sends it to a port:
 --   `match`   a regular expression (cosmic.regex). It must match the whole text. After a click, it takes its part of what stands between two spaces: in
 --             `{url="https://example.com"}`, a click on the address gives the address. A rule without `match` takes all, without punctuation around it
---   `is`      "file", if the text must name a file, or "docs", if it must be a name that cosmic documents, such as Fs.read. Its page then opens
+--   `is`      "file", if the text must name a file, "window", if it must name a window, such as +Errors, or "docs", if it must be a name that cosmic
+--             documents, such as Fs.read. Its page then opens
+--   `from`    a regular expression for the name of the window of the text, such as ".*\\.log"
+--   `wdir`    a regular expression for the full path of the folder of the text
 --   `to`      "edit" shows a file or a window, "web" opens a tab of the browser, "run" runs a line of the shell, and a program of yours can read a port
 --             with another name, such as /mnt/plumb/image
---   `data`    the text that goes to the port, with %1 for the first part of the match in brackets. Without it, the text stays as it is
+--   `data`    the text that goes to the port, with %0 for the match and %1 for its first part in brackets. With `is = "file"`, %file is the full path
+--             and %addr has the lines. Without `data`, the text stays as it is
+--   `start`   a program and its words, such as { "view", "%file" }. It runs if no program reads the port, and can then read the text there. No shell reads
+--             the words. Without `to`, it runs for each text
+--   `rules`   other rules at this place: `local work = require("work")` before the table, and `{ rules = work },` in it, take in those of ~/work.tl.
+--             `require("use.plumbing")` has the rules of this file, so that yours can come before or after them
 -- /mnt/plumb/README tells more.
 --
 -- This file can hold only one table of values. cosmic reads it and never runs it.
@@ -21,7 +29,7 @@ local plumbing: {Plumb.Rule} = {
   -- A file in code or in a link, such as a.md in [the plan](a.md).
   { match = "[^\\s\"'`<>()\\[\\]{}=,;|]*[^\\s\"'`<>()\\[\\]{}=,;|.][^\\s\"'`<>()\\[\\]{}=,;|]*", is = "file", to = "edit" },
   { match = "\\w+(?:\\.\\w+)*", is = "docs", to = "edit" },
-  { to = "edit" },
+  { is = "window", to = "edit" },
 }
 
 return plumbing

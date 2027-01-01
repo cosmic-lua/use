@@ -50,7 +50,7 @@ Edits.presses = nil
 function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, click?: integer)
   if String.trim(rest) == "" then return end
   local its = parts[from.waits or from.id] or from
-  local message: mut {string: Json.Value} = { data = rest, src = its.id, wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
+  local message: mut {string: Json.Value} = { data = rest, src = its.id, from = Model.name_of(its), wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
   if at ~= nil then message["at"] = at end
   if click ~= nil then message["click"] = click end
   if line ~= nil then message["line"] = line end
@@ -548,7 +548,8 @@ function Edits.plumbing()
     -- The other presses do not wait again for a service that does not start.
     patience = if ok == nil then 0 else nil end
     if ok == nil then
-      Start.trouble(source(message), tostring(why))
+      -- If no rule fits, the page shows or searches what it can by itself.
+      if not Plumb.unfit(why) then Start.trouble(source(message), tostring(why)) end
       local all: mut {string: Json.Value} = {}
       for name, value in pairs(message) do
         all[name] = value
@@ -566,7 +567,9 @@ Edits.PORTS = {
     Model.tell({ kind = "browse", text = Json.string_of(message["data"]) or "" })
   end,
   run = function(message: Plumb.Message)
-    Start.shell(source(message), Json.string_of(message["data"]) or "")
+    local from, line, wdir = source(message), Json.string_of(message["data"]) or "", Json.string_of(message["wdir"])
+    if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line end
+    Start.shell(from, line)
   end,
 }
 
