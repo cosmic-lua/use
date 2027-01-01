@@ -713,7 +713,7 @@ end
 
 --- Returns the unit at byte `at` of the level that `count` clicks select, or nil if there is none. A paragraph of one sentence is its own sentence, so
 --- there the fourth click selects more, but this returns the paragraph.
-function Units.only(text: string, kind: Units.Kind, at: integer, count: integer, rendered?: boolean): Unit?
+local function only(text: string, kind: Units.Kind, at: integer, count: integer, rendered?: boolean): Unit?
   local place = meant(text, at)
   for _, one in ipairs(Units.around(text, kind, place, place + 1, rendered)) do
     if one.level >= math.min(count, 5) then return one end
@@ -736,7 +736,7 @@ function Units.reach(text: string, kind: Units.Kind, first: Unit, at: integer, c
     end
   end
   if place >= first.from and place < first.past then return first end
-  local one = Units.only(text, kind, place, count, rendered)
+  local one = only(text, kind, place, count, rendered)
   if one == nil then return first end
   return { from = if down then first.from else math.min(first.from, one.from) end, past = if down then math.max(first.past, one.past) else first.past end, level = first.level }
 end

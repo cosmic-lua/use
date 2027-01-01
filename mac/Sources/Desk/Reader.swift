@@ -75,38 +75,54 @@ class Reader: Text {
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.choose() }; return did }
 
   // The program decides what a word, a sentence or a paragraph is (lib/units.tl). So the second and later clicks at one position ask it for a selection,
-  // and a drag extends that by whole units. With Option the first click selects what three clicks select, and with Cmd too, what four clicks select.
+  // and a drag extends that by whole units. Keys stand for the other buttons of a mouse in Acme: Option runs the word, and Cmd, or Option and Shift,
+  // follows it. While the button is down, Option cuts and Cmd pastes (see Chord).
   override func mouseDown(with event: NSEvent) {
     guard let owner else { return }
     window?.makeFirstResponder(self); owner.choose()
     if aside { super.mouseDown(with: event); if selectedRange().length == 0 { _ = follows(letter(at: convert(event.locationInWindow, from: nil)), event) }; return }
-    let flags = event.modifierFlags, option = flags.contains(.option), command = flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
-    let times = event.clickCount + (option ? command ? 3 : 2 : 0), was = owner.held
-    if command && !option { if owner.page?.hand.isFirst(event) == true {
+    let flags = event.modifierFlags, option = flags.contains(.option), command = option ? flags.contains(.shift) : flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
+    let times = event.clickCount, was = owner.held
+    if command { if owner.page?.hand.isFirst(event) == true {
       // As in a browser, the click ends when the button goes up.
       while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) { if next.type == .leftMouseUp { owner.page?.speed.hears(next); break } }
       if !follows(here, event) { owner.look(at, event) }
     }; return }
+    if option { runs(event, here, at); return }
     // A Shift-click after a whole unit extends the selection to the end of another unit of that kind.
     let reach = flags.contains(.shift) && was != nil && was?.range == owner.whole
     if times < 2 && !reach {
       owner.whole = nil
-      super.mouseDown(with: event)
-      // The call above returns when the button is up.
+      // This returns when the button is up, or when a key of the chord has ended the drag.
+      if drags(event, owner.page) { return }
       if selectedRange().length == 0 && !flags.contains(.shift) { _ = follows(here, event) }
       return
     }
-    let only = option && event.clickCount == 1 ? " only" : ""
-    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)\(only)" : "select \(at) \(times) \(to)\(only)" }
+    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)" : "select \(at) \(times) \(to)" }
     press = (at, command_of); owner.pressed(command_of(at))
+    chord = Chord(self, owner.page, loops: false)
   }
+  /// Runs the word under the mouse, or the selection if the mouse is on it. After a drag, runs the words that it selected.
+  private func runs(_ event: NSEvent, _ here: Int, _ at: Int) {
+    guard let owner, owner.page?.hand.isFirst(event) == true else { return }
+    let start = event.locationInWindow, held = owner.held; var drags = false
+    while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+      if next.type == .leftMouseUp { owner.page?.speed.hears(next); break }
+      drags = drags || hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) >= 4
+      if !drags { continue }
+      autoscroll(with: next); let to = letter(at: convert(next.locationInWindow, from: nil))
+      setSelectedRange(NSRange(location: min(here, to), length: abs(to - here)))
+    }
+    if drags ? selectedRange().length > 0 : held.map { $0.range.contains(at) } == true { _ = owner.tag_.key("Run", here: false) } else if !drags { owner.execute(at) }
+  }
+  override func does(_ key: NSEvent.ModifierFlags) { press = nil; super.does(key) }
   override func mouseDragged(with event: NSEvent) {
     guard let press else { return super.mouseDragged(with: event) }
     autoscroll(with: event)
     let to = source(letter(at: convert(event.locationInWindow, from: nil)))
     if to != press.at { self.press?.at = to; owner?.pressed(press.command(to)) }
   }
-  override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil }
+  override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil; chord = nil }
 
   // The pointer keeps its look over a text on which the person draws.
   override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
