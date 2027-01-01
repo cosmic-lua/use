@@ -13,7 +13,8 @@ local function sh(desk: Desk, lines: string): string
   ran = ran + 1
   local name = "ran" .. tostring(ran)
   desk:put(name .. ".sh", "cd /mnt/acme || exit\n" .. lines .. "\n")
-  desk:line("page", ("sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
+  -- The first word names the window of this line. The line can still run when its output is there, and a test expects the name +sh to be free.
+  desk:line("page", ("true && sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
   return desk:wait("the end of: " .. lines, function(): string? return desk:file(name .. ".out") end)
 end
 
