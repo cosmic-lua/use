@@ -35,7 +35,7 @@
 --- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
 --- necessary.
 ---
---- A host names what it can do when it starts the machine: some of `Draw`, `Lock` and `Tailnet` (lib/able.tl). Without `Lock` or `Draw`, the
+--- A host names what it can do when it starts the machine: some of `Draw`, `Keys`, `Lock` and `Tailnet` (lib/able.tl). Without `Lock` or `Draw`, the
 --- messages for these need not do anything.
 ---
 --- A link in the HTML of a message has the attribute `data-press` or `data-open`. A click on it is the call `press` or `plumb` to `ctl`, with the value of that
@@ -228,12 +228,14 @@ local record Host
 
   --- A key that a program asks for. The host shows a field for it with the words `prompt`. A key is the text `begins`, which is a regular expression, and
   --- at least 8 characters without spaces. For any other text, the field stays and shows the words `wrong`. The host keeps the key for the server `host`, no program
-  --- receives it, and the line `typed key:HOST` of `ctl` says that it is there.
+  --- receives it, and the line `typed key:HOST` of `ctl` says that it is there. With `forget`, a program asks to delete the key for `host`. The host shows
+  --- a button that names the host, and the line `forgot key:HOST` says that the person pressed it and that the key is gone.
   record Ask
     host: string
     begins: string
     prompt: string
     wrong: string
+    forget?: boolean
   end
 
   --- How the host shows a window.
@@ -502,7 +504,7 @@ local record Host
     names?: {string}
     --- The version of an app, with the number of its build.
     version?: string
-    --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.
+    --- The commit of cosmic-lua/use from which the host and the files in /use were made, and that of the site as it is published now.
     commit?: string
     newest?: string
     --- The system with its version, and the model of the device.

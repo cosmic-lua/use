@@ -19,7 +19,7 @@ local Updates = require("lib.updates")
 local README <const> = [[
 The windows of the page as files, so that a program or an agent can do what you do with a click.
 
-Every command of the shell can use these files: `cat`, `echo`, `sed`, or a program of your own. The names and their meaning are those of the editor Acme in Plan 9, in its page acme(4). Some files are ours. A program in Teal can use [lib/win.tl](~/lib/win.tl), which reads and writes these files.
+Every command of the shell can use these files: `cat`, `echo`, `sed`, or a program of your own. The names and their meaning are those of the editor Acme in Plan 9, in its page acme(4). Some files are ours. A program in Teal can use [lib/win.tl](/use/lib/win.tl), which reads and writes these files.
 
 A window has an id, such as `k3f9a2xq`, and a folder of that name. A name can change, and an id does not. The variable `winid` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line.
 
@@ -71,7 +71,7 @@ printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2w
 
 The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. After `keepon` in `consctl`, it stays one after that too, and the next line starts the program again.
 
-`win` in a tag runs a shell on these files ([lib/shell.tl](~/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
+`win` in a tag runs a shell on these files ([lib/shell.tl](/use/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
 
 ## report a state
 
@@ -84,7 +84,7 @@ echo done Image pushed > /mnt/acme/$winid/status
 
 `waits` means that the program needs you. To show steps in the window of a script, run `todo '[x] Build' '[~] Push' '[ ] Test'`. The next `todo` replaces the list.
 
-In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](~/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
+In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](/use/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
 
 ## send a text to another window
 
@@ -116,7 +116,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `hide` takes the window of a running program off the page, and `show` returns it.
 - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
 - `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
-- `hidden HOST BEGINS WORDS` shows [a field for a key](~/guide/12-connections.md).
+- `hidden HOST BEGINS WORDS` shows [a field for a key](/use/guide/12-connections.md), and `forget HOST` a button that deletes the key.
 - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
 
 For `page`: `newcol`, `tidy`, `map`, `lock` and `restart` do what the words in the tag at the top do.

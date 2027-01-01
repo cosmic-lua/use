@@ -1,5 +1,5 @@
 --- Shows a part of the guide in the windows of the page, step by step: `Guide` or `Guide 1` shows part 1, and `Guide 2` part 2. Each part is a list of steps
---- in lib/, such as lib/tour_windows.tl, and lib/tour.tl runs them. Change a step, click `Put`, and run `Guide` again.
+--- in lib/, such as lib/tour_windows.tl, and lib/tour.tl runs them. To change a step, copy its file to ~/lib.
 
 local Commands = require("lib.tour_commands")
 local Fs = require("cosmic.fs")

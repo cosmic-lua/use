@@ -35,7 +35,7 @@ end
 local function test_the_style_of_the_person()
   Page.run({}, function(it: Page)
     it:is("the first style", COLORS, { "rgb(10, 10, 10)", "rgb(23, 23, 23)" })
-    local GUIDE <const> = "guide/11-your-page.md"
+    local GUIDE <const> = "/use/guide/11-your-page.md"
     it:click(it:part("home.md", "a", "Your page"))
     it:click(it:part(GUIDE, "a", "Acme"))
     it:is("Acme", COLORS, { "rgb(255, 255, 234)", "rgb(234, 255, 255)" })
@@ -60,8 +60,8 @@ end
 --- A changed program of the windows runs after a reload. If it is broken, the page says so and starts with the original files.
 local function test_a_broken_program_of_the_windows()
   Page.run({}, function(it: Page)
-    it:line("home.md", "sed -i 's/Move: write a place/Mine: write a place/' apps/windows/commands.tl; echo 'x (' >> apps/windows/commands.tl; echo k")
-    it:text("+sed", "k\n")
+    it:line("home.md", "cp -r /original/apps/windows apps; sed -i 's/Move: write a place/Mine: write a place/' apps/windows/commands.tl; echo 'x (' >> apps/windows/commands.tl; echo k")
+    it:text("+cp", "k\n")
     assert(it.page:reload())
     it:is("the page says so", "/ended with/.test(document.body.innerText)", true)
     it:click("a, button", { text = "Start with the original files" })
@@ -78,8 +78,8 @@ end
 --- One of an older version drew on its standard output.
 local function test_an_old_program_of_the_windows()
   Page.run({}, function(it: Page)
-    it:line("home.md", [[printf '%s\n' 'local Clock = require("cosmic.clock")' "print('{\"kind\":\"ready\"}')" 'assert(Clock.sleep(Clock.minutes(9)))' > apps/windows/main.tl; echo k]])
-    it:text("+printf", "k\n")
+    it:line("home.md", [[mkdir -p apps/windows; printf '%s\n' 'local Clock = require("cosmic.clock")' "print('{\"kind\":\"ready\"}')" 'assert(Clock.sleep(Clock.minutes(9)))' > apps/windows/main.tl; echo k]])
+    it:text("+mkdir", "k\n")
     assert(it.page:reload())
     it:is("the page says so", "/is of an older version/.test(document.body.innerText)", true)
   end)

@@ -1,8 +1,8 @@
---- The first program of the machine. It copies the files that came with the page (in /use) to the home folder, where the person can change them. It
---- then runs the program that holds the windows: the person's version, or the original with `PLAIN=1`.
+--- The first program of the machine. It makes the namespace of all programs: it puts the person's folders, such as ~/apps, before those that came with the
+--- page, in /use. The file `namespace` lists them. It then runs the program that holds the windows.
 ---
---- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
---- none of them is replaced.
+--- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
+--- has none. With `PLAIN=1` the namespace has only the originals.
 ---
 --- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
 --- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
@@ -13,6 +13,7 @@
 
 local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
+local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
@@ -23,9 +24,6 @@ local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
 
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
---- The copies as this program wrote them. A file that differs from its copy was changed by the person.
-local MADE <const> = HOME .. "/.made"
-
 --- The folder of the disk.
 local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
@@ -73,59 +71,96 @@ local function text_of(path: string): string?
   return text
 end
 
-local function put(path: string, text: string)
-  assert(Fs.mkdirs(Fs.dirname(path)))
-  assert(Fs.write(path, text))
-end
-
---- Returns the group that is replaced together with the file `name`: its app, `lib`, or the file alone.
-local function whole(name: string): string
-  return name:match("^apps/[^/]+") or name:match("^lib/") or name
-end
-
-local function files()
-  -- Older home folders hold the plumber as plumb.tl.
-  local plumber = text_of(HOME .. "/plumb.tl")
-  if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumber/main.tl") == nil then
-    put(HOME .. "/apps/plumber/main.tl", plumber)
-    assert(Fs.remove(HOME .. "/plumb.tl"))
-  end
+--- Removes the copies that older versions made in the home folder, with the record of them in ~/.made. What the person changed stays. An app stays whole
+--- if something in it is changed or new. If this is interrupted, the next start continues it.
+local function copies()
+  local made_at <const> = HOME .. "/.made"
+  local made, _ = Fs.walk(made_at)
+  if made == nil then return end
   -- Older versions linked `lib` into the folder of each app.
-  for _, root in ipairs({ HOME, CAME }) do
-    local apps, _ = Fs.list(root .. "/apps")
-    for _, name in ipairs(apps or {}) do
-      local link = root .. "/apps/" .. name .. "/lib"
-      if Fs.readlink(link) == "../../lib" then local _, _ = Fs.remove(link) end
-    end
+  local apps, _ = Fs.list(HOME .. "/apps")
+  for _, app in ipairs(apps or {}) do
+    local link = HOME .. "/apps/" .. app .. "/lib"
+    if Fs.readlink(link) == "../../lib" then assert(Fs.remove(link)) end
   end
-  local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
-    return entry == "boot.tl"
-  end }))
-  local came: mut {string: boolean} = {}
-  local changed: mut {string: boolean} = {}
-  for _, name in ipairs(names) do
-    came[name] = true
+  --- Returns true if a folder on the way to the file `name` is a link, so that the file is in another place.
+  local function elsewhere(name: string): boolean
+    local folder = Fs.dirname(name)
+    while folder ~= "." do
+      if Fs.readlink(HOME .. "/" .. folder) ~= nil then return true end
+      folder = Fs.dirname(folder)
+    end
+    return false
+  end
+  local function same(name: string): boolean
     local mine = text_of(HOME .. "/" .. name)
-    -- A start that was interrupted can leave a file that came with the page and has no copy in MADE yet.
-    if mine ~= nil and mine ~= text_of(MADE .. "/" .. name) and mine ~= text_of(CAME .. "/" .. name) then
-      changed[whole(name)] = true
+    return mine ~= nil and (mine == text_of(made_at .. "/" .. name) or mine == text_of(CAME .. "/" .. name))
+  end
+  local stays: mut {string: boolean} = {}
+  for _, app in ipairs(apps or {}) do
+    local files, _ = Fs.walk(HOME .. "/apps/" .. app, { skip = function(_: string, _: string, kind: Fs.Kind): boolean
+      if kind ~= "file" and kind ~= "dir" then stays[app] = true end
+      return false
+    end })
+    for _, file in ipairs(files or {}) do
+      if not same("apps/" .. app .. "/" .. file) then stays[app] = true end
     end
   end
-  for _, name in ipairs(names) do
-    if changed[whole(name)] ~= true then
-      local first = assert(text_of(CAME .. "/" .. name))
-      if text_of(HOME .. "/" .. name) ~= first then put(HOME .. "/" .. name, first) end
-      if text_of(MADE .. "/" .. name) ~= first then put(MADE .. "/" .. name, first) end
+  local folders: mut {string: boolean} = {}
+  for _, name in ipairs(made) do
+    if stays[name:match("^apps/([^/]+)/") or ""] == true or String.starts_with(name, "practice/") or elsewhere(name) then
+      continue
+    end
+    if same(name) then assert(Fs.remove(HOME .. "/" .. name)) end
+    local folder = Fs.dirname(name)
+    while folder ~= "." do
+      folders[folder] = true
+      folder = Fs.dirname(folder)
     end
   end
-  -- Removes unchanged files that this version of the page does not have.
-  local made, _ = Fs.walk(MADE)
-  for _, name in ipairs(made or {}) do
-    if came[name] ~= true then
-      if text_of(HOME .. "/" .. name) == text_of(MADE .. "/" .. name) then
-        assert(Fs.remove(HOME .. "/" .. name))
-      end
-      assert(Fs.remove(MADE .. "/" .. name))
+  local deepest: mut {string} = {}
+  for folder in pairs(folders) do
+    deepest[#deepest + 1] = folder
+  end
+  table.sort(deepest, function(a: string, b: string): boolean return a > b end)
+  for _, folder in ipairs(deepest) do
+    local left, _ = Fs.list(HOME .. "/" .. folder)
+    if left ~= nil and #left == 0 then assert(Fs.remove_tree(HOME .. "/" .. folder)) end
+  end
+  assert(Fs.remove_tree(made_at))
+end
+
+--- Runs one line of the file `namespace`.
+local function runs(line: string): (true) | (nil, Failure)
+  local words: mut {string} = {}
+  for word in line:gmatch("%S+") do
+    words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
+  end
+  local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
+  if words[1] ~= "bind" or how == nil then
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps")
+  end
+  local old, new = words[#words - 1]!, words[#words]!
+  -- A new home folder has no folder for programs yet.
+  if String.starts_with(old, HOME .. "/") then
+    local ok, why = Fs.mkdirs(old)
+    if ok == nil then return nil, why end
+  end
+  local order: ("before" | "after")? = if how:find("b", 1, true) ~= nil then "before" elseif how:find("a", 1, true) ~= nil then "after" else nil end
+  return Directory.bind(old, new, { order = order, creates = how:find("c", 1, true) ~= nil })
+end
+
+--- Makes the namespace. An error in a line must not stop the start, because the person corrects the file in the page.
+local function namespace()
+  if Env.get("PLAIN") == "1" then return end
+  local number = 0
+  for text in (Own.text("namespace") .. "\n"):gmatch("([^\n]*)\n") do
+    number = number + 1
+    local line = String.trim((text:gsub("#.*", "")))
+    if line == "" then continue end
+    local ok, why = runs(line)
+    if ok == nil then
+      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. tostring(why) .. "\n"))
     end
   end
 end
@@ -139,7 +174,7 @@ local function give(host: string, key: string)
   assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
 end
 
---- Moves each key in keys.json to the browser, and leaves the name of the key in its place.
+--- Moves each key in keys.json to the host, and leaves the name of the key in its place. A host with the word `Keys` has /mnt/factotum for that.
 local function keys()
   -- Older home folders hold the keys here.
   local before = HOME .. "/.config/cosmic"
@@ -172,20 +207,40 @@ if given == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
--- The node of the tailnet serves these files outside of this machine (tailnet.js). It starts when a program uses them. `cosmic machine` serves them in another host.
-if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, true) ~= nil then
+--- Returns whether the host can do `word`.
+local function able(word: string): boolean
+  return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
+end
+-- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
+-- files. `cosmic machine` serves those of the tailnet in another host.
+if given == nil and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
-files()
--- The person can edit keys.json, so an error in it must not stop the start.
-local fine, why = pcall(keys)
-if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
-local program = Own.app("windows")
-local folder = Own.base(program)
-assert(sys.chdir(folder))
+if able("Keys") then
+  assert(Fs.mkdirs("/mnt"))
+  assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
+end
+copies()
+for _, name in ipairs({ "home.md", "practice" }) do
+  if Fs.lstat(HOME .. "/" .. name) == nil then
+    -- If this is interrupted, the next start makes the copy.
+    assert(Fs.remove_tree(HOME .. "/.use-first"))
+    assert(Fs.copy_tree(CAME .. "/" .. name, HOME .. "/.use-first"))
+    assert(Fs.rename(HOME .. "/.use-first", HOME .. "/" .. name))
+  end
+end
+-- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
+assert(Directory.bind(CAME, "/original"))
+namespace()
+if not able("Keys") then
+  -- The person can edit keys.json, so an error in it must not stop the start.
+  local fine, why = pcall(keys)
+  if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
+end
+assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
-error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))
+error(tostring(Proc.exec({ assert(Proc.executable()), Own.app("windows") }, { env = env })))
