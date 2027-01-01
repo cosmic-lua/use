@@ -198,6 +198,8 @@ local record Part
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
+  --- Whether the window closes as soon as its program has no more work ([`Start.del`]).
+  mut leaving?: boolean
   --- Whether the person opened the list of `Go` or `Do` in its tag with a key.
   mut lists?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
