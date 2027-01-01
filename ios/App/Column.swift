@@ -194,11 +194,11 @@ private final class Number: UIControl {
   let wide: CGFloat
   private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?
   init(_ name: String, _ kind: String, _ one: Numbers.One, _ look: Look) {
-    let blocked = one.state == "waits"; sign = one.state
-    words.text = name; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
+    let waits = one.state == "waits"; sign = one.state
+    words.text = name; words.font = look.mono; words.textAlignment = .center; words.textColor = waits ? look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
-    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = blocked ? look.gone : nil
+    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = waits ? look.gone : nil
     mark.fillColor = nil; mark.lineWidth = sign == "failed" ? 1.5 : 2; mark.strokeColor = (sign == "failed" ? look.gone : look.link).cgColor
     if sign == "works" { mark.lineDashPattern = [3, 2] }
     addSubview(back); layer.addSublayer(mark); addSubview(words)

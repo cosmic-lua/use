@@ -183,7 +183,7 @@ local function test_columns_out_of_view()
     seen(it, "the first again", "1,2")
     it:put("asks.sh", "echo waits Which > /mnt/acme/$winid/status; echo x; sleep 100")
     it:starts("true; sh asks.sh", 3)
-    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+true waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, true })
+    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+true waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "waits", 24, true })
     seen(it, "the view stays", "1,2")
     -- The handle of the window shows it too, and the tag has only the words and the time.
     it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +true waits for you.')])(its.window('+true').querySelector('.handle'))", { "waits", true })
