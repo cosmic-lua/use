@@ -1,7 +1,6 @@
---- What a program that an agent runs does with the windows. An agent of /mnt/agent has one tool, `run` of cosmic.agent, and its programs load this
---- module:
+--- What a program that an agent runs does with the windows. An agent of /mnt/agent has one tool, `run` of cosmic.agent, and its programs have this
+--- module as Window without a require (lib/loops.tl):
 ---
----     local Window = require("lib.window")
 ---     print(Window.change("plan.md", "teh", "the")) -- plan.md:16
 ---
 --- Each function raises if it fails. A window has priority over a file: its text has the unsaved changes of the person. The module uses calls of the

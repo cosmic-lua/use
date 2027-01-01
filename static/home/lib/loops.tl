@@ -30,14 +30,14 @@ local record Loops
   READS: string
 end
 
-Loops.READS = [[print(require("lib.window").text("]] .. Own.path("agent.md") .. [["))]]
+Loops.READS = [[print(Window.text("]] .. Own.path("agent.md") .. [["))]]
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
 
 --- What an agent service is told of this machine. The model of an API has agent.md itself.
 local WINDOWS <const> = "This is the machine of the person's page of text windows. Your first call in a conversation is `" .. Loops.READS ..
   "` with output_bytes 65536. It prints the instructions for agents: they describe the windows, " ..
-  "how to change texts so that the person sees it, and what lib.window has. Your window is the one that shows this conversation. "
+  "how to change texts so that the person sees it, and what `Window` has. Your window is the one that shows this conversation. "
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
 
@@ -153,8 +153,8 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     mine[#mine + 1] = tool
     theirs[#theirs + 1] = tool
   end
-  -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window.
-  local modules <const> = { "cosmic", Own.CAME }
+  -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
+  local modules <const> = { "cosmic", Own.CAME, "Window=lib.window" }
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
@@ -165,7 +165,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     leaves = leaves,
     tools = theirs,
     -- Also those of its folder.
-    modules = { modules[1]!, modules[2]!, "." },
+    modules = { modules[1]!, modules[2]!, modules[3]!, "." },
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
