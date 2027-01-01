@@ -23,6 +23,12 @@ local record Talks
     mut at: string
     mut words: string
   end
+  --- The conversations of one computer: its name, or "" for this machine, the newest ones, and how many there are.
+  record Place
+    name: string
+    rows: {Talks.Row}
+    count: integer
+  end
   --- The folder of the conversations.
   AT: string
   --- The companies that have models with an API, and the names of their products.
@@ -48,10 +54,16 @@ function Talks.is_id(word: string): boolean
   return word:find("^%w*%d%w*$") ~= nil
 end
 
---- Returns the folder of the conversations that another computer serves (`cosmic agent serve agent`) and this machine has at /n/NAME, or nil if there are none.
+--- Returns the folder of the conversations of the computer whose files are at /n/NAME: the same as here, below that one. The computer can serve all its files there
+--- (`cosmic machine --serve`), or only these (`cosmic agent serve agent`, mounted at /n/NAME/mnt/agent).
+function Talks.there(name: string): string
+  return "/n/" .. name .. Talks.AT
+end
+
+--- Returns [`Talks.there`] if it answers, or nil.
 function Talks.far(name: string): string?
-  if name == "agent" or name:find("^[%w._-]+$") == nil then return nil end
-  return if Fs.stat("/n/" .. name .. "/index") ~= nil then "/n/" .. name else nil end
+  if name:find("^[%w._-]+$") == nil then return nil end
+  return if Fs.stat(Talks.there(name) .. "/index") ~= nil then Talks.there(name) else nil end
 end
 
 --- Returns whether the conversations in the folder `at` answer and have none with that id. A computer that does not answer can have it.
@@ -73,10 +85,12 @@ function Talks.settings(at: string, id: string): {string: string}?
 end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
---- The conversations of another computer are no service: they begin and stay there ([`Talks.far`]).
 function Talks.offers(name: string): boolean
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Talks.far(name) == nil
+  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil
 end
+
+--- When the conversation in the folder began, and the first words there. They do not change, so each log is read once.
+local starts: mut {string: {string}} = {}
 
 --- Returns the newest `most` conversations in the folder `at`, the newest first, and how many there are.
 function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, Failure)
@@ -93,6 +107,11 @@ function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, F
     if one == nil then return nil, unread end
     local row: Talks.Row = { id = Json.string_of(one["id"]) or "", model = Json.string_of(one["model"]) or "", state = Json.string_of(one["state"]) or "", at = "", words = "" }
     out[#out + 1] = row
+    local known = starts[at .. "/" .. row.id]
+    if known ~= nil then
+      row.at, row.words = known[1]!, known[2]!
+      continue
+    end
     -- Each read waits for the other computer, so they wait together.
     tasks[#tasks + 1] = Poll.spawn(function()
       local there, _ = Fs.open_read(at .. "/" .. row.id .. "/log")
@@ -103,6 +122,7 @@ function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, F
         row.at = start:match('"at":"(%d+%-%d+%-%d+T%d+:%d+)') or ""
         local first, _ = Json.decode_object(start:match("^[^\n]*") or "")
         row.words = if first ~= nil then Json.string_of(first["text"]) or "" else "" end
+        if row.at ~= "" and row.words ~= "" then starts[at .. "/" .. row.id] = { row.at, row.words } end
       end
     end)
   end
@@ -110,6 +130,73 @@ function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, F
     local _, _ = task:join()
   end
   return out, #lines
+end
+
+--- Returns an item of a Markdown list for a conversation, with its first words as a button that sends `press`, and with the name of its computer, if not "".
+function Talks.item(row: Talks.Row, press: string, name: string): string
+  -- Only words, so that nothing in them is Markdown.
+  local words = String.trim((row.words:gsub("[^%w\128-\255.,:;?/' -]+", " "):gsub("%s+", " ")))
+  if utf8.len(words) == nil then words = "" end
+  local ends = utf8.offset(words, 61)
+  if ends ~= nil and ends <= #words then words = words:sub(1, ends - 1) .. "…" end
+  return "- [" .. (if words ~= "" then words else row.id end) .. "](<!" .. press .. ">) " .. row.model .. (if name ~= "" then " at **" .. name .. "**" else "" end) .. (if row.at ~= "" then ", " .. row.at:gsub("T", " ") .. " UTC" else "" end) .. (if row.state ~= "idle" then ", **" .. row.state .. "**" else "" end)
+end
+
+--- Returns the names in /n, each of which can be another computer with conversations. This asks none of them.
+function Talks.names(): {string}
+  local there: mut {string: true} = {}
+  local names, _ = Fs.list("/n")
+  for _, name in ipairs(names or {}) do
+    there[name] = true
+  end
+  -- A mount below /n/NAME is not in that list if nothing is at /n/NAME itself.
+  local mounts, _ = Fs.read("/prog/self/ns")
+  for name in (mounts or ""):gmatch('"path":"/n/([%w._-]+)/') do
+    there[name] = true
+  end
+  local out: mut {string} = {}
+  for name in pairs(there) do
+    if name:find("^[%w._-]+$") ~= nil then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
+--- Calls `asks` with each of [`Talks.names`] at once, and returns when all have answered, or after 3 seconds: a computer can be out of reach.
+local function each_name(asks: function(name: string))
+  Poll.within(function()
+    local tasks: mut {Poll.Task} = {}
+    for _, name in ipairs(Talks.names()) do
+      tasks[#tasks + 1] = Poll.spawn(function() asks(name) end)
+    end
+    local ends = Clock.monotonic_ns() + Clock.seconds(3)
+    for _, task in ipairs(tasks) do
+      local _, _ = task:join(math.max(ends - Clock.monotonic_ns(), 0))
+      task:cancel()
+    end
+  end)
+end
+
+--- Returns the name of another computer that has the conversation `id`, or nil if none that answers has it.
+function Talks.find(id: string): string?
+  local found: mut {string} = {}
+  each_name(function(name: string)
+    if Talks.settings(Talks.there(name), id) ~= nil then found[#found + 1] = name end
+  end)
+  table.sort(found)
+  return found[1]
+end
+
+--- Returns the newest `most` conversations of this machine and of each other computer that answers.
+function Talks.all(most: integer): {Talks.Place}
+  local out: mut {Talks.Place} = {}
+  local function add(name: string, at: string)
+    local rows, count = Talks.list(at, most)
+    if rows ~= nil and count is integer then out[#out + 1] = { name = name, rows = rows, count = count } end
+  end
+  add("", Talks.AT)
+  each_name(function(name: string) add(name, Talks.there(name)) end)
+  return out
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.
