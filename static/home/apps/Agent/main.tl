@@ -417,7 +417,6 @@ Poll.run(function()
 
   --- Whether this program runs the agent.
   local holding = false
-  local looping: Poll.Task? = nil
   --- How often to try yet to take the agent from a program that had it for one answer: it can be there for a moment after the end.
   local tries = 0
   local holds = Poll.lock("the window runs its agent outside of a task")
@@ -430,7 +429,7 @@ Poll.run(function()
     if holding or id == "" then return end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
-    looping = Poll.spawn(function()
+    Poll.spawn(function()
       local _, _ = Loops.hold(AT, id, folder, false, function()
         -- If /mnt/agent goes and comes back, this can end after the files are there again.
         tries = 2

@@ -50,8 +50,9 @@ local played = ""
 local address = ""
 
 --- Runs `does` with a desk that has the other computer at /n/mack. `/n/neo` is the same one, and answers from the call of `wakes` on, until what that returns is closed.
-local function far(does: function(desk: Desk, wakes: function(): Directory.Served))
-  Poll.run(function()
+local function far(does: function(desk: Desk, wakes: function(): Directory.Served), runs?: function(body: function()))
+  local run = runs or Poll.run
+  run(function()
     local dir <const> = assert(Fs.mkdtemp("far-"))
     local talks = assert(AgentService.new({ answers = answers, tools = { "own", "machine" } }, dir .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(dir .. "/claude.sock"), talks.at))
@@ -188,7 +189,7 @@ local function test_a_model_with_an_api_there_sees_this_page()
       desk:text("+Agent", "This page shows text windows")
       assert(model.tools:find('"run"', 1, true) ~= nil and model.tools:find('"machine_run"', 1, true) ~= nil, model.tools)
       assert(model.system:find("You are at mack.", 1, true) ~= nil and model.system:find("Your conversation is /n/mack/mnt/agent/", 1, true) ~= nil, model.system)
-    end)
+    end, function(body: function()) body() end)
   end)
 end
 
