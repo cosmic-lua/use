@@ -59,7 +59,7 @@ One window fills the page.
 - From any place in a text, hold one finger still and swipe up or down with another one to go to the next window. The text does not scroll. This also works on a tablet.
 - Click a word in a tag to run it. A phone has no Cmd or Option key, so use these words in place of keys.
 - Tap a word two times to select it. Each tap on the selection then selects more: the sentence, the paragraph, a larger part ([Selecting and finding](04-selecting.md)). A tap beside it removes the selection.
-- To write a [comment](06-comments.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
+- To write a [comment](06-comments.md), hold a word to select it. Then run `Comment` in the tag.
 - Click `Map`, or pinch with two fingers, to see all windows.
 
 Next: [Comments](06-comments.md)

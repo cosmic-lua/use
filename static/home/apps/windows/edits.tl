@@ -49,6 +49,8 @@ Edits.presses = nil
 --- after the byte `at`. `line` is the whole line that was clicked, in the output of a program.
 function Edits.plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
   if String.trim(rest) == "" then return end
+  -- The name of the window of a comment begins with the address of its words.
+  rest = rest:gsub("(:%d[%d,]*)%+Comment$", "%1")
   local its = parts[from.waits or from.id] or from
   local message: mut {string: Json.Value} = { data = rest, src = its.id, wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
   if at ~= nil then message["at"] = at end

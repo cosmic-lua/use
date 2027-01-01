@@ -360,7 +360,7 @@ function Start.window_of(name: string, beside_name?: string): Part?
   local known = parts[name]
   if known ~= nil and known.windows == nil then return known end
   local path = Model.place(name, beside_name)
-  if Fs.basename(path):sub(1, 1) == "+" then return called_so(path, HOME) end
+  if Model.is_output(path) then return called_so(path, HOME) end
   local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and Model.name_of(one) ~= "" and Model.place(Model.name_of(one)) == path then
@@ -374,7 +374,7 @@ end
 
 --- Returns true if the text `name` is Markdown.
 function Start.is_markdown(name: string): boolean
-  return Model.kind_of(name) == "markdown" or Fs.basename(name):sub(1, 1) == "+"
+  return Model.kind_of(name) == "markdown" or Model.is_output(name)
 end
 
 --- Splits an address into its name, its lines and its fragment (fragment.tl).

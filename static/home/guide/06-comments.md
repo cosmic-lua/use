@@ -4,29 +4,29 @@ A comment is what you say about some words in a text. You write comments for you
 
 ## try it
 
-1. Open [practice/plan.md](~/practice/plan.md). If its tag has `View`, click it: in the source of a text, the words that you type replace the selection.
+1. Open [practice/plan.md](~/practice/plan.md).
 2. Click the word `snacks` twice to select it.
-3. Type `which ones?`. Do not click first. The words go into the tag of the window, and `comment` appears at its right.
-4. Press Enter. The word is marked, and the comment appears under its paragraph.
-5. Click the field `Answer`, type an answer and press Enter. Both are one group.
-6. Click `▾2` at the end of the paragraph. The group folds, and only that sign stays, with the number of the texts. Click it again to open the group. With Option, the click is for all comments on the text.
-7. Click `Close` if nothing is left to say.
+3. Press Cmd+Option+M, or run `Comment` in the tag of the window. A window `practice/plan.md:9+Comment` opens below the text. It has the word that you selected, and a field.
+4. Type `which ones?` and press Enter. The word is marked in the text, and one gray line after it has your comment: `◂ you: which ones?`.
+5. Type an answer in the same field and press Enter. The gray line shows the last text, and how many there are.
+6. Run `Del` in the tag of the comment. Only the window goes away. Cmd+click the marked word, or click the gray line, to open it again.
+7. Run `Close` in its tag if nothing is left to say.
 
 A closed comment is not on the text any more, but it is not deleted: the list below can show it and open it again.
 
-This also works in the source of a text, where the group is under the line: select some words, press Cmd+Option+M, type your comment and press Enter. If nothing is selected, Cmd+Option+M goes to the comment at the cursor, or to the next one.
+This works in the source of a text too. If nothing is selected, Cmd+Option+M opens the comment at the cursor, or the next one. The address in the tag of a comment goes back to its words: Cmd+click it.
 
-If you click in the tag and type there, the line runs, also while something is selected. On a phone, that line is a comment. Click in the text first to remove the selection. A line that begins with `|`, `<`, `>` or `Edit` runs on the selection.
+To ask an agent, name it: `+Claude is this still true?` sends the comment to the agent in the window `+Claude`, and its answer comes to the window of the comment. Without such a name, a comment is only a note.
 
-A comment shows how long ago it was written. Point at that time, or click it, to see the time in full.
+A comment shows how long ago its last text was written. Point at that time, or click it, to see the time in full.
 
-The app for the iPhone does not show the groups yet. It marks the words, and Cmd+Option+M waits for an answer in the tag.
+The app for the iPhone does not show the gray lines yet. It marks the words.
 
-A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, the sign becomes pale, and it is back if the words are back. A pale comment has the link `old text`, which opens the saved text as it was when you made the comment ([Files](03-files.md)). A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
+A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, its line becomes pale, until the words are back. Its window then has the link `old text`, which opens the saved text as it was when you made the comment ([Files](03-files.md)). A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
 
 ## list them
 
-Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. Click an address to go to the place. `Answer` and `Close` are there too, and `Old text` opens the text as it was when the comment was made.
+Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. It has one line for each comment, such as `practice/plan.md:9: which ones?`. Click the address to open the comment. If some are closed, `1 closed` at the top shows them too.
 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.

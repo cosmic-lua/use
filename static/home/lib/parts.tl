@@ -21,7 +21,7 @@ local record Parts
   ---     line           a small line: a sign for the state `value`, `text` as Markdown, and `kids` farther in. The sign is no
   ---                    input. With `link`, a click on it presses that command. The states are `waiting`, `working`, `done`,
   ---                    `failed`, `blocked`, and `none` for the empty place of a sign
-  ---     quiet          `text`, a small gray line of Markdown. Its links that press a command look like links
+  ---     quiet          `text`, a small gray line of Markdown, or with `on` one in the size and the color of the text. Its links that press a command look like links
   ---     space          takes the free space of a `row`. With `on`, it is a line
   ---     field          an input with the label `text` and the value `was`
   ---     check          a checkbox with the label `text`, checked if `on` is true
@@ -125,7 +125,7 @@ function Parts.html(node: Parts.Node): string
     local its = '<div class="act">' .. (if node.value ~= nil then sign(node.value!, node.link) else "" end) .. '<span class="what">' .. Shown.linked_line(node.text or "", node.at) .. "</span>" .. amount(node) .. "</div>"
     return its .. (if #kids > 0 then '<div class="stack in">' .. table.concat(kids) .. "</div>" else "" end)
   elseif node.kind == "quiet" then
-    return '<div class="quiet">' .. Shown.linked_line(node.text or "", node.at) .. "</div>"
+    return '<div class="quiet' .. (if node.on == true then " plain" else "" end) .. '">' .. Shown.linked_line(node.text or "", node.at) .. "</div>"
   elseif node.kind == "space" then
     return '<span class="space' .. (if node.on == true then " ruled" else "" end) .. '"></span>'
   elseif node.kind == "field" then

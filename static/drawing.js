@@ -125,7 +125,6 @@ export class Drawing {
   draw() {
     const {one, ink, element} = this, {box} = one;
     Object.assign(element.style, {left: `${box.offsetLeft + (box === one.typed ? one.plain.offsetLeft : 0)}px`, top: `${box.offsetTop + (box === one.typed ? one.plain.offsetTop : 0)}px`, width: `${box.clientWidth}px`, height: `${box.clientHeight}px`});
-    // The comments first, because their groups move the text.
     this.comments.draw(this.fitted.comments); this.scroll();
     const late = [...this.asked.map(({mark}) => mark), ...this.waits ? [this.waits] : []], all = [...this.marks.filter(({id}) => !late.some(one => one.id === id)), ...late.filter((one, n) => !one.id || !late.slice(n + 1).some(({id}) => id === one.id))];
     ink.replaceChildren(...all.flatMap(mark => {

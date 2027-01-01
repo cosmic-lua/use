@@ -21,7 +21,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
 - `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as `+Plan`, `Run` sends the text.
-- `Comment`: write a comment on the selected text. If nothing is selected, show the comment at the cursor, or the next one ([Comments](06-comments.md)).
+- `Comment`: write a comment on the selected text, in a window below it. If nothing is selected, show the comment at the cursor, or the next one ([Comments](06-comments.md)).
 - `Comments`: list the open comments on all windows. `Comments practice/` lists those on the files of that folder.
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.

@@ -137,16 +137,13 @@ body { user-select: none; -webkit-user-select: none; }
 .ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
 .ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
-/* The comments on a window (comments.js): a sign at the end of a line, with the number of the texts, and the group of these texts below the line. */
+/* The comments on a window (comments.js): one dim line after the end of the line of their words. */
 .groups { position: absolute; z-index: 1; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 0; font: var(--size)/1.45 var(--sans); } .body > .groups.groups + * { margin-top: 0; }
-.remark { position: absolute; margin: 0; padding: 0 3px; border: 0; border-radius: var(--round); background: none; color: var(--link); font: var(--mono-size)/1.4 var(--mono); white-space: nowrap; transform: translateY(-50%); cursor: pointer; } .remark:hover, .remark:focus-visible { background: var(--link); color: var(--paper); outline: 0; } .remark.pale { opacity: .5; } .remark::before { content: ''; position: absolute; inset: -4px 0; } @media (pointer: coarse) { .remark::before { inset: -10px -4px; } }
-.group { position: absolute; left: var(--pad); right: var(--pad); max-width: var(--width); box-sizing: border-box; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--round); background: var(--tag); color: var(--text); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.said > * { margin: 3px 0 0; } .said > :first-child { margin-top: 0; } .said + .said { margin-top: 3px; }
+.remark { position: absolute; margin: 0; padding: 0 3px; border: 0; background: none; color: color-mix(in srgb, var(--soft) 75%, transparent); font: var(--mono-size)/1.4 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; transform: translateY(-50%); cursor: pointer; } .remark:hover, .remark:focus-visible { color: var(--link); outline: 0; } .remark.pale { opacity: .6; } .remark.short { width: 18px; text-overflow: clip; }
 :is(.answer, .draft) { flex: 1 1 10em; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: inherit; resize: none; overflow: hidden; field-sizing: content; outline: 0; } :is(.answer, .draft):focus { border-color: var(--link); }
 /* The field for messages to the program of a window (app.js). It grows with its text, up to a third of the window. */
 .message { order: 1; flex: 0 1 auto; display: flex; align-items: flex-end; gap: 12px; min-height: 0; max-height: max(33%, 60px); box-sizing: border-box; padding: 6px var(--pad) 8px; background: var(--paper); color: var(--text); font: var(--size)/1.45 var(--sans); }
 .message > .draft { max-width: var(--width); max-height: 100%; padding: 4px 8px; overflow: auto; } .message > button { flex: none; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
-.does { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-top: 5px; } .does > button { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; } .group.closed > .does::after { content: 'closed meanwhile'; flex-basis: 100%; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
 /* The words of the mark are deleted. */
 .ink .gone { opacity: .4; stroke-dasharray: 2 6; }
 .draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
@@ -217,7 +214,7 @@ details > summary { position: relative; padding-left: 16px; } details > summary:
 /* The sign of a state is no input. With a link, it opens what is behind it. */
 .state { flex: none; width: 1.1em; text-align: center; color: var(--soft); } .state[data-state=working], .state[data-state=blocked] { color: var(--link); } .state[data-state=failed] { color: var(--gone); }
 .block .state > a[href^="!"], .quiet a[href^="!"], .fold a[href^="!"] { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; } .state > a[href^="!"]:hover { color: var(--link); } .quiet a[href^="!"] { color: var(--link); }
-.quiet, .quiet time::after { color: var(--soft); font-size: calc(var(--size)*var(--rendered-time)); } .quiet { line-height: 1.5; font-variant-numeric: tabular-nums; }
+.quiet, .quiet time::after { color: var(--soft); font-size: calc(var(--size)*var(--rendered-time)); } .quiet { line-height: 1.5; font-variant-numeric: tabular-nums; } .quiet.plain { color: inherit; font-size: inherit; }
 .space { flex: 1; } .space.ruled { border-top: 1px solid var(--line); }
 /* The line above the field for messages. */
 .message > .above { flex: 1 0 100%; max-width: var(--width); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: .9em; } .message:has(> .above:not([hidden])) { flex-wrap: wrap; gap: 4px 12px; }

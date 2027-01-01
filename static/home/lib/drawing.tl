@@ -425,7 +425,14 @@ function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(said:
     for i, its in ipairs(one.says or {}) do
       says[i] = { text = its.text, html = html(its, if i == 1 and gone(one.on) then one.old else nil end) }
     end
-    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true and one.closed ~= true then true else nil end, closed = one.closed, draft = draft }
+    local said = one.says or {}
+    local last = said[#said]
+    local line = ""
+    if last ~= nil then
+      -- The page cuts it to its space. Nobody reads more than this there.
+      line = (last.by or "you") .. ": " .. String.as_utf8(String.trim((last.text:gsub("%s+", " "))):sub(1, 300)) .. (if #said > 1 then " (" .. tostring(#said) .. ")" else "" end)
+    end
+    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), line = line, pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true and one.closed ~= true then true else nil end, closed = one.closed, draft = draft }
   end
   return Json.array(out)
 end
