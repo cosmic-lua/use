@@ -1,6 +1,7 @@
 --- The file `theme.tl`, which is read and never run, and what the host gets from it.
 
 local Data = require("lib.data")
+local Directory = require("cosmic.directory")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
@@ -9,6 +10,7 @@ local Theme = require("lib.theme")
 Test.policy{ grants = { { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" } } }
 
 local CAME <const> = assert(Fs.read("theme.tl"))
+assert(Directory.bind(assert(Fs.absolute(".")), "/use/original"))
 
 --- Checks that `text` holds the value that `wanted` is in JSON.
 local function holds(text: string, wanted: string)
@@ -25,8 +27,15 @@ local function refused(text: string, wanted: string)
 end
 
 --- Checks the errors of a theme.
-local function faults(text: string, wanted: {string})
+local function faults(text: string, wanted: {string}?, each?: string)
   local read = Theme.read(CAME, text)
+  if wanted == nil then
+    assert(#read.faults > 0)
+    for _, one in ipairs(read.faults) do
+      assert(one:sub(1, #each!) == each, one)
+    end
+    return
+  end
   local is, was = table.concat(read.faults, "\n"), table.concat(wanted, "\n")
   assert(is == was, is .. "\nand not\n" .. was)
   assert(read.theme == nil)
@@ -35,6 +44,35 @@ end
 --- Returns the file that holds `values`.
 local function file(values: string): string
   return "local a: T = " .. values .. "\nreturn a\n"
+end
+
+--- Returns the file that holds `values`, where `came` is the original theme.
+local function mine(values: string): string
+  return 'local came = require("original.theme") ' .. file(values)
+end
+
+local function test_what_a_file_takes_in()
+  holds(mine('{ ...came.sizes!, pad = 1, size = came.sizes!.pad }'), '{"column_width":20,"mono_size":14,"pad":1,"round":3,"size":16,"spacing":1.4,"width":40}')
+  holds(mine('{ a = { ... came.sizes ; }, b = came.mono }'), '{"a":{"column_width":20,"mono_size":14,"pad":16,"round":3,"size":16,"spacing":1.4,"width":40},"b":["Plex Mono","ui-monospace","Menlo","monospace"]}')
+  refused(mine('{ tags = "x", ...came }'), "1: write `...` once, and first in its table")
+  refused(mine('{ ...came, ...came }'), "1: write `...` once, and first in its table")
+  refused(mine('{ ...came, 3 }'), "1: this table has values with a name and values without one")
+  refused(mine('{ ...other }'), "1: after `...`, write what")
+  refused(mine('{ mono = { ...came.mono! } }'), "1: `...` takes in only a table whose values have names")
+  refused(mine('{ ...came.colour }'), "1: `original.theme` has no value `colour` there")
+  refused(mine('{ ...came tags = "x" }'), "1: write a comma after `...came`")
+  refused(mine('{ a = came() }'), "1: write a comma after the value of `a`")
+  refused('local came = require("theme")\n' .. file("{ ...came }"), "2: `theme` is no original.")
+  refused('local came = require("original.none")\n' .. file("{ ...came }"), "2: ")
+end
+
+local function test_a_theme_that_lacks_a_value_says_how_to_keep_the_original()
+  faults(file('{ scheme = "dark" }'), { "theme.tl:1: `colors` is missing. To keep the other original values, begin this table with `...came,` and the file with `local came = require(\"original.theme\")`" })
+  faults(mine('{ ...came,\n colors = { paper = "#fff" } }'), { "theme.tl:2: colors: `c_added` is missing. To keep the other original values, begin this table with `...came.colors!,` and the file with `local came = require(\"original.theme\")`" })
+end
+
+local function test_an_error_in_what_was_taken_in_has_the_line_of_that()
+  faults(mine('{ ...came,\n  sizes = {\n    ...came.colors!, } }'):gsub("local a", "\nlocal a"), nil, "theme.tl:4: sizes.")
 end
 
 local function test_a_file_holds_values()
@@ -84,8 +122,8 @@ local function test_the_themes_that_came_are_valid()
   end
 end
 
-local function test_a_missing_value_is_the_one_that_came()
-  local theme = Theme.read(CAME, file('{ scheme = "both", colors = { paper = "#ABC" }, night = { paper = "#11223344" }, sizes = { size = 20 }, rendered = { h1 = 2 } }')).theme!
+local function test_a_theme_takes_in_the_original()
+  local theme = Theme.read(CAME, mine('{ ...came, scheme = "both", colors = { ...came.colors!, paper = "#ABC" }, night = { paper = "#11223344" }, sizes = { ...came.sizes!, size = 20 }, rendered = { ...came.rendered!, h1 = 2 } }')).theme!
   local colors, night, sizes = theme.colors!, theme.night!, theme.sizes!
   assert(colors.paper == "#aabbcc" and colors.ink == "#fafafa" and colors.line == "#333333")
   assert(night.paper == "#11223344" and night.ink == "#fafafa")
@@ -94,8 +132,8 @@ local function test_a_missing_value_is_the_one_that_came()
 end
 
 local function test_the_night_is_there_exactly_if_the_scheme_is_both()
-  assert(Theme.read(CAME, file('{ scheme = "both" }')).theme!.night!.paper == "#0a0a0a")
-  assert(Theme.read(CAME, file('{ night = { paper = "#fff" } }')).theme!.night == nil)
+  assert(Theme.read(CAME, mine('{ ...came, scheme = "both" }')).theme!.night!.paper == "#0a0a0a")
+  assert(Theme.read(CAME, mine('{ ...came, night = { paper = "#fff" } }')).theme!.night == nil)
 end
 
 local function test_a_wrong_value_is_named_with_its_line()

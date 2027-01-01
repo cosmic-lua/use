@@ -137,7 +137,7 @@ let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appen
 expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
 picture("1-start")
 // The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
-page.ask("home.md", "cp -r /original/*.tl /original/themes ~"); settle(1); page.clear("home.md"); settle()
+page.ask("home.md", "cp -r /use/original/*.tl /use/original/themes ~"); settle(1); page.clear("home.md"); settle()
 // home.md has a list with the numbers 9 to 12.
 let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connections", in: "home.md"))
 expect("numbers of one and two digits stand beside their words", nine != nil && nine!.minX == twelve?.minX && twelve!.minY - nine!.minY < 3.5 * nine!.height, [nine, twelve])
@@ -752,15 +752,15 @@ page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("s
 // The theme of the person.
 /// Returns whether the page behind the text of theme.tl has the color `right`.
 func paper(_ right: [Double]) -> Bool { let its = page.behind("local Host", in: "theme.tl"); return its.count == 3 && zip(its, right).allSatisfy { abs($0 - $1) < 0.02 } }
-func theme(_ values: String) { page.select(page.text("theme.tl")!, in: "theme.tl"); page.insert("local Host = require(\"lib.host\")\nlocal theme: Host.Theme = { \(values) }\nreturn theme\n", in: "theme.tl"); settle(); page.press("Put", in: "theme.tl") }
+func theme(_ values: String) { page.select(page.text("theme.tl")!, in: "theme.tl"); page.insert("local Host = require(\"lib.host\")\nlocal came = require(\"original.theme\")\nlocal theme: Host.Theme = { ...came, \(values) }\nreturn theme\n", in: "theme.tl"); settle(); page.press("Put", in: "theme.tl") }
 let sees = { page.behind("local Host", in: "theme.tl") }, ten = [10 / 255.0, 10 / 255.0, 10 / 255.0], red = [0x60 / 255.0, 0x20 / 255.0, 0x20 / 255.0], light = [1, 1, 0xd0 / 255.0]
 open("theme.tl"); until("theme.tl opens with its text") { page.text("theme.tl")?.contains("Host.Theme") == true }; view("theme.tl"); page.box("theme.tl"); settle(); expect("the first theme is dark, with its tags at the top", paper(ten) && page.below("theme.tl") == false, sees())
-theme("colors = { paper = \"#602020\" }"); until("a changed color shows at once", sees()) { paper(red) }; expect("and the rest of the theme stays", page.below("theme.tl") == false)
-theme("colors = { paper = \"#602020\" }, tags = \"bottom\""); until("the tags go to the bottom", within: 2) { page.below("theme.tl") == true }; picture("tags-bottom")
-theme("colors = { paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
-page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
+theme("colors = { ...came.colors!, paper = \"#602020\" }"); until("a changed color shows at once", sees()) { paper(red) }; expect("and the rest of the theme stays", page.below("theme.tl") == false)
+theme("colors = { ...came.colors!, paper = \"#602020\" }, tags = \"bottom\""); until("the tags go to the bottom", within: 2) { page.below("theme.tl") == true }; picture("tags-bottom")
+theme("colors = { ...came.colors!, paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
+page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { ...came.colors!, paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
 page.appearance = NSAppearance(named: .darkAqua); until("by night it has the colors of the night", sees()) { paper(red) }; page.appearance = NSAppearance(named: .aqua); until("and by day the first ones again", sees()) { paper(light) }; page.appearance = nil
-page.ask("home.md", "cp /original/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
+page.ask("home.md", "cp /use/original/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
 // Without the sign-in, no program reaches the computer.
