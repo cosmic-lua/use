@@ -171,7 +171,7 @@ final class Tag: Text {
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
-    guard let word = pressed(by: event) else { return super.mouseDown(with: event) }
+    guard let word = pressed(by: event) else { _ = drags(event, owner?.page); return }
     // The second press of a double click runs nothing.
     guard owner?.page?.hand.isFirst(event) == true else { return }
     // A press runs the command when the button goes up on it. A drag from it selects text.
@@ -180,7 +180,7 @@ final class Tag: Text {
     while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       if next.type == .leftMouseDragged {
         if hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) < 4 { continue }
-        down = false; point(nil); window?.makeFirstResponder(self); window?.postEvent(next, atStart: true); super.mouseDown(with: event); return
+        down = false; point(nil); window?.makeFirstResponder(self); window?.postEvent(next, atStart: true); _ = drags(event, owner?.page); return
       }
       owner?.page?.speed.hears(next); break
     }

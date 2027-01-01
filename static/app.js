@@ -1068,24 +1068,35 @@ async function bring(files, id = current?.id) {
  * Keys in place of the other buttons of a mouse, as in Plan 9: while the button that selects is still down, Option cuts the selection and Cmd pastes over it.
  * A rendered text cannot change, so there Option copies and Cmd does nothing.
  */
-const chord = {down: false, after: undefined};
-addEventListener('pointerdown', event => { chord.down = mouse && event.button === 0 && !event.altKey && !event.metaKey && !event.ctrlKey; chord.after = undefined; }, true);
+const chord = {down: undefined, after: undefined, count: 0};
+addEventListener('pointerdown', event => { chord.down = mouse && event.button === 0 && !event.altKey && !event.metaKey && !event.ctrlKey ? event.target : undefined; chord.after = undefined; chord.count++; }, true);
 addEventListener('keydown', event => {
-  const cuts = event.key === 'Alt', field = document.activeElement;
-  if (!chord.down || event.repeat || (!cuts && event.key !== (mac ? 'Meta' : 'Control'))) return;
+  const cuts = event.key === 'Alt', field = document.activeElement, {count} = chord;
+  // A press on a handle, a sign or a command leaves the cursor in a text, and that text stays.
+  if (!field.contains(chord.down ?? null) || event.repeat || (!cuts && event.key !== (mac ? 'Meta' : 'Control')) || [...Tag.all].some(({element, pressed}) => element === field && pressed && !pressed.drags)) return;
   event.preventDefault(); event.stopPropagation();
-  // The selection by whole units (count) ends here, as its next answer would select other text.
-  if (current) current.clicked = null;
-  const keep = () => { const {selectionStart: from, selectionEnd: to} = field; if (from !== undefined) chord.after = () => field.setSelectionRange(from, to); };
-  if (cuts) { document.execCommand(field.matches('textarea, input') || field.isContentEditable ? 'cut' : 'copy'); keep(); return; }
-  navigator.clipboard.readText().then(text => { if (document.activeElement === field) { paste(field, text); if (chord.down) keep(); } }, error => console.warn(`Cmd with the button down: the browser did not give the clipboard (${error.message}). Cmd+V works without that permission.`));
+  // The mouse can have moved since the last key. The selection by whole units (count) ends here, as its next answer would select other text.
+  chord.after?.(); if (current) current.clicked = null;
+  const edits = field.matches('textarea, input') || field.isContentEditable, keep = () => { chord.after = selects(field); };
+  if (cuts) { document.execCommand(edits ? 'cut' : 'copy'); keep(); return; }
+  if (!edits) return;
+  const text = () => field.value ?? field.textContent, was = text(), again = selects(field); chord.after = again;
+  navigator.clipboard.readText().then(words => {
+    // The browser can ask the person first. What they do meanwhile wins.
+    if (document.activeElement !== field || text() !== was || chord.count !== count) return;
+    again(); paste(field, words); keep();
+  }, error => console.warn(`Cmd with the button down: the browser did not give the clipboard (${error.message}). Cmd+V works without that permission.`));
 }, true);
+/** Returns a function that selects again what is selected in `field` now. */
+function selects(field) {
+  const {selectionStart: from, selectionEnd: to} = field; if (from !== undefined) return () => field.setSelectionRange(from, to);
+  const {anchorNode, anchorOffset, focusNode, focusOffset} = getSelection(); return () => { if (anchorNode?.isConnected && focusNode?.isConnected) getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset); };
+}
 // The browser goes on with the selection while the mouse moves, so the one after the cut or the paste comes back at the end.
-addEventListener('pointerup', () => { chord.after?.(); chord.down = false; }, true);
-addEventListener('pointercancel', () => { chord.down = false; }, true);
+addEventListener('pointerup', () => { chord.after?.(); chord.down = undefined; }, true);
 // The button can go up where the page does not hear it, and then a key alone must not cut.
-addEventListener('blur', () => { chord.down = false; });
-addEventListener('pointermove', event => { if (!(event.buttons & 1)) chord.down = false; }, true);
+for (const type of ['pointercancel', 'blur']) addEventListener(type, () => { chord.down = undefined; });
+addEventListener('pointermove', event => { if (!(event.buttons & 1)) chord.down = undefined; }, true);
 /** Puts `text` in place of the selection of `field`, as a paste does, and selects it. */
 function paste(field, text) {
   const data = new DataTransfer(); data.setData('text/plain', text);
@@ -1354,7 +1365,7 @@ class Window {
     const times = event.detail;
     if (looks(event)) { if (times > 1 || event.altKey) event.preventDefault(); return; }
     this.clicked = null;
-    if (event.altKey) { this.runs(event); return; }
+    if (event.altKey) { if (!this.pressed && !event.target.closest('input, button, select, summary')) this.runs(event); return; }
     // A Shift-click after a whole unit, such as a sentence, extends the selection to the end of another unit of that kind. If the selection is not a
     // unit, the browser extends it by letters.
     const {before, whole} = this, reach = event.shiftKey && before && whole && before.start === whole.start && before.end === whole.end;
@@ -1376,13 +1387,19 @@ class Window {
   }
   /** Runs the word under the mouse, or the selection if the mouse is on it. After a drag, runs the words that it selected. */
   runs(event) {
-    const at = this.under_mouse(event), {before} = this, run = () => this.tag.key('Run', false);
+    // A double click runs the word once.
+    if (event.detail > 1) { event.preventDefault(); return; }
+    const at = this.under_mouse(event), {before} = this, run = () => this.tag.key('Run', false), ends = new AbortController(), {signal} = ends;
     if (at !== undefined && before?.text && at >= before.start && at < before.end) { event.preventDefault(); this.take(before); run(); return; }
     addEventListener('mouseup', up => {
+      ends.abort();
       if (Math.hypot(up.clientX - event.clientX, up.clientY - event.clientY) < 4) { if (at !== undefined) write(`${this.id}/ctl`, `execute ${at}`); return; }
       if (this.rendered) { if (this.selected()) this.hold(); } else { const [start, end] = this.cursor; this.held = start === end ? null : {text: this.text.slice(start, end), start, end}; }
       if (this.held?.text.trim()) run();
-    }, {once: true});
+    }, {signal});
+    // The browser would drag an image, and then the button goes up without a `mouseup`.
+    addEventListener('dragstart', its => its.preventDefault(), {signal});
+    for (const type of ['pointercancel', 'blur', 'pointerdown']) addEventListener(type, () => ends.abort(), {signal});
   }
   /**
    * Handles the taps of a finger in `box`. The second of two quick taps selects a word, and each tap on the selection, quick or slow, selects the next

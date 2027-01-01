@@ -880,7 +880,17 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     if at == nil then
       return nil, Failure.new("execute: the position is missing. Write a line such as `execute 120`")
     end
-    local name = Units.name(part.body, Lines.byte(part.body, at) + 1)
+    local place = Lines.byte(part.body, at) + 1
+    local name = Units.name(part.body, place)
+    if part.rendered then
+      -- A link shows only its words.
+      local first = Lines.start(part.body, Lines.at(part.body, place))
+      local words = assert(part.body:match("[^\n]*", first))
+      for from, label, past in words:gmatch("%[()([^%[%]]*)()%]%([^%s()]*%)") do
+        local here = place - first + 1
+        if here >= math.tointeger(from)! and here <= math.tointeger(past)! then name = Units.name(label, here - math.tointeger(from)! + 1) end
+      end
+    end
     if name == "" then return true end
     return Commands.control(part, "run " .. name)
   end
