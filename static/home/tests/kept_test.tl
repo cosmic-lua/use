@@ -119,11 +119,11 @@ local function test_a_state_in_one_file_comes_back()
   end, { files = { [".windows.json"] = BEFORE } })
 end
 
---- `Talk` was a word of the tag, or one that the host lacked. It is neither any more.
-local function test_an_older_tag_loses_talk()
+--- `Talk` was a word of the tag, or one that the host lacked. It is neither any more. `List` left the tag later.
+local function test_an_older_tag_loses_talk_and_list()
   for _, before in ipairs({ [["tag":"Back Newcol Tidy List Map Talk Draw | "]], [["lacking":["Talk"],"tag":"Back Newcol Tidy List Map Draw | "]] }) do
     Desk.run(function(desk)
-      assert(desk.page_tag == "Back Newcol Tidy List Map Draw | ", desk.page_tag)
+      assert(desk.page_tag == "Back Newcol Tidy Map Draw | ", desk.page_tag)
     end, { files = { [".windows/page.json"] = [[{"began":"with Draw",]] .. before .. [[,"layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[]}]","parts":["aaaaa"]}]],
       [".windows/aaaaa.json"] = [[{"id":"aaaaa","column":true,"tag":"New | ","size":1}]] } })
   end
