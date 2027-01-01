@@ -9,7 +9,7 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 --- Gives the page `steps` changes and returns the first fault, or "". The numbers come from `seed`.
 local CHANGES <const> = [=[(seed, steps) => {
   const id = its.id('home.md'), body = its.window('home.md').querySelector('.body');
-  let state = seed; const below = most => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor(state / 65536) % most; };
+  let state = seed; const below = most => { state = state * 48271 % 2147483647; return Math.floor(state / 65536) % most; };
   const words = () => Array.from({length: 1 + below(4)}, () => ['one', 'two', '&amp;', 'é😀', '<b>bold</b>', '<a href="./a.md" data-open="a.md">a.md</a>'][below(6)]).join(' ');
   const kinds = [() => `<p>${words()}</p>\n`, () => `<p>${words()}</p>\n`, () => `<h2>${words()}</h2>\n`, () => `<ul>\n<li>${words()}</li>\n<li>${words()}</li>\n</ul>\n`, () => `<blockquote>\n<p>${words()}</p>\n</blockquote>\n`, () => `<pre><code>${words()}\n</code></pre>\n`,
     () => `<details>\n<summary>${words()}</summary>\n<p>${words()}</p>\n</details>\n`, () => `<form class="block" data-block="1" data-view="choice"><label><input name="a" value="${below(3)}">${words()}</label><input type="checkbox"${below(2) ? ' checked' : ''}></form>`, () => '<hr />\n'];
