@@ -102,7 +102,7 @@ cp /dev/window mine.png            # the window of this program
 cp /mnt/acme/k3f9a2xq/window it.png
 ```
 
-A window that is not in view gets the height of its column. The cursor, the mouse and the scrollbars are not in a picture. The apps for the Mac and the iPhone cannot make pictures yet.
+A window that is not in view gets the height of its column. The cursor, the mouse and the scrollbars are not in a picture.
 
 ## send a text to another window
 

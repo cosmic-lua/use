@@ -55,6 +55,8 @@ public final class Page: NSView, Owner, Stage {
   private var grows: (column: String, from: [String: Double], part: Double)?, climb = Glide(), ends: Timer?
   /// Whether nothing moves.
   var rests: Bool { slide == 0 && grows == nil }
+  /// Gives the windows of a column that a scroll changes their new heights at once.
+  func lands() { if grows != nil { climb.stop(); grows = nil; needsLayout = true; room() } }
   /// How many windows a column shows.
   private(set) var rows = 3
   /// What the numbers of the columns and the letters of the windows show, by the ids of these.
@@ -63,7 +65,7 @@ public final class Page: NSView, Owner, Stage {
   private var layouts = 0
 
   public init(_ name: String, of folders: Folders, seal: Seal, pass: Seal, environment: @escaping (_ name: String) -> Environment) {
-    session = Session(name, of: folders, seal: seal, able: ["Draw", "Keys", "Lock"], environment: environment); self.pass = pass
+    session = Session(name, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Screen"], environment: environment); self.pass = pass
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -151,8 +153,7 @@ public final class Page: NSView, Owner, Stage {
     // `Session` has done these.
     case .ready, .restart, .switch, .lock, .snarf: break
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    // This app does not have the word `Screen`, so the program does not ask.
-    case .screen: break
+    case .screen: answers(it)
     case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
     case .map: show_map()
 
