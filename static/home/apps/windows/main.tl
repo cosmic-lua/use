@@ -274,9 +274,11 @@ local function back(): boolean
       part.body = data or if Docs.holds(Model.name_of(part)) then "" else tostring(why) end
     end
     part.resumes = if resumes[part.id] == true then Start.resumes(part.id) else nil end
+    -- The program that drew this text has ended, so nothing would handle its buttons. One that goes on draws it again.
+    if one["running"] == true and part.rendered and part.input ~= true then
+      part.body, part.console = "", if part.console ~= nil then 0 else nil end
+    end
     if part.resumes == nil then
-      -- The program that drew this text has ended, so nothing would handle its buttons.
-      if one["running"] == true and part.rendered and part.input ~= true then part.body = "" end
       -- Nothing would show a hidden window without a text again.
       if one["away"] == true and part.ran ~= nil and part.input ~= true and part.console == nil then
         continue

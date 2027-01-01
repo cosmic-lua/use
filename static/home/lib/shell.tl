@@ -100,7 +100,9 @@ function Shell.run(line: string): integer
   local place: Place = { at = env["PWD"] or "", shown = env["PWD"] or "" }
   --- Whether the last text on the page ends its line, and whether the first prompt is there already or is not needed.
   local fresh, prompted = true, env["TYPED"] ~= nil
-  env["TYPED"] = nil
+  --- The line of a program that ran in an earlier shell of this window, and goes on in this one.
+  local inner = env["INNER"]
+  env["TYPED"], env["INNER"] = nil, nil
   local status = 1
 
   --- Writes to the window.
@@ -160,6 +162,7 @@ function Shell.run(line: string): integer
     if asks then
       send("PS1=$MARK; unset MARK\n")
       send(commands() .. "\n")
+      if inner ~= nil then send(inner! .. "\n") end
     end
     local reads = Poll.spawn(function()
       while true do
@@ -193,10 +196,13 @@ function Shell.run(line: string): integer
           continue
         end
         folder = folder:gsub("^~", Own.HOME)
+        -- A program of this shell can have said how it goes on, and has ended. The one that goes on now has its words there already.
+        if inner == nil then Win.resumes({}, folder) end
         place:goes(folder)
-        -- A program of this shell can have said how it goes on, and has ended.
-        Win.resumes({}, folder)
-        if prompted then
+        if inner ~= nil then
+          says((if fresh then "" else "\n" end) .. (if prompted then "" else PROMPT end) .. inner! .. "\n")
+          inner, prompted = nil, false
+        elseif prompted then
           prompted = false
         else
           says((if fresh then "" else "\n" end) .. PROMPT)

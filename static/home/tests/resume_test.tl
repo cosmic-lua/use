@@ -71,9 +71,11 @@ local function test_a_program_in_a_shell_goes_on_in_its_window()
     local again = Desk.again(desk)
     again:text("+win", "hears on\n")
     again:types("+win", "words\n")
-    again:text("+win", "heard words\n")
+    again:text("+win", "heard words\n$ ")
+    again:types("+win", "echo after\n")
+    again:text("+win", "$ echo after\nafter\n$ ")
     again:close()
-  end, { files = { ["talk.sh"] = "echo '{\"dir\":\"'$PWD'\",\"argv\":[\"sh\",\"talk.sh\",\"on\"]}' > /prog/self/resume\necho hears $1\nread it\necho heard $it\nsleep 100\n" } })
+  end, { files = { ["talk.sh"] = "echo '{\"dir\":\"'$PWD'\",\"argv\":[\"sh\",\"talk.sh\",\"on\"]}' > /prog/self/resume\necho hears $1\nread it\necho heard $it\n" } })
 end
 
 local function test_a_program_without_a_record_has_ended()
@@ -91,7 +93,6 @@ end
 
 local function test_a_clock_goes_on_without_its_window()
   Desk.run(function(desk)
-    desk:line("home.md", "Clock")
     desk:wait("the clock", function(): true?
       return if desk.page_status:find("%d:%d%d") ~= nil then true else nil end
     end)
@@ -100,6 +101,28 @@ local function test_a_clock_goes_on_without_its_window()
       return if again.page_status:find("%d:%d%d") ~= nil then true else nil end
     end)
     assert(again:has("+Clock") == nil, again:picture())
+    -- The line in start.sh has not started another one.
+    local ids = assert(Fs.list("/prog/resume"))
+    assert(#ids == 1, table.concat(ids, " "))
+    again:write(ids[1]! .. "/ctl", "stop")
+    again:wait("the end of the record", function(): true?
+      return if record(ids[1]!) == nil then true else nil end
+    end)
     again:close()
-  end)
+  end, { files = { ["start.sh"] = "echo run Clock > /mnt/acme/new/ctl\n" } })
+end
+
+local function test_words_with_spaces_and_quotes_stay_words()
+  Desk.run(function(desk)
+    desk:line("home.md", "sh each.sh")
+    desk:text("+sh", "waits\n")
+    local again = Desk.again(desk)
+    again:text("+sh", "<a b><it's><>waits\n")
+    again:close()
+  end, { files = { ["each.sh"] = [[
+echo '{"dir":"'$PWD'","argv":["sh","each.sh","a b","it'"'"'s",""]}' > /prog/self/resume
+for one in "$@"; do printf '<%s>' "$one"; done
+echo waits
+sleep 100
+]] } })
 end

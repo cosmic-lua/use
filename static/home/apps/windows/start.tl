@@ -736,9 +736,9 @@ end
 --- Starts the program of `window` again there, as `its` says.
 function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
-  -- A program that is no app reads what the person types from its standard input, as `win` gives it.
-  local line = if window.console ~= nil and not Own.has(its.line:match("^%S+") or "") then "win " .. its.line else its.line end
-  Start.shell(window, window.ran or its.line, nil, nil, nil, { line = line, folder = its.folder })
+  -- A program that ran in a shell goes on in one.
+  local inner = (window.ran or ""):find("%f[%w]win%f[%W]") ~= nil and not Own.has(its.line:match("^%S+") or "")
+  Start.shell(window, window.ran or its.line, nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
 end
 
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
@@ -815,7 +815,10 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   local env = Start.shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else from.id end)
   env["COSMIC_RESUME"] = window.id
   -- A shell that starts for a line of the person shows no prompt below that line.
-  if again ~= nil and window.cons ~= nil and #window.cons!.sent > 0 then env["TYPED"] = "1" end
+  if again ~= nil and again.line == "win" then
+    if again.inner ~= nil then env["INNER"] = again.inner! end
+    if window.cons ~= nil and #window.cons!.sent > 0 then env["TYPED"] = "1" end
+  end
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
@@ -919,9 +922,10 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     -- What goes on after the next start of this program stays as it is.
+    window.wakes = nil
     local its = if going.over then nil else Start.resumes(window.id) end
     if going.over or window.running ~= handle then return end
-    local takes = window.input == true or window.console ~= nil
+    local takes = (window.input == true or window.console ~= nil) and window.waits == nil
     -- After a failure, and after `Stop`, a program that takes texts goes on with the next one.
     window.resumes = if takes and status ~= 0 then its else nil end
     if its ~= nil and window.resumes == nil then forget(window.id) end
@@ -962,6 +966,8 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
       return
     end
     Model.stated(window)
+    -- A text can have come while the program ended.
+    if window.wakes == true then Model.console_wakes(window) end
   end)
 end
 

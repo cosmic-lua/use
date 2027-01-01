@@ -112,6 +112,8 @@ local record Part
   mut holds?: string
   --- How the program goes on, if it has ended and the next text starts it again.
   mut resumes?: Resumes
+  --- Set when a text comes for the program.
+  mut wakes?: boolean
   --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
   mut asker?: string
@@ -207,10 +209,11 @@ local record Part
   mut sheet?: Sheet.Sheet
 end
 
---- How a program goes on: a line for the shell, and its folder.
+--- How a program goes on: a line for the shell, and its folder. `inner` is the first line of a shell that starts again.
 local record Resumes
   line: string
   folder: string
+  inner?: string
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -1183,6 +1186,7 @@ end
 --- Starts the program of a console again if it has ended.
 function Model.console_wakes(window: Part)
   local its = window.resumes
+  window.wakes = true
   if window.running == nil and its ~= nil then going.starts(window, its) end
 end
 

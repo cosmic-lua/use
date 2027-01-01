@@ -58,8 +58,8 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
-  -- The next line in this window is a command again, and no text for this program.
-  assert(Win.write(own .. "/consctl", "fieldoff"))
+  -- The next line in this window is a command again, and no text for this program. Without /mnt/agent, the next text tries again.
+  if Fs.stat(Talks.AT .. "/index") ~= nil then assert(Win.write(own .. "/consctl", "fieldoff")) end
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
@@ -68,11 +68,11 @@ end
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
   local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first)
-  -- `Claude ID` shows a conversation too.
-  local named = if is_company then second else first end
+  -- `Claude ID` shows a conversation too, also while that service is away.
+  local named = if second ~= "" and Talks.settings(second) ~= nil then second else first end
   local settings = Talks.settings(named)
   if settings ~= nil then
-    return named, if is_company then first else "any" end, settings["model"] or "", settings["effort"] or ""
+    return named, if named == second then first else "any" end, settings["model"] or "", settings["effort"] or ""
   end
   if first == "" or is_company then
     local company = if first == "" then "any" else first end

@@ -34,11 +34,15 @@ end
 Poll.run(function()
   local events = Win.events()
   local kept, _ = Fs.read(KEPT)
-  -- A line in ~/start.sh can start it too.
-  for _, row in ipairs(assert(Win.all())) do
-    if row.ran == "Clock" and row.runs and row.id < own then return end
+  -- A line in ~/start.sh can start it too, beside the one that goes on.
+  if Fs.read("/prog/self/resume") == nil then
+    for _, row in ipairs(assert(Win.all())) do
+      if row.ran == "Clock" and row.id ~= own and Fs.read("/prog/resume/" .. row.id) ~= nil then
+        return
+      end
+    end
+    Win.resumes()
   end
-  Win.resumes()
   assert(Win.write(own .. "/ctl", "hide"))
   assert(Win.write(own .. "/ctl", "view"))
   assert(Win.write(own .. "/body", kept or FIRST))
