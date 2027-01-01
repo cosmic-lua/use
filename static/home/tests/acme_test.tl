@@ -321,7 +321,8 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
+    -- New columns do not move the view. The active window can still change from the lines before.
+    is(sh(desk, "shows() { sed 's/,\"active.*//' screens/main/view; }; shows > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; shows | diff ~/v - && grep -c '\"first' ~/v"), "1\n")
   end)
 end
 
