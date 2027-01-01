@@ -36,11 +36,12 @@ local function start(root: string, lines: string, heard?: mut {string}): string
     local bytes = Json.string_of(event["output"])
     assert(event["error"] == nil and event["exit"] == nil, text .. "\n" .. said)
     if bytes ~= nil then said = said .. assert(Codec.unbase64(bytes)) end
+    if event["draw"] ~= nil then said = said .. text .. "\n" end
     if not asked and said:find('"kind":"ready"', 1, true) ~= nil then
       asked = true
       -- The windows run the lines, because their programs have the namespace.
       local line = ("run cd; sh %s/lines.sh > %s/out 2>&1; echo the lines are over"):format(root, root)
-      ask({ id = "windows", input = Codec.base64(assert(Json.encode({ n = 1, path = "page/ctl", data = line })) .. "\n") })
+      ask({ id = event["id"]!, act = { n = 1, path = "page/ctl", data = line } })
     end
     if said:find("the lines are over\\n", 1, true) ~= nil then break end
   end
