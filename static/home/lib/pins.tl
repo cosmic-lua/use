@@ -183,7 +183,9 @@ end
 
 --- Deletes the mark `id` with its conversation.
 function Pins.delete(id: string): (true) | (nil, Failure)
-  return put(id .. "/ctl", "delete\n")
+  local done, why, errno = sys.rmdir(Pins.AT .. "/" .. id)
+  if not done then return nil, Failure.of_errno(errno, why) end
+  return true
 end
 
 --- Calls `told` with the id and the `op` of each change, until this task is cancelled. At the start, and after the service was away, calls it without them:

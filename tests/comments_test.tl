@@ -221,7 +221,7 @@ local function test_an_answer_is_not_lost()
     -- The comment is deleted.
     it:click(it:part("s.md", ".answer"))
     it:type("again")
-    it:line("home.md", "echo delete > /mnt/marks/" .. id .. "/ctl")
+    it:line("home.md", "rm -r /mnt/marks/" .. id)
     it:pause()
     it:click(it:part("s.md", ".answer"))
     it:press("Enter")

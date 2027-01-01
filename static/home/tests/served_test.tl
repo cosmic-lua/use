@@ -46,8 +46,8 @@ end
 --- The conversations with agents, by the program that comes with the page. Without a service on the computer, a text has a clear refusal.
 local function test_the_conversations_are_files()
   Desk.run(function(desk)
-    desk:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.1; done; cd /mnt/agent; exec 3<> clone; echo model claude/opus >&3; read -r id <&3; echo \"$id\"; ls ${id#id }; echo hello > ${id#id }/cons")
-    desk:text("+until", "archive\nclone\nconfirm\nindex\n")
+    desk:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.1; done; cd /mnt/agent; exec 3<> clone; echo model claude/opus >&3; read -r id <&3; echo \"$id\"; ls $id; echo hello > $id/cons")
+    desk:text("+until", "archive\nclone\nconfirm\nevent\nindex\n")
     desk:text("+until", "cons\n")
     desk:text("+until", "there is no agent service claude at this machine")
   end)

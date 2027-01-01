@@ -15,6 +15,7 @@ local Service = require("cosmic.service")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Updates = require("lib.updates")
+local sys = require("cosmic.sys")
 
 --- The file `README`, which lists the files.
 local README <const> = [[
@@ -33,6 +34,7 @@ echo more >> k3f9a2xq/body         # adds a line, and `>` replaces the text
 echo ls >> t7m2wq5d/body           # types a line for the shell in this window
 echo ',s/helo/hello/g' > k3f9a2xq/edit
 echo 'move 3' > k3f9a2xq/ctl
+rm -r k3f9a2xq                     # closes the window, as `del` in its ctl does
 ```
 
 ## all windows
@@ -485,10 +487,17 @@ local class Files
     }
   end
 
-  --- A column as a directory: `mv` puts a window below its others.
+  --- Closes the window `id`, as `del` in its `ctl` does.
+  function close(self, id: string): (true) | (nil, Failure)
+    if self.page.window(id) == nil then return nil, Failure.system(sys.EPERM, id) end
+    return self.page.control(id, "del")
+  end
+
+  --- A column as a directory: `mv` puts a window below its others, and `rm -r` closes one.
   function one_column(self, column: Acme.Column): Directory.File
     return {
       names = function(): {string} return { "new", table.unpack(column.windows) } end,
+      remove = function(name: string): (true) | (nil, Failure) return self:close(name) end,
       move = function(from: string, name: string): (true) | (nil, Failure)
         local id = from:match("[^/]+$") or ""
         if self.page.window(id) == nil then
@@ -1023,7 +1032,7 @@ local class Files
           names[#names + 1] = id
         end
         return names
-      end }
+      end, remove = function(name: string): (true) | (nil, Failure) return self:close(name) end }
     elseif path == "README" then
       return Service.readme(README)("", "")
     elseif path == "index" then

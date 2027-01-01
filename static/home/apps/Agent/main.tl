@@ -417,7 +417,7 @@ Poll.run(function()
   local function begin(): (true) | (nil, Failure)
     local ctl, why, errno = sys.open(Talks.AT .. "/clone", sys.O_RDWR)
     if ctl == nil then return nil, Failure.of_errno(errno, why, "/mnt/agent") end
-    local its = assert(assert(sys.read(ctl, 4096)):match("^id (%w+)"))
+    local its = assert(assert(sys.read(ctl, 4096)):match("^(%w+)\n"))
     -- The folder of a service is one of its own computer.
     local here = Talks.company(model) ~= nil
     local wrote, unwrote, code = sys.write(ctl, "model " .. model .. "\n" .. (if here or String.starts_with(model, "claude") then "tools machine\n" else "" end) .. (if here then "dir " .. folder .. "\n" else "" end) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
