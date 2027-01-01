@@ -296,8 +296,6 @@ local function at(ask: Ask, path: string): Directory.File?
       return index_text(types_of(answer))
     end }
   end
-  -- A window looks for the marks on its text here (lib/sheet.tl).
-  if String.ends_with(path, ".marks.svg") then return nil end
   local id, rest = path:match("^([^/]+)/?(.*)$")
   if id ~= nil and Snarfs.has(id) then return old(id, rest or "") end
   -- A program that opens the form of another type looks up its folder first.
