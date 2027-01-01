@@ -117,6 +117,16 @@ final class WindowView: Plain, Owner {
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
+  /// Does `then` while the window has the size `size` and is not hidden, and puts it back after that. macOS draws nothing in between.
+  func posed<T>(_ size: NSSize, _ then: () throws -> T) rethrows -> T {
+    let was = (frame: frame, hidden: isHidden, top: top, follows: follows, last: last)
+    isHidden = false; setFrameSize(size); layout(); layoutSubtreeIfNeeded()
+    defer {
+      frame = was.frame; layout(); layoutSubtreeIfNeeded(); isHidden = was.hidden
+      placing = true; top = was.top; placing = false; (follows, last) = (was.follows, was.last)
+    }
+    return try then()
+  }
   /// Lays the parts out again if the tag has another height than before.
   func fit() { if bar.frame.height != barHeight { needsLayout = true } }
   override func layout() {

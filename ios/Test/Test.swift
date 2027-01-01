@@ -183,6 +183,10 @@ final class Test: XCTestCase {
     one.buttons["Done"].tap(); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
     runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1)
     let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
+    // Programs take pictures of the page and of the window with the marks.
+    runs("cp /dev/screen ~/all.png; cp /mnt/acme/$(grep marks.md /mnt/acme/index | head -n 1 | cut -d '\"' -f 4)/window ~/one.png; echo took both"); let took = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cp'")).firstMatch; waits(took); sleep(2)
+    let told = took.textViews.element(boundBy: 1).value as? String ?? ""; picture("41 took"); XCTAssert(told.contains("took both") && !told.contains("cp:"), told)
+    runs("~/all.png"); sleep(2); picture("42 picture of the page"); runs("~/one.png"); sleep(2); picture("43 picture of the window")
     // The drag moved the box, whose sides are still as long as they were.
     let shapes = marks.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.flatMap { $0["shapes"] as? [[String: Any]] ?? [] }, boxes = shapes.filter { $0["kind"] as? String == "box" }.compactMap { $0["points"] as? [Double] }
     let box = boxes.first ?? []; XCTAssert(boxes.count == 1 && box.count == 4, marks)

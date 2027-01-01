@@ -470,6 +470,24 @@ extension Page {
   public func key(_ code: UInt16) {
     if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) { window?.firstResponder?.keyDown(with: event) }
   }
+  /// A picture of a window, or of the page without a name, as a program gets it: its size in pixels, and whether the left side of the first mark has the color of
+  /// the pen there.
+  public func taken(_ name: String?) -> (size: [Int], marked: Bool)? {
+    let one = name.flatMap(named); if name != nil && one == nil { return nil }
+    guard let data = try? shot(of: one?.id), let rep = NSBitmapImageRep(data: data) else { return nil }
+    var marked = false
+    if let one, let mark = one.ink.all.first(where: { $0.id != nil }), let pen = look.pen.usingColorSpace(.sRGB) {
+      let at = one.convert(NSPoint(x: mark.points[0].x, y: (mark.points[0].y + (mark.points.last?.y ?? 0)) / 2), from: one.view)
+      marked = (-3...3).contains { by in rep.colorAt(x: Int(at.x) + by, y: Int(at.y))?.usingColorSpace(.sRGB).map { abs($0.redComponent - pen.redComponent) + abs($0.greenComponent - pen.greenComponent) + abs($0.blueComponent - pen.blueComponent) < 0.3 } == true }
+    }
+    return ([rep.pixelsWide, rep.pixelsHigh], marked)
+  }
+  /// The size of a window in points, rounded, and the height that one alone in its column would have.
+  public func size(_ name: String) -> [Int]? { named(name).map { [Int($0.bounds.width.rounded()), Int($0.bounds.height.rounded())] } }
+  public func room(_ name: String) -> Int? { named(name).flatMap { strip.column(of: $0.id) }.flatMap { columns[strip.columns[$0].id] }.map { Int($0.free.rounded()) } }
+  public var size: [Int] { [Int(bounds.width.rounded()), Int(bounds.height.rounded())] }
+  /// Whether a window is in view.
+  public func sees(_ name: String) -> Bool { named(name).map(visible) == true }
   /// Writes a picture of the page.
   public func picture(_ file: URL) {
     layoutSubtreeIfNeeded()

@@ -63,7 +63,7 @@ public final class Page: NSView, Owner, Stage {
   private var layouts = 0
 
   public init(_ name: String, of folders: Folders, seal: Seal, pass: Seal, environment: @escaping (_ name: String) -> Environment) {
-    session = Session(name, of: folders, seal: seal, able: ["Draw", "Lock"], environment: environment); self.pass = pass
+    session = Session(name, of: folders, seal: seal, able: ["Draw", "Lock", "Screen"], environment: environment); self.pass = pass
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -151,8 +151,7 @@ public final class Page: NSView, Owner, Stage {
     // `Session` has done these.
     case .ready, .keep, .restart, .switch, .lock, .snarf: break
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    // This app does not have the word `Screen`, so the program does not ask.
-    case .screen: break
+    case .screen: answers(it)
     case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
     case .map: show_map()
 

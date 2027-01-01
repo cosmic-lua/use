@@ -131,6 +131,6 @@ bicycle 19 23 26
 - `Clock` is an app that needs no window. It shows the time at the top right.
 - A program can serve files to all others, as the conversations with agents at /mnt/agent. Write it as `~/services/NAME.tl`, with `Service.run` of `cosmic docs cosmic.service`, and add its line to your own version of [lib/served.tl](/use/lib/served.tl). It starts with the machine, and again if it ends.
 - A program can show its state in its tag, as an agent does. Use [lib/state.tl](/use/lib/state.tl) in Teal, or `echo works 40% Copying > /mnt/acme/$winid/status` in a script.
-- A program can take a picture of what you see: [a picture of this page](<!cp /dev/screen page.png; plumb page.png>) is a copy of the file `/dev/screen`. `/dev/window` is the program's own window. In this version, the apps for the Mac and the iPhone cannot do this.
+- A program can take a picture of what you see: [a picture of this page](<!cp /dev/screen page.png; plumb page.png>) is a copy of the file `/dev/screen`. `/dev/window` is the program's own window.
 
 Next: [Your page](11-your-page.md)
