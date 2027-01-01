@@ -70,6 +70,8 @@ local record Win
   start: function(line: string, from: string, column?: string): (string) | (nil, Failure)
   --- Makes a column at the end, and returns its name: `name`, or with a number after it if there is one with that name.
   column: function(name: string): string
+  --- The window whose `ctl` opens another one: that of this program, or the last one of the list if it has none, such as a program of an agent outside.
+  opener: function(): string
   --- Opens a file or an address, such as `plan.md:5`, and returns the id of its window.
   open: function(address: string): (string) | (nil, Failure)
   --- Shows `words` after the bar of the tag of a window, as if the person typed them there. They do not run. If `slowly` is true, the letters appear one
@@ -253,8 +255,16 @@ function Win.column(name: string): string
   return free
 end
 
+function Win.opener(): string
+  if Win.own ~= "" then return Win.own end
+  local all, _ = Win.all()
+  local rows: {Win.Row} = all or {}
+  local last = rows[#rows]
+  return if last ~= nil then last.id else Win.SCREEN end
+end
+
 function Win.open(address: string): (string) | (nil, Failure)
-  local ok, why = Win.write(Win.own .. "/ctl", "open " .. address .. "\n")
+  local ok, why = Win.write(Win.opener() .. "/ctl", "open " .. address .. "\n")
   if ok == nil then return nil, why end
   local its = Win.find((address:gsub(":%d[%d,]*.*$", "")))
   if its == nil then return nil, Failure.new(address .. ": its window has closed") end
@@ -276,10 +286,11 @@ function Win.type(id: string, words: string, slowly?: boolean): (true) | (nil, F
 end
 
 function Win.say(id: string, words: string): (true) | (nil, Failure)
-  local own, _ = Win.read(Win.own .. "/ctl")
-  local name = text(object(own or ""), "name")
-  local from = if Win.own == "" then "" else "From " .. (if name:find("^%S+$") ~= nil then name else Win.own end) .. " (window " .. Win.own .. "):\n" end
-  return Win.add(id .. "/body", from .. words .. (if String.ends_with(words, "\n") then "" else "\n" end))
+  local own = Win.own
+  local ctl, _ = Win.read(own .. "/ctl")
+  local name = text(object(ctl or ""), "name")
+  local first = if own == "" then "" else "From " .. (if name:find("^%S+$") ~= nil then name else own end) .. " (window " .. own .. "):\n" end
+  return Win.add(id .. "/body", first .. words .. (if String.ends_with(words, "\n") then "" else "\n" end))
 end
 
 --- Returns the lines of JSON of the file `path`, each as an object, until it ends.

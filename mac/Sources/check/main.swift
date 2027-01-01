@@ -28,6 +28,30 @@ strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column show
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
+// The clipboard as files, in a clipboard that no other program uses.
+let board = NSPasteboard.withUniqueName()
+func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
+  let asks = json(["kind": "snarf", "n": 7, "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
+  return try! JSONSerialization.jsonObject(with: Data(Snarf.answer(it, board).utf8)) as! [String: Any]
+}
+func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
+func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+_ = snarf("copy", ["forms": ["text/plain": coded("übër"), "text/html": coded("<b>übër</b>")]])
+expect("a copy has both forms for other programs", board.string(forType: .string) == "übër" && board.string(forType: .html) == "<meta charset='utf-8'><b>übër</b>", board.types ?? [])
+expect("a read gives a form as it was written", form("text/html") == Data("<b>übër</b>".utf8), snarf("read"))
+expect("the types are those of the web", Set(snarf("types")["types"] as? [String] ?? []) == ["text/plain", "text/html"], snarf("types"))
+let dot = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+board.clearContents(); board.setData(dot.tiffRepresentation, forType: .tiff)
+expect("a TIFF is a PNG too", form("image/png").flatMap { NSBitmapImageRep(data: $0) }?.pixelsWide == 3, snarf("types"))
+board.clearContents(); board.setData(NSAttributedString(string: "rich").rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
+expect("a rich text is HTML too", form("text/html").map { String(decoding: $0, as: UTF8.self) }?.contains("rich") == true, snarf("types"))
+board.clearContents(); expect("an empty clipboard adds nothing to the history", Snarf.kept("paste", board) == nil)
+board.setString("wren", forType: .string)
+expect("the history keeps what is pasted", Snarf.kept("paste", board) == #"{"forms":{"text/plain":"d3Jlbg=="},"how":"paste"}"#, Snarf.kept("paste", board) ?? "")
+board.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+expect("the history leaves out a password", Snarf.kept("paste", board) == nil)
+board.releaseGlobally()
+
 // The marks.
 let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"picture":true,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
 expect("a box keeps its distance from each side of its words", ends[0].placed(on: CGRect(x: 10, y: 20, width: 30, height: 10)).points == [CGPoint(x: 6, y: 18), CGPoint(x: 44, y: 32)])
@@ -92,11 +116,11 @@ let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 /// The address that `cosmic machine --page` printed, with its code. Its Claude Code is a stand-in (cmd/mac/main.tl).
-let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places), folders = Folders(first: disk)
+let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places, parts: root), folders = Folders(first: disk)
 /// The keys and the safe of the environment `work`.
 let work = (keys: Held(), safe: Kept())
 let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathComponent("fonts")) { name in
-  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, cookie: disk)
+  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, parts: root, cookie: disk)
   return Environment(name: name, places: its, computer: there, keys: first ? keys : work.keys, carry: Inside.carry(disk: its.disk, parts: root, computer: there), nap: Nap(its, build: "1", safe: first ? safe : work.safe))
 }, page = desk.page
 
@@ -564,8 +588,20 @@ page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the s
 page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
 page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
 
-// The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
+// A stand-in for the pointer moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
+
+// Keys in place of the other buttons of a mouse, as in Plan 9. The stand-in is where the drag ends.
+open("keys.txt"); page.insert("one two\nthree\nuname\n", in: "keys.txt"); settle()
+let clip_ = { NSPasteboard.general.string(forType: .string) ?? "none" }
+page.chord([.option], on: "one two", in: "keys.txt"); expect("Option cuts while the button is down", page.text("keys.txt") == "\nthree\nuname\n" && clip_() == "one two", "\(page.text("keys.txt") ?? "none"), \(clip_())")
+page.chord([.command], on: "three", in: "keys.txt"); expect("and Cmd pastes over the selection", page.text("keys.txt") == "\none two\nuname\n" && page.selection("keys.txt") == "one two", "\(page.text("keys.txt") ?? "none"), \(page.selection("keys.txt") ?? "none")")
+page.select("uname", in: "keys.txt"); page.click("one", in: "keys.txt")
+page.chord([.option, .command], on: "one two", in: "keys.txt"); expect("both copy", page.text("keys.txt") == "\none two\nuname\n" && clip_() == "one two", "\(page.text("keys.txt") ?? "none"), \(clip_())")
+page.click("uname", in: "keys.txt", flags: .option); until("a click with Option runs the word", page.names) { page.text("+uname")?.isEmpty == false }; settle()
+page.press("Del", in: "+uname"); page.press("Del", in: "keys.txt"); settle()
+
+// The pointer goes along with a click, as in Acme.
 open("way.txt"); page.insert("one apple\ntwo\nthree apple\nfour\napple five\nkinds.tl\n", in: "way.txt"); settle(); page.box("way.txt"); settle()
 page.click("apple", in: "way.txt", flags: .command); until("a click on a word takes the pointer to its next place", there_()) { there_() == "way.txt text apple\nfour\na" }; settle()
 page.click(at: mouse_, in: "way.txt", flags: .command); until("so the same click goes on", there_()) { there_() == "way.txt text apple five\nk" }; settle()
@@ -718,16 +754,29 @@ expect("a socket carries all bytes, and the end of each direction", echoes("/run
 expect("and so does any other Unix socket of the computer", echoes("/run/computer" + person, many) == many)
 expect("where nothing listens, nothing comes", echoes("/run/computer/nobody.sock", Data("a".utf8)).isEmpty)
 expect("a name that is not there is refused", computer.connect("/run/nobody.sock") < 0)
+// The services of the computer, as files. A name that a program of the machine has in /srv is not one of the computer.
+let srv = disk.appendingPathComponent("root/srv")
+page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
+expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
+expect("a service of the machine itself is not one of the computer", computer.connect("/srv/agent") == -ENOENT)
+try! Data("1".utf8).write(to: srv.appendingPathComponent("mine")); let looked = DispatchSemaphore(value: 0); Task.detached { await computer.look(); looked.signal() }; looked.wait()
+expect("and so for any other program that listens there", computer.connect("/srv/mine") == -ENOENT && FileManager.default.fileExists(atPath: srv.appendingPathComponent("mine").path) && FileManager.default.fileExists(atPath: srv.appendingPathComponent("notes").path))
+try! FileManager.default.removeItem(at: srv.appendingPathComponent("mine"))
 // As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
-let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer)), others = out.appendingPathComponent("other/root/run")
+let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer), parts: root), others = out.appendingPathComponent("other/root/run")
 try! FileManager.default.createDirectory(at: others, withIntermediateDirectories: true)
 FileManager.default.createFile(atPath: others.appendingPathComponent("computer.sock").path, contents: nil); symlink("/run/computer/a.sock", others.appendingPathComponent("a.sock").path)
 expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECONNREFUSED)
 until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
+// The same for a service.
+let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root), gone = out.appendingPathComponent("third/root/srv")
+try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true); FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil)
+expect("no sign-in, no service", third.connect("/srv/notes") == -ECONNREFUSED)
+until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == [] }
 
 // The Claude Code of this computer.
-page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)
-page.ask("+Claude", "run echo $((6*7))"); until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
+page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet answers here, with low effort") == true }
+until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
 page.box("+Claude"); picture("agent")
 
 /// Writes a program for the shell and returns its path.

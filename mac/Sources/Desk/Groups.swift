@@ -229,5 +229,5 @@ final class Answer: Text {
     default: super.doCommand(by: selector)
     }
   }
-  override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
+  override func paste(_ sender: Any?) { pastes(); pasteAsPlainText(sender) }
 }
