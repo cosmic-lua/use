@@ -34,14 +34,11 @@
 --- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
 --- necessary.
 ---
---- A host names what it can do when it starts the machine: some of `Draw`, `Lock`, `Talk` and `Tailnet` (lib/able.tl). Without `Lock`, `Talk` or `Draw`, the
+--- A host names what it can do when it starts the machine: some of `Draw`, `Lock` and `Tailnet` (lib/able.tl). Without `Lock` or `Draw`, the
 --- messages for these need not do anything.
 ---
 --- A link in the HTML of a message has the attribute `data-press` or `data-open`. A click on it is the call `press` or `plumb` to `ctl`, with the value of that
 --- attribute.
----
---- A person who speaks is `talk` to `ctl`, then `hears STATE` for each change of the sound, `heard` with the words, and `talks TEXT` for a fault or what is
---- missing. STATE is `listening` in a host that knows no levels, else `loud`, or `silent` if no sound came yet, and `writing` after the end.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
@@ -75,8 +72,7 @@ local record Host
     --- `prints` is true if the window shows the output of a line, and not a file. The host then follows the end of its text.
     --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
-    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, what it says about that, `says`, and
-    --- whether the window hears speech, `listens`.
+    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and what it says about that, `says`.
     "status"
     --- How to show the window `id`, in `state`.
     "state"
@@ -163,16 +159,6 @@ local record Host
     "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
-    --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
-    "spoken"
-    --- How loud the speech for the window `id` is: `levels` from 0 to 1, the newest last.
-    "level"
-    --- The speech has ended with these words for the window `id`: `to` is the position after the new words, in the text if `body` is true, else in the tag.
-    "said"
-    --- Listen for the window `id`, or with `page` for the active one.
-    "talk"
-    --- Do not listen any more. The words of what was said can still come, except with `now` (`how`).
-    "hush"
     --- Show all windows small.
     "map"
     --- The person has gone back by one jump, which `page/ctl` reports as `jumped`. A host with a history of its own goes back there too. If the person goes
@@ -565,8 +551,6 @@ local record Host
     state?: State
     work?: string
     says?: string
-    listens?: boolean
-    levels?: {number}
     prints?: boolean
     marked?: {Marked}
     marks?: {Mark}

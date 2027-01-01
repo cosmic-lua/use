@@ -158,7 +158,6 @@ final class Tag: Text, UITextViewDelegate {
     switch (what, window_) {
     case ("Back", nil): page.back()
     case ("Look", .some) where mode == "look": does("next", "")
-    case ("Enter", .some): enter()
     default: does("press", what)
     }
   }
