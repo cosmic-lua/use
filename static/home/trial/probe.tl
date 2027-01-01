@@ -1,0 +1,17 @@
+local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
+local Model = require("tests.model")
+local SNIPPET <const> = assert(Fs.read(arg[1]!))
+Model.serves(function(said, role)
+  if role == "tool" then return "END " .. said end
+  return { name = "run", input = { code = SNIPPET, title = "Try all", output_bytes = 60000 } }
+end, function(env, _)
+  Desk.within(function(desk)
+    desk:line("home.md", "OpenRouter maker/played")
+    desk:text("+OpenRouter", "answers here")
+    desk:line("+OpenRouter", "go")
+    desk:text("+OpenRouter", "END")
+    print(desk:window("+OpenRouter").body)
+    print(table.concat(desk:names(), " "))
+  end, { docs = true, files = { ["keys.json"] = '{"openrouter":"key:openrouter.ai"}', ["plan.md"] = "one\nWho feeds teh cat?\nthree\n", ["apps/Vow/main.tl"] = 'print(#arg)\n', ["bad.tl"] = "local x: integer = 'a'\n" }, env = { OPENROUTER_BASE_URL = env["OPENROUTER_BASE_URL"]! } })
+end)
