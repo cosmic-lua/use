@@ -343,6 +343,33 @@ local function test_the_tag_of_a_column()
   end)
 end
 
+--- The source keeps its place while the rendered text shows, also if the width changes in that time.
+local function test_the_source_keeps_its_place_for_another_width()
+  Page.run({}, function(it: Page)
+    local all: mut {string} = {}
+    for n = 1, 80 do
+      all[#all + 1] = "## Head " .. tostring(n) .. "\n\n" .. ("Some words of a paragraph that takes several lines. "):rep(8)
+    end
+    it:put("long.md", table.concat(all, "\n\n") .. "\n")
+    it:line("home.md", "win plumb long.md")
+    it:is("the text", "!!its.words('long.md', 'Head 80')", true)
+    it:command("long.md", "Edit")
+    it:is("the source", "its.field('long.md').checkVisibility({visibilityProperty: true})", true)
+    it:js("() => { its.field('long.md').scrollTop = 3000; }")
+    local FIRST <const> = "(it => { const {left, top} = it.getBoundingClientRect(), {offset} = document.caretPositionFromPoint(left + 40, top + 30); return it.value.slice(0, offset).split('## Head ').length; })(its.field('long.md'))"
+    it:still()
+    local before = it:get(FIRST)
+    assert(before is number and before > 5, tostring(before))
+    it:command("long.md", "View")
+    it:is("the rendered text", "its.window('long.md').querySelector('.body').checkVisibility({visibilityProperty: true})", true)
+    assert(it.page:resize(700, 700))
+    it:still()
+    it:command("long.md", "Edit")
+    it:is("the source again", "its.field('long.md').checkVisibility({visibilityProperty: true})", true)
+    it:is("the same first line", FIRST, before)
+  end)
+end
+
 --- A tag that gets another row while the person types lies over the text, and no letter below it moves. When the person leaves the tag, the covered lines show.
 local function test_a_long_tag_covers_the_text()
   Page.run({}, function(it: Page)

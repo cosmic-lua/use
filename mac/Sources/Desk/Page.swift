@@ -620,7 +620,7 @@ public final class Page: NSView, Owner {
         column.windows.forEach { self.windows[$0.id]?.widen(wide) }
       }
       let all = self.columns.values.map { ["id": $0.id, "height": $0.free] as [String: Any] } + self.windows.values.map { one in
-        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.textHeight]
+        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.takes]
         if self.map == nil && self.visible(one) { its["high"] = one.frame.height }
         if one.most.isFinite { its["most"] = one.most }
         return its

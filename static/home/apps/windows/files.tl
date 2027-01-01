@@ -601,10 +601,33 @@ function Files.acme_page(): Acme.Page
       -- A word of the tags is no name.
       return if WORDS[name] == true then "~/" .. name else name end
     end,
-    replace = function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
+    replace = function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
+        local cons = window.cons
+        local point, ends: integer?, mut {integer} = nil, {}
+        if moves ~= nil and window.console ~= nil and cons ~= nil then
+          point = moves(window.console!)
+          for i, one in ipairs(cons.sent) do
+            ends[i] = moves(one.at)
+          end
+        end
         -- A running program that draws its own window needs no `Undo`.
-        return Files.write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false, Model.prints(window) and window.running ~= nil and window.console == nil)
+        local own = Model.prints(window) and window.running ~= nil and window.console == nil
+        local ok, why = Files.write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false, own)
+        if ok == nil then return nil, why end
+        if point == nil or cons == nil then return true end
+        local same = point == window.console
+        window.console = point
+        for i, one in ipairs(cons.sent) do
+          same = same and one.at == ends[i]
+          one.at = ends[i]!
+        end
+        -- `Undo` would lose the output point within a step that has changes on both sides of it.
+        if not same then
+          window.steps, window.undone = nil, nil
+          Model.stated(window)
+        end
+        return true
       end)
     end,
     append = function(id: string, text: string): (true) | (nil, Failure)

@@ -115,6 +115,11 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   var textHeight: CGFloat {
     layoutManager!.ensureLayout(for: textContainer!); return laid + foot
   }
+  /// The height of the text, or `most` if it has more. The lines below `most` get their places later, while the app is idle.
+  func textHeight(to most: CGFloat) -> CGFloat {
+    layoutManager!.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: textContainer!.size.width, height: most), in: textContainer!)
+    return layoutManager!.firstUnlaidCharacterIndex() < content.length ? most : min(textHeight, most)
+  }
   /// The height of the lines that have their place already.
   var laid: CGFloat {
     // An empty last line has its own height, which the rule above does not reach.

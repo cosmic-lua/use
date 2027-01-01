@@ -79,6 +79,7 @@ let newer = false;
 onmessage = async ({data}) => {
   if (data.leaves) {
     left = true;
+    Atomics.store(data.leaves, 1, 1);
     try { await leaves?.(); } catch (error) { console.error(error); }
     return Atomics.store(data.leaves, 0, 1);
   }
