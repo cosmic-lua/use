@@ -1197,7 +1197,7 @@ class Window {
     const picks = () => { this.picked = [this.typed.selectionStart, this.typed.selectionEnd]; };
     // Undo and redo of the browser change other places than the selection.
     this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
-    this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
+    this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.parts.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.tag.does('enter', '{"body":true}'); const {length} = this.text; this.held = null; this.point(length, length); lit(); } });
     this.typed.addEventListener('keydown', event => {
@@ -1227,12 +1227,12 @@ class Window {
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
-      if (!this.visible.others.some(one => one.from < to && one.to > from || one.more && one.from >= from && one.from < to)) return;
+      if (!this.visible.parts.some(one => one.from < to && one.to > from)) return;
       event.preventDefault(); event.clipboardData.setData('text/plain', this.text.slice(from, to));
       if (type === 'cut') { const {typed} = this; picks(); typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
     });
     // A drag would move only the visible text.
-    this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.others.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
+    this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.parts.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
     this.signs.addEventListener('mousedown', event => event.preventDefault());
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
     new ResizeObserver(() => { this.sign(); this.pitch = undefined; this.trims(); }).observe(this.typed);
@@ -1658,7 +1658,7 @@ class Window {
   edited(composing) {
     const {typed, text: old, base, picked} = this, {visible, sections} = base ?? this;
     // Without a collapsed section, the field has the whole text. The browser has changed all line breaks in it to `\n`.
-    const others = visible.others.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
+    const others = visible.parts.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
     const at = others ? from + text.length : typed.selectionEnd, closed = sections.some(one => one.closed);
     if (!composing) this.base = this.picked = undefined;
     this.held = this.lighted = null; this.slide(old, all); this.text = this.latest = all; this.mapped = null;
