@@ -55,7 +55,7 @@ end
 local function test_the_conversations_are_files()
   Page.run({}, function(it: Page)
     it:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.2; done")
-    it:text("+until", "confirm\nindex\nnew")
+    it:text("+until", "clone\nconfirm\nindex")
     it:is("no service ended", "!!its.window('+Errors')", false)
   end)
 end
