@@ -516,6 +516,8 @@ expect("short code goes to the next line as a whole", brief.allSatisfy { $0.boxe
 expect("each box is as wide as its letters", Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)
 
+// Only the parts that changed are drawn again.
+let changed_ = Page.changes(); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
 open("folds.md"); page.insert("# Folds\n\n" + fold("one", "some [link](address)") + "\n" + fold("two", "outer words\n\n" + fold("three", "hidden words") + "\n" + fold("four", "other words")) + "\n" + fold("five", "last words") + "\nThe end.\n", in: "folds.md"); settle(); page.press("View", in: "folds.md")
