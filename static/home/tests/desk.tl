@@ -35,7 +35,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views" }
 
 --- A window or a column, as the page shows it.
 local record Part
@@ -150,6 +150,10 @@ local class Desk
   --- The id of the window that the program last made the active one, or "".
   mut active: string
 
+  --- The clipboard: the bytes of each form in base64, by type. With `no_board`, the host refuses with these words.
+  mut board: {string: string}
+  mut no_board?: string
+
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
     self.said[#self.said + 1] = said
@@ -159,6 +163,22 @@ local class Desk
       self.sent = self.sent + 1
       local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
       assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
+      return
+    end
+    if kind == "snarf" then
+      if said.how == "copy" and self.no_board == nil then self.board = assert(said.forms) end
+      local types: mut {string} = {}
+      local forms: mut {string: Json.Value} = {}
+      for name, data in pairs(self.board) do
+        types[#types + 1] = name
+        if said.how == "read" and (said.name == nil or said.name == name) then
+          forms[name] = data
+        end
+      end
+      table.sort(types)
+      self.sent = self.sent + 1
+      local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
+      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })) .. "\n"))
       return
     end
     if kind == "sel" then
@@ -695,7 +715,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ home .. "/apps/windows/main.tl" }, { cwd = home, env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))

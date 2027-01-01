@@ -5,7 +5,7 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Returns the name of the file with the stored text of the window `id`, if there is one.
 local function file_of(desk: Desk, id: string): string?
@@ -53,6 +53,57 @@ local function test_output_adds_to_the_stored_text()
   end)
 end
 
+--- The disk of an app lets other tasks run while it waits for another program. The list of a store then still has the windows of one moment.
+local function test_a_store_has_all_windows()
+  local WRITES <const> = "  local ok, why = Fs.write(FOLDER .. \"/\" .. name, text, 0x180)\n"
+  local text = assert(Fs.read("lib/kept.tl"))
+  local at = assert(text:find(WRITES, 1, true))
+  -- A store waits while there is a file `hold`, and each list of windows goes to a file too.
+  local slow = text:sub(1, at - 1) .. [[
+  if Fs.stat(Own.HOME .. "/hold") ~= nil then assert(Fs.write(Own.HOME .. "/waits", "")) end
+  while Fs.stat(Own.HOME .. "/hold") ~= nil do assert(require("cosmic.clock").sleep(1000000)) end
+  if name == "page.json" and Fs.stat(Own.HOME .. "/page.json") == nil then assert(Fs.write(Own.HOME .. "/page.json", text)) end
+]] .. text:sub(at)
+  Desk.run(function(desk)
+    for n = 1, 6 do
+      desk:line("page", "New a" .. tostring(n))
+      desk:window("a" .. tostring(n))
+    end
+    desk:close()
+    assert(Fs.remove(desk.home .. "/page.json"))
+    desk:put("hold", "")
+    -- The first store of a start writes each window.
+    local again = Desk.again(desk)
+    again:line("page", "New b0")
+    again:wait("a store", function(): true?
+      return if again:file("waits") ~= nil then true else nil end
+    end)
+    for n = 1, 30 do
+      again:line("page", "New b" .. tostring(n))
+    end
+    local late = again:window("b30").id
+    assert(Fs.remove(desk.home .. "/hold"))
+    local page = again:wait("the list of the windows", function(): string?
+      return again:file("page.json")
+    end)
+    local state = assert(Json.decode_object(page))
+    local listed: mut {string} = {}
+    for _, id in ipairs(assert(Json.array_of(state["parts"]))) do
+      listed[#listed + 1] = assert(Json.string_of(id))
+    end
+    -- The layout has the same windows and columns, as text in the text.
+    local placed: mut {string} = {}
+    for id in assert(Json.string_of(state["layout"])):gmatch('"id":"(%w+)"') do
+      placed[#placed + 1] = id
+    end
+    table.sort(listed)
+    table.sort(placed)
+    assert(#listed > 6 and table.concat(listed, " ") == table.concat(placed, " "), page)
+    assert(page:find(late, 1, true) == nil, page)
+    again:close()
+  end, { files = { ["lib/kept.tl"] = slow } })
+end
+
 --- What a version before the folder `.windows` stored: a window of output in a column.
 local BEFORE <const> = [[{"began":"with Draw","tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]",
 "parts":[{"id":"aaaaa","column":true,"tag":"New | ","size":1,"body":""},{"id":"bbbbb","tag":"+echo Del | ","size":1,"ran":"echo stays","body":"stays\n"}]}]]
@@ -66,6 +117,16 @@ local function test_a_state_in_one_file_comes_back()
       return if Fs.stat(desk.home .. "/.windows.json") == nil then true else nil end
     end)
   end, { files = { [".windows.json"] = BEFORE } })
+end
+
+--- `Talk` was a word of the tag, or one that the host lacked. It is neither any more.
+local function test_an_older_tag_loses_talk()
+  for _, before in ipairs({ [["tag":"Back Newcol Tidy List Map Talk Draw | "]], [["lacking":["Talk"],"tag":"Back Newcol Tidy List Map Draw | "]] }) do
+    Desk.run(function(desk)
+      assert(desk.page_tag == "Back Newcol Tidy List Map Draw | ", desk.page_tag)
+    end, { files = { [".windows/page.json"] = [[{"began":"with Draw",]] .. before .. [[,"layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[]}]","parts":["aaaaa"]}]],
+      [".windows/aaaaa.json"] = [[{"id":"aaaaa","column":true,"tag":"New | ","size":1}]] } })
+  end
 end
 
 local function test_what_counts_in_a_text_must_fit_it()

@@ -6,7 +6,7 @@ local Fs = require("cosmic.fs")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- An app that repeats what it hears, and answers.
 local ECHO <const> = [[
@@ -14,7 +14,7 @@ local Clock = require("cosmic.clock")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.write(Win.own .. "/ctl", "view"))
 State.idle()
 for said in Win.texts() do
@@ -40,7 +40,7 @@ end
 --- An app that sends its words to a window, and shows what it hears.
 local SAY <const> = [[
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 assert(Win.say(arg[1]!, arg[2]!))
 for text in Win.texts() do print(text) end
 ]]
@@ -181,7 +181,8 @@ local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
     desk:select("+two", '"press"')
     desk:press("+two", "Reset")
     desk:text("+two", '"Reset"')
-    assert(desk:file("+two.marks.svg") == nil, desk:picture())
+    desk:line("home.md", "Comments list; echo end")
+    assert(desk:text("+Comments", "end").body == "end\n", desk:picture())
     desk:select("+two", "")
     -- A line goes to the shell, which replaces the program.
     desk:line("+two", "echo shell")
@@ -254,7 +255,7 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:comment(id, "about this")
     desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
-  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho rawon > consctl\nwhile cat cons; do :; done\n" } })
+  end, { files = { ["in.sh"] = "cd /mnt/acme/$winid\necho fieldon > consctl\nwhile cat cons; do :; done\n" } })
 end
 
 local function test_a_program_that_only_looks_takes_no_line()
@@ -296,7 +297,7 @@ local EAR <const> = [[
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
 local Win = require("lib.win")
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 print("ready")
 while Fs.stat(arg[1]!) == nil do assert(Clock.sleep(Clock.ms(50))) end
 ]]

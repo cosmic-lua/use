@@ -344,7 +344,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   }
   // Only the tap runs beside the taps of the text. This view also answers for its own scroll, which must not move the page too.
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === tap }
-  override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }
+  override func copy(_ sender: Any?) { if selectedRange.length > 0 { copies { UIPasteboard.general.string = letters.words(selectedRange) } } }
 
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {

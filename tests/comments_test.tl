@@ -202,10 +202,10 @@ local function test_an_answer_is_not_lost()
     it:click(it:part("s.md", ".answer"))
     it:press("Enter")
     it:is("the answer opens it again", "[" .. GROUPS .. ", document.querySelector('.group').className, document.querySelector('.answer').value]", { "you: enough?; you: half", "group", "" })
-    -- The file of the marks cannot be written.
+    -- The comment is deleted.
     it:click(it:part("s.md", ".answer"))
     it:type("again")
-    it:line("home.md", "rm s.md.marks.svg; mkdir -p s.md.marks.svg/x")
+    it:line("home.md", "echo delete > /mnt/marks/" .. id .. "/ctl")
     it:pause()
     it:click(it:part("s.md", ".answer"))
     it:press("Enter")

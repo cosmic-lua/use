@@ -17,6 +17,8 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Sheet = require("lib.sheet")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -88,7 +90,7 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
   if there.is_dir then return Folder.text(path .. "/", order) end
-  if Acme.waits(path) then
+  if Acme.waits(path) or Snarf.waits(path) then
     return nil, Failure.new(name .. ": a window cannot show this file. Read it with a command, such as cat")
   end
   local data, unread = Fs.read(path)
@@ -188,13 +190,9 @@ function Start.put(window: Part): (true) | (nil, Failure)
   if made == nil then return nil, why end
   local ok, unwritten = Fs.write(path, window.body)
   if ok == nil then return nil, unwritten end
-  local marks = going.sheet(window).marks
   window.changed, window.blank, window.holds = false, nil, name
   Model.stated(window)
   going.log(window, "put")
-  -- Under a new name, the text keeps its marks and comments, as with `cp`.
-  local sheet = going.sheet(window)
-  if #marks > 0 and #sheet.marks == 0 then return sheet:set(marks, false) end
   return true
 end
 
@@ -221,12 +219,6 @@ going.notes = function(window: Part, event: {string: Json.Value})
     if parts[window.id] == window then going.log(window, "state") end
   elseif kind == "body" and (how == "undo" or how == "redo") then
     going.log(window, how, { { "was", event["was"]! }, { "now", event["now"]! } })
-  end
-  if kind == "comment" or kind == "drawing" then
-    going.log(window, "comment", if event["id"] ~= nil then { { "comment", event["id"]! } } else nil end)
-  elseif kind == "body" and window.sheet ~= nil and #window.sheet!.marks > 0 then
-    -- The place of a comment can have changed.
-    going.log(window, "comment")
   end
 end
 
@@ -274,8 +266,7 @@ function Start.close(window: Part)
   end
   local name = Model.name_of(window)
   if name ~= "" and not Model.prints(window) then places[name] = Start.outline_place(window) end
-  -- The marks on the output of a program go with it.
-  if Model.prints(window) and window.sheet ~= nil then window.sheet!:forget() end
+  Sheet.ended(window.id)
   Layout.laid()
   if not was then return end
   -- The previous window becomes active again, at the position that the person left.
@@ -301,8 +292,6 @@ function Start.hide(window: Part, quiet?: boolean)
     Layout.laid()
   end
   window.away, window.quiet, going.unkept = true, quiet == true, true
-  -- The page has stopped the microphone with the window.
-  window.talks, window.listens = nil, nil
   Layout.listed()
 end
 
@@ -611,7 +600,7 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
 end
 
 --- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
---- in base64, and the id of the `window`.
+--- in base64, the id of the `window`, and of a pasted file its `type`. The history of the clipboard keeps a pasted image.
 function Start.dropped(text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
@@ -637,6 +626,8 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     end
     local ok, unwritten = Fs.write(path, data)
     if ok == nil then return nil, unwritten end
+    local type_name = Json.string_of(what["type"]) or ""
+    if String.starts_with(type_name, "image/") then Snarf.kept("paste", { [type_name] = data }) end
     return path
   end
   local path, unstored = stored()
