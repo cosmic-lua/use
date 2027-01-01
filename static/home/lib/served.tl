@@ -39,15 +39,15 @@ function Served.mount(): (true) | (nil, Failure)
   return true
 end
 
---- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors.
-local function run(one: Served.One): string
+--- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors, or nil if this task is cancelled.
+local function run(one: Served.One): string?
   local program = Own.path("services/" .. one.name .. ".tl")
   -- With a process group of its own, each wait for a child wakes this program once a second.
   local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = Env.all(), stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle
   local result, lost = held:wait()
-  if result == nil then return tostring(lost) end
+  if result == nil then return if lost.kind == "cancelled" then nil else tostring(lost) end end
   return String.trim(String.as_utf8(result.stderr or "") .. "\nexit " .. tostring(Child.shell_status(result)))
 end
 
@@ -58,6 +58,7 @@ function Served.keep(one: Served.One, ended: function(why: string, rest: integer
   repeat
     local began = Clock.monotonic_ns()
     local why = run(one)
+    if why == nil then return end
     if Clock.monotonic_ns() - began > LONG then rest, last = SOON, "" end
     if why ~= last then ended(why, rest) end
     last = why
