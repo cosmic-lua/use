@@ -348,10 +348,10 @@ local record Going
   --- The speech in progress.
   mut saying?: Saying
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
-  --- Every open window with comments, as JSON ([`Comments.Open`] in lib/comments.tl).
-  mut comments: function(): string
-  --- Makes, changes or shows a comment.
-  mut comment: function(part: Part?, rest: string, field?: boolean): (true) | (nil, Failure)
+  --- Shows a comment in the window of its text.
+  mut comments: function(id: string): (true) | (nil, Failure)
+  --- Makes or changes a comment.
+  mut comment: function(window: Part, rest: string, field?: boolean): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
@@ -376,12 +376,12 @@ local record Going
   children: mut {integer: boolean}
   --- Whether the input has ended, so that this program ends too.
   mut over: boolean
-  --- Returns the marks that are drawn on a window, as its file has them now.
+  --- Returns the marks that are drawn on a window, at the words of its text of now.
   mut sheet: function(window: Part): Sheet.Sheet
   --- Returns the name of the file that a window holds, or its name if it holds none.
   mut held: function(window: Part): string
-  --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
-  mut drawn: function(window: Part, done: boolean)
+  --- Tells the page these marks and the tool.
+  mut drawn: function(window: Part)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
@@ -494,10 +494,10 @@ local going: Going = {
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
     return window.sheet!
-  end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
+  end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(): string return "" end, comment = function(_: Part?, _: string, _?: boolean): (true) | (nil, Failure)
+  comments = function(_: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)

@@ -164,7 +164,8 @@ local function bundle(app: string, number: string, rights: string, id?: string)
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
 
---- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
+--- Starts `cosmic machine --page` as a person does, and the agent service of Claude Code, which is the program in
+--- tests/computer. Returns both processes, and the address that the first one prints, with its code.
 --- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
 local function computer(): (Child.Handle, Child.Handle, string)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))

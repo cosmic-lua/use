@@ -171,8 +171,6 @@ local function read(path: string): (string) | (nil, Failure)
       return assert(Json.encode_any(going.layout())) .. "\n"
     elseif file == "status" then
       return going.status
-    elseif file == "comments" then
-      return going.comments()
     elseif file == "info" then
       going.info = nil
       Model.tell({ kind = "info" })
@@ -183,8 +181,6 @@ local function read(path: string): (string) | (nil, Failure)
       if info == nil then return nil, Failure.new("the host does not say how it is") end
       return info .. "\n"
     end
-  elseif part.windows == nil and file == "drawing" then
-    return going.sheet(part):text()
   elseif part.windows == nil and file == "sel" then
     -- The host does not know a hidden window.
     if part.waits ~= nil then return "" end
@@ -208,6 +204,19 @@ local function read(path: string): (string) | (nil, Failure)
     return assert(Json.encode(Commands.values_in(part) or {})) .. "\n"
   end
   return nil, Failure.new(path .. ": cannot be read")
+end
+
+--- Whether a window is on the page and in view.
+local function in_view(window: Part?): boolean
+  if window == nil or window.windows ~= nil or window.waits ~= nil then return false end
+  local column = Layout.column_of(window)
+  return going.view:has(Layout.index_of_part(columns, column)) and going.view:shows(column.id, Layout.index_of_part(column.windows or {}, window))
+end
+
+--- Tells the page that `window` is the active one.
+local function names(window: Part)
+  going.named = window.id
+  Model.tell({ kind = "active", id = window.id })
 end
 
 --- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
@@ -249,14 +258,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
     -- The new page does not know which window was the active one. On a phone, only that one is in view.
-    local last = parts[going.recently]
-    if last ~= nil and last.windows == nil and last.waits == nil then
-      local column = Layout.column_of(last)
-      if going.view:has(Layout.index_of_part(columns, column)) and going.view:shows(column.id, Layout.index_of_part(column.windows or {}, last)) then
-        going.named = last.id
-        Model.tell({ kind = "active", id = last.id })
-      end
-    end
+    if in_view(parts[going.recently]) then names(parts[going.recently]!) end
     Model.tell({ kind = "ready" })
     return true
   end
@@ -288,7 +290,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
       Shown.zone = zone
       for _, one in pairs(parts) do
         if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then Model.drawn(one) end
-        if #(one.said or {}) > 0 then going.drawn(one, false) end
+        if #(one.said or {}) > 0 then going.drawn(one) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do
@@ -325,7 +327,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   local new_at, new_bytes = 0, 0
   local part, file = find(path)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "status" and file ~= "marks" and file ~= "drawing" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
+  if part ~= false and file ~= "status" and file ~= "marks" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
     if own == true then going.leads(part) end
   end
@@ -423,11 +425,6 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   elseif part.windows == nil and file == "marks" then
     part.marks = data
     going.remarked(part)
-    return true
-  elseif part.windows == nil and file == "drawing" then
-    local ok, why = going.sheet(part):write(data, part.body)
-    if ok == nil then return nil, Failure.new(path .. ": " .. tostring(why)) end
-    if person then Start.happened(part, { kind = file, typed = person }) end
     return true
   elseif part.windows == nil and file == "body" then
     if String.as_utf8(data) ~= data then
@@ -579,7 +576,7 @@ function Files.acme_page(): Acme.Page
       end
       -- The view stays where it is, also if a column or a window comes or moves.
       local view = going.view
-      local first, tops = view.first, view.tops
+      local first, tops, before, acts = view.first, view.tops, going.recently, going.acts
       local ok, why = Commands.control(part, line)
       local moved = view.first ~= first and parts[first] ~= nil
       if moved then view.first = first end
@@ -588,7 +585,14 @@ function Files.acme_page(): Acme.Page
           view.tops[its], moved = top, true
         end
       end
-      if moved then going.shows(nil, true) end
+      if moved then
+        going.shows(nil, true)
+        -- While the view was elsewhere, a window there can have become the active one. The person can also have chosen one meanwhile.
+        if going.recently ~= before and going.acts == acts and in_view(parts[before]) then
+          going.chooses(parts[before]!)
+          names(parts[before]!)
+        end
+      end
       going.stir()
       if ok == nil then return nil, why end
       return true

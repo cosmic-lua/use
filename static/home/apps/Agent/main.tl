@@ -1,4 +1,4 @@
---- The window of a conversation with an agent. The conversation belongs to /mnt/agent ([`cosmic.agent.files`], apps/agents), and this window only shows
+--- The window of a conversation with an agent. The conversation belongs to /mnt/agent ([`cosmic.agent.files`], services/agent.tl), and this window only shows
 --- it.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
@@ -559,9 +559,9 @@ Poll.run(function()
   local function comments(where: string): boolean
     local settings = if id ~= "" then Talks.settings(id) else nil end
     local dir = if settings ~= nil then settings["dir"] or Own.HOME else folder end
-    local found, unread = Comments.find(where, dir, own)
+    local found, _ = Comments.find(where, dir, false, own)
     if found == nil then return false end
-    local text = Comments.listed(found, unread)
+    local text = Comments.listed(found)
     if text == "" then
       note = "There are no open comments " .. (if where ~= "" then "in " .. where else "on the open windows" end) .. "."
     else

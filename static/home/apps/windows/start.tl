@@ -17,6 +17,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Sheet = require("lib.sheet")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
@@ -189,13 +190,9 @@ function Start.put(window: Part): (true) | (nil, Failure)
   if made == nil then return nil, why end
   local ok, unwritten = Fs.write(path, window.body)
   if ok == nil then return nil, unwritten end
-  local marks = going.sheet(window).marks
   window.changed, window.blank, window.holds = false, nil, name
   Model.stated(window)
   going.log(window, "put")
-  -- Under a new name, the text keeps its marks and comments, as with `cp`.
-  local sheet = going.sheet(window)
-  if #marks > 0 and #sheet.marks == 0 then return sheet:set(marks, false) end
   return true
 end
 
@@ -222,12 +219,6 @@ going.notes = function(window: Part, event: {string: Json.Value})
     if parts[window.id] == window then going.log(window, "state") end
   elseif kind == "body" and (how == "undo" or how == "redo") then
     going.log(window, how, { { "was", event["was"]! }, { "now", event["now"]! } })
-  end
-  if kind == "comment" or kind == "drawing" then
-    going.log(window, "comment", if event["id"] ~= nil then { { "comment", event["id"]! } } else nil end)
-  elseif kind == "body" and window.sheet ~= nil and #window.sheet!.marks > 0 then
-    -- The place of a comment can have changed.
-    going.log(window, "comment")
   end
 end
 
@@ -275,8 +266,7 @@ function Start.close(window: Part)
   end
   local name = Model.name_of(window)
   if name ~= "" and not Model.prints(window) then places[name] = Start.outline_place(window) end
-  -- The marks on the output of a program go with it.
-  if Model.prints(window) and window.sheet ~= nil then window.sheet!:forget() end
+  Sheet.ended(window.id)
   Layout.laid()
   if not was then return end
   -- The previous window becomes active again, at the position that the person left.

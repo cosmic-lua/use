@@ -20,27 +20,21 @@ echo 'move 3' > k3f9a2xq/ctl
 - `index` has a line of JSON for each window: `id`, `name`, `place` such as `3b`, `characters` (the length of its text), `changed` if it has changes that are not saved, `state` and `says` of its program, `ran` (the line that made it) and `tag`. A field with nothing to say is not there. The id comes first, so `grep '"name":"plan.md"' index | cut -d '"' -f 4` prints the id of `plan.md`.
 - `new/` makes a window at your first write to a file there. To list, open or read a file makes nothing. This opens a file: `printf 'name /home/plan.md\nget\n' > new/ctl`. If you keep the file open, a read then gives the id: `exec 3<> new/body; echo hello >&3; read id <&3`.
 - `new/ctl` can also run a line in a window of its own, and does not wait: `echo 'run make' > new/ctl`. The lines `from ID` (the window whose folder and column it uses) and `column work` can come before `run`. The window stays hidden until the program prints something. A program that you start with `&` ends when its line ends, but this one goes on.
-- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), and when its comments change (`comment`, with the id of a new one), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
+- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
 
 ## one window
 
 - `body` is the text, with the changes that are not saved. `>` replaces it, and `>>` adds to it. If a program reads the window, such as a shell or an agent, what you write to `body` is a line or a message for that program.
 - `edit` changes a part of the text in one step. Write a command such as `,s/old/new/g` (all), `5d` or `/word/c/other/`. Or write an address, a line break, and the new text: `printf '5\nnew line\n' > k3f9a2xq/edit`. A command without an address works on the whole text, but `a` and `i` then add at its start: write `$a/words/` for the end. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text. The address of a line includes its line break, so end the new text with one too.
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit`, which does not use it, is safer.
+- `rdsel` has the text that the person selected in the window, as it is in `body`, with the signs of Markdown. It is empty if they selected nothing, and for a place that the page shows, such as a match of a search. A read does not use or change `addr`.
 - `tag` is the line at the top. What you write is added at its end. In a window without a name it is the name.
 - `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and the others [below](#commands-for-ctl). A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`. `waits`, `works`, `done`, `failed` or `idle` as the first word is the [state of the program](#report-a-state).
 - `values` has the values of its forms, as JSON.
-- `marks` marks the texts that you write to it, with an empty line between them.
-- `drawing` has the marks and the comments on the window, as SVG. A write replaces the marks, and not the comments: `<svg><rect data-on="two cups"/></svg>`. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
-
-This prints what you selected in a window. If you selected nothing, it prints nothing:
-
-```sh
-cd /mnt/acme/k3f9a2xq; echo addr=dot > ctl; cat xdata
-```
+- `marks` marks the texts that you write to it, with an empty line between them. Comments and drawings are in [/mnt/marks](marks.md).
 
 ## a program that reads what you type
 
@@ -98,7 +92,6 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
 - `tag plan.md Get Del make |` sets the whole tag. The words become commands.
 - `open FILE` and `new FILE` do what the lines in a tag do.
-- `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "k3x9a7bq", "words": "apples", "closed": true}` answers the comment `k3x9a7bq` and closes it. The program [Comments](06-comments.md) does this for files too.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
 - `line WORDS` shows words after the bar. They do not run.
 - `hide` takes the window of a running program off the page, and `show` returns it.

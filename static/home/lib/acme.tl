@@ -8,11 +8,9 @@ local Channel = require("cosmic.channel")
 local Cons = require("lib.cons")
 local Directory = require("cosmic.directory")
 local Edit = require("lib.edit")
-local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
-local Net = require("cosmic.net")
 local String = require("cosmic.string")
 local Updates = require("lib.updates")
 
@@ -92,7 +90,7 @@ local record Acme
     start: function(line: string, from?: string, column?: string): (string) | (nil, Failure)
     --- Does what a person does with a key, a click or a word of a tag, in a window, a column, or the page. Unlike `control`, this can move the view.
     act: function(id: string?, line: string): (true) | (nil, Failure)
-    --- Reads or replaces a text that belongs to no window, such as `page/layout`, or one of a window that has no better file yet, such as `ID/drawing`.
+    --- Reads or replaces a text that belongs to no window, such as `page/layout`.
     get: function(path: string): (string) | (nil, Failure)
     set: function(path: string, text: string): (true) | (nil, Failure)
     --- Runs a line of `ctl` for a window or a column, or for the page without an id.
@@ -149,7 +147,7 @@ local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `new/` has: the files that a program can write before it knows the window.
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
-local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "drawing", "edit", "errors", "event", "marks", "outpoint", "status", "tag", "values", "xdata" }
+local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "xdata" }
 --- The commands of the page that move the view. Only `ctl` of a screen does that.
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- What a screen does without a window: the moves of its view, and what only a host can do.
@@ -672,6 +670,15 @@ local class Files
           return true
         end),
       }
+    elseif name == "rdsel" then
+      return { read = reads(function(_: Acme.Window): (string) | (nil, Failure)
+        local dot, why = page.dot(id)
+        if dot == nil then return nil, why end
+        -- `window` is from before the page answered, and its text can be an older one.
+        local now = page.window(id)
+        if now == nil then return nil, no_window(id) end
+        return now.body:sub(dot.from, dot.past - 1)
+      end) }
     elseif name == "edit" then
       return {
         write = writes(function(window: Acme.Window, data: string): (true) | (nil, Failure)
@@ -703,8 +710,6 @@ local class Files
           return page.status(id, line)
         end),
       }
-    elseif name == "drawing" then
-      return self:text(id .. "/drawing", true)
     elseif name == "marks" then
       return { write = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
         return page.set(id .. "/marks", data)
@@ -897,7 +902,7 @@ local class Files
     end
     if path == "" then
       return { names = function(): {string}
-        local names: mut {string} = { "columns", "comments", "event", "index", "new", "screens" }
+        local names: mut {string} = { "columns", "event", "index", "new", "screens" }
         for _, column in ipairs(page.columns()) do
           for _, id in ipairs(column.windows) do
             names[#names + 1] = id
@@ -910,17 +915,6 @@ local class Files
       end }
     elseif path == "index" then
       return { read = function(): string return self:index() end }
-    elseif path == "comments" then
-      -- TODO: this goes when marks have a service of their own, /mnt/marks.
-      return {
-        read = function(): (string) | (nil, Failure) return page.get("page/comments") end,
-        append = function(data: string): (true) | (nil, Failure)
-          return self:lines(data, function(line: string): (true) | (nil, Failure)
-            if String.trim(line) == "" then return true end
-            return page.control(nil, "comment " .. line)
-          end)
-        end,
-      }
     elseif path == "event" then
       return { open = function(_: Directory.How): Directory.Open
         local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
@@ -1013,14 +1007,6 @@ function Acme.serve(page: Acme.Page): (Acme.Served) | (nil, Failure)
     return files:at(path)
   end)
   if served == nil then return nil, why end
-  -- For the services that boot.tl started before this program. In the trial branch alone.
-  local socket = Env.get("ACME_SOCKET")
-  if socket ~= nil then
-    local listened, unheard = Directory.listen(Net.unix(socket), function(path: string): Directory.File?
-      return files:at(path)
-    end, { stale = "replace" })
-    if listened == nil then return nil, unheard end
-  end
   return { log = function(id: string, op: string, name: string, more?: {{Json.Value}})
     files:log(id, op, name, more)
   end, close = function() served:close() end }

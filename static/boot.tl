@@ -11,7 +11,6 @@
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
-local Child = require("cosmic.child")
 local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -21,7 +20,6 @@ local Machine = require("cosmic.machine")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
-local Service = require("cosmic.service")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -115,21 +113,12 @@ local function files()
       changed[whole(name)] = true
     end
   end
-  -- Each file by itself takes twice as long at the first start of a page. A file in a group has its copy last: one that differs from its copy counts
-  -- as changed by the person, but for one that came with the page. The groups are small, so that an interrupted start leaves few of those.
-  for from = 1, #names, 32 do
-    local home: mut {string: string} = {}
-    local copies: mut {string: string} = {}
-    for at = from, math.min(from + 31, #names) do
-      local name = names[at]!
-      if changed[whole(name)] ~= true then
-        local first = assert(text_of(CAME .. "/" .. name))
-        if text_of(HOME .. "/" .. name) ~= first then home[name] = first end
-        if text_of(MADE .. "/" .. name) ~= first then copies[name] = first end
-      end
+  for _, name in ipairs(names) do
+    if changed[whole(name)] ~= true then
+      local first = assert(text_of(CAME .. "/" .. name))
+      if text_of(HOME .. "/" .. name) ~= first then put(HOME .. "/" .. name, first) end
+      if text_of(MADE .. "/" .. name) ~= first then put(MADE .. "/" .. name, first) end
     end
-    assert(Volume.write_files(HOME, home))
-    assert(Volume.write_files(MADE, copies))
   end
   -- Removes unchanged files that this version of the page does not have.
   local made, _ = Fs.walk(MADE)
@@ -183,21 +172,12 @@ if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, 
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
--- The app agents serves these files to all programs.
+-- In the trial branch alone: cmd/try serves a few files of the computer over a WebSocket, and its commands at the socket `cmd`. Nothing connects before a program
+-- uses one. An app signs in to the computer only after this, so it has the name before there is a socket.
 do
-  -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
   assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
-  assert(Directory.mount("/mnt/agent", Net.unix(assert(Service.socket("agent")))))
-  -- The same for the marks on texts (services/marks.tl).
-  assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
-  -- cmd/try serves the commands of the computer at its socket `cmd`.
-  -- An app signs in to the computer only after this, so it has the name before there is a socket.
   local commands = Machine.sockets()["cmd"] or (if given ~= nil then "/run/cmd.sock" else nil end)
   if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
-  -- Both start after the mounts, so that they and the tools of an agent have them all. They go on after this program became the one of the windows. The page
-  -- reads the output of this one, so a service has none.
-  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { stdout = "null", timeout_ns = Child.FOREVER }))
-  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { stdout = "null", timeout_ns = Child.FOREVER }))
 end
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)
@@ -209,5 +189,4 @@ local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
-env["ACME_SOCKET"], env["SNARF_SOCKET"], env["SNARF_TEXT_SOCKET"] = assert(Service.socket("acme")), assert(Service.socket("snarf")), assert(Service.socket("snarf-text"))
 error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))

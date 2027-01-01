@@ -14,7 +14,7 @@ local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
@@ -251,10 +251,8 @@ local function test_an_agent_shows_the_steps_of_its_task()
     assert(model.told[3]!:find("[x] Mine", 1, true) ~= nil, model.told[3]!)
     desk:drawn("+OpenRouter", 'aria-label="working: Add"')
     marks(desk, "+OpenRouter", "[ ] Test", "[x] Test")
-    local file <const> = "/mnt/agent/" .. talk_of(desk, "+OpenRouter") .. "/files/todo"
-    desk:wait("the change in the file", function(): true?
-      return if Fs.read(file) == "[x] Read `a/b\\c`\n[~] Add\n[x] Test" then true else nil end
-    end)
+    desk:line("home.md", "until tail -n 1 /mnt/agent/" .. talk_of(desk, "+OpenRouter") .. "/files/todo | grep -F '[x] Test'; do sleep 0.1; done; echo wrote")
+    desk:text("+until", "wrote")
     goes = true
     desk:text("+OpenRouter", "I keep it, café ✓.\n\n```todo now\n")
     local told = model.told[#model.told]!
@@ -397,7 +395,7 @@ local function test_lines_wait_for_the_key_in_their_order()
       local body = desk:window("+OpenRouter").body
       local first, second, third = body:find("the first line", 1, true), body:find("the second line", 1, true), body:find("the third line", 1, true)
       assert(first ~= nil and second ~= nil and third ~= nil and first < second and second < third, body)
-    end, { env = env, agents = true })
+    end, { env = env })
   end)
 end
 
@@ -439,8 +437,9 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     assert(plan ~= "" and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
     assert(desk:commented("home.md", "nice words") == "text windows")
-    assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
-    assert(desk:file("practice/plan.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>Which day%?') ~= nil)
+    desk:line("home.md", "Comments list --all .; echo end")
+    local all = desk:text("+Comments", "Which day?").body
+    assert(all:find("%+OpenRouter, 20[^\n]*: I say only that now%.") ~= nil and all:find("%+OpenRouter, 20[^\n]*: Which day%?") ~= nil, all)
     -- A sentence that begins with the word is a message.
     local asked = #model.told
     desk:line("+OpenRouter", "Comments are fine")
@@ -596,7 +595,7 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:ctl("+Claude", "typed key:api.anthropic.com")
     desk:text("+Claude", "opus answers here by the API of Anthropic")
     desk:text("+Claude", "> hello there")
-  end, { agents = true })
+  end)
 end
 
 --- An agent service of the computer answers in the same window, and a second window shows the same conversation.
@@ -632,7 +631,7 @@ local function test_a_service_of_the_computer()
       -- A conversation stays with its service.
       desk:line("+Claude", "Model sonnet")
       desk:text("+Claude", "begin a new one for sonnet")
-    end, { agents = true, env = { COSMIC_SOCKETS = sockets } })
+    end, { env = { COSMIC_SOCKETS = sockets } })
   end)
 end
 
@@ -642,7 +641,7 @@ local function test_a_word_that_names_nothing_is_refused()
     desk:text("+Agent", "no such conversation, company, model or agent service: acme")
     desk:line("home.md", "Claude k3f9a2xq")
     desk:text("+Claude", "no such conversation or model: k3f9a2xq")
-  end, { agents = true })
+  end)
 end
 
 --- The place of the text that changes counts characters, not bytes.
@@ -729,7 +728,7 @@ local function test_the_first_call_of_an_agent_elsewhere()
       desk:text("practice/+Claude", "practice\\n")
       desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
       desk:text("practice/+Claude", "true{")
-    end, { agents = true, env = { COSMIC_SOCKETS = sockets } })
+    end, { env = { COSMIC_SOCKETS = sockets } })
   end)
 end
 

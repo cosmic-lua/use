@@ -16,12 +16,10 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
-local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
-local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
@@ -37,7 +35,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
 
 --- A window or a column, as the page shows it.
 local record Part
@@ -115,16 +113,11 @@ local class Desk
     height?: integer
     --- Whether the documentation of cosmic is there, which takes a second. Without this, no name has documentation.
     docs?: boolean
-    --- Whether /mnt/agent is there (apps/agents), as in the page.
-    agents?: boolean
   end
   --- The home folder of this desk.
   home: string
   --- The variables that the test added.
   env?: {string: string}
-  --- The program that serves /mnt/agent, and its mount for this program and those that it starts.
-  mut agents?: Child.Handle
-  mut talks?: Directory.Served
   parts: mut {string: Part}
   --- The ids of the windows, by column.
   mut columns: mut {{string}}
@@ -693,14 +686,6 @@ local class Desk
   function close(self)
     local _, _ = sys.close(self.input)
     assert(self.child:wait(Clock.seconds(10)))
-    self:ends()
-  end
-
-  --- Ends the program that serves /mnt/agent.
-  function ends(self)
-    if self.agents ~= nil then local _, _ = self.agents!:close() end
-    if self.talks ~= nil then self.talks!:close() end
-    self.agents, self.talks = nil, nil
   end
 end
 
@@ -727,20 +712,10 @@ local function start(home: string, options: Desk.Options): Desk
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
-  local agents: Child.Handle? = nil
-  local talks: Directory.Served? = nil
-  if options.agents == true then
-    local sockets <const> = home .. "/.local/state/cosmic/srv"
-    assert(Fs.mkdirs(sockets))
-    env["ACME_SOCKET"] = sockets .. "/acme.sock"
-    talks = assert(Directory.mount("/mnt/agent", Net.unix(sockets .. "/agent.sock")))
-    local serves = Test.cosmic({ home .. "/apps/agents/main.tl" }, { cwd = home, env = env, stdin = "null", stdout = "null", stderr = "inherit", timeout_ns = Child.FOREVER })
-    agents = assert(Child.start(serves.argv, serves.options))
-  end
   local started = Test.cosmic({ home .. "/apps/windows/main.tl" }, { cwd = home, env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, agents = agents, talks = talks, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))
@@ -757,9 +732,8 @@ end
 
 --- Closes the page and opens it again with a new machine: what is stored stays, and the programs have ended.
 function Desk.again(desk: Desk): Desk
-  local agents = desk.agents ~= nil
   desk:close()
-  return start(desk.home, { width = desk.width, height = desk.height, env = desk.env, agents = agents })
+  return start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
 end
 
 --- Runs `does` with a desk that has just started, within the [`Poll.run`] of the caller.
@@ -787,7 +761,6 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local desk = start(root .. "/home", its)
   does(desk)
   local _, _ = desk.child:close()
-  desk:ends()
 end
 
 --- Runs `does` with a desk that has just started.

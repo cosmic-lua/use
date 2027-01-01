@@ -1,5 +1,5 @@
 --- What runs an agent of /mnt/agent: the loop of its conversation ([`cosmic.agent.loop`]), with the tools of this machine. The window that shows the
---- conversation has it (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window, apps/agents
+--- conversation has it (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window, services/agent.tl
 --- starts a program for it.
 ---
 --- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]).
@@ -88,17 +88,17 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     return good("")
   end,
   comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local found, why = Comments.find(word(input, "where"), context.cwd, Win.own)
+    local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)
     if found == nil then return bad(why) end
-    local text = Comments.listed(found, why, input["all"] == true)
+    local text = Comments.listed(found)
     return good(if text == "" then "There are none." else text end)
   end,
-  answer = function(input: Tools.Object, context: Tools.Context): Tools.Result
+  answer = function(input: Tools.Object, _: Tools.Context): Tools.Result
     local words, closed = word(input, "words"), Json.boolean_of(input["closed"])
     if closed == nil and String.trim(words) == "" then
       return bad("the words are empty. Write an answer, or close the comment")
     end
-    local ok, why = Comments.change(word(input, "id"), context.cwd, words, closed, author())
+    local ok, why = Comments.change(word(input, "id"), words, closed, author())
     return if ok == nil then bad(why) else good("") end
   end,
   comment = function(input: Tools.Object, context: Tools.Context): Tools.Result

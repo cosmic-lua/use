@@ -1,4 +1,4 @@
---- The conversations of /mnt/agent, for the window that shows one (apps/Agent) and for the program that serves them (apps/agents): what the words after
+--- The conversations of /mnt/agent, for the window that shows one (apps/Agent) and for the program that serves them (services/agent.tl): what the words after
 --- `Agent` name, and which key a model needs.
 
 local Choice = require("cosmic.agent.choice")
