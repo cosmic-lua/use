@@ -1,6 +1,7 @@
 --- The files of the windows, and the programs that run in them.
 
 local Acme = require("lib.acme")
+local Bytes = require("lib.bytes")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
@@ -104,13 +105,12 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
-  if String.as_utf8(data) ~= data then
-    if Model.kind_of(path) == "image" then
-      return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
-    end
-    return nil, Failure.new(name .. ": the file is not text")
+  if Model.kind_of(path) == "image" and utf8.len(data) == nil then
+    return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
   end
-  return data
+  local text = Bytes.text(data)
+  if text == nil then return nil, Failure.new(name .. ": the file is not text") end
+  return text
 end
 
 function going.holds(window: Part, name: string)
@@ -230,7 +230,7 @@ function Start.put(window: Part): (true) | (nil, Failure)
   local path = Model.place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
   if made == nil then return nil, why end
-  local ok, unwritten = Fs.write(path, window.body)
+  local ok, unwritten = Fs.write(path, Bytes.data(window.body))
   if ok == nil then return nil, unwritten end
   window.changed, window.blank, window.holds = false, nil, name
   Model.stated(window)
