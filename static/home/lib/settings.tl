@@ -23,7 +23,7 @@ local record Settings
     --- The model and the effort that a new agent starts with, or "".
     model?: string
     effort?: string
-    --- The path of the socket where Claude Code answers, or "" for the socket `claude` of the machine.
+    --- Nothing uses this any more. A file of a person can still have it, and an unknown key is a fault.
     claude_socket?: string
   end
   record File

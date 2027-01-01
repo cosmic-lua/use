@@ -11,7 +11,7 @@ public final class Inside: Carrier {
   /// What the program had not read of its input when it was saved.
   private var left = Data()
   private let over = DispatchSemaphore(value: 0)
-  /// What gives the programs the Unix sockets of this computer. The host calls it as long as it is there.
+  /// What gives the programs the services of this computer. The host calls it as long as it is there.
   private let computer: Computer?
 
   /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
@@ -20,7 +20,7 @@ public final class Inside: Carrier {
     let services = try Service.all(in: parts.appendingPathComponent("home"))
     // A program sends the name of a token, and the machine puts the token in its place.
     let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + (computer == nil ? [] : ["--socket", "/run"]), root: root, parts: parts,
+    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
       variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
       places: [(disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services, computer: computer)
   }
@@ -28,7 +28,7 @@ public final class Inside: Carrier {
   public convenience init(locking disk: URL, copy: String, root: URL, parts: URL) throws {
     try self.init(["lock.tl", "/disk", copy], root: root, parts: parts, variables: ["PWD=/lock"], places: [("/lock", parts.appendingPathComponent("lock")), ("/disk", disk)])
   }
-  /// Returns what runs the programs of an app with its disk in the folder `disk`. They reach the Unix sockets of `computer`.
+  /// Returns what runs the programs of an app with its disk in the folder `disk`. They reach the services of `computer`.
   public static func carry(disk: URL, parts: URL, computer: Computer) -> Carry {
     let root = disk.appendingPathComponent("root")
     return Carry(machine: { try Inside(root: root, parts: parts, disk: disk, plain: $0, locked: $1, computer: computer, variables: $2) }, lock: { try Inside(locking: disk, copy: $0, root: root, parts: parts) })
@@ -37,7 +37,7 @@ public final class Inside: Carrier {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
-    for name in ["disk", "tmp", "run"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+    for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
     let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
     // The folder `boot` has the first program, and all programs of a start compiled (site/builds.tl).
     let places = [("/", root), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places

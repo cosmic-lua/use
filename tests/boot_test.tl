@@ -29,7 +29,7 @@ local function start(root: string, lines: string, heard?: mut {string}): string
     assert(machine.stdin_stream!:write(assert(Json.encode(request)) .. "\n"))
   end
   put(root .. "/lines.sh", lines)
-  ask({ id = "windows", start = { words = { root .. "/boot/main.tl", "Lock", "Talk" } } })
+  ask({ id = "windows", start = { words = { root .. "/boot/main.tl", "Lock" } } })
   local said, asked = "", false
   for text in Stream.lines(assert(machine.stdout_stream), 64 << 20):each() do
     local event = assert(Json.decode_object(text))
@@ -77,7 +77,7 @@ local function test_programs_run_from_use()
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
-    assert(heard[1]!:find("List Map Talk |", 1, true) ~= nil, heard[1])
+    assert(heard[1]!:find("List Map |", 1, true) ~= nil, heard[1])
   end)
 end
 

@@ -169,6 +169,7 @@ local function test_columns_out_of_view()
     it:is("to a number", "its.order()", "home.md+a.txt//b.txt")
     -- In its column, only the order changes, and with it the letters.
     it:press("Control+1")
+    seen(it, "the first columns", "1,2")
     it:still()
     it:drag(it:at("() => its.middle(its.window('a.txt').querySelector('.handle'))"), it:at("() => { const {x, y} = its.middle(its.window('home.md').querySelector('.handle')); return {x: x + 40, y: y - 6}; }"))
     it:is("above the other one", "its.order()", "a.txt+home.md//b.txt")

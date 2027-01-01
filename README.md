@@ -8,7 +8,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that the machine gets in `/use`, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. A person
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
   copies a file to their home folder to change it. [`static/boot.tl`] binds the folders there, such as `~/apps`, before those in `/use`, as the file `namespace` says.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.
@@ -107,10 +107,25 @@ gh workflow run ios.yml -f what=builds  # say what Apple did with the last build
 
 The Mac app goes to TestFlight as the macOS platform of the same app, after its tests: `gh workflow run mac.yml -f upload=true`. App Store Connect
 must have that platform first. This app runs in the App
-Sandbox, so it cannot start Claude Code. It uses the `cosmic machine --page 8100` that the person starts.
+Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and the
+`cosmic machine --page` that the person starts (static/home/guide/07-agents.md).
+
+## Move to a new cosmic
+
+Two files name the cosmic: [`bin/cosmic.pin`], a prerelease, and `COSMIC` in [`.github/workflows/machine.yml`], its commit. Only the first needs the
+prerelease to exist. Start when the full test run of cosmic starts, so that most checks are done when it ends:
+
+1. Open a draft pull request that sets `COSMIC` to the commit that the run tests. Its workflow `mac` builds that cosmic in the job
+   `machine` (12 to 17 minutes) and keeps it for later pushes. A push before this job ends starts it again.
+2. Build the same commit in a checkout of cosmic (`bin/zig build boot -Dboot-cores=all`), and run the checks above with `COSMIC_TOOL` set to the
+   absolute path of `../cosmic/bin/cosmic`. Push the changes that they ask for. The workflow `site` can fail until step 3, because it uses the old pin.
+3. When the prerelease is out, run `bin/cosmic release pin --commit COMMIT bin/cosmic.pin`, merge `main`, and push both at once. If the test run
+   failed, there is no prerelease of that commit: start again with the next one.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
+[`.github/workflows/machine.yml`]: .github/workflows/machine.yml
+[`bin/cosmic.pin`]: bin/cosmic.pin
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
 [`cmd/testflight/main.tl`]: cmd/testflight/main.tl

@@ -16,7 +16,7 @@ First, the basics:
 
 Then, the work with agents:
 
-6. [Comments](/use/guide/06-comments.md): comment on any text, by hand or by voice.
+6. [Comments](/use/guide/06-comments.md): comment on any text, and draw on it.
 7. [An agent](/use/guide/07-agents.md): start an agent and give it work.
 8. [Several agents](/use/guide/08-several-agents.md): write longer messages, and let agents work together.
 
@@ -27,6 +27,6 @@ Then, your own programs and settings:
 11. [Your page](/use/guide/11-your-page.md): change the colors, the keys and the apps.
 12. [Connections](/use/guide/12-connections.md): use GitHub, your own network and a passkey.
 
-Three pages are for reference: [all commands and keys](/use/guide/commands.md), and for programs [windows as files](/use/guide/acme.md) and [marks as files](/use/guide/marks.md).
+For reference, one page has [all commands and keys](/use/guide/commands.md). Programs use the machine as files, and each folder explains itself in its `README`: [windows](/mnt/acme/README), [marks](/mnt/marks/README), [the clipboard](/mnt/snarf/README) and [agents](/mnt/agent/README). `head -n 1 /mnt/*/README` lists them.
 
 [Docs](!Docs) has the documentation of cosmic, the language and the tools behind this page. [Info](!Info) has the versions and the state of your system.

@@ -30,7 +30,7 @@ end
 
 3. Type `Dice` in any tag and press Enter. Click `Roll`.
 
-The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/win.tl](/use/lib/win.tl) lists what a program can do with windows, and [windows as files](acme.md) describes them.
+The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/win.tl](/use/lib/win.tl) lists what a program can do with windows, and [windows as files](/mnt/acme/README) describes them.
 
 An app can have more files. All apps run from the folder `/use`, which has those of the page in [/use/apps/](/use/apps/) and its modules in [/use/lib/](/use/lib/). Your folders `~/apps` and `~/lib` are part of them. So `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`, and `require("lib.win")` is a module of the page. To check a program without running it, type `cd /use; cosmic check apps/Dice/main.tl` in this tag.
 

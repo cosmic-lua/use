@@ -15,6 +15,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Settings = require("lib.settings")
 local Shown = require("lib.shown")
+local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -243,15 +244,11 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
-      -- The search and the microphone are off in a new page.
+      -- The search is off in a new page.
       part.finds, part.line = nil, nil
       Layout.told(part)
-      if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
-        part.talks, part.listens = nil, nil
-      end
       if part.windows == nil then Model.told_status(part) end
     end
-    going.saying = nil
     Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
     Model.worded("page", Model.page_tag)
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
@@ -308,6 +305,11 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     going.info = data
     return true
   end
+  if person and path == "page/snarf" then
+    if going.snarf ~= nil then going.snarf!.answers(data) end
+    return true
+  end
+  if person and path == "page/copied" then return Snarf.copied(data) end
   -- The answer to `sel`. It is no act of the person, so the active window stays the same.
   local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
   if chosen ~= nil then
@@ -645,6 +647,22 @@ function Files.acme_page(): Acme.Page
         end
         return Files.write(id .. "/body", window.body .. text, false)
       end)
+    end,
+    early = function(id: string, text: string): boolean
+      local window = parts[id]
+      if window == nil or (window.cons ~= nil and window.input ~= true) then return false end
+      local said = text:gsub("\n+$", "")
+      if String.trim(said) == "" or (window.running == nil and window.input ~= true) then
+        return true
+      end
+      if window.input == true then
+        Edits.console_gives(window, said, nil, false)
+      else
+        local early = window.early or {}
+        early[#early + 1] = said
+        window.early = early
+      end
+      return true
     end,
     print = function(id: string, text: string): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)

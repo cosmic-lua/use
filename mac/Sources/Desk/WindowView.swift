@@ -17,7 +17,7 @@ struct Where: Decodable {
 final class WindowView: Plain, Owner {
   let id: String
   weak var page: Page?
-  let body: Body, sheet: Sheet, scroll = Scroll(), says: Status, status: Status, handle: Handle, wave = Wave()
+  let body: Body, sheet: Sheet, scroll = Scroll(), says: Status, status: Status, handle: Handle
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   /// The marks that are drawn on the text.
   private(set) lazy var ink = Ink(self)
@@ -34,9 +34,7 @@ final class WindowView: Plain, Owner {
   /// Whether it shows the output of a line, and not a file.
   var prints = false
   var work = "" { didSet { writes { sheet.working(work == "working") } } }
-  /// The selection, and the last one that the program made after a press.
-  /// Whether the last cursor in this window was in its text, and not in its tag.
-  var inText = false
+  /// The selection.
   private(set) var held: Held?
   var whole: NSRange?
   /// Whether the tag has words that the person types for the text.
@@ -52,8 +50,6 @@ final class WindowView: Plain, Owner {
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, writing = false
-  /// Whether the window listens. The end of the last words that were spoken.
-  var listens = false, ended: Int?
   /// The marks and the matches, as the program sent them.
   private var marking: [Message.Marked] = [], matches: [[Int]] = []
   /// The sections of a text that has not come yet, and its length.
@@ -68,8 +64,7 @@ final class WindowView: Plain, Owner {
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
     writer.isHidden = true
-    for one in [scroll, ink, writer, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
-    wave.isHidden = true
+    for one in [scroll, ink, writer, bar, handle, tag_, says, status, under] { addSubview(one) }
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
     status.follow = { [weak self] piece, _ in self?.follow(press: piece.press, open: piece.open) }
@@ -89,7 +84,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; writer.dress(look); wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; writer.dress(look); ink.again()
     needsLayout = true
   }
 
@@ -97,8 +92,7 @@ final class WindowView: Plain, Owner {
 
   /// The widths of the status and of what the program says. If the words of the tag need the room, the latter gets less, down to five letters.
   private var widths: (status: CGFloat, says: CGFloat) {
-    // During speech, the status gets more space, so that the buttons after it stay in view.
-    let right = min(status.wide, listens ? max(bounds.width - 86, 0) : bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
+    let right = min(status.wide, bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
     return (right, max(min(want, bounds.width - 12 - handle.wide - right - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)))
   }
   private var free: CGFloat { let its = widths; return its.status + its.says }
@@ -135,8 +129,6 @@ final class WindowView: Plain, Owner {
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
-    // The dots of the wave are in the free space above the words of the tag.
-    wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
     // The field for a secret stands below the whole tag, and the text below that.
     let base = secret == nil ? oneRow : high + 48, more: CGFloat = secret == nil ? max(high - oneRow, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let foot = state.input ? writer.high(in: wide, of: bounds.height) : 0, place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base - foot, 0))
@@ -301,8 +293,6 @@ final class WindowView: Plain, Owner {
 
   // MARK: The person
 
-  /// If the person types during speech, they continue without it.
-  func types() { if let talk = page?.talk, talk.hears(self) { talk.quit() } }
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
@@ -334,6 +324,8 @@ final class WindowView: Plain, Owner {
     let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
+  /// Runs the word at a position.
+  func execute(_ at: Int) { page?.hand.asks(); page?.write("\(id)/ctl", "execute \(at)") }
   /// Follows a link: presses a command, or opens an address.
   func follow(press: String?, open: String?) {
     if let press { page?.hand.asks((id, press)); return tag_.press(press) }

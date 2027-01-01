@@ -1,5 +1,6 @@
 import AppKit
 import Host
+import UniformTypeIdentifiers
 
 /// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
 public protocol Keys: AnyObject {
@@ -52,7 +53,6 @@ public final class Page: NSView, Owner {
   private(set) weak var current: WindowView?
   private var chose = 0
   private(set) lazy var tag_ = Tag(look: look, owner: self)
-  private(set) lazy var talk = Talk { [weak self] one, line in self?.write("\(one.id)/ctl", line) }
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
@@ -110,6 +110,8 @@ public final class Page: NSView, Owner {
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// The keys and the button of the mouse that are down now. The test puts others here.
+  var buttons: (keys: () -> NSEvent.ModifierFlags, button: () -> Bool) = ({ NSEvent.modifierFlags }, { NSEvent.pressedMouseButtons & 1 == 1 })
   /// A press begins, anywhere.
   func clicked() { full.pressed(); hand.clicked() }
   /// The list below `Go` and `Do`.
@@ -143,8 +145,8 @@ public final class Page: NSView, Owner {
       }
     }
   }
-  /// Takes away all windows and the map, and ends the speech.
-  private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
+  /// Takes away all windows and the map.
+  private func empty() { map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
     loads(); Task { [computer = opened.computer] in await computer.look() }
     self.plain = plain; speed.running()
@@ -154,7 +156,7 @@ public final class Page: NSView, Owner {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
       try vault.clean(); carrier = try opened.carry.machine(plain, key != nil, ["COMPUTER": places.computer])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
-    let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
+    let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.speed.draws(one.kind.rawValue) { self.heard(one) } }
@@ -272,13 +274,9 @@ public final class Page: NSView, Owner {
     // The key of this app is in the Secure Enclave, so there is no passkey to make.
     case .lock: if it.name == "new" { write("page/status", "This app locks with this Mac and uses no passkey. Type Lock") } else { lock() }
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    case .snarf: write("page/snarf", Snarf.answer(it))
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
-    case .talk: speak(one)
-    case .hush: if it.how == "now" { talk.hush() } else { talk.stop() }
-    case .spoken: if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
-    case .level: one?.wave.add(it.levels ?? [])
-    case .said: one?.said(it.body == true, it.to ?? 0); talk.done()
 
     case .layout: lay(it.columns ?? [], next: it.id)
     case .strip: rows = it.rows ?? rows
@@ -294,10 +292,10 @@ public final class Page: NSView, Owner {
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
       if let one {
-        let was = (one.status.wide, one.says.wide, one.listens)
-        one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]
+        let was = (one.status.wide, one.says.wide)
+        one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]
         // The time of a work changes each second, with the same width.
-        if was != (one.status.wide, one.says.wide, one.listens) { one.needsLayout = true }
+        if was != (one.status.wide, one.says.wide) { one.needsLayout = true }
       }
     case .state: if let state = it.state { one?.take(state) }
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
@@ -399,7 +397,6 @@ public final class Page: NSView, Owner {
       left.remove(row.id)
       for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one); hand.new.insert(its.id) }; windows[its.id]!.how = its.how; left.remove(its.id) }
     }
-    if let one = talk.one, left.contains(one.id) { talk.quit(there: false) }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; if up != nil || next == climbs { climbs = nil }
     if let id = hand.carried, let n = strip.column(of: id), strip.columns[n].id != from { hand.carried = nil; hold(id) }
@@ -674,8 +671,6 @@ public final class Page: NSView, Owner {
     hand.typed()
     let at = window?.firstResponder
     if event.keyCode == 53 { full.shuts() }
-    // Escape stops the microphone, unless it ends something else first.
-    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
     if let answer = at as? Answer {
@@ -726,17 +721,23 @@ public final class Page: NSView, Owner {
   /// Opens the files or the image of the clipboard. If it also has text, such as cells of a table, returns false.
   func pasted(_ beside: WindowView?) -> Bool {
     let board = NSPasteboard.general, files = board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-    return !files && board.string(forType: .string) != nil ? false : bring(board, beside: beside)
+    if !files, board.string(forType: .string) != nil { kept("paste"); return false }
+    if bring(board, beside: beside, pasted: true) { return true }
+    // A rich text can come without a plain one.
+    kept("paste"); return false
   }
+  /// Tells the program what the person copied or pasted now, for the history of the clipboard.
+  func kept(_ how: String) { if let its = Snarf.kept(how) { write("page/copied", its) } }
   /// Stores files from outside, and opens each in a new window beside `one`. Returns false if there are none.
-  func bring(_ board: NSPasteboard, beside one: WindowView?) -> Bool {
-    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one); return true }
+  func bring(_ board: NSPasteboard, beside one: WindowView?, pasted: Bool = false) -> Bool {
+    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one, pasted: pasted); return true }
     guard let image = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) else { return false }
-    send("image.png", beside: one) { image }; return true
+    send("image.png", beside: one, pasted: pasted) { image }; return true
   }
-  func bring(_ files: [URL], beside one: WindowView?) { for file in files { send(file.lastPathComponent, beside: one) { try Data(contentsOf: file) } } }
-  private func send(_ name: String, beside one: WindowView?, _ read: () throws -> Data) {
+  func bring(_ files: [URL], beside one: WindowView?, pasted: Bool = false) { for file in files { send(file.lastPathComponent, beside: one, pasted: pasted) { try Data(contentsOf: file) } } }
+  private func send(_ name: String, beside one: WindowView?, pasted: Bool, _ read: () throws -> Data) {
     var its: [String: Any] = ["name": name]; its["window"] = one?.id ?? current?.id
+    if pasted { its["type"] = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType }
     do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
     write("page/drop", json(its))
   }

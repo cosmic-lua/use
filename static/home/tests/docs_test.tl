@@ -1,9 +1,10 @@
---- The documentation of cosmic as files, and its app.
+--- The documentation of cosmic as files, and its app, which finds the `README` of each service too.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function test_docs_finds_opens_and_links_pages()
   Desk.run(function(desk)
@@ -25,5 +26,39 @@ local function test_docs_finds_opens_and_links_pages()
     local out = desk:over("try/+cosmic").body
     assert(out:find("v1.2.3", 1, true) ~= nil and out:find("exit ", 1, true) == nil, out)
     assert(desk:file("try/string-trim.tl") ~= nil, desk:picture())
+  end, { docs = true })
+end
+
+local function test_each_service_explains_itself()
+  Desk.run(function(desk)
+    -- The services start after the windows.
+    desk:line("home.md", "until ls /mnt/marks/index /mnt/agent/README > /dev/null 2>&1; do sleep 0.1; done; head -n 1 /mnt/*/README > heads; cat /mnt/*/README > all; echo ready")
+    desk:text("+until", "ready")
+    local heads, all = desk:file("heads")!, desk:file("all")!
+    for _, name in ipairs({ "acme", "agent", "marks", "snarf" }) do
+      local head = assert(heads:match("==> /mnt/" .. name .. "/README <==\n([^\n]*)"), heads)
+      assert(head:find("^[A-Z][^#]+%.$") ~= nil, head)
+    end
+    -- Their links lead to files of the home folder, or to each other.
+    for to in all:gmatch("%]%(([~/][^)]*)%)") do
+      local there = if to:sub(1, 5) == "/use/" then Fs.stat(to:sub(6)) ~= nil else to:find("^/mnt/%l+/README$") ~= nil end
+      assert(there, to)
+    end
+    for _, name in ipairs({ "acme", "agent", "marks", "snarf" }) do
+      desk:line("home.md", "/mnt/" .. name .. "/README")
+      desk:text("/mnt/" .. name .. "/README", assert(heads:match("/mnt/" .. name .. "/README <==\n([^\n]*)")))
+      desk:press("/mnt/" .. name .. "/README", "Del")
+    end
+    -- The app lists them, and finds one by its name or by its text.
+    desk:line("home.md", "Docs")
+    desk:text("+Docs", "[/mnt/marks](/mnt/marks/README)")
+    desk:line("+Docs", "outpoint holdoff")
+    desk:text("+Docs", "[`/mnt/acme`](/mnt/acme/README)")
+    desk:line("+Docs", "snarf")
+    desk:drawn("/mnt/snarf/README", "<h2")
+    -- A word that a README also has does not hide the documentation.
+    desk:line("+Docs", "read a file")
+    local found = desk:text("+Docs", "[`Fs.read`]").body
+    assert(found:find("[`Fs.read`]", 1, true)! < (found:find("(/mnt/", 1, true) or #found), found)
   end, { docs = true })
 end

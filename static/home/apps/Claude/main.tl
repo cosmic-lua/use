@@ -1,4 +1,4 @@
---- `Claude [MODEL] [EFFORT]` starts the app Agent with the Claude Code of the person's computer. `Agent anthropic` uses the API of Anthropic with a key.
+--- `Claude [MODEL] [EFFORT]` or `Claude ID` starts the app Agent with the agent service `claude`, which is the Claude Code of the person's computer. `Agent anthropic` uses the API of Anthropic with a key.
 
 local App = require("lib.app")
 

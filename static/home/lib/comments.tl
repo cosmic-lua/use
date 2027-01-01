@@ -105,7 +105,7 @@ end
 --- Returns whether the program of the window `id` takes the lines of the person, as an agent does.
 local function talks(id: string): boolean
   local its, _ = Win.read(id .. "/consctl")
-  return its ~= nil and its:find("rawon", 1, true) ~= nil
+  return its ~= nil and its:find("fieldon", 1, true) ~= nil
 end
 
 --- Returns the comments, the newest first, and with `closed` also the closed ones. `where` is a folder, with all files below it, or one text. If it is "", these
@@ -200,8 +200,8 @@ local function author(): string?
 end
 
 --- Changes the comment `name`, such as `plan.md#k3x9a7bq`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
---- `closed`, the page shows the comment.
-function Comments.change(name: string, words: string, closed?: boolean): (true) | (nil, Failure)
+--- `closed`, the page shows the comment. `by` is the agent that writes, if this program does it for one.
+function Comments.change(name: string, words: string, closed?: boolean, by?: string): (true) | (nil, Failure)
   local id = name:match("^.*#(%w+)$") or name:match("^%w+$")
   if id == nil then
     return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#k3x9a7bq")
@@ -212,7 +212,7 @@ function Comments.change(name: string, words: string, closed?: boolean): (true) 
     return Win.act("page", "comment " .. id)
   end
   if words ~= "" then
-    local ok, why = Pins.say(id, words, author())
+    local ok, why = Pins.say(id, words, by or author())
     if ok == nil then return nil, why end
   end
   -- An answer opens the comment.
@@ -220,8 +220,9 @@ function Comments.change(name: string, words: string, closed?: boolean): (true) 
   return Pins.set(id, if closed then "closed" else "open" end)
 end
 
---- Adds a comment with `words` on the first place of the text `name` that has `text`. Returns its id.
-function Comments.add(name: string, folder: string, text: string, words: string): (string) | (nil, Failure)
+--- Adds a comment with `words` on the first place of the text `name` that has `text`. Returns its id. `by` is the agent
+--- that writes, if this program does it for one.
+function Comments.add(name: string, folder: string, text: string, words: string, by?: string): (string) | (nil, Failure)
   if String.trim(words) == "" then return nil, Failure.new("write some words") end
   local all, why = windows()
   if all == nil then return nil, why end
@@ -232,7 +233,7 @@ function Comments.add(name: string, folder: string, text: string, words: string)
   local from, last = body:find(text, 1, true)
   local on = if from ~= nil and last ~= nil then Quote.at(body, from - 1, last + 1) else nil end
   if on == nil then return nil, Failure.new(name .. " does not contain the text " .. text) end
-  return Pins.make({ path = path, by = author(), on = on, text = words })
+  return Pins.make({ path = path, by = by or author(), on = on, text = words })
 end
 
 --- Returns the text of comments for an agent or a script.

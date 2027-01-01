@@ -41,7 +41,6 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Tidy`: close empty columns and the output of programs that ended.
 - `List`: list all windows.
 - `Map`: show all windows, small.
-- `Talk`: write down what you say.
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
 - `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
@@ -56,8 +55,8 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## apps
 
 - `win`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window. `win LINE` runs one line in a window where the command reads what you type.
-- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
-- `Claude`: start the Claude Code of your computer as an agent. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac. It also works with a socket `/run/claude.sock`.
+- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic. `Agent k3x9a7bq` shows the conversation with that id.
+- `Claude`: start the Claude Code of your computer as an agent. This needs two programs on your computer: see [An agent](07-agents.md).
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
@@ -82,15 +81,16 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Up, Option+Down: `More` and `Less`.
 - Cmd+F: `Look`.
 - Cmd+G, Cmd+Shift+G: `Next` and `Previous`.
-- Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Some keys have no line there: Tab completes the word at the cursor in a tag or in a shell, Up and Down in a tag or in the last line of a shell bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a shell, Up and Down in a tag or in the last line of a shell bring back the lines that ran there, Escape ends a search, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
 - Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
+- Option and a click run the word at the mouse, or the selection. Cmd and a click, or Option, Shift and a click, follow it.
+- While the button that selects is down, Option cuts and Cmd pastes ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z`, or click it, to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)

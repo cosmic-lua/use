@@ -3,7 +3,7 @@
 --- - `bin/cosmic cmd/mac/main.tl check` tests the windows of the app. The pictures of the tests are in o/mac/check. The program in tests/computer
 ---   stands in for Claude Code;
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It needs a Mac where this app
----   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the `cosmic machine --page` of the person;
+---   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the service and the `cosmic machine --page` of the person;
 --- - `bin/cosmic cmd/mac/main.tl upload` signs the app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 ---
@@ -13,15 +13,18 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Commit = require("site.commit")
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Message = require("cmd.mac.message")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
+local Failure = require("cosmic.failure")
 
 local OUT <const> = "o/mac"
 local MACHINE <const> = "o/machine"
@@ -38,22 +41,19 @@ local INFO <const> = [[
 <key>CFBundleVersion</key><string>BUILD</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>MORE
+<key>NSHighResolutionCapable</key><true/>MORE
 </dict></plist>
 ]]
 --- The id is that of the iPhone app, because both are one app at Apple.
 local ID <const> = "as.cosmic.app"
 local SANDBOX <const> = OUT .. "/sandbox"
---- What the sandbox allows: connections to the network, the microphone for Talk, and files that the person drops on a window.
+--- What the sandbox allows: connections to the network, and files that the person drops on a window.
 local ENTITLEMENTS <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>com.apple.security.app-sandbox</key><true/>
 <key>com.apple.security.network.client</key><true/>
-<key>com.apple.security.device.audio-input</key><true/>
 <key>com.apple.security.files.user-selected.read-only</key><true/>MORE
 </dict></plist>
 ]]
@@ -157,22 +157,25 @@ local function bundle(app: string, number: string, rights: string)
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
 
---- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
+--- Starts `cosmic machine --page` as a person does, and the agent service of Claude Code, which is the program in
+--- tests/computer. Returns both processes, and the address that the first one prints, with its code.
 --- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
-local function computer(): (Child.Handle, string)
+local function computer(): (Child.Handle, Child.Handle, string)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   local port = tostring(assert(free.address.port))
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
   assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
+  local options: Child.Options = {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-  }))
+  }
+  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
-    return process, line
+    return process, claude, line
   end
   error("cosmic machine --page ended")
 end
@@ -182,23 +185,30 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  local process, address = computer()
-  -- A server that answers what it gets.
-  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
-  local serving = Poll.spawn(function()
-    while true do
-      local conn, _ = echo:accept()
-      if conn == nil then return end
-      Poll.spawn(function()
-        local _, _ = Stream.copy(conn, conn)
-        local _, _ = conn:close()
-      end)
-    end
-  end)
+  local process, claude, address = computer()
+  assert(Fs.mkdirs(OUT .. "/check/services"))
+  -- `same` tells whether `back` got what `big` gives.
+  local lines: mut {string} = {}
+  for n = 1, 300000 do
+    lines[#lines + 1] = ("%09d\n"):format(n)
+  end
+  local big <const> = table.concat(lines)
+  local back = ""
+  local notes = assert(Directory.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/services")) .. "/notes.sock"), Service.folder({
+    today = Service.file({ read = function(): string return "a sunny day\n" end }),
+    big = Service.file({ read = function(): string return big end }),
+    back = Service.file({ read = function(): string return back end, write = function(text: string): (true) | (nil, Failure)
+      back = text
+      return true
+    end }),
+    same = Service.file({ read = function(): string
+      return if back == big then "all the same\n" else tostring(#back) .. " bytes\n" end
+    end }),
+  })))
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
-  serving:cancel()
-  assert(echo:close())
+  notes:close()
   assert(process:stop())
+  local _, _ = claude:stop()
 end
 
 --- Quits the app and waits until it has ended. It needs no permission of the person, which AppleScript would.

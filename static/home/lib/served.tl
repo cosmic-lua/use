@@ -41,7 +41,7 @@ end
 --- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors, or nil if this task is cancelled.
 local function run(one: Served.One): string?
   local program = Own.CAME .. "/services/" .. one.name .. ".tl"
-  -- With a process group of its own, each wait for a child wakes this program once a second.
+  -- After the first child with a process group of its own, each wait for any child wakes this program once a second.
   local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Own.CAME, env = Env.all(), stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle

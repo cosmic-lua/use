@@ -18,6 +18,7 @@ local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Sheet = require("lib.sheet")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -89,7 +90,7 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
   if there.is_dir then return Folder.text(path .. "/", order) end
-  if Acme.waits(path) then
+  if Acme.waits(path) or Snarf.waits(path) then
     return nil, Failure.new(name .. ": a window cannot show this file. Read it with a command, such as cat")
   end
   local data, unread = Fs.read(path)
@@ -291,8 +292,6 @@ function Start.hide(window: Part, quiet?: boolean)
     Layout.laid()
   end
   window.away, window.quiet, going.unkept = true, quiet == true, true
-  -- The page has stopped the microphone with the window.
-  window.talks, window.listens = nil, nil
   Layout.listed()
 end
 
@@ -430,8 +429,8 @@ function Start.reach(window: Part, rest: string): (true) | (nil, Failure)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
---- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in
+--- UTF-16 units.
 function Start.click(window: Part, rest: string): (true) | (nil, Failure)
   local all = Start.numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -439,7 +438,7 @@ function Start.click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then
@@ -601,7 +600,7 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
 end
 
 --- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
---- in base64, and the id of the `window`.
+--- in base64, the id of the `window`, and of a pasted file its `type`. The history of the clipboard keeps a pasted image.
 function Start.dropped(text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
@@ -627,6 +626,8 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     end
     local ok, unwritten = Fs.write(path, data)
     if ok == nil then return nil, unwritten end
+    local type_name = Json.string_of(what["type"]) or ""
+    if String.starts_with(type_name, "image/") then Snarf.kept("paste", { [type_name] = data }) end
     return path
   end
   local path, unstored = stored()

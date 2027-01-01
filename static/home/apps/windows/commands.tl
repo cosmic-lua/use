@@ -11,7 +11,6 @@ local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
 local Fs = require("cosmic.fs")
-local Heard = require("lib.heard")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
@@ -46,44 +45,6 @@ end
 
 --- The `ctl` commands of a window, by their first word.
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
-  talk = Edits.talk,
-  heard = Edits.words_came,
-  -- `hears STATE` says how the speech goes ([`lib.heard.STATES`]), and `talks TEXT` why there is none.
-  hears = function(window: Part, rest: string): (true) | (nil, Failure)
-    local words = Heard.STATES[rest]
-    if words == nil then
-      return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech")
-    end
-    window.talks = words
-    Model.told_status(window)
-    return true
-  end,
-  talks = function(window: Part, rest: string): (true) | (nil, Failure)
-    window.talks = if rest == "" then nil else rest end
-    Model.told_status(window)
-    return true
-  end,
-  -- `quiet` ends the speech in the window. The words that came stay.
-  quiet = function(window: Part): (true) | (nil, Failure)
-    Edits.unheard(window)
-    Model.told_status(window)
-    return true
-  end,
-  -- `level N...` moves the sound wave in the tag. Each number is between 0 and 1.
-  level = function(window: Part, rest: string): (true) | (nil, Failure)
-    local levels: mut {number} = {}
-    for word in rest:gmatch("%S+") do
-      local level = tonumber(word)
-      if level == nil then return nil, Failure.new("level: `" .. word .. "` is not a number") end
-      levels[#levels + 1] = level
-    end
-    Model.tell({ kind = "level", id = window.id, levels = levels })
-    return true
-  end,
-  hush = function(_: Part): (true) | (nil, Failure)
-    Model.tell({ kind = "hush" })
-    return true
-  end,
   map = function(_: Part, _: string): (true) | (nil, Failure)
     Model.tell({ kind = "map" })
     return true
@@ -402,10 +363,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
-  talk = function(_: Part): (true) | (nil, Failure)
-    Model.tell({ kind = "talk", id = "page" })
-    return true
-  end,
   draw = function(_: Part): (true) | (nil, Failure)
     Model.tell({ kind = "drawing", id = "page" })
     return true
@@ -587,10 +544,6 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     tag, from, to, bar = now, from + moved, to + moved, bar + moved
   end
   local line = String.trim(tag:sub(bar + 1))
-  if part ~= nil and part.talks ~= nil then
-    Edits.unheard(part)
-    Model.told_status(part)
-  end
   local mode = if part ~= nil and is_window then going.typing(part) else nil end
   if mode ~= nil and mode.how == "look" and comment ~= true and from >= bar then
     going.seeks(assert(part), if what["back"] == true then "last" else "next" end)
@@ -874,6 +827,28 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     if part == nil then return true end
     return going.does(part, key or "", what, Commands.control)
   end
+  -- `execute AT` runs the word at a position, as the middle button does in Acme. The page does `Run` if its selection contains the position.
+  if word == "execute" and part ~= nil and part.windows == nil then
+    local at = Start.numbers(rest)[1]
+    if at == nil then
+      return nil, Failure.new("execute: the position is missing. Write a line such as `execute 120`")
+    end
+    local place = Lines.byte(part.body, at) + 1
+    local name = Units.name(part.body, place)
+    if part.rendered then
+      -- A link shows only its words.
+      local first = Lines.start(part.body, Lines.at(part.body, place))
+      local words = assert(part.body:match("[^\n]*", first))
+      for from, label, past in words:gmatch("%[()([^%[%]]*)()%]%([^%s()]*%)") do
+        local here = place - first + 1
+        if here >= math.tointeger(from)! and here <= math.tointeger(past)! then
+          name = Units.name(label, here - math.tointeger(from)! + 1)
+        end
+      end
+    end
+    if name == "" then return true end
+    return Commands.control(part, "run " .. name)
+  end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
   if word == "leaves" then
@@ -1085,10 +1060,6 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       -- A page has the name in its address, and an app in the name of a folder. `/` is the first environment.
       going.keep()
       Model.tell({ kind = "switch", name = if rest == "/" then "" else (rest:lower():gsub("[^%w_.-]+", "-")) end })
-      return true
-    end
-    if word == "talk" then
-      Model.tell({ kind = "talk", id = "page" })
       return true
     end
     if word == "draw" then
@@ -1327,7 +1298,7 @@ end
 
 going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
-  if word.page or (part == nil and (does == "talk" or does == "draw")) then return nil end
+  if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" or word.does == "sort" then
     return if part == nil then Layout.active_column() elseif part.windows ~= nil then part else Layout.column_of(part) end
@@ -1689,8 +1660,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   table.sort(names)
   local commands_here: mut {string} = {}
-  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map", "Talk" }
+  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Draw", "Restart" }
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(Able.of(known)) do
     commands_here[#commands_here + 1] = one

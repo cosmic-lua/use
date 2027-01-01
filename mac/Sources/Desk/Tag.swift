@@ -128,7 +128,6 @@ final class Tag: Text {
     owner.page?.write("\(owner.id)/tag", text.replacingOccurrences(of: "\n", with: " ")); owner.page?.needsLayout = true
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
-    window_?.types()
     // No key deletes the text that a list hides.
     if range.location < hides { if NSMaxRange(range) > hides { insertText("", replacementRange: NSRange(location: hides, length: NSMaxRange(range) - hides)) }; return false }
     // A tag is one line of text, which can have several rows.
@@ -171,7 +170,7 @@ final class Tag: Text {
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
-    guard let word = pressed(by: event) else { return super.mouseDown(with: event) }
+    guard let word = pressed(by: event) else { _ = drags(event, owner?.page); return }
     // The second press of a double click runs nothing.
     guard owner?.page?.hand.isFirst(event) == true else { return }
     // A press runs the command when the button goes up on it. A drag from it selects text.
@@ -180,18 +179,18 @@ final class Tag: Text {
     while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       if next.type == .leftMouseDragged {
         if hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) < 4 { continue }
-        down = false; point(nil); window?.makeFirstResponder(self); window?.postEvent(next, atStart: true); super.mouseDown(with: event); return
+        down = false; point(nil); window?.makeFirstResponder(self); window?.postEvent(next, atStart: true); _ = drags(event, owner?.page); return
       }
       owner?.page?.speed.hears(next); break
     }
     down = false; needsDisplay = true
-    // From another window, the cursor goes to the text of this one. `Talk` itself goes to the last cursor here.
-    if let one = window_, name != "Talk", (window?.firstResponder as? NSView)?.isDescendant(of: one) != true { window?.makeFirstResponder(one.view) }
+    // From another window, the cursor goes to the text of this one.
+    if let one = window_, (window?.firstResponder as? NSView)?.isDescendant(of: one) != true { window?.makeFirstResponder(one.view) }
     // The program can change the tag while the button is down.
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.choose(); shows() }; return did }
   /// A press on a command leaves the cursor where it is, so that the person goes on in the text. A window asks for this before it gives a press to a view.
   override var acceptsFirstResponder: Bool {
     if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, pressed(by: event) != nil { return false }
@@ -208,7 +207,7 @@ final class Tag: Text {
   override func copy(_ sender: Any?) {
     guard selectedRange().length == 0, let one = window_, let held = one.held else { return super.copy(sender) }
     let range = one.sheet.selectedRange(), text = one.rendered && range.length > 0 ? one.sheet.copied(range) : held.text
-    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+    copies { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
   }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(copy(_:)) || super.validateUserInterfaceItem(item) }
   override func paste(_ sender: Any?) { if owner?.page?.pasted(window_) != true { pasteAsPlainText(sender) } }
@@ -277,8 +276,6 @@ final class Tag: Text {
   /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
   /// `back` is true for Shift.
   func enter(_ key: String? = nil, here: Bool = true, back: Bool = false) {
-    // Enter during speech means: these words, and then Enter.
-    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(key, here: here, back: back) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back]
     let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && mode == nil && own
@@ -292,10 +289,6 @@ final class Tag: Text {
     if page.theirs.contains(what) { does("press", what); return }
     switch (what, window_) {
     case ("Back", nil) where owner === page: page.back()
-    case ("Talk", _) where !(owner is ColumnView): page.speak(window_)
-    case ("Load_speech", let one?): page.talk.load(one)
-    case ("Enter", .some): enter()
-    case ("Send", let one?) where page.talk.hears(one): page.talk.stop { [weak self] in self?.press(what) }
     default: does("press", what)
     }
   }
