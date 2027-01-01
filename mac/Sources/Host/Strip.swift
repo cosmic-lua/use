@@ -73,7 +73,7 @@ public struct Strip {
     }
     all.insert(part, at: at); columns[to].windows = all
     // The view moves as little as possible.
-    let top = first + (at <= first ? 1 : 0), rows = columns[to].rows ?? rows; show(rows, of: to, from: at < top ? at : max(top, at - rows + 1))
+    let top = first + (at <= first ? 1 : 0), most = columns[to].rows ?? rows; show(most, of: to, from: at < top ? at : max(top, at - most + 1))
   }
 
   /// The width of the column with the number `n`: that of its place, or for a column out of view, of the place where it would be.
