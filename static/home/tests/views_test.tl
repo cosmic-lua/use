@@ -375,6 +375,7 @@ local function test_a_diff_has_a_heading_for_each_file()
   -- The message after a file without changed lines is not about that file.
   same("diff --git a/a b/b\nrename from a\nrename to b\n-- \n2.4\n\nFrom 2\nnew file format\nrename to be clear\n",
     "<h3>b was a</h3>rename from a\nrename to b\n-- \n2.4\n\nFrom 2\nnew file format\nrename to be clear\n")
+  same("diff --git a/a b/b\nrename from a\nrename to b\n\nSee:\n@@ -1 +1 @@\n-a\n", "<h3>b was a</h3>rename from a\nrename to b\n\nSee:\n@@ -1 +1 @@\n-a\n")
   -- The place of a name is that of the name alone.
   assert(Parts.html(Diff("--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n")):find("<@7,", 1, true) ~= nil)
   -- A merge has a sign for each old text.
