@@ -1,16 +1,19 @@
-// The lock of the machine. The browser keeps the files of the machine in a store that is encrypted with a key. The key of the store `machine` is not
-// secret, because it is stored beside the files. The key of the store `locked` comes from a passkey and is not stored. The file `locked.json`
-// contains the id of the passkey. Its presence means that `locked` is valid, and any rest of the other store is then deleted. The stores `keys` and
-// `keys-locked` have the person's keys (keys.mjs), and the same holds for them. At `/~NAME`, each of these names ends with `~NAME`.
-import {PrivateFiles} from './host.mjs';
+// The disk of the machine in the storage of the browser, and its lock. The storage `disk` has the disk as it is. That in the storage `disk-locked` is encrypted. Its
+// key comes from a passkey and is not stored. The file `locked.json` contains the id of the passkey. Its presence means that `disk-locked` is valid, and any rest
+// of the other storage is then deleted. The storages `keys` and `keys-locked` have the person's keys (keys.mjs), and the same holds for them. At `/~NAME`, each of
+// these names ends with `~NAME`.
+import {Disk} from './disk.mjs';
+import {Host, PrivateFiles} from './host.mjs';
 
-export const OPEN = new Uint8Array(32);
 /** The name of the environment, from the address `/~NAME` of the page, or `` at `/`. The name of this worker is the address. */
 export const NAMED = /^\/~([\w.-]+)/.exec(name)?.[1] ?? '';
 /** Returns the name of `what` in the browser's storage. Each environment has its own disk, keys and lock. */
 export const own = what => NAMED ? `${what}~${NAMED}` : what;
 export const KEYS = own('keys'), LOCKED_KEYS = own('keys-locked');
-const MACHINE = own('machine'), LOCKED = own('locked'), MARK = own('locked.json'), OLD = [MACHINE, KEYS, ...NAMED ? [] : ['ui']], PIECE = 2 ** 20, root = () => navigator.storage.getDirectory();
+const OPEN = own('disk'), LOCKED = own('disk-locked'), MARK = own('locked.json');
+/** The storages of older versions of this page. */
+const BEFORE = own('machine'), LOCKED_BEFORE = own('locked');
+const OLD = [OPEN, BEFORE, KEYS, ...NAMED ? [] : ['ui']], root = () => navigator.storage.getDirectory();
 
 /** Returns the result of `look`, or null if the file does not exist. */
 const there = async look => { try { return await look(); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; } };
@@ -23,65 +26,90 @@ export async function gone(names) {
   }
 }
 
+/** Writes `text` to the file `name` of `directory`, and returns once the browser keeps it. */
+async function keep(directory, name, text) {
+  const held = await directory.getFileHandle(name, {create: true}), file = await held.createSyncAccessHandle();
+  try { file.write(new TextEncoder().encode(text)); file.flush(); } finally { file.close(); }
+}
+/** The file beside a disk that says that all of the disk is there: it is no copy that was cut short. */
+const WHOLE = 'whole';
+/** Returns whether the storage `name` has a whole disk. */
+const is_whole = name => there(async () => (await (await root()).getDirectoryHandle(name)).getFileHandle(WHOLE));
+/** Makes that file. It must be on the disk before anything is deleted. */
+const whole = async name => keep(await (await root()).getDirectoryHandle(name), WHOLE, 'whole');
+
 /** Reserves the files for this tab until this worker ends. */
 export const alone = () => new Promise((has, fails) => {
   // The timeout cancels the request, so that a tab that gave up does not get the files later.
-  navigator.locks.request(MACHINE, {signal: AbortSignal.timeout(5000)}, () => { has(); return new Promise(() => {}); })
+  navigator.locks.request(BEFORE, {signal: AbortSignal.timeout(5000)}, () => { has(); return new Promise(() => {}); })
     .catch(error => fails(error.name === 'TimeoutError' ? Object.assign(new Error('the machine is open in another tab. Close that tab, then reload this page'), {whole: true}) : error));
 });
 
 /** Returns the passkey that opens the machine as `{id}`, or null if the machine is not locked. Completes or reverts a lock that was interrupted. */
 export async function passkey() {
   const all = await root(), mark = await there(() => all.getFileHandle(MARK)), text = mark && await (await mark.getFile()).text();
-  const [open, sealed] = await Promise.all([MACHINE, LOCKED].map(name => there(() => all.getDirectoryHandle(name))));
-  // A power failure can lose the mark. So never delete `locked` if it is the only store.
-  if (!text && (open || !sealed)) { await gone([LOCKED, LOCKED_KEYS]); return null; }
+  const [open, before, sealed, sealed_before] = await Promise.all([OPEN, BEFORE, LOCKED, LOCKED_BEFORE].map(name => there(() => all.getDirectoryHandle(name))));
+  // A power failure can lose the mark. So never delete a locked disk if it is the only one.
+  if (!text && (open || before || !(sealed || sealed_before))) { await gone([LOCKED, LOCKED_BEFORE, LOCKED_KEYS]); return null; }
   const id = text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined;
   await gone(OLD);
   return {id};
 }
 
-/** Returns whether `one` and `other` contain the same files with the same bytes. */
-function same(one, other) {
-  const files = new Map(other.list().map(file => [file.path, file])), a = new Uint8Array(PIECE), b = new Uint8Array(PIECE);
-  return files.size === one.list().length && one.list().every(({path, kind, mode, bytes}) => {
-    const twin = files.get(path);
-    if (twin?.kind !== kind || twin.mode !== mode || twin.bytes.size !== bytes.size) return false;
-    for (let at = 0; at < bytes.size; at += PIECE) {
-      const n = bytes.read(a, at);
-      if (twin.bytes.read(b, at) !== n) return false;
-      for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false;
-    }
-    return true;
-  });
+/** The key of the disk, which is its own, as the key of the passkey opens the keys too. */
+export async function derived(key) {
+  const base = await crypto.subtle.importKey('raw', key, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cosmic disk 1')}, base, 256));
 }
 
 /**
- * Locks the machine with the passkey `id` and its `key`. The programs of the machine must have ended, and `old` is its store. Copies the files and the
- * person's `keys`, compares the copy of the files with the original, and only then makes the copies valid.
+ * Copies the disk in the file `file` of `store` to the new storage `name`, encrypted with `key` if there is one, and compares the two (lock.tl). `parts` has the `module` and the
+ * program `cosmic`, and the text of lock.tl as `locks`.
  */
-export async function lock(old, keys, {id, key}, module) {
-  if (old.damaged.length) throw new Error('a file in the store is damaged and would be lost');
-  const files = old.list(), piece = new Uint8Array(PIECE);
-  let made;
+async function copied(store, file, name, key, {module, cosmic, locks}) {
+  const disk = await Disk.open(name, {wait: 5000}), said = [];
   try {
-    made = await PrivateFiles.open(LOCKED, {key, module, spare: files.length});
-    for (const {path, kind, mode, bytes} of files) {
-      const copy = made.create(path, kind, mode);
-      for (let at = 0; at < bytes.size; at += PIECE) copy.write(piece.subarray(0, bytes.read(piece, at)), at);
-    }
-    made.close();
-    made = await PrivateFiles.open(LOCKED, {key, module, spare: 0, wait: 5000});
-    if (!same(old, made)) throw new Error('the copy differs from the original');
-    if (!keys.empty) await keys.copy(LOCKED_KEYS, key);
-    await keys.close();
-  } catch (error) {
-    // `errno` is the number that a program receives. 51 is ENOSPC. Any other number means that bytes cannot be read.
-    throw error.errno === 51 || error.name === 'QuotaExceededError' ? new Error('the browser has no space for the copy') : error.errno ? new Error('a file in the store is damaged') : error;
-  } finally { made?.close(); }
-  const mark = await (await (await root()).getFileHandle(MARK, {create: true})).createSyncAccessHandle();
+    const host = new Host({args: ['cosmic', '--database', '/cosmic.db', '/boot/lock.tl', `/from/${file}`, '/to/disk.db'], workers: crossOriginIsolated, env: {PATH: '/bin', HOME: '/'}, files: {'/cosmic.db': cosmic, '/boot/lock.tl': locks}, out: (_, bytes) => said.push(bytes.slice())});
+    host.mount('/from', store); host.mount('/to', disk);
+    host.stdin.opened(); if (key) host.stdin.push(await derived(key)); host.stdin.end();
+    const code = await host.run(module);
+    const text = (await new Blob(said).text()).trim();
+    if (code !== 0) throw new Error(text.includes('database or disk is full') ? 'the browser has no space for the copy' : `the copy ended with status ${code}: ${text}`);
+  } finally { disk.close(); }
+  await whole(name);
+}
+
+/**
+ * Locks the machine with the passkey `id` and its `key`. The programs of the machine must have ended, and `disk` is its disk. Makes encrypted copies of it and of the
+ * person's `keys`, and only then makes the copies valid.
+ */
+export async function lock(disk, keys, {id, key}, parts) {
+  await gone([LOCKED, LOCKED_KEYS]);
+  await copied(disk, 'disk.db', LOCKED, key, parts);
+  if (!keys.empty) await keys.copy(LOCKED_KEYS, key);
+  await keys.close();
   // The mark must be on the disk before anything is deleted.
-  try { mark.write(new TextEncoder().encode(JSON.stringify({id: id.toBase64()}))); mark.flush(); } finally { mark.close(); }
+  await keep(await root(), MARK, JSON.stringify({id: id.toBase64()}));
   // The next start completes any step that fails here.
-  old.close(); await gone(OLD).catch(error => console.warn(error));
+  disk.close(); await gone(OLD).catch(error => console.warn(error));
+}
+
+/**
+ * Opens the disk of the machine, with `key` that of a locked one. An older version of this page kept it with other files in a store that the browser encrypts.
+ * The first start after that moves the disk, and only then deletes the store, with caches that programs make again. A whole disk stays as it is, whatever is left
+ * of the store.
+ */
+export async function opened(key, parts) {
+  const name = key ? LOCKED : OPEN, before = key ? LOCKED_BEFORE : BEFORE, all = await root();
+  if (!await is_whole(name) && await there(() => all.getDirectoryHandle(before))) {
+    const store = await PrivateFiles.open(before, {key: key ?? new Uint8Array(32), module: parts.module, wait: 5000, spare: 0});
+    try {
+      if (store.list().some(file => file.path === '/machine.db')) { await gone([name]); await copied(store, 'machine.db', name, key, parts); } else if (store.damaged.length) throw new Error('the browser cannot read the disk');
+    } finally { store.close(); }
+  }
+  const disk = await Disk.open(name, {wait: 5000});
+  // Nothing is deleted here that the disk needs, so this mark need not be kept at once. In some starts in Chromium, `whole` waited here without an end.
+  if (!await is_whole(name)) await (await all.getDirectoryHandle(name)).getFileHandle(WHOLE, {create: true});
+  await gone([before]);
+  return disk;
 }

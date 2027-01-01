@@ -148,6 +148,28 @@ local function test_a_fault_in_a_view_shows_in_its_block()
   end, { files = { ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text + 1 }\nend\n', ["g.md"] = "```big\nhello\n```\n\n```meter\nx 1/2\n```\n" } })
 end
 
+--- A view also changes with a module that it requires.
+local function test_a_view_draws_again_after_a_change_in_its_module()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb g.md")
+    desk:drawn("g.md", "ONE")
+    desk:put("lib/loud.tl", 'local record Loud\n  WORD: string\nend\nLoud.WORD = "TWO"\nreturn Loud\n')
+    desk:drawn("g.md", "TWO")
+  end, { files = { ["lib/loud.tl"] = 'local record Loud\n  WORD: string\nend\nLoud.WORD = "ONE"\nreturn Loud\n', ["views/loud.tl"] = 'local Parts = require("lib.parts")\nlocal Loud = require("lib.loud")\nreturn function(_: string): Parts.Node\n  return { kind = "text", text = Loud.WORD }\nend\n', ["g.md"] = "```loud\nx\n```\n" } })
+end
+
+--- The page updates the time in a block too.
+local function test_the_times_in_a_block_change()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb g.md")
+    desk:drawn("g.md", "<time")
+    desk:ctl("g.md", "whole 2026-12-31T19:29:37Z")
+    desk:heard("times", function(said): boolean
+      return said.times!["2026-12-31T19:29:37Z"] ~= nil
+    end)
+  end, { files = { ["views/at.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "words", text = text:match("%S+") or "" }\nend\n', ["g.md"] = "```at\n2026-12-31T19:29:37Z\n```\n" } })
+end
+
 local function test_the_last_text_of_a_fast_program_shows()
   Desk.run(function(desk)
     desk:starts("sh fast.sh")

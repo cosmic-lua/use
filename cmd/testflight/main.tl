@@ -18,7 +18,7 @@ local record App
 end
 
 --- What both apps are made of. cmd/mac/message.tl makes a file of them from static/home/tests/swift.tl, so only the tests themselves are left out.
-local SHARED <const>: {string} = { "mac", "cmd/mac", "cmd/machine", "bin/cosmic.pin", ".github/workflows/machine.yml", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/fonts", "static/home", ":!static/home/tests/*_test.tl" }
+local SHARED <const>: {string} = { "mac", "cmd/mac", "cmd/machine", "bin/cosmic.pin", ".github/workflows/machine.yml", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/lock.tl", "static/fonts", "static/home", ":!static/home/tests/*_test.tl" }
 
 local APPS <const>: {App} = {
   { workflow = "ios.yml", input = "inputs[what]=upload", title = "ios to TestFlight", paths = { "ios", "cmd/ios", ".github/workflows/ios.yml" } },

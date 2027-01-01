@@ -68,7 +68,7 @@ Module.AT = "/dev/draw"
 
 --- Connects to the screen, in a task of [`Poll.run`]. Returns nil and a Failure if there is none.
 function Module.open(): (Module.Screen) | (nil, Failure)
-  local ctl, none, missing = sys.open(Module.AT .. "/new", sys.O_RDONLY)
+  local ctl, none, missing = sys.open(Module.AT .. "/clone", sys.O_RDONLY)
   if ctl == nil then return nil, Failure.of_errno(missing, none) end
   local id, unread, number = sys.read(ctl, 64)
   if id == nil then return nil, Failure.of_errno(number, unread) end

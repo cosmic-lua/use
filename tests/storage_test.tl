@@ -135,20 +135,20 @@ local function test_lock()
     -- The first time only creates the passkey, which a password manager may still have to store.
     it:line("page", "Lock")
     it:is("it says what comes next", "/The passkey is created/.test(document.body.innerText)", true)
-    it:is("it did not ask yet, and nothing changed", "[localStorage.asks, ..." .. NAMES .. "]", { "create ", "keys", "machine" })
+    it:is("it did not ask yet, and nothing changed", "[localStorage.asks, ..." .. NAMES .. "]", { "create ", "disk", "keys" })
     -- The ask fails: the passkey is not stored yet, or the person ends it.
     it:js("() => { localStorage.refuses = 'yes'; }")
     it:line("page", "Lock")
     it:is("not locked", "/Not locked/.test(document.body.innerText)", true)
-    it:is("nothing changed", NAMES, { "keys", "machine" })
+    it:is("nothing changed", NAMES, { "disk", "keys" })
     it:is("it made no other passkey", "localStorage.asks", "create get ")
     -- The page is left while it copies.
     it:js("() => { delete localStorage.refuses; }")
     it:line("page", "Lock")
-    it:is("a copy begins", NAMES .. ".includes('locked')", true)
+    it:is("a copy begins", NAMES .. ".includes('disk-locked')", true)
     assert(it.page:reload())
     it:ready()
-    it:is("a cut lock is taken back", NAMES, { "keys", "machine" })
+    it:is("a cut lock is taken back", NAMES, { "disk", "keys" })
     assert(it:sh("sha256sum big kept") == sum)
     it:js("() => { delete localStorage.asks; globalThis.same = true; }")
     it:line("page", "Lock")
@@ -156,7 +156,7 @@ local function test_lock()
     it:ready()
     -- The lock that was cut short has made the passkey.
     it:is("it asked for the same passkey and did not load again", "[localStorage.asks, globalThis.same]", { "get ", true })
-    it:is("only the locked store", NAMES, { "keys-locked", "locked", "locked.json" })
+    it:is("only the locked store", NAMES, { "disk-locked", "keys-locked", "locked.json" })
     it:line("page", "Lock new")
     it:is("no other passkey for locked files", "[/locked already/.test(document.body.innerText), localStorage.asks]", { true, "get " })
     assert(it:sh("sha256sum big kept") == sum)
@@ -171,15 +171,51 @@ local function test_lock()
     it:reload()
     it:is("a load asks once", "localStorage.asks", "get ")
     -- An old store that is left is removed, and the page says that it is locked.
-    it:js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('machine', {create: true}); localStorage.refuses = 'yes'; }")
+    it:js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('disk', {create: true}); localStorage.refuses = 'yes'; }")
     it:line("page", "Lock")
     it:is("it says", "document.body.innerText.split('\\n').filter(Boolean).slice(0, 2)", { "Locked", "Unlock" })
-    it:is("what was left is gone", NAMES, { "keys-locked", "locked", "locked.json" })
+    it:is("what was left is gone", NAMES, { "disk-locked", "keys-locked", "locked.json" })
     it:js("() => { delete localStorage.refuses; }")
     it:click("button:not([data-n])", { text = "Unlock" })
     it:ready()
     assert(it:sh("sha256sum big kept") == sum)
   end, true)
+end
+
+--- Makes the store of an older version of the page from the disk, which then goes. This runs in a worker, as only one can hold the files of a store.
+local OLDER <const> = [[() => new Promise((done, fails) => {
+  const at = location.origin, worker = new Worker(URL.createObjectURL(new Blob([`
+    import {Disk} from '${at}/disk.mjs'; import {PrivateFiles, loadProgram} from '${at}/host.mjs';
+    try {
+      const {module} = await loadProgram('${at}'), disk = await Disk.open('disk', {wait: 5000}), store = await PrivateFiles.open('machine', {key: new Uint8Array(32), module});
+      for (const {path, bytes} of disk.list()) {
+        const all = new Uint8Array(bytes.size), file = store.create(path.replace('/disk.db', '/machine.db'), 'file');
+        bytes.read(all, 0); file.write(all, 0);
+      }
+      await store.commit(); store.close(); disk.close();
+      await (await navigator.storage.getDirectory()).removeEntry('disk', {recursive: true});
+      postMessage('');
+    } catch (error) { postMessage(String(error.stack)); }`], {type: 'text/javascript'})), {type: 'module'});
+  worker.onmessage = ({data}) => { worker.terminate(); data ? fails(new Error(data)) : done(); };
+  worker.onerror = ({message}) => fails(new Error(message));
+})]]
+
+--- The disk of an older version of the page moves once. What is left of its store, or comes again, then changes nothing.
+local function test_an_older_disk_moves()
+  Page.run({}, function(it: Page)
+    it:put("kept", "mine")
+    -- A page without the machine.
+    assert(it.page:go(it.url .. "disk.mjs"))
+    it:js(OLDER)
+    it:go()
+    assert(it:sh("cat kept") == "mine")
+    it:is("the store is gone", NAMES .. ".includes('machine')", false)
+    assert(it.page:go(it.url .. "disk.mjs"))
+    it:js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('machine', {create: true}); }")
+    it:go()
+    assert(it:sh("cat kept") == "mine")
+    it:is("what was left is gone", NAMES .. ".includes('machine')", false)
+  end)
 end
 
 --- A lock that finds no room says so, and the machine starts again with all files.
@@ -193,6 +229,7 @@ local function test_a_lock_without_room()
     it:js("() => { globalThis.first = localStorage.passkey; }")
     it:line("page", "Lock new")
     it:is("another passkey", "localStorage.passkey !== first", true)
+    it:sh("cosmic -e 'assert(require(\"cosmic.fs\").write(\"big\", string.rep(\"\\0\\1\\255x\", 2000000)))'")
     local origin = it.url:sub(1, -2)
     local used = assert(Json.number_of(it:get("async () => (await navigator.storage.estimate()).usage")))
     assert(it.page:send("Storage.overrideQuotaForOrigin", { origin = origin, quotaSize = used + 2000000 }))

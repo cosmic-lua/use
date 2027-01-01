@@ -33,7 +33,7 @@ local shortcuts: {string: string} = {
   ["Cmd+9"] = "Column 9",
   ["Cmd+,"] = "Left",
   ["Cmd+."] = "Right",
-  -- ["Cmd+S"] = "Put",
+  ["Cmd+S"] = "Put",
 }
 
 return shortcuts

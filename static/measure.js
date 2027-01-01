@@ -1,5 +1,5 @@
 // Records how long things take in the page and in its worker. The program that holds the windows stores the records in the machine, in the SQLite
-// file /disk/measures.db, where the app Measure, any program and any agent can read them. They are not sent anywhere else.
+// file ~/.cache/measures.db, where the app Measure, any program and any agent can read them. They are not sent anywhere else.
 
 /** The records are sent at most this often, in ms. While the page is idle, there is nothing to send. */
 const EVERY = 5000;
@@ -13,7 +13,7 @@ export class Measures {
    * `send(records)` takes them. Records of the kinds `quiet` wait for others: an idle page makes some of them, and the write of the records itself
    * makes some.
    */
-  constructor(send, quiet) { Object.assign(this, {send, quiet}); }
+  constructor(send, quiet = []) { Object.assign(this, {send, quiet}); }
   /** Records that `name` took `ms`, or that it happened if `ms` is undefined. `more` has numbers and words to keep with it, and `failed`. */
   add(kind, name, ms, {failed, at = Date.now(), ...more} = {}) {
     if (this.waiting.length < MOST) this.waiting.push({kind, name, ms: short(ms), at: Math.round(at), failed, more: Object.keys(more).length ? Object.fromEntries(Object.entries(more).map(([key, value]) => [key, short(value)])) : undefined});
