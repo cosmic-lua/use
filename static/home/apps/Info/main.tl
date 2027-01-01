@@ -1,4 +1,4 @@
---- Shows what a report of a fault needs: the versions, the system, the disk, the connections and the last errors. Run `Info` in any tag. In a `Shell`,
+--- Shows what a report of a fault needs: the versions, the system, the disk, the connections and the last errors. Run `Info` in any tag. In a shell,
 --- a script or an agent it prints the same text. It has the names of the hosts with a key, and never a key. It sends nothing.
 
 local Child = require("cosmic.child")
@@ -6,14 +6,13 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
 local Sqlite = require("cosmic.sqlite")
-local String = require("cosmic.string")
 local Table = require("lib.table")
+local Win = require("lib.win")
 
 local FACTS <const> = Shape.record_of("lib.host.Facts")
 
@@ -78,7 +77,7 @@ local function records(): (string, {{string}})
   return table.concat(starts, ", "), errors
 end
 
-local text, silent = Link.read("page/info")
+local text, silent = Win.read(Win.SCREEN .. "/info")
 local facts: Host.Facts = { app = "" }
 if text == nil then
   say("App", "it did not answer: " .. tostring(silent))
@@ -118,9 +117,9 @@ local report = "# Info\n\n" .. table.concat(out, "\n") .. "\n" ..
   (if #errors > 0 then "\n## Last errors of the page\n\n" .. Table.text({ "when", "error" }, errors) else "" end) ..
   "\nNothing of this was sent. You can copy it into a report. [Measure](<!Measure>) shows what is slow, and [Help](<!Help>) opens the guide.\n"
 
--- In a window of its own, the text is rendered. A Shell, a script or an agent only prints it.
-local ran, _ = Link.read(Link.own .. "/ran")
-if String.trim(ran or "") == "Info" then
-  assert(Link.write(Link.own .. "/ctl", "view"))
+-- In a window of its own, the text is rendered. A shell, a script or an agent only prints it.
+local its = Win.find(Win.own)
+if its ~= nil and its.ran == "Info" then
+  assert(Win.write(Win.own .. "/ctl", "view"))
 end
 print((report:gsub("\n$", "")))

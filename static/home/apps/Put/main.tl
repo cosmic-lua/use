@@ -1,5 +1,5 @@
 --- Writes the text of the window to its file: `Put`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Put")
+Win.word("Put")

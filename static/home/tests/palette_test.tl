@@ -168,7 +168,7 @@ end
 --- The words of a window whose program takes lines are presses, and no message for the program.
 local function test_do_closes_the_window_of_a_program_that_takes_lines()
   Desk.run(function(desk)
-    desk:line("home.md", "win run -i Hears")
+    desk:line("home.md", "Hears")
     desk:text("+Hears", "ready")
     local id = desk:window("+Hears").id
     desk:write(id .. "/tag", (desk.parts[id]!.tag:gsub(" |", " Allow |")))
@@ -182,12 +182,12 @@ local function test_do_closes_the_window_of_a_program_that_takes_lines()
       return if desk:has("+Hears") == nil then true else nil end
     end)
   end, { files = { ["apps/Hears/main.tl"] = [[
-local Link = require("lib.link")
-local events = assert(Link.follow(Link.own))
-assert(Link.write(Link.own .. "/ctl", "input"))
-assert(Link.write(Link.own .. "/add", "ready\n"))
+local Win = require("lib.win")
+local events = Win.events()
+assert(Win.write(Win.own .. "/consctl", "rawon"))
+print("ready")
 for event in events do
-  assert(Link.write(Link.own .. "/add", tostring(event["kind"]) .. " " .. tostring(event["text"]) .. "\n"))
+  print(tostring(event["kind"]) .. " " .. tostring(event["text"]))
 end
 ]] } })
 end

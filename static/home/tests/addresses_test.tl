@@ -27,7 +27,7 @@ local WORDS <const> = "A window is here, a window there.\n\n- one window\n- two\
 
 local function test_the_address_of_a_short_comment_finds_its_word_again()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb w.md")
+    desk:line("home.md", "plumb w.md")
     local w = desk:window("w.md")
     local starts: mut {integer} = {}
     local at = 1
@@ -62,7 +62,7 @@ end
 
 local function test_an_address_names_the_lines_of_a_block()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb w.md")
+    desk:line("home.md", "plumb w.md")
     for _, one in ipairs({ { "one window\n- two", "3,4" }, { "a quoted window", "6" }, { "The last", "8" } }) do
       comment(desk, "w.md", one[1]!, "comment " .. one[2]!)
     end
@@ -77,7 +77,7 @@ end
 
 local function test_an_address_whose_words_are_gone_says_so()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     comment(desk, "s.md", "Two b.", "hm")
     local to = addresses(desk, 1)["hm"]!
     desk:press("s.md", "Edit")
@@ -111,7 +111,7 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     goes("proj/+echo", "text", "proj/plan.md", "- snacks")
     goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
     -- A name of a missing file is no address in another file.
-    desk:line("home.md", "win plumb proj/plan.md-3-old")
+    desk:line("home.md", "plumb proj/plan.md-3-old")
     desk:text("+Errors", "proj/plan.md-3-old: there is no such file")
   end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n", ["proj/plan.md-2-z.md"] = "one\nz map\n" } })
 end
@@ -129,8 +129,8 @@ local function test_a_fault_that_an_app_prints_leads_to_its_line()
     desk:ctl("proj/+Worse", "look " .. tostring(assert(out:find("part.tl:1", 1, true)) - 1))
     desk:window("apps/Worse/part.tl")
     -- `New` there makes a file in the folder of the window.
-    desk:line("proj/+Worse", "New lib/link.tl")
-    desk:window("proj/lib/link.tl")
+    desk:line("proj/+Worse", "New lib/win.tl")
+    desk:window("proj/lib/win.tl")
   end, { files = {
     ["proj/a.txt"] = "", ["apps/Bad/main.tl"] = 'local y = 1\nlocal x: integer = "a"\nprint(x, y)\n',
     ["apps/Worse/main.tl"] = 'local Part = require("apps.Worse.part")\nprint(Part.x)\n',
@@ -140,16 +140,16 @@ end
 
 local function test_the_plumber_is_a_program_that_a_person_can_change()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb apps/plumb/main.tl")
-    local mine = desk:text("apps/plumb/main.tl", "  local number =").body
-    desk:type("apps/plumb/main.tl", (mine:gsub("  local number =", '  if text == "win" then return "run echo my own plumber" end\n  local number =', 1)))
-    desk:press("apps/plumb/main.tl", "Put")
-    desk:line("home.md", "win plumb win")
+    desk:line("home.md", "plumb apps/plumber/main.tl")
+    local mine = desk:text("apps/plumber/main.tl", "  local number =").body
+    desk:type("apps/plumber/main.tl", (mine:gsub("  local number =", '  if text == "win" then return "run echo my own plumber" end\n  local number =', 1)))
+    desk:press("apps/plumber/main.tl", "Put")
+    desk:line("home.md", "plumb win")
     desk:text("+echo", "my own plumber")
     -- One that does not compile is told, and the original goes on.
-    desk:type("apps/plumb/main.tl", "local x = = 1\n")
-    desk:press("apps/plumb/main.tl", "Put")
-    desk:line("home.md", "win plumb s.md:2")
+    desk:type("apps/plumber/main.tl", "local x = = 1\n")
+    desk:press("apps/plumber/main.tl", "Put")
+    desk:line("home.md", "plumb s.md:2")
     desk:selected("s.md", "two")
     desk:text("+Errors", "instead of yours")
   end, { files = { ["s.md"] = "one\ntwo\n" } })
@@ -157,7 +157,7 @@ end
 
 local function test_back_goes_to_where_the_person_was()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     local from, to = desk:window("home.md").id, desk:window("s.md").id
     desk:write("page/ctl", 'jumped {"from":{"id":"' .. from .. '","top":120},"to":{"id":"' .. to .. '","top":0}}')
@@ -190,10 +190,10 @@ end
 --- A window can close before the plumber answers its press. The file then opens in the active column.
 local function test_a_window_closes_before_the_plumber_answers()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     local id = desk:drawn("a.md", "one").id
     desk:ctl(id, "plumb b.md")
     desk:press(id, "Del")
     desk:drawn("b.md", "two")
-  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["apps/plumb/main.tl"] = 'local Clock = require("cosmic.clock")\nlocal Json = require("cosmic.json")\nlocal Stream = require("cosmic.stream")\nfor line in Stream.lines(Stream.from_fd(0)):each() do\n  local what = Json.string_of((Json.decode_object(line) or {})["text"]) or ""\n  if what == "b.md" then assert(Clock.sleep(Clock.ms(500))) end\n  print("open " .. what)\nend\n' } })
+  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["apps/plumber/main.tl"] = 'local Clock = require("cosmic.clock")\nlocal Json = require("cosmic.json")\nlocal Stream = require("cosmic.stream")\nfor line in Stream.lines(Stream.from_fd(0)):each() do\n  local what = Json.string_of((Json.decode_object(line) or {})["text"]) or ""\n  if what == "b.md" then assert(Clock.sleep(Clock.ms(500))) end\n  print("open " .. what)\nend\n' } })
 end

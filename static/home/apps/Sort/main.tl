@@ -1,5 +1,5 @@
 --- Sorts the windows of the column by name: `Sort`. In the window of a folder, `Sort size` sorts its files.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Sort")
+Win.word("Sort")

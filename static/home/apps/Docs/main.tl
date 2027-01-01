@@ -10,15 +10,15 @@ local Clock = require("cosmic.clock")
 local Docs = require("lib.docs")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Table = require("lib.table")
+local Win = require("lib.win")
 
-local own = Link.own
+local own = Win.own
 --- The maximum number of names and of other results in the list.
 local NAMES_MOST <const>, FOUND_MOST <const> = 12, 12
 
@@ -40,29 +40,17 @@ if arg[1] == "--try" then
     assert(Fs.mkdirs(Own.HOME .. "/try"))
     assert(Fs.write(path, source))
   end
-  assert(Link.write(own .. "/ctl", "plumb " .. path))
-  -- The plumber opens the window a moment later.
-  local window = ""
-  for _ = 1, 100 do
-    for line in String.lines(assert(Link.read(""))) do
-      local id, shown = line:match("^(%S+) (%S+)")
-      if id ~= nil and shown ~= nil and String.ends_with("/" .. shown, "/try/" .. file) then
-        window = id
-      end
-    end
-    if window ~= "" then break end
-    assert(Clock.sleep(Clock.ms(50)))
-  end
-  assert(Link.write(window .. "/ctl", "run cosmic " .. file))
+  local window = assert(Win.open(path))
+  assert(Win.write(window .. "/ctl", "run cosmic " .. file))
   -- This window has nothing to show.
-  assert(Link.write(own .. "/ctl", "del"))
+  assert(Win.write(own .. "/ctl", "del"))
   return
 end
 
 -- The page writes the files a few seconds after it loads. This writes them now if they are missing, and waits.
 if Docs.names() == nil then
   State.working("Writing the documentation")
-  assert(Link.write("page/ctl", "docs"))
+  assert(Win.act("page", "docs"))
 end
 local all = assert(Docs.names())
 
@@ -154,8 +142,8 @@ local shown = ""
 local function show(text: string)
   if text == shown then return end
   shown = text
-  assert(Link.write(own .. "/body", text))
-  assert(Link.write(own .. "/ctl", "top"))
+  assert(Win.write(own .. "/body", text))
+  assert(Win.write(own .. "/ctl", "top"))
 end
 
 --- Shows the results for `words`. `still` returns false if the person has typed something else in the meantime.
@@ -193,29 +181,28 @@ end
 local words = String.trim(table.concat(arg, " "))
 local exact = by_name[words]
 if exact ~= nil and exact.address ~= "" then
-  assert(Link.write(own .. "/ctl", "plumb " .. exact.address))
+  assert(Win.write(own .. "/ctl", "plumb " .. exact.address))
   return
 end
 
 -- If the window of a search is already open, use it. If its program ended with an earlier page, this window takes its place.
-for line in String.lines(assert(Link.read(""))) do
-  local id, name = line:match("^(%S+) ?(%S*)")
-  if id == nil or id == own or name == nil or name:find("^%+Docs%d*$") == nil then continue end
-  local ctl, _ = Link.read(id .. "/ctl")
-  local its, _ = Json.decode_object(ctl or "")
-  if (its or {})["running"] ~= true then
-    assert(Link.write(id .. "/ctl", "del"))
-    local tag = assert(Link.read(own .. "/tag"))
-    assert(Link.write(own .. "/tag", (tag:gsub("^%+Docs%d+", "+Docs"))))
-  else
-    assert(Link.write(id .. "/ctl", "show\nline " .. words .. "\ncursor"))
+local open: {Win.Row} = assert(Win.all())
+for _, one in ipairs(open) do
+  if one.id == own or one.name:find("^%+Docs%d*$") == nil then continue end
+  if one.runs then
+    assert(Win.act(one.id, "show"))
+    assert(Win.type(one.id, words))
+    assert(Win.act(one.id, "cursor"))
     return
   end
+  assert(Win.write(one.id .. "/ctl", "delete"))
+  local tag = assert(Win.read(own .. "/tag"))
+  assert(Win.write(own .. "/ctl", "tag " .. tag:gsub("^%+Docs%d+", "+Docs")))
 end
 
-local events = assert(Link.follow(own))
+local events = Win.events(true)
 Poll.run(function()
-  assert(Link.write(own .. "/ctl", "view\ninput\nline " .. words .. "\ncursor"))
+  assert(Win.write(own .. "/ctl", "view\nline " .. words .. "\ncursor"))
   --- The words of the tag, and the number of their last change.
   local typed, change = words, 1
   local function look()
@@ -228,7 +215,7 @@ Poll.run(function()
   for event in events do
     local kind = Json.string_of(event["kind"])
     if kind == "tag" then
-      local tag, _ = Link.read(own .. "/tag")
+      local tag, _ = Win.read(own .. "/tag")
       local now = String.trim((tag or ""):match("|(.*)$") or "")
       if now ~= typed then
         typed, change, best = now, change + 1, ""
@@ -239,7 +226,7 @@ Poll.run(function()
       if line ~= typed then typed, change, best = line, change + 1, "" end
       -- The search while the person types can be late.
       if best == "" then find(typed, function(): boolean return true end) end
-      if best ~= "" then assert(Link.write(own .. "/ctl", "plumb " .. best)) end
+      if best ~= "" then assert(Win.write(own .. "/ctl", "plumb " .. best)) end
     end
   end
 end)

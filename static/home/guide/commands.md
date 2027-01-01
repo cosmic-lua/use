@@ -1,6 +1,6 @@
 # all commands and keys
 
-Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a `Shell` and in a script, a command is for the window of the shell or the script.
+Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a shell and in a script, a command is for the window of the shell or the script.
 
 ## in the tag of a window
 
@@ -50,21 +50,19 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
-- `Say`: open a window for a longer text to this agent ([Several agents](08-several-agents.md)).
 - `Comments`: give the open comments on all windows to the agent. `Comments practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
 ## apps
 
-- `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
+- `win`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window. `win LINE` runs one line in a window where the command reads what you type.
 - `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
 - `Claude`: start the Claude Code of your computer as an agent. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac. It also works with a socket `/run/claude.sock`.
-- `Say`, `Say +Agent2`: open the window `+Say`, whose text goes to an agent. Its tag has `Comments`, which adds the open comments to the text.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
 - `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
-- `win run Clock`: show the time at the top.
+- `Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
 - `Counter`, `Demo`: examples.
 
@@ -87,7 +85,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag or in the last line of a `Shell` bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a shell, Up and Down in a tag or in the last line of a shell bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 

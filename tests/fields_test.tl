@@ -51,7 +51,7 @@ end
 local function test_shortcuts()
   Page.run({}, function(it: Page)
     it:put("a.txt", "one\necho two-$((1+1))\n")
-    it:line("home.md", "win plumb a.txt")
+    it:line("home.md", "plumb a.txt")
     it:window("a.txt")
     local VALUE <const> = "its.field('a.txt').value"
     it:click(it:part("a.txt", 'textarea'))

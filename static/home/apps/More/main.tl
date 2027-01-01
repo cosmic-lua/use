@@ -1,5 +1,5 @@
 --- Selects a larger part of the text: `More`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("More")
+Win.word("More")

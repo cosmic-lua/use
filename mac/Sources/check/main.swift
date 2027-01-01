@@ -263,21 +263,21 @@ page.line(plan, "da"); page.tab(); asks("undo")
 page.press("Undo", in: plan); asks("make a command")
 page.adds("date", in: plan); settle(); page.press("date", in: plan); ends("Windows")
 page.ask("home.md", "Guide 2"); asks("a shell")
-page.end("tour/+Shell", "cat plan.md"); page.enter(); asks("folders")
-page.end("practice/+Shell", "cd ~/tour"); page.enter(); asks("stop a command")
-page.press("Stop", in: "tour/+Shell"); asks("no shell needed")
+page.end("tour/+win", "cat plan.md"); page.enter(); asks("folders")
+page.end("practice/+win", "cd ~/tour"); page.enter(); asks("stop a command")
+page.press("Stop", in: "tour/+win"); asks("no shell needed")
 page.ask(plan, "grep -n snacks *"); asks("a button in a text")
 page.click("Say hello", in: plan); ends("Commands")
 // The programs go on after the app was closed.
-/// Closes the page while a line of the Shell runs, and starts it again. Returns whether the program of that line went on.
+/// Closes the page while a line of the shell runs, and starts it again. Returns whether the program of that line went on.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
-  page.ask("home.md", "Shell"); until("\(what): Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
-  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  page.ask("home.md", "win"); until("\(what): the shell shows its prompt", page.text("+win") ?? "") { page.text("+win") == "$ " }; settle()
+  page.end("+win", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
   print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
-  meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 2") == true }
+  meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+win")?.contains("sleep 2") == true }
   print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))
-  let goes_on = page.text("+Shell")?.contains("\nkept\n") == true; if !goes_on { print("     \(page.text("+Shell") ?? "no Shell") \(page.says_)") }
-  page.press("Del", in: "+Shell"); until("\(what): the shell closes", page.names) { page.tag("+Shell") == nil }; settle(); return goes_on
+  let goes_on = page.text("+win")?.contains("\nkept\n") == true; if !goes_on { print("     \(page.text("+win") ?? "no shell") \(page.says_)") }
+  page.press("Del", in: "+win"); until("\(what): the shell closes", page.names) { page.tag("+win") == nil }; settle(); return goes_on
 }
 expect("a program goes on after the app was closed", sleeps("closed"))
 expect("without the key of the saved machine the programs start anew", !sleeps("no key") { safe.key = nil })
@@ -285,19 +285,19 @@ expect("without the key of the saved machine the programs start anew", !sleeps("
 // The environments.
 /// Types a line in the tag of the page, and waits for the environment `name`.
 func opens(_ name: String, _ line: String) { page.line(nil, line); page.enter(); until("\(line) opens the environment \"\(name)\"", page.named) { page.named == name && page.ready && page.text("home.md") != nil }; settle() }
-page.ask("home.md", "echo first > ~/only.txt"); page.ask("home.md", "Shell"); until("Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
-page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let held_ = keys.its
+page.ask("home.md", "echo first > ~/only.txt"); page.ask("home.md", "win"); until("the shell shows its prompt", page.text("+win") ?? "") { page.text("+win") == "$ " }; settle()
+page.end("+win", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let held_ = keys.its
 opens("work", "Switch Work"); expect("it has a disk and a title of its own", FileManager.default.fileExists(atPath: folders.folder("work").appendingPathComponent("machine.db").path) && desk.window.title == "work - cosmic" && folders.names == ["work"], folders.names)
-expect("it has other windows", page.tag("+Shell") == nil, page.names)
+expect("it has other windows", page.tag("+win") == nil, page.names)
 page.ask("home.md", "cat ~/only.txt"); until("and other files", page.text("+cat") ?? "") { page.text("+cat")?.contains("only.txt") == true && page.text("+cat")?.contains("first") == false }
 page.gives("a key of work", for: "api.example.com"); expect("and other keys", work.keys.its["api.example.com"] == "a key of work" && keys.its == held_)
 expect("the next start of the app begins with it", folders.last == "work", folders.last)
 page.line(nil, "Switch work"); page.enter(); until("Switch says that it is open", page.says) { page.says == "This environment is open already" }
 page.line(nil, "Switch"); page.enter(); until("Switch lists both", page.shown("+Switch") ?? "") { let its = page.shown("+Switch") ?? ""; return its.contains("/") && its.contains("work") && its.contains("open now") }
 expect("a name that no folder can have changes nothing", { page.line(nil, "Switch " + String(repeating: "a", count: 300)); page.enter(); settle(1); return page.named == "work" && page.says.contains("cannot open") }(), page.says)
-opens("", "Switch /"); until("the programs of the first one go on", page.text("+Shell") ?? "\(page.names)") { page.text("+Shell")?.contains("\nkept\n") == true }
+opens("", "Switch /"); until("the programs of the first one go on", page.text("+win") ?? "\(page.names)") { page.text("+win")?.contains("\nkept\n") == true }
 expect("and the app remembers it", folders.last == "" && desk.window.title == "cosmic", folders.last)
-page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
+page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
@@ -325,7 +325,7 @@ until("Lock encrypts the disk, and the windows come back", page.names) { page.st
 expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
 expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
 let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == begun + 3 && page.ready && seal.asked == asked }
-page.press("win write page/status hello", in: nil); until("the page has a status", page.says) { page.says == "hello" }
+page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the page has a status", page.says) { page.says == "hello" }
 page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("locked"); expect("and its status is empty", page.says == "", page.says)
 let mark = disk.appendingPathComponent("locked.json").path
 try! FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: mark); page.start(); settle(0.5)
@@ -424,17 +424,18 @@ page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("
 // The steps of an agent, and the state of a program that is longer than its room.
 open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find where requests and startup are recorded, which takes more words than a line of this narrow window has room for\n[!] Ask\n[ ] Report\n```\n\n```form\nName: Ada\nOn: [x]\n```\n\nThe end.\n", in: "steps.md"); settle(); page.press("View", in: "steps.md")
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
-page.ask("steps.md", "printf now; sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
+page.ask("steps.md", "printf now; sleep 0.1; echo works 40% Find where the requests and the startup are recorded, and more words than a tag has room for > /mnt/acme/$winid/status; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
 expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
 page.press("Del", in: "+printf")
 // The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
 open("apps/Flow/main.tl"); page.insert("""
 local Clock = require("cosmic.clock")
-local Link = require("lib.link")
+local Win = require("lib.win")
 local State = require("lib.state")
-local function add(text: string) assert(Link.write(Link.own .. "/add", text)) end
-assert(Link.write(Link.own .. "/ctl", "input\\nstops\\nview\\nline"))
+local function add(text: string) assert(Win.write(Win.own .. "/cons", text)) end
+assert(Win.write(Win.own .. "/consctl", "rawon"))
+Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
 State.working()
 for _ = 1, 3 do
@@ -449,7 +450,7 @@ assert(Clock.sleep(Clock.seconds(100)))
 
 """, in: "apps/Flow/main.tl"); settle(); page.press("Put", in: "apps/Flow/main.tl"); settle()
 for style in [NSScroller.Style.overlay, .legacy] {
-  page.press("win run Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }
+  page.press("Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }
   if let watch = page.watch("+Flow", style: style) {
     // A change of the style is a scroll, after which the scrollbar can stay in sight for a second.
     settle(1.2); watch.again(); until("up to its end", page.text("+Flow") ?? "") { watch.look(); return page.text("+Flow")?.contains("The end.") == true }; settle(0.2); watch.look()
@@ -522,17 +523,22 @@ page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dro
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
 
 // The shell in a window, whose text takes the lines.
-page.ask("home.md", "Shell"); let typed_ = { page.text("+Shell") ?? "\(page.names)" }
-until("Shell shows its prompt", typed_()) { typed_() == "$ " }; settle(); expect("and has the cursor at its end", page.types(in: "+Shell") && page.rest("+Shell") == "", page.rest("+Shell") ?? "")
-page.end("+Shell", "echo one"); page.enter(); until("Enter runs the line", typed_()) { typed_() == "$ echo one\none\n$ " }; settle(); expect("and the cursor stays at the end", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
-page.end("+Shell", "sleep 1; echo late"); page.enter(); page.end("+Shell", "echo "); until("output comes before what the person types meanwhile", typed_()) { typed_().hasSuffix("late\nlate\n$ echo ") }
-settle(); expect("and the cursor stays behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? ""); page.put(cursor: 4, in: "+Shell"); page.enter(); until("Enter in a line above runs it again", typed_()) { typed_().hasSuffix("$ echo one\none\n$ echo ") }
-settle(); page.end("+Shell", "prac"); page.tab(); until("Tab completes the name of a folder", typed_()) { typed_().hasSuffix("$ echo practice/") }; settle(); expect("and puts the cursor behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
+page.ask("home.md", "win"); let typed_ = { page.text("+win") ?? "\(page.names)" }
+until("the shell shows its prompt", typed_()) { typed_() == "$ " }; settle(); expect("and has the cursor at its end", page.types(in: "+win") && page.rest("+win") == "", page.rest("+win") ?? "")
+page.end("+win", "echo one"); page.enter(); until("Enter runs the line", typed_()) { typed_() == "$ echo one\none\n$ " }; settle(); expect("and the cursor stays at the end", page.rest("+win") == "", page.rest("+win") ?? "")
+page.end("+win", "sleep 1; echo late"); page.enter(); page.end("+win", "echo "); until("output comes before what the person types meanwhile", typed_()) { typed_().hasSuffix("late\nlate\n$ echo ") }
+settle(); expect("and the cursor stays behind it", page.rest("+win") == "", page.rest("+win") ?? ""); page.put(cursor: 4, in: "+win"); page.enter(); until("Enter in a line above runs it again", typed_()) { typed_().hasSuffix("$ echo one\none\n$ echo ") }
+settle(); page.end("+win", "prac"); page.tab(); until("Tab completes the name of a folder", typed_()) { typed_().hasSuffix("$ echo practice/") }; settle(); expect("and puts the cursor behind it", page.rest("+win") == "", page.rest("+win") ?? "")
 page.enter(); until("the completed line runs", typed_()) { typed_().hasSuffix("$ echo practice/\npractice/\n$ ") }; settle()
-page.end("+Shell", "sleep 1; echo more"); page.enter(); until("Enter ends the line", typed_()) { typed_().hasSuffix("echo more\n") }; page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
-page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
-page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
-page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
+page.end("+win", "sleep 1; echo more"); page.enter(); until("Enter ends the line", typed_()) { typed_().hasSuffix("echo more\n") }; page.end("+win", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
+page.end("+win", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
+page.end("+win", ""); page.pastes("; echo two\r\necho three\r\n", in: "+win"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
+page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
+// The field for messages to a program, such as an agent.
+page.ask("home.md", "cd /mnt/acme/$winid; echo rawon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
+page.say("one", in: "+cd"); page.enter(); page.say("two", in: "+cd"); settle(); expect("Enter breaks the line in it", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
+page.keys("cmd+enter"); until("Cmd+Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none")
+page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag("+cd") == nil }; settle()
 open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()
 page.line("home.md", " th"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("theme") == true }; settle(); page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" th") == true }
@@ -785,7 +791,7 @@ page.ask("home.md", "Claude sonnet low"); until("the window of an agent says whe
 let signs = URL(string: places.computer + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
 page.browse(signs); until("the first sign-in asks for the code, and a wrong one is refused", page.says) { page.says == "Not signed in to your computer: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
 code = door; page.browse(signs); until("the right code opens it, and the app asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to your computer" && codes == 2 && pass.asked == 2 }
-page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
+page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one", page.says) { page.says == "hello" }
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
 // The sockets of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.

@@ -2,7 +2,7 @@
 
 local Env = require("cosmic.env")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
+local Win = require("lib.win")
 
 local names: mut {string} = {}
 for i, name in ipairs(arg) do
@@ -11,4 +11,4 @@ end
 -- The folder of a new file can be missing, and then `FROM` is empty.
 local folder = Env.get("FROM") or ""
 if folder == "" then folder = Env.get("OLDPWD") or "" end
-Link.does(Link.from, "new " .. assert(Json.encode({ folder = folder, names = Json.array(names) })))
+Win.acts(Win.from(), "new " .. assert(Json.encode({ folder = folder, names = Json.array(names) })))

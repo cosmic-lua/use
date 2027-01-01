@@ -20,7 +20,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 - [words.tl](~/words.tl) has the words that `Talk` must know.
 - [agent.md](~/agent.md) has the instructions for new agents.
 - [start.sh](~/start.sh) runs when the machine starts.
-- [~/apps/](~/apps/) and [~/lib/](~/lib/) have the programs. The app [windows](~/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumb](~/apps/plumb/main.tl) decides what opens when you click a link or a word.
+- [~/apps/](~/apps/) and [~/lib/](~/lib/) have the programs. The app [windows](~/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumber](~/apps/plumber/main.tl) decides what opens when you click a link or a word.
 
 ## go back to the original
 

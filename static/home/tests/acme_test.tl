@@ -50,8 +50,8 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     is(sh(desk, ("echo two >> %s/body; echo name notes.md > %s/ctl; cat %s/body"):format(id, id, id)), "hello\ntwo\n")
     desk:window("notes.md")
     local index = sh(desk, "cat index")
-    assert(index:find("\n" .. id .. " %d%l 10 changed %- notes.md ") ~= nil or index:find("^" .. id .. " %d%l 10 changed %- notes.md ") ~= nil, index)
-    assert(index:find(home .. " 1a", 1, true) ~= nil or index:find(home .. " 1b", 1, true) ~= nil, index)
+    assert(index:find('{"id":"' .. id .. '","name":"notes.md","place":"%d%l","characters":10,"changed":true,"tag":"notes.md ') ~= nil, index)
+    assert(index:find('{"id":"' .. home .. '","name":"home.md","place":"1[ab]"') ~= nil, index)
     is(sh(desk, ("cd %s; echo -n 2 > addr; cat addr; cat xdata; echo -n zwei > data; cat addr; cat body"):format(id)), "#6,#10\ntwo\n#10\nhello\nzwei")
     -- One write of `edit` holds the place and the text.
     is(sh(desk, ("cd %s; printf '/l+/\\nLL' > edit; printf '$\\n!\\n' > edit; cat body; printf '/nope/\\nx' > edit"):format(id)):match("^heLLo\nzwei!\n") or "", "heLLo\nzwei!\n")
@@ -62,7 +62,7 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     assert(sh(desk, "cat index"):find("/home.md", 1, true) == nil)
     sh(desk, "echo list.md > new/tag")
     desk:window("list.md")
-    is(sh(desk, ("cut -d ' ' -f 1,4 %s/ctl"):format(id)), id .. " clean\n")
+    is(sh(desk, ("cut -d '\"' -f 4 %s/ctl; grep -c changed %s/ctl"):format(id, id)), id .. "\n0\n")
     -- The person can undo what a program changed.
     desk:press(id, "Undo")
     reads(desk, id, "heLLo\nzwei")
@@ -83,67 +83,65 @@ end
 
 local function test_a_shell_reads_what_the_person_types_and_what_programs_append()
   Desk.run(function(desk)
-    desk:line("home.md", "Cons")
-    reads(desk, "+Cons", "$ ")
-    local id = desk:window("+Cons").id
-    assert(desk:window("+Cons").state!.console, desk:picture())
-    desk:types("+Cons", "echo one\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ ")
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local id = desk:window("+win").id
+    assert(desk:window("+win").state!.console, desk:picture())
+    desk:types("+win", "echo one\n")
+    reads(desk, "+win", "$ echo one\none\n$ ")
     -- A text of another program runs before the draft, which stays.
-    desk:types("+Cons", "echo dra")
+    desk:types("+win", "echo dra")
     sh(desk, ("echo 'echo two' >> %s/body"):format(id))
-    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo dra")
+    reads(desk, "+win", "$ echo one\none\n$ echo two\ntwo\n$ echo dra")
     is(sh(desk, ("cat %s/outpoint"):format(id)), "#32\n")
-    desk:types("+Cons", "ft\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    desk:types("+win", "ft\n")
+    reads(desk, "+win", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     -- A change of the text on both sides of the output point keeps its place.
-    desk:types("+Cons", "echo two")
+    desk:types("+win", "echo two")
     sh(desk, ("echo ',s/two/2/g' > %s/edit"):format(id))
-    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
+    reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
     is(sh(desk, ("cat %s/outpoint"):format(id)), "#47\n")
-    desk:types("+Cons", "\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
+    desk:types("+win", "\n")
+    reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
     -- Several lines at once run one after the other.
     sh(desk, ("printf 'echo a\\necho b\\n' >> %s/body"):format(id))
     -- The second line can come in before or after the answer to the first, as in a terminal.
-    desk:text("+Cons", "b\n$ ")
-    desk:types("+Cons", "exit\n")
-    desk:over("+Cons")
-    assert(not desk:window("+Cons").state!.console, desk:picture())
+    desk:text("+win", "b\n$ ")
+    desk:types("+win", "exit\n")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("+win") == nil then true else nil end
+    end)
+    -- A single line gets what the person types too, and its window is a plain one after that.
+    desk:line("home.md", "win head -n 1 'my file' -")
+    desk:types("+win", "typed\n")
+    desk:over("+win")
+    assert(desk:window("+win").body:find("\ntyped\n", 1, true) ~= nil and not desk:window("+win").state!.console, desk:picture())
   end)
 end
 
 --- One write of `edit` is one change, however many places it changes, so the program of the window goes on.
 local function test_a_large_edit_is_one_change()
   Desk.run(function(desk)
-    desk:line("home.md", "Cons")
-    reads(desk, "+Cons", "$ ")
-    local id = desk:window("+Cons").id
-    desk:types("+Cons", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
-    desk:text("+Cons", "x\n$ ")
-    desk:types("+Cons", "echo x")
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local id = desk:window("+win").id
+    desk:types("+win", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
+    desk:text("+win", "x\n$ ")
+    desk:types("+win", "echo x")
     is(sh(desk, ("(timeout 2 cat %s/event 2> /dev/null | wc -l > ~/events.txt) & sleep 0.5; echo ',s/x/yy/g' > %s/edit; wait; cat ~/events.txt"):format(id, id)), "1\n")
-    local body = desk:window("+Cons").body
+    local body = desk:window("+win").body
     assert(body:sub(-#"y\n$ echo yy") == "y\n$ echo yy", body:sub(-40))
-    desk:types("+Cons", "\n")
-    desk:text("+Cons", "yy\n$ echo yy\nyy\n$ ")
+    desk:types("+win", "\n")
+    desk:text("+win", "yy\n$ echo yy\nyy\n$ ")
     -- What replaces the end of the output is output, also the prompt.
-    desk:types("+Cons", "echo hi")
+    desk:types("+win", "echo hi")
     sh(desk, ("echo ',s/\\$ /# /g' > %s/edit"):format(id))
-    desk:types("+Cons", "\n")
-    desk:text("+Cons", "# echo hi\nhi\n$ ")
-    desk:types("+Cons", "echo ho")
+    desk:types("+win", "\n")
+    desk:text("+win", "# echo hi\nhi\n$ ")
+    desk:types("+win", "echo ho")
     sh(desk, ("echo ',s/\\$ /%%/g' > %s/edit"):format(id))
-    desk:types("+Cons", "\n")
-    desk:text("+Cons", "%echo ho\nho\n$ ")
-    -- A shell that uses the port goes on too.
-    desk:line("home.md", "Shell")
-    desk:text("+Shell", "$ ")
-    desk:types("+Shell", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
-    desk:text("+Shell", "x\n$ ")
-    sh(desk, ("echo ',s/x/yy/g' > %s/edit"):format(desk:window("+Shell").id))
-    desk:types("+Shell", "echo on\n")
-    desk:text("+Shell", "y\n$ echo on\non\n$ ")
+    desk:types("+win", "\n")
+    desk:text("+win", "%echo ho\nho\n$ ")
     -- The address that the programs share is not for `edit`, and a command without one is for the whole text.
     local made = sh(desk, "exec 3<> new/body; printf 'one\\ntwo\\n' >&3; read id <&3; echo $id"):match("%S+") or ""
     is(sh(desk, ("cd %s; echo 2 > addr; echo s/o/0/g > edit; cat body"):format(made)), "0ne\ntw0\n")
@@ -189,21 +187,55 @@ local function test_a_window_out_of_view_works_and_the_view_stays()
     local last = desk.column_ids[4]!
     sh(desk, "echo column 1 > screens/main/ctl")
     local view = sh(desk, "cat screens/main/view")
-    is(view:match("^[^\n]*\n[^\n]*\n") or "", "show 2 columns 3 windows\nfirst " .. desk.column_ids[1]! .. "\n")
+    is(view:match("^.-,\"top\"") or "", '{"show":{"columns":2,"windows":3},"first":"' .. desk.column_ids[1]! .. '","top"')
     sh(desk, ("for n in 1 2 3 4 5; do echo $n > columns/%s/new/body; done"):format(last))
-    assert(#desk.columns[4]! == 5, desk:picture())
+    desk:wait("the five windows", function(): true?
+      return if #desk.columns[4]! == 5 then true else nil end
+    end)
     is(sh(desk, "cat screens/main/view"), view)
-    is(sh(desk, "tail -n 1 columns/index"), last .. " - " .. table.concat(desk.columns[4]!, " ") .. "\n")
+    is(sh(desk, "tail -n 1 columns/index"), '{"name":"' .. last .. '","windows":["' .. table.concat(desk.columns[4]!, '","') .. '"]}\n')
     local id = desk.columns[4]![5]!
     is(sh(desk, ("echo more >> %s/body; echo works > %s/status; tail -n 1 columns/%s/%s/body"):format(id, id, last, id)), "more\n")
-    is(sh(desk, "cut -d ' ' -f 2 columns/index | tail -n 1"), "works\n")
+    is(sh(desk, "cut -d '\"' -f 8 columns/index | tail -n 1"), "works\n")
     is(sh(desk, ("echo move 4 1 > %s/ctl; cat screens/main/view"):format(id)), view)
     is(desk.columns[4]![1]!, id)
     sh(desk, ("echo window %s > screens/main/ctl"):format(desk.columns[4]![5]!))
     is(desk.seen, "3,4")
-    assert(sh(desk, "cat screens/main/view"):find("top " .. last .. " " .. desk.columns[4]![3]!, 1, true) ~= nil)
+    assert(sh(desk, "cat screens/main/view"):find('"' .. last .. '":"' .. desk.columns[4]![3]! .. '"', 1, true) ~= nil)
     sh(desk, ("echo move %s 1 > columns/ctl"):format(last))
     is(desk.column_ids[1]!, last)
+  end)
+end
+
+local function test_columns_are_directories_with_names()
+  Desk.run(function(desk)
+    local view = sh(desk, "cat screens/main/view")
+    sh(desk, "mkdir columns/work; echo one > columns/work/new/body; echo two > columns/work/new/body")
+    local n = #desk.columns
+    local work = desk.columns[n]!
+    assert(#work == 2, desk:picture())
+    is(sh(desk, "tail -n 1 columns/index"), '{"name":"work","windows":["' .. table.concat(work, '","') .. '"]}\n')
+    -- The person still sees the same column first.
+    is(assert(sh(desk, "cat screens/main/view"):match('"first":"%w+"')), assert(view:match('"first":"%w+"')))
+    -- A window moves with `mv`, and keeps its id.
+    local home = desk:window("home.md").id
+    assert(sh(desk, ("mv columns/1/%s columns/work/; ls columns/work"):format(home)):find(home, 1, true) ~= nil)
+    is(desk.columns[n]![3]!, home)
+    local moved = sh(desk, ("mv columns/1/%s columns/work/; ls columns/work; cat columns/index"):format(home))
+    assert(moved:find(home, 1, true) ~= nil and #desk.columns[n]! == 3, moved)
+    is(sh(desk, "mv columns/work columns/play; ls -d columns/play; echo 'move play 1' > columns/ctl; head -n 1 columns/index | cut -d '\"' -f 4"), "columns/play\nplay\n")
+    -- A name that is a number or a file here would mean something else.
+    assert(sh(desk, "mkdir columns/7"):find("begins with a letter", 1, true) ~= nil)
+    assert(sh(desk, "mkdir columns/play"):find("exists", 1, true) ~= nil)
+    assert(sh(desk, "mkdir columns/other; mv -T columns/play columns/other"):find("there is a column with this name", 1, true) ~= nil)
+    sh(desk, "rmdir columns/other")
+    -- A column with the name `page` takes nothing that is for the page.
+    sh(desk, "mkdir columns/page; echo 'do page newcol' > screens/main/ctl; rmdir columns/page")
+    assert(#desk.columns == n + 1, desk:picture())
+    sh(desk, "rmdir columns/" .. tostring(n + 1))
+    -- As with `Delcol`, the windows go to the column beside it.
+    is(sh(desk, "rmdir columns/play; ls columns | grep play; ls columns/1 | wc -l"), "4\n")
+    assert(desk:has(home) ~= nil and #desk.columns == n - 1, desk:picture())
   end)
 end
 
@@ -235,25 +267,22 @@ end
 
 local function test_a_text_reaches_each_kind_of_window_whole()
   Desk.run(function(desk)
-    -- Programs that read lines from the port: the draft stays.
-    desk:line("home.md", "Shell")
-    reads(desk, "+Shell", "$ ")
-    local shell = desk:window("+Shell").id
-    desk:types("+Shell", "echo dra")
+    -- A shell reads lines, and the draft stays.
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local shell = desk:window("+win").id
+    desk:types("+win", "echo dra")
     sh(desk, ("echo 'echo two' >> %s/body"):format(shell))
-    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo dra")
-    -- Another program cannot take its lines.
-    assert(sh(desk, ("cat %s/cons; echo holdoff > %s/consctl"):format(shell, shell)):find("Append a line to body", 1, true) ~= nil)
-    desk:types("+Shell", "ft\n")
-    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    reads(desk, "+win", "$ echo two\ntwo\n$ echo dra")
+    desk:types("+win", "ft\n")
+    reads(desk, "+win", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     desk:line("home.md", "sh answers.sh")
     reads(desk, "+sh", "ready\n")
     local id = desk:window("+sh").id
     -- One redirection is one message, and no text is none.
     sh(desk, ("true >> %s/body; { echo a; echo b; } >> %s/body"):format(id, id))
     reads(desk, "+sh", "ready\na\nb\nYou said: a\nb\n")
-    -- The port sends to the same program.
-    sh(desk, ("win write %s/say hello"):format(id))
+    sh(desk, ("echo hello >> %s/body"):format(id))
     desk:text("+sh", "hello\nYou said: ")
     -- What was refused leaves no empty window.
     local before = #desk:ids()
@@ -265,8 +294,18 @@ local function test_a_text_reaches_each_kind_of_window_whole()
 head -c 50000 /dev/zero | tr '\0' x | sed 's/x/€/g' > ~/long.txt
 wc -c < ~/long.txt
 cat ~/long.txt > new/body
-for id in $(cut -d ' ' -f 1 index); do cat $id/body | cmp -s - ~/long.txt && echo same; done]]), "150000\nsame\n")
+for id in $(cut -d '"' -f 4 index); do cat $id/body | cmp -s - ~/long.txt && echo same; done]]), "150000\nsame\n")
   end, { files = { ["answers.sh"] = ANSWERS } })
+end
+
+--- A window with `rawon` has no output point, and `rawoff` ends the read that waits.
+local function test_rawoff_ends_the_read()
+  Desk.run(function(desk)
+    desk:put("raw.sh", "cd /mnt/acme/$winid; echo rawon > consctl; echo '#0' > outpoint; (sleep 0.3; echo rawoff > consctl) & cat cons; echo ended\n")
+    desk:line("home.md", "sh raw.sh")
+    desk:text("+sh", "no output point")
+    desk:text("+sh", "ended")
+  end)
 end
 
 local function test_a_file_window_is_a_file_again_after_the_last_read()
@@ -275,14 +314,14 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nrawoff\nkeepoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")
     is(sh(desk, "echo on"), "on\n")
-    is(sh(desk, "echo name x.md > new/ctl; cut -d ' ' -f 6- index | grep x.md"), "x.md Get Del Undo Redo Put | \n")
+    is(sh(desk, "echo name x.md > new/ctl; grep x.md index | sed 's/.*,\"tag/\"tag/'"), '"tag":"x.md Get Del Undo Redo Put | "}\n')
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
-    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
+    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; diff ~/v screens/main/view && echo same"), "same\n")
   end)
 end
 
@@ -312,10 +351,10 @@ local function test_the_event_file_tells_what_opens_and_closes()
     desk:line("home.md", "sh logs.sh")
     desk:text("+sh", "ready")
     -- The first line is about this window itself.
-    desk:text("+sh", " new +sh\n")
+    desk:text("+sh", '"op":"new","name":"+sh"}\n')
     local id = sh(desk, "exec 3<> new/ctl; echo name x.md >&3; cat <&3"):gsub("\n", "")
-    desk:text("+sh", id .. " new ")
+    desk:text("+sh", '{"id":"' .. id .. '","op":"new"')
     sh(desk, ("echo del > %s/ctl"):format(id))
-    desk:text("+sh", id .. " del ")
+    desk:text("+sh", '{"id":"' .. id .. '","op":"del","name":"x.md"}')
   end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
 end
