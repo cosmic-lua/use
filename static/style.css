@@ -25,7 +25,7 @@ body { user-select: none; -webkit-user-select: none; }
 .page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
 /* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
 @media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
-.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
+.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid transparent; scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns in the tag of the page, and the letters of the windows in the tag of a column that does not show all. One frame is around those in view. The number of an empty column is dim. The last one is a new column, and appears during a drag. */
 :is(.numbers, .others) { flex: 0 1 auto; align-self: flex-start; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; isolation: isolate; padding: 5px 8px 4px 1px; } :is(.numbers, .others).some, .dragging .numbers { display: flex; gap: 3px; } .others { flex: none; --letter: 27px; }
 :is(.numbers, .others) > button { flex: none; min-width: 24px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1 var(--mono); padding-block: 2px 7px; cursor: pointer; }
@@ -36,12 +36,12 @@ body { user-select: none; -webkit-user-select: none; }
 .window.off { min-height: 0; max-height: 0 !important; visibility: hidden; }
 /* Large enough for a finger. */
 @media (pointer: coarse) { :is(.numbers, .others) > button { min-width: 34px; } .others { --letter: 37px; } }
-.line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid var(--line); }
+.line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid transparent; }
 /* A tag that gets more rows while the person types lies over the text below it, and the text does not move (app.js). `--over` is the height of that part. */
 .line { margin-bottom: calc(var(--over, 0px)*-1); } .window > .line { margin: calc(var(--over, 0px)*-1*var(--tag-side, 0)) 0 calc(var(--over, 0px)*(var(--tag-side, 0) - 1)); }
 .window.covers { overflow: visible; z-index: 3; } .window.covers > :is(.body, .plain) { clip-path: polygon(0 0, 100% 0, 100% var(--rest), 0 var(--rest)); } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
 /* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
-.window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
+.window > .line { order: calc(var(--tag-side, 0) * 2); border: solid transparent; border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 /* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
@@ -56,11 +56,11 @@ body { user-select: none; -webkit-user-select: none; }
 .window > .line > .tag { flex: 1 1 auto; } .window > .line > .says { flex-shrink: 100000; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
-/* The line between two columns or two windows. A drag of it changes their sizes. */
+/* The line between two columns or two windows shows while the pointer is near it. A drag of it changes their sizes. */
 .column { position: relative; overflow: visible; } .window { position: relative; }
-.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
+.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -6px; width: 11px; --at: center / 2px 100%; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 6px; --at: top / 100% 2px; cursor: row-resize; }
 .column.leads > .edge, .window.leads > .edge { display: none; }
-.edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
+.edge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--link), var(--link)) var(--at) no-repeat; opacity: 0; } .edge:hover::after, .edge.held::after { opacity: .7; transition: opacity 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
 /* Asks for a press before a program uses the clipboard (snarf.js). */
