@@ -374,7 +374,7 @@ function Edits.viewing()
     end
     table.sort(all)
     assert(Fs.write(ROOT .. "/main.tl", 'local Views = require("lib.views")\nViews.serve({\n' .. table.concat(all) .. "})\n"))
-    -- No process group of its own, as for the services (lib/served.tl): each would then wake this program once a second.
+    -- After the first child with a process group of its own, each wait for any child wakes this program once a second. So only what a person runs has one.
     local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = ROOT, stdin = "stream", stdout = "stream", stderr = "stdout", process_group = false, timeout_ns = Child.FOREVER })
     if handle == nil then return nil, tostring(why) end
     running, each = handle, Stream.lines(assert(handle.stdout_stream), 64 << 20):each()
