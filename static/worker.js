@@ -6,6 +6,7 @@ import {Host, PrivateFiles, loadProgram} from './host.mjs';
 import {Keys, Signer} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
+import {offerServices} from './services.mjs';
 import {offerSockets} from './sockets.mjs';
 // The dev server and `cmd/site make` write this list of the files of static/home (site/files.tl).
 import {HOME_FILES} from './home.js';
@@ -112,16 +113,22 @@ async function compiled() {
 }
 
 /**
- * Returns the names of the sockets of the computer that gives this page (`cosmic machine --page`), and its address for the variable COMPUTER. Before the
- * sign-in it names none. Any other page has no such computer.
+ * Returns the names of the services and the sockets that the computer gives this page (`cosmic machine --page`, with `--service` and `--socket`), and its
+ * address for the variable COMPUTER. Before the sign-in it names none. Any other page has no such computer.
  */
 async function computer() {
-  if (location.hostname !== 'localhost') return {sockets: []};
+  const none = {offered: [], sockets: []};
+  if (location.hostname !== 'localhost') return none;
+  const names = async kind => {
+    const got = await fetch(`/${kind}`, {cache: 'no-store', signal: AbortSignal.timeout(2000)});
+    if (got.status === 401) return [];
+    return got.ok ? (await got.json())[kind] : null;
+  };
   try {
-    const got = await fetch('/sockets', {cache: 'no-store', signal: AbortSignal.timeout(2000)});
-    if (got.status === 401) return {sockets: [], address: location.origin};
-    return got.ok ? {sockets: (await got.json()).sockets, address: location.origin} : {sockets: []};
-  } catch { return {sockets: []}; }
+    const [offered, sockets] = await Promise.all([names('services').catch(() => null), names('sockets')]);
+    // An older cosmic has no services.
+    return sockets ? {offered: offered ?? [], sockets, address: location.origin} : none;
+  } catch { return none; }
 }
 
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. A new machine has no disk to open, so this returns null. */
@@ -153,7 +160,7 @@ try {
   const found = computer();
   const [{module, bytes}, programs, boot, ...came] = await Promise.all([loadProgram(location.origin), compiled(),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
-  reached('files'); const {sockets, address} = await found, disk = await opened(module), old = disk && await before(disk, module);
+  reached('files'); const {offered, sockets, address} = await found, disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
   const services = JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')]));
   signer = new Signer({keys, module, cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
@@ -166,7 +173,14 @@ try {
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--socket', '/run', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
     env: {PATH: '/bin', ...address && {COMPUTER: address}, XDG_CACHE_HOME: `${DISK}/cache`, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed(services))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
-  offerSockets(made, sockets);
+  // A service of this machine keeps its name (home/lib/served.tl, tailnet.js), and so does a program that listens there.
+  const ours = new Set(['tailnet', ...HOME_FILES.map(name => /^services\/(\w+)\.tl$/.exec(name)?.[1])]),
+    taken = name => { const node = made.nodes.get(`/srv/${name}`); return ours.has(name) || (node !== undefined && !/^service:/.test(node.url ?? '')); };
+  const offers = () => {
+    for (const name of offered.filter(taken)) fault(`the service ${name} of the computer is not at /n: this machine has one with that name`);
+    offerServices(made, offered.filter(name => !taken(name))); offerSockets(made, sockets);
+  };
+  offers();
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
@@ -178,8 +192,8 @@ try {
     await signer.rests(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
-  // The saved machine has the sockets of its time.
-  if (resumed) offerSockets(made, sockets);
+  // The saved machine has the services and the sockets of its time.
+  if (resumed) offers();
   host = made;
   if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Tailnet']}});
   early.splice(0).forEach(ask);
