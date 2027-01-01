@@ -190,7 +190,9 @@ if Fs.stat("/n") == nil then
   assert(Directory.mount_services("/n", assert(Service.sockets())))
 end
 for name, at in pairs({ keys = "/mnt/factotum", dump = "/n/dump" }) do
-  if Fs.stat("/dev/machine/" .. name) ~= nil then assert(Directory.mount(at, Net.unix("/dev/machine/" .. name))) end
+  if Fs.stat("/dev/machine/" .. name) ~= nil then
+    assert(Directory.mount(at, Net.unix("/dev/machine/" .. name)))
+  end
 end
 copies()
 for _, name in ipairs({ "home.md", "practice" }) do
