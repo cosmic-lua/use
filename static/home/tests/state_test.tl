@@ -9,7 +9,7 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 local function test_a_line_is_a_report()
   for line, wanted in pairs({
       ["works 40% Pushing image"] = "working 40%: Pushing image", ["works 100%"] = "working 100%", ["works 101% more"] = "working: 101% more",
-      ["works 40%of it"] = "working: 40%of it", ["waits 5% Which one?\n"] = "blocked 5%: Which one?", ["done 5% Pushed"] = "done: Pushed", ["failed a\n\tb\27[1m"] = "error: a b [1m",
+      ["works 40%of it"] = "working: 40%of it", ["waits 5% Which one?\n"] = "blocked 5%: Which one?", ["done 100% of the tests pass"] = "done: 100% of the tests pass", ["failed a\n\tb\27[1m"] = "error: a b [1m",
       ["idle"] = "idle", ["workshop"] = "", ["*hi*"] = "", [""] = "", ["done \u{202e}abc\u{2066}"] = "done: abc", ["done \xff"] = "done: \u{fffd}",
   }) do
     local report = State.read(line)
@@ -99,6 +99,18 @@ State.working("Pushing\nimage", 40)
 while Fs.stat(Env.get("HOME")! .. "/go1") == nil do assert(Clock.sleep(Clock.ms(20))) end
 State.failed("No room")
 ]] } })
+end
+
+--- An agent gives its programs its own window, which shows the state of the agent.
+local function test_a_program_of_an_agent_does_not_report()
+  Desk.run(function(desk)
+    desk:starts("sh agent.sh", 3)
+    desk:text("+sh", "ends")
+    assert(desk:window("+sh").says == "working: thinking", desk:picture())
+  end, { files = {
+    ["agent.sh"] = "echo works thinking > /mnt/acme/$winid/status\nexport agentid=k3f9a2xq\nPart\necho ends\nsleep 100\n",
+    ["apps/Part/main.tl"] = 'require("lib.state").done("part")\n',
+  } })
 end
 
 local function test_a_report_from_inside_a_pipe()

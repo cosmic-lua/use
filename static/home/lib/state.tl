@@ -20,18 +20,17 @@ local record State
     --- When it began to work, in nanoseconds since 1970.
     since?: integer
   end
-  --- The states by their words in the file `status`.
-  STATES: {string: string}
 end
 
-State.STATES = { waits = "blocked", works = "working", done = "done", failed = "error", idle = "idle" }
+--- The states by their words in the file `status`.
+local STATES <const>: {string: string} = { waits = "blocked", works = "working", done = "done", failed = "error", idle = "idle" }
 
 --- The number of bytes of a message that the tag can need.
 local MSG_MOST <const> = 2000
 
 --- Returns the word for `state` in the file `status`, or "".
 function State.word(state: string): string
-  for word, its in pairs(State.STATES) do
+  for word, its in pairs(STATES) do
     if its == state then return word end
   end
   return ""
@@ -49,16 +48,20 @@ end
 --- it: the time of a work counts on.
 function State.read(text: string, last?: State.Report): State.Report?
   local word, rest = line_of(text):match("^(%l+)%f[%s\0]%s*(.*)$")
-  local state = State.STATES[word or ""]
+  local state = STATES[word or ""]
   if state == nil then return nil end
-  local percent, says = (rest or ""):match("^(%d+)%%%f[%s\0]%s*(.*)$")
-  local progress = math.tointeger(tonumber(percent or ""))
-  if progress == nil or progress > 100 then progress, says = nil, rest end
+  local says = rest or ""
+  local progress: integer? = nil
+  if state == "working" or state == "blocked" then
+    local percent, more = says:match("^(%d+)%%%f[%s\0]%s*(.*)$")
+    local n = math.tointeger(tonumber(percent or ""))
+    if n ~= nil and n <= 100 and more ~= nil then progress, says = n, more end
+  end
   local since: integer? = nil
   if state == "working" then
     since = if last ~= nil and last.since ~= nil then last.since else Clock.now_ns() end
   end
-  return { state = state, progress = if state == "working" or state == "blocked" then progress else nil end, msg = if says ~= "" then says else nil end, since = since }
+  return { state = state, progress = progress, msg = if says ~= "" then says else nil end, since = since }
 end
 
 --- Returns the state in words, such as `working 40%: Pushing image`.
@@ -88,10 +91,11 @@ function State.is_result(one: State.Report?): boolean
   return one ~= nil and (one.state == "done" or one.state == "error")
 end
 
---- Reports `state` for this program: `idle`, `working`, `done`, `blocked` or `error`. A program without a window tells nobody.
+--- Reports `state` for this program: `idle`, `working`, `done`, `blocked` or `error`. A program without a window tells nobody, and neither does one
+--- that an agent runs: the window there shows the state of the agent.
 function State.tell(state: string, msg?: string, progress?: integer)
   local own = Env.get("winid") or ""
-  if own == "" then return end
+  if own == "" or Env.get("agentid") ~= nil then return end
   local line = State.word(state) .. " " .. (if progress ~= nil then tostring(progress) .. "% " else "" end) .. line_of(msg or "")
   -- The window can be closed, and its program still has work to finish.
   local _, _ = Fs.write("/mnt/acme/" .. own .. "/status", String.trim(line) .. "\n")
