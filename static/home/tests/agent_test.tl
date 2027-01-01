@@ -601,6 +601,7 @@ local function test_the_start_of_an_agent_keeps_the_typed_line()
     desk:wait("the start at " .. place, function(): true?
       return if desk:file("at") == place then true else nil end
     end)
+    desk:settle()
     desk:bar("+OpenRouter", "typed " .. place)
     desk:settle()
     assert(Fs.remove(desk.home .. "/hold-" .. place))

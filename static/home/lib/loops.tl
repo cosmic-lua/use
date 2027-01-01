@@ -119,7 +119,7 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
     -- `todo` in this line prints its list, which the agent then shows.
     local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
-    local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", timeout_ns = left })
+    local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", ends_with_parent = true, timeout_ns = left })
     if ran == nil then return bad(why) end
     local out = String.as_utf8(ran.stdout or "")
     if #out > OUTPUT_MOST then

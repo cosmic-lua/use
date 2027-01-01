@@ -434,6 +434,9 @@ local record Host
     c_emphasis?: string
     c_quote?: string
     c_mark?: string
+    --- The added and the removed lines of a diff.
+    c_added?: string
+    c_removed?: string
   end
   record Sizes
     --- The font of rendered texts, in points.

@@ -1,7 +1,6 @@
 --- The first program of a machine (static/boot.tl), in `cosmic machine` without a page.
 
 local Child = require("cosmic.child")
-local Codec = require("cosmic.codec")
 local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -23,28 +22,21 @@ end
 --- Starts the machine of `root`, waits for its windows, runs the lines `lines` of the shell from there, and returns what they printed. `heard` gets the lines
 --- of the windows.
 local function start(root: string, lines: string, heard?: mut {string}): string
-  local started = Test.cosmic({ "machine", root .. "/disk/machine.db" }, {
-    cwd = root .. "/disk", stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
+  put(root .. "/lines.sh", lines)
+  local started = Test.cosmic({ "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
+    cwd = root .. "/disk", stdin = "stream", stdout = "stream", stderr = "inherit", ends_with_parent = true, timeout_ns = Child.FOREVER,
     env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", XDG_STATE_HOME = root .. "/state", DISK = root .. "/disk", USE_FILES = root .. "/files" },
   })
   local machine = assert(Child.start(started.argv, started.options))
-  local function ask(request: Json.Value)
-    assert(machine.stdin_stream!:write(assert(Json.encode(request)) .. "\n"))
-  end
-  put(root .. "/lines.sh", lines)
-  ask({ id = "windows", start = { words = { root .. "/boot/main.tl", "Lock" } } })
   local said, asked = "", false
   for text in Stream.lines(assert(machine.stdout_stream), 64 << 20):each() do
-    local event = assert(Json.decode_object(text))
-    local bytes = Json.string_of(event["output"])
-    assert(event["error"] == nil and event["exit"] == nil, text .. "\n" .. said)
-    if bytes ~= nil then said = said .. assert(Codec.unbase64(bytes)) end
-    if event["draw"] ~= nil then said = said .. text .. "\n" end
+    said = said .. text .. "\n"
     if not asked and said:find('"kind":"ready"', 1, true) ~= nil then
       asked = true
       -- The windows run the lines, because their programs have the namespace.
       local line = ("run cd; sh %s/lines.sh > %s/out 2>&1; echo the lines are over"):format(root, root)
-      ask({ id = event["id"]!, act = { n = 1, path = "page/ctl", data = line } })
+      local act = { id = assert(Json.decode_object(text))["id"]!, act = { n = 1, path = "page/ctl", data = line } }
+      assert(machine.stdin_stream!:write(assert(Json.encode(act)) .. "\n"))
     end
     if said:find("the lines are over\\n", 1, true) ~= nil then break end
   end

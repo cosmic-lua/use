@@ -838,7 +838,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.resumes = nil
   local started = Clock.monotonic_ns()
   local handle, why = Child.start(argv,
-    { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", ends_with_parent = true, timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
   Model.console_ends(window, again ~= nil or window.ran == line)
   if window.ran ~= line then window.folder = nil end

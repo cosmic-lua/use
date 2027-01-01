@@ -122,7 +122,7 @@ function Shell.run(line: string): integer
     -- A press does what it does without a program: it can be a line for this shell.
     assert(Win.write(own .. "/ctl", "stops only\ncursor"))
     local argv = if asks then { assert(Proc.executable()), "sh", "-i" } else { assert(Proc.executable()), "sh", "-c", (env["COMMANDS"] or "") .. line } end
-    local shell = assert(Child.start(argv, { env = env, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER }))
+    local shell = assert(Child.start(argv, { env = env, stdin = "stream", stdout = "stream", stderr = "stdout", ends_with_parent = true, timeout_ns = Child.FOREVER }))
     local input, output = assert(shell.stdin_stream), assert(shell.stdout_stream)
     --- The time of the last line for the shell, and the number of its prompts.
     local sent, prompts = 0, 0
