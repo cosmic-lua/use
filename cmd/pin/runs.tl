@@ -7,12 +7,16 @@ local record Runs
   record State
     --- The names of the files of the workflows whose run has not started or not ended.
     waits: {string}
-    --- The addresses of the runs that ended and did not pass.
+    --- The ids of the runs whose first attempt ended and did not pass.
+    again: {integer}
+    --- The addresses of the runs whose second attempt did not pass.
     failed: {string}
   end
 end
 
 local record Run
+  id: integer
+  run_attempt: integer
   path: string
   status: string
   conclusion?: string
@@ -31,17 +35,20 @@ function Runs.read(answer: string, wanted: {string:{string}}): Runs.State
     if newest[file] == nil then newest[file] = run end
   end
   local waits, failed: mut {string}, mut {string} = {}, {}
+  local again: mut {integer} = {}
   for file in pairs(wanted) do
     local run = newest[file]
     if run == nil or run.status ~= "completed" then
       waits[#waits + 1] = file
+    elseif run.conclusion ~= "success" and run.run_attempt == 1 then
+      again[#again + 1] = run.id
     elseif run.conclusion ~= "success" then
       failed[#failed + 1] = run.html_url
     end
   end
   table.sort(waits)
   table.sort(failed)
-  return { waits = waits, failed = failed }
+  return { waits = waits, again = again, failed = failed }
 end
 
 return Runs
