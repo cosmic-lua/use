@@ -537,7 +537,7 @@ function Files.acme_page(): Acme.Page
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
       local first = one.report
-      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true, keeps = one.cons ~= nil and one.cons!.keeps }
+      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true }
     end,
     dot = function(id: string): (Edit.Range) | (nil, Failure)
       -- This asks the host, which knows the selection of this moment.
@@ -740,12 +740,6 @@ function Files.acme_page(): Acme.Page
         end
         Model.stated(window)
         Model.offer(window)
-        return true
-      end)
-    end,
-    keep = function(id: string, keeps: boolean): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        if window.cons ~= nil or keeps then Model.console_of(window).keeps = keeps end
         return true
       end)
     end,
