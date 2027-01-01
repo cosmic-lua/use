@@ -11,10 +11,12 @@
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
+local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
+local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
@@ -162,6 +164,11 @@ carry()
 if given == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
+end
+-- The node of the tailnet serves these files outside of this machine (tailnet.js). It starts when a program uses them. `cosmic machine` serves them in another host.
+if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, true) ~= nil then
+  assert(Fs.mkdirs("/net"))
+  assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
 -- The person can edit keys.json, so an error in it must not stop the start.
