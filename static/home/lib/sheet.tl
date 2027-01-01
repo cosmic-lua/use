@@ -113,6 +113,8 @@ local class Sheet
   --- The tool, while the person draws, and the mark that gets all shapes until the end of the drawing.
   mut tool?: string
   mut drawn?: string
+  --- The number of each shape in its id, for a mark that lost one: the other shapes keep their ids.
+  numbers: mut {string: {integer}}
   --- The changes that `Undo` and `Redo` return to.
   mut past: mut {Step}
   mut undone: mut {Step}
@@ -132,12 +134,23 @@ local class Sheet
     return Drawing.talks(self.marks, self.of, html, self.folded, self.drafts)
   end
 
+  --- Returns the numbers of the shapes of `mark`.
+  function numbered(self, mark: Pins.Mark): {integer}
+    local its = self.numbers[mark.id]
+    if its ~= nil and #its == #mark.shapes then return its end
+    local out: mut {integer} = {}
+    for i = 1, #mark.shapes do
+      out[i] = i
+    end
+    return out
+  end
+
   --- Looks for the words of all marks in the text.
   function fit(self)
     local out: mut {Drawing.Mark} = {}
     for _, all in ipairs({ self.pinned, self.own }) do
       for _, mark in ipairs(all) do
-        for _, one in ipairs(Drawing.of(mark, self.of)) do
+        for _, one in ipairs(Drawing.of(mark, self.of, self:numbered(mark))) do
           out[#out + 1] = one
         end
       end
@@ -277,11 +290,18 @@ local class Sheet
     end
     local was = ALL:open(id)
     local shapes: mut {Pins.Shape} = if was ~= nil then { table.unpack(was.shapes) } else {} end
-    if mark.id ~= "" and shapes[n] ~= nil then
-      shapes[n] = shape
-    else
-      shapes[#shapes + 1], n = shape, #shapes + 1
+    local numbers: mut {integer} = if was ~= nil then { table.unpack(self:numbered(was)) } else {} end
+    local at: integer? = nil
+    for i, one in ipairs(numbers) do
+      if mark.id ~= "" and one == n then at = i end
     end
+    if at ~= nil and shapes[at] ~= nil then
+      shapes[at] = shape
+    else
+      n = (numbers[#numbers] or 0) + 1
+      shapes[#shapes + 1], numbers[#numbers + 1] = shape, n
+    end
+    self.numbers[id] = numbers
     local ok, unset = self:set({ [id] = { id = id, path = self.path, state = "open", at = "", on = if was ~= nil and #was.said > 0 then was.on else shapes[1]!.on end, shapes = shapes, said = {} } })
     if ok == nil then return nil, unset end
     if its.kind == "pen" and its.id == nil and mark.path ~= nil then
@@ -293,18 +313,28 @@ local class Sheet
 
   --- Removes the shapes `ids`, which have a space between them.
   function erase(self, ids: string): (true) | (nil, Failure)
+    local gaps: mut {string: {integer}} = {}
     local all: mut {string: Pins.Mark | false} = {}
     for name in ids:gmatch("%S+") do
       local id = Drawing.part_of(name).id
       local mark = ALL:open(id)
       if mark == nil then continue end
       local left: mut {Pins.Shape} = {}
-      for n, one in ipairs(mark.shapes) do
+      local numbers = self:numbered(mark)
+      local rest: mut {integer} = {}
+      for i, one in ipairs(mark.shapes) do
+        local n = numbers[i]!
         if (" " .. ids .. " "):find(" " .. Drawing.named(id, n) .. " ", 1, true) == nil then
-          left[#left + 1] = one
+          left[#left + 1], rest[#rest + 1] = one, n
         end
       end
+      if #left == #mark.shapes then continue end
+      gaps[id] = rest
       all[id] = if #left > 0 then { id = id, path = mark.path, state = "open", at = mark.at, by = mark.by, on = if #mark.said > 0 then mark.on else left[1]!.on end, shapes = left, said = mark.said } else false end
+    end
+    if next(all) == nil then return true end
+    for id, rest in pairs(gaps) do
+      self.numbers[id] = rest
     end
     return self:set(all)
   end
@@ -352,11 +382,12 @@ local class Sheet
     if word == "Redo" then from, to = to, from end
     local step = from[#from]
     if step == nil then return true end
-    local back, why = self:turn(step)
-    if back == nil then return nil, why end
+    -- A step that fails does not hide those before it, as after another program closed the mark.
     table.remove(from)
-    to[#to + 1] = back
+    local back, why = self:turn(step)
+    if back ~= nil then to[#to + 1] = back end
     self:tell(true)
+    if back == nil then return nil, why end
     return true
   end
 end
@@ -398,7 +429,7 @@ function Module.ended(id: string)
 end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", past = {}, undone = {}, folded = {}, drafts = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", numbers = {}, past = {}, undone = {}, folded = {}, drafts = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
 end
 
 return Module

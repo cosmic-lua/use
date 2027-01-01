@@ -78,7 +78,8 @@ function Drawing.part_of(id: string): Drawing.Part
 end
 
 --- Returns what the host shows of `mark` on the text `body`: its conversation, and its shapes while it is open.
-function Drawing.of(mark: Pins.Mark, body: string): {Drawing.Mark}
+--- `numbers` has the number of each shape in its id. Without it, they are 1, 2 and so on.
+function Drawing.of(mark: Pins.Mark, body: string, numbers?: {integer}): {Drawing.Mark}
   local out: mut {Drawing.Mark} = {}
   local closed = mark.state == "closed"
   if #mark.said > 0 then
@@ -87,7 +88,7 @@ function Drawing.of(mark: Pins.Mark, body: string): {Drawing.Mark}
   for i, one in ipairs(mark.shapes) do
     if closed then break end
     out[#out + 1] = {
-      id = Drawing.named(mark.id, i), kind = one.kind, on = place_of(one.on, body), to = if one.to ~= nil then place_of(one.to!, body) else nil end,
+      id = Drawing.named(mark.id, (numbers or {})[i] or i), kind = one.kind, on = place_of(one.on, body), to = if one.to ~= nil then place_of(one.to!, body) else nil end,
       points = one.points, path = one.pen, text = one.text,
     }
   end

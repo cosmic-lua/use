@@ -346,6 +346,34 @@ local function test_an_open_block_in_a_comment_does_not_take_the_buttons_behind_
   end, { files = { ["food/t.md"] = TEXT } })
 end
 
+local function test_a_comment_from_before_the_text_had_a_file()
+  Desk.run(function(desk)
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "first thing")
+    desk:select("+Plan", "first")
+    desk:comment("+Plan", "why first?")
+    desk:commented("+Plan", "why first?")
+    desk:write(desk:window("+Plan").id .. "/tag", "n#1.md Edit Get Del Put | ")
+    desk:window("+Plan").tag = "n#1.md Edit Get Del Put | "
+    desk:press("n#1.md", "Put")
+    desk:wait("the file", function(): true?
+      return if desk:file("n#1.md") ~= nil then true else nil end
+    end)
+    desk:line("home.md", "Comments list 'n#1.md'; echo end")
+    local listed = desk:text("+Comments", "why first?").body
+    desk:press("+Comments", "Del")
+    desk:line("home.md", "Comments close '" .. assert(listed:match("^%S+")) .. "'; echo end")
+    assert(desk:text("+Comments", "end").body == "end\n", desk:picture())
+  end)
+end
+
+local function test_a_mark_on_a_window_that_is_gone_is_closed()
+  Desk.run(function(desk)
+    desk:line("home.md", [[until echo '{"path": "/mnt/acme/k3x9a7bq/body", "on": {"offset": 0, "quote": "a", "before": "", "after": ""}, "text": "why?"}' > /mnt/marks/new; do sleep 0.1; done 2>/dev/null; until grep -q why /mnt/marks/archive/index; do sleep 0.1; done; echo it is closed]])
+    desk:text("+until", "it is closed")
+  end)
+end
+
 local function test_the_list_has_the_comments_on_a_deleted_text()
   Desk.run(function(desk)
     desk:line("home.md", "Comments add food/t.md 'two cups' enough?; rm food/t.md; Comments list food")

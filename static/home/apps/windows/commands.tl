@@ -631,7 +631,10 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
       if at ~= nil then its[place_of] = at end
     end
     -- After an error, the words stay in the tag.
+    local person = Model.by_person
     local ok, unmade = going.comment(window, assert(Json.encode(its)))
+    -- Other programs can write while the service stores the comment.
+    Model.by_person = person
     if ok == nil then return nil, unmade end
     -- After a comment, nothing is selected, and the cursor returns to the text.
     local last = Edits.dot_of(window).past - 1

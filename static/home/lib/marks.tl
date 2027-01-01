@@ -86,19 +86,6 @@ local function time_of(ns: integer): string
   return Time.format_rfc3339((ns // 1000000000) * 1000000000)
 end
 
---- Returns `path` without `.`, `..` and empty names.
-local function plain(path: string): string
-  local out: mut {string} = {}
-  for part in path:gmatch("[^/]+") do
-    if part == ".." then
-      table.remove(out)
-    elseif part ~= "." then
-      out[#out + 1] = part
-    end
-  end
-  return "/" .. table.concat(out, "/")
-end
-
 --- Returns the point that `spot` means in the text at `path`.
 local function point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Failure)
   local offset, quote = spot.offset, spot.quote
@@ -334,7 +321,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     if its_path:sub(1, 1) ~= "/" then
       return nil, Failure.new("path: write the whole path of the text, such as /home/plan.md")
     end
-    its_path = plain(its_path)
+    its_path = Pins.path(its_path)
     local words = String.trim(draft.text or "")
     if words == "" and #(draft.shapes or {}) == 0 then
       return nil, Failure.new("text: write what you say, or draw something in shapes")
@@ -361,7 +348,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     if draft == nil then return nil, wrong end
     local mark, unread = mark_of(id)
     if mark == nil then return nil, unread end
-    if (draft.id or id) ~= id or plain(draft.path or mark.path) ~= mark.path then
+    if (draft.id or id) ~= id or Pins.path(draft.path or mark.path) ~= mark.path then
       return nil, Failure.new("the id and the path of a mark stay as they are. Make another one in new")
     end
     if draft.text ~= nil then return nil, Failure.new("text: add it to the file said") end

@@ -367,6 +367,42 @@ local function test_a_drawing_can_have_a_conversation()
   end, { files = { ["s.md"] = TEXT } })
 end
 
+local function test_shapes_keep_their_ids_when_one_goes()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:press("s.md", "Draw")
+    for _, words in ipairs({ "Soup", "two cups", "Cook" }) do
+      box(desk, "s.md", words)
+    end
+    local all = drawn(desk, "s.md", "Soup two cups Cook").marks!
+    desk:ctl("s.md", "erase " .. all[1]!.id)
+    local left = drawn(desk, "s.md", "two cups Cook").marks!
+    assert(left[1]!.id == all[2]!.id and left[2]!.id == all[3]!.id)
+    -- A second press does nothing.
+    desk:ctl("s.md", "erase " .. all[1]!.id)
+    box(desk, "s.md", "more")
+    assert(drawn(desk, "s.md", "two cups Cook more").marks![3]!.id == all[1]!.id .. "-4")
+    desk:ctl("s.md", "erase " .. all[3]!.id)
+    drawn(desk, "s.md", "two cups more")
+    -- After a script closed the mark, `Undo` fails for its steps, and goes on to those before them.
+    desk:line("home.md", "echo state closed > /mnt/marks/" .. all[1]!.id .. "/ctl")
+    drawn(desk, "s.md", "")
+    for _ = 1, 6 do
+      desk:press("s.md", "Undo")
+    end
+    desk:commands("s.md", "Edit Get Del Redo Pen Arrow Box Text Erase Done")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_folder_has_marks()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb practice/")
+    desk:window("practice/")
+    box(desk, "practice/", "plan")
+    drawn(desk, "practice/", "plan")
+  end)
+end
+
 local function test_an_empty_text_has_a_drawing()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")

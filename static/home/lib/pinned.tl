@@ -1,5 +1,6 @@
 --- The marks on all texts, as a program that follows them has read them last. It looks for those of one text without a wait.
 
+local Clock = require("cosmic.clock")
 local type Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Pins = require("lib.pins")
@@ -29,8 +30,10 @@ local class Store
     return if its ~= nil and its.state == "open" then its else nil end
   end
 
-  --- Stores `mark` in the place of the one before it.
-  function put(self, mark: Pins.Mark)
+  --- Stores `mark` in the place of the one before it. Returns whether that is a change.
+  function put(self, mark: Pins.Mark): boolean
+    local was = self.all[mark.id]
+    if was ~= nil and Json.encode_any(was) == Json.encode_any(mark) then return false end
     local out: mut {Pins.Mark} = {}
     local known = false
     for i, one in ipairs(self:on(mark.path)) do
@@ -39,13 +42,17 @@ local class Store
     end
     if not known then out[#out + 1] = mark end
     self.all[mark.id], self.paths[mark.path] = mark, out
+    return true
   end
 
   --- Stores that the mark `id` is closed or deleted.
   function gone(self, id: string)
+    -- An answer that is on its way is older than this.
+    self.count = self.count + 1
+    self.asked[id] = self.count
     local its = self:open(id)
     if its == nil then return end
-    self:put({ id = id, path = its.path, state = "closed", at = its.at, by = its.by, on = its.on, shapes = its.shapes, said = its.said })
+    local _ = self:put({ id = id, path = its.path, state = "closed", at = its.at, by = its.by, on = its.on, shapes = its.shapes, said = its.said })
     self.told(its.path)
   end
 
@@ -58,10 +65,7 @@ local class Store
     if (self.asked[id] or 0) > number then return true end
     self.asked[id] = number
     -- The event of a change that this program made tells nothing new.
-    local was = self.all[id]
-    if was ~= nil and Json.encode_any(was) == Json.encode_any(mark) then return true end
-    self:put(mark)
-    self.told(mark.path)
+    if self:put(mark) then self.told(mark.path) end
     return true
   end
 
@@ -75,15 +79,17 @@ local class Store
       self.count = self.count + 1
       local number = self.count
       local all = Pins.all("open")
-      if all == nil then return end
+      while all == nil do
+        if Clock.sleep(Clock.seconds(1)) == nil then return end
+        all = Pins.all("open")
+      end
       --- Returns whether a later read of the mark has come already.
       local function newer(its: string): boolean return (self.asked[its] or 0) > number end
       local there, paths: mut {string: boolean}, mut {string: boolean} = {}, {}
       for _, mark in ipairs(all) do
         there[mark.id] = true
         if newer(mark.id) then continue end
-        self:put(mark)
-        paths[mark.path] = true
+        if self:put(mark) then paths[mark.path] = true end
       end
       for path in pairs(paths) do
         self.told(path)
