@@ -141,6 +141,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       Edits.plumb(window, String.trim(text), dot.past - 1, line)
       return true
     end
+    for _, one in ipairs(going.sheet(window).marks) do
+      if one.kind == "comment" and one.closed ~= true and one.on.from <= at and at < one.on.past then
+        return going.comments(one.id)
+      end
+    end
     if Units.name(window.body, at) ~= "" then
       local all = Units.between(window.body, at)
       Edits.plumb(window, window.body:sub(all.from, all.past - 1), at, line, at - all.from)
@@ -341,6 +346,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local prompt = (words or "") .. ". The key goes only to " .. (host or "")
     window.asks = if host ~= nil and begins ~= nil then { host = host, begins = begins, prompt = prompt, wrong = "This is not a valid key. " .. prompt } else nil end
     Model.stated(window)
+    return true
+  end,
+  -- `talk ID` shows the comment ID on this window.
+  talk = function(_: Part, rest: string): (true) | (nil, Failure)
+    return going.comments(rest)
+  end,
+  -- `talks ID` says that the window shows the comment ID, so that the page does not open another one for it.
+  talks = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.talks = if rest ~= "" then rest else nil end
     return true
   end,
   -- `above LINE` shows a line of Markdown above the field for messages, which does not scroll away. Without a line, there is none.
@@ -1177,6 +1191,27 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+--- Shows the comment `id` in a window of its own below its text, or a new one on the bytes from `from` to before `past`.
+local function talk(window: Part, from: integer, past: integer, id?: string)
+  for _, one in pairs(parts) do
+    if id ~= nil and one.talks == id then
+      Layout.appear(one)
+      Model.tell({ kind = "focus", id = one.id })
+      return
+    end
+  end
+  local name = Model.name_of(window)
+  local its = Layout.new_window(Layout.column_of(window), (if name == "" then window.id else name end) .. ":" .. tostring(Lines.at(window.body, from)) .. "+Comment | ", window)
+  its.talks = id
+  local line = "Comment show " .. (id or "")
+  if id == nil then
+    local sheet = going.sheet(window)
+    line = "Comment on '" .. assert(Json.encode_any({ path = sheet.path, on = Drawing.point(sheet.of, from, past) })):gsub("'", "'\\''") .. "'"
+  end
+  Start.shell(its, line)
+  Model.tell({ kind = "focus", id = its.id })
+end
+
 --- Shows the comment `id` of the window, or what was its place.
 local function show(window: Part, id: string): (true) | (nil, Failure)
   for _, one in ipairs(going.sheet(window).marks) do
@@ -1187,6 +1222,7 @@ local function show(window: Part, id: string): (true) | (nil, Failure)
     Model.outline_open(window, one.on.from - 1)
     Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, one.on.from - 1), to = Lines.units(window.body, one.on.past - 1) })
     Model.tell({ kind = "answer", id = window.id, how = id })
+    talk(window, one.on.from, one.on.past, id)
     return true
   end
   return nil, Failure.new("there is no comment " .. id)
@@ -1315,7 +1351,14 @@ going.does = function(window: Part, key: string, what: {string: Json.Value}, doe
     shown = shown or (its["jumped"] == true and one.kind == "comment" and one.closed ~= true and one.on.from == dot.from and one.on.past == dot.past)
   end
   local act = require("lib.acts").of(key, { here = what["here"] == true, asking = going.typing(window).how == "words", words = Model.after_bar(window) ~= "", selected = String.trim(Json.string_of(its["text"]) or "") ~= "", shown = shown, sends = sends, free = Model.is_free(window), rendered = window.rendered, console = window.console ~= nil })
-  if act == "comment" then return enter(window, what, does, true) end
+  if act == "comment" then
+    -- A host without a field for it has the words in the tag already.
+    if what["here"] == true and going.typing(window).how == "words" and Model.after_bar(window) ~= "" then
+      return enter(window, what, does, true)
+    end
+    talk(window, dot.from, dot.past)
+    return true
+  end
   if act == "answer" then return going.commented(window) end
   if act == "send" or act == "now" then return Edits.send(window, act == "now") end
   if act == "enter" then

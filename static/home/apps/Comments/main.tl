@@ -34,17 +34,12 @@ local function change(id: string, words: string, closed?: boolean)
   if ok == nil then fails(why) end
 end
 
---- Returns `text` as a quote of Markdown.
-local function quote(text: string): string
-  return "> " .. text:gsub("\n", "\n> ") .. "\n"
-end
-
 --- Returns a button.
 local function button(name: string, line: string): string
   return "[" .. name .. "](<!" .. line .. ">)"
 end
 
---- Returns the text of the window. With `all`, it has the closed comments too.
+--- Returns the text of the window: a line for each comment as `grep` prints it, which opens the comment. With `all`, it has the closed comments too.
 local function page(where: string, found: {Comments.Found}, all: boolean): string
   local open = 0
   for _, one in ipairs(found) do
@@ -52,21 +47,15 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
   end
   local closed = #found - open
   local on = if where == "" then "on the open windows" else "in " .. where end
-  local out: mut {string} = { String.counted(open, "open comment") .. " " .. on .. "." .. (if closed == 0 then "" elseif all then " " .. button("Hide the closed ones", "closed") else " " .. button("Show " .. tostring(closed) .. " closed", "closed") end) .. "\n" }
-  if where == "" then
-    out[1] = out[1]! .. "\n`Comments ./` in a tag also shows those on the other files of its folder.\n"
-  end
+  local out: mut {string} = { "```quiet", String.counted(open, "open comment") .. " " .. on .. (if closed == 0 then "" elseif all then " · " .. button("hide the closed ones", "closed") else " · " .. button(tostring(closed) .. " closed", "closed") end), "```", "", "```lines" }
   for _, item in ipairs(found) do
-    if item.closed and not all then continue end
-    local address = item.name .. ":" .. item.lines
-    local id = item.id
-    -- The full path, because a name such as `~/plan.md` is not one in every link.
-    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. (if item.old ~= nil then " [Old text](<" .. item.old! .. ">)" else "" end) .. "\n"
-    out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
-    for _, said in ipairs(item.says) do
-      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
-    end
+    local last = item.says[#item.says]
+    if (item.closed and not all) or last == nil then continue end
+    -- Signs of Markdown in the words are only letters here.
+    local words = String.as_utf8(last.text:gsub("%s+", " "):sub(1, 300)):gsub("[%[%]*_`<>\\|#~&!]", "\\%0")
+    out[#out + 1] = button(item.name .. ":" .. item.lines, "show " .. item.id) .. ": " .. (if last.by ~= nil then last.by .. ": " else "" end) .. words .. (if #item.says > 1 then " (" .. tostring(#item.says) .. ")" else "" end) .. (if item.closed then " · closed" else "" end)
   end
+  out[#out + 1] = "```\n"
   return table.concat(out, "\n")
 end
 
@@ -110,10 +99,8 @@ local function show(where: string)
     local word, id = (Json.string_of(event["text"]) or ""):match("^(%a+) ?(.*)$")
     if word == "closed" then
       all = not all
-    elseif word == "answer" then
+    elseif word == "show" then
       change(id!, "")
-    elseif word == "close" or word == "open" then
-      change(id!, "", word == "close")
     else
       continue
     end

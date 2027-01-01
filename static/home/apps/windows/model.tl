@@ -96,6 +96,8 @@ local record Part
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
+  --- The comment that the window shows (apps/Comment).
+  mut talks?: string
   --- The line above that field, as Markdown.
   mut above?: string
   mut waiting?: mut {string}
@@ -584,8 +586,12 @@ function Model.name_of(part: Part): string
 end
 
 --- Returns true if the window shows the output of a line and not a file.
-function Model.prints(window: Part): boolean
-  return Model.name_of(window):match("^%+") ~= nil or Model.name_of(window):match("/%+[^/]*$") ~= nil
+function Model.prints(window: Part): boolean return Model.is_output(Model.name_of(window)) end
+
+--- Returns whether `name` is that of no file: `+ls`, `practice/+ls`, or `plan.md:4+Comment` for the comment on a line.
+function Model.is_output(name: string): boolean
+  local last = Fs.basename(name)
+  return last:sub(1, 1) == "+" or last:find(":%d[%d,]*%+%w+$") ~= nil
 end
 
 --- Returns the index of a word in `words`, or nil.

@@ -66,7 +66,7 @@ local plan, list = "", ""
 local steps <const>: {Step} = {
   {
     title = "Select, then comment",
-    text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **comment**.\n\nIt stands under the paragraph, with a field for an answer. A click on the sign `▾1` at the end of the paragraph folds it, and another click opens it. The comment stays with its words if the text changes.",
+    text = "You **select** words in a window and press **Cmd+Option+M**. A window for the **comment** opens below it. Type your words there and press **Enter**.\n\nOne gray line after the words shows the last text of the comment. A click on it opens the window again. The comment stays with its words if the text changes.",
     run = function()
       -- `new` also opens a file that is there already. `put` stores the text in the file.
       assert(Win.write(own .. "/ctl", "new ~/demo/plan.md"))
@@ -79,7 +79,7 @@ local steps <const>: {Step} = {
   },
   {
     title = "List the comments",
-    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are files in `/mnt/marks`, so any program can read them.",
+    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** opens the comment.\n\nThe comments are files in `/mnt/marks`, so any program can read them.",
     run = function()
       comment(plan, "the museum, then the river", "swap these if it rains")
       pause()
@@ -133,7 +133,7 @@ for event in events do
       show(text, "[Next](!next) [Close](!close)")
       State.waits("press Next")
     else
-      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /use/original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
+      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, press Cmd+Option+M, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /use/original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
       assert(Win.act(own, "show"))
       State.done()
     end

@@ -78,7 +78,7 @@ local function windows(): ({Shown}) | (nil, Failure)
   for i, one in ipairs(rows) do
     local named = if one.name ~= "" then place(one.name, Env.get("HOME") or "/machine") else "" end
     local own = Win.AT .. "/" .. one.id .. "/body"
-    local prints = named == "" or Fs.basename(named):sub(1, 1) == "+"
+    local prints = named == "" or Fs.basename(named):sub(1, 1) == "+" or named:find(":%d[%d,]*%+%w+$") ~= nil
     out[i] = { window = one.id, path = if prints then own else named end, named = named, own = own }
   end
   return out

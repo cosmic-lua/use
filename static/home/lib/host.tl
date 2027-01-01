@@ -350,6 +350,8 @@ local record Host
     id: string
     on: Spot
     says: {Said}
+    --- The last text in one line after its writer, such as `you: is this still true?`, and how many there are if there are more.
+    line: string
     --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
     folded?: boolean
