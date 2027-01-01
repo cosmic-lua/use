@@ -59,19 +59,4 @@ echo '{"path": "/home/practice/plan.md", "shapes": [{"kind": "box", "on": {"quot
   {"kind": "arrow", "on": {"quote": "snacks"}, "to": {"quote": "Friday"}}]}' > /mnt/marks/new
 ```
 
-## talk
-
-You can speak in place of typing. Click `Talk` at the top, or press Option+Space.
-
-The words go to the place where typed words would go: the cursor, a comment on your selection, or the line after the bar. The window that listens has two buttons at the right of its tag:
-
-- `■` ends the speech, so that you can correct the words. Escape does the same.
-- `►` runs the words, `+` adds them as a comment, and `↑` sends them. Each of them also ends the speech.
-
-Nothing runs before you press Enter or that button.
-
-A computer needs a graphics chip for `Talk`, and downloads a model of about 300 MB once. The sound does not leave the computer. An iPhone uses its own speech recognition.
-
-`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. Add other words in [words.tl](~/words.tl).
-
 Next: [An agent](07-agents.md)
