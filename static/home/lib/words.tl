@@ -35,23 +35,23 @@ end
 
 --- Adds a word that is one only with the right words after it: `reads` returns its command of `ctl`, or nil for any other line.
 local READS: mut {string: function(rest: string): string?} = {}
-local function reads(page: boolean, like: string, does: function(rest: string): string?)
+local function reads(page: boolean, soon: boolean, like: string, does: function(rest: string): string?)
   local name = like:match("^%S+")!
-  ALL[#ALL + 1] = { name = name, does = "", page = page, takes = "must", like = like, soon = true }
+  ALL[#ALL + 1] = { name = name, does = "", page = page, takes = "must", like = like, soon = soon }
   READS[name] = does
 end
 
 add(true, true, "", { "Left", "Right" })
 add(true, false, "", { "Back", "Newcol", "Tidy", "Map", "Restart" })
 add(true, false, "some", { "Lock", "Go pick Go", "Do pick Do" })
-reads(true, "Column 1", function(rest: string): string?
+reads(true, true, "Column 1", function(rest: string): string?
   return if rest:find("^%d+$") ~= nil then "column " .. rest else nil end
 end)
-reads(true, "Show 3 Windows", function(rest: string): string?
+reads(true, true, "Show 3 Windows", function(rest: string): string?
   local n, what = rest:match("^(%d+) +(%a+)$")
   return if what == "Column" or what == "Columns" then "columns " .. n! elseif what == "Window" or what == "Windows" then "windows " .. n! else nil end
 end)
-reads(false, "Window a", function(rest: string): string?
+reads(false, true, "Window a", function(rest: string): string?
   return if rest:find("^%l$") ~= nil then "window " .. rest else nil end
 end)
 --- Returns the command `does` for a place such as `3`, `b`, `3b` and `3 before b`. In `Move on`, the word is no place.
@@ -61,12 +61,20 @@ local function spot(does: string): function(rest: string): string?
     return if one ~= nil then does .. " " .. rest else nil end
   end
 end
-reads(false, "Move 1", spot("move"))
-reads(false, "Swap 1", spot("swap"))
+reads(false, true, "Move 1", spot("move"))
+reads(false, true, "Swap 1", spot("swap"))
 add(false, true, "", { "Maximize size all", "Share size share", "Collapse size tag" })
-add(false, false, "", { "Get", "Put", "Undo", "Redo", "View", "Stop", "Del", "Delcol", "Send", "Draw" })
+add(false, false, "", { "Get", "Put", "Undo", "Redo", "Source", "View", "Stop", "Del", "Delcol", "Send", "Draw" })
 add(false, false, "", { "Next does Next", "Previous does Previous", "More does More", "Less does Less", "All does All", "Bar does Bar", "Run does Run", "Now does Now", "Comment does Comment" })
-add(false, false, "some", { "New", "Edit", "Sort", "Look does Look" })
+add(false, false, "some", { "New", "Look does Look" })
+--- Returns the command `does` with the words after it, which must be there.
+local function with(does: string): function(rest: string): string?
+  return function(rest: string): string?
+    return if rest ~= "" then does .. " " .. rest else nil end
+  end
+end
+reads(false, false, "Edit s/old/new/g", with("edit"))
+reads(false, false, "Sort size", with("sort"))
 Words.ALL = ALL
 
 --- Returns true if `name` is a word of the tags.
@@ -77,9 +85,12 @@ function Words.has(name: string): boolean
   return false
 end
 
---- Returns the word that `line` runs, with the whole line of `ctl` in `does`. Returns nil for any other line, such as `Del the last line`.
+--- Returns the word that `line` runs, with the whole line of `ctl` in `does`. Returns nil for any other line, such as `Del the last line`
+--- or `Del --help`.
 function Words.of(line: string): Words.Word?
   local first, rest = String.trim(line):match("^(%S+)%s*(.*)$")
+  -- The app of the word prints its help (lib/win.tl).
+  if rest == "--help" then return nil end
   for _, one in ipairs(Words.ALL) do
     if one.name ~= first then continue end
     local its: string? = nil
@@ -98,7 +109,7 @@ end
 function Words.wrong(name: string): string
   for _, one in ipairs(Words.ALL) do
     if one.name == name and one.takes == "must" then
-      return name .. ": write it like this: " .. one.like
+      return name .. ": write it like this: " .. one.like .. (if name == "Edit" then ". Source shows the source of the text" else "" end)
     end
   end
   return name .. " takes no other words"

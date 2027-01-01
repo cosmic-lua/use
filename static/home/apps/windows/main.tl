@@ -1,5 +1,5 @@
 --- Holds the state of the page: its columns, their windows, and the tag and body of each. The page only draws this state. Everyone changes it by the
---- same functions. The page sends the actions of the person as lines of JSON on the standard streams (lib/host.tl). A program uses the files below
+--- same functions. The page sends the actions of the person as lines of JSON by /dev/draw (lib/screen.tl, lib/host.tl). A program uses the files below
 --- /mnt/acme (lib/acme.tl).
 ---
 --- The host names what it writes by a path: `page` or the id of a column or a window, such as `k3f9a2xq`, and then:
@@ -39,6 +39,7 @@ local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
 local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
+local Dumps = require("lib.dumps")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
@@ -58,14 +59,20 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local Served = require("lib.served")
 local Start = require("apps.windows.start")
-local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
 local Updates = require("lib.updates")
 local Words = require("lib.words")
 local sys = require("cosmic.sys")
+
+do
+  -- Lua allows no more names in this file.
+  local Help = require("lib.help")
+  Help.answer()
+end
 
 local type Part = Model.Part
 local parts <const> = Model.parts
@@ -337,9 +344,9 @@ going.drawn = function(window: Part)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
   local times: mut {string} = {}
-  local comments = sheet:talks(function(its: Pins.Said): string
+  local comments = sheet:talks(function(its: Pins.Said, old?: string): string
     times[#times + 1] = its.at
-    return Shown.said(its.by or "you", its.at, its.text)
+    return Shown.said(its.by or "you", its.at, its.text, old)
   end)
   window.said = times
   going.remarked(window)
@@ -361,6 +368,7 @@ end, function(path: string)
 end)
 
 Poll.run(function()
+  going.screen = assert(Screen.open())
   -- Whether something has happened since the last look at the windows.
   local stirs, stirred = Poll.notifier(), true
   going.stir = function()
@@ -419,12 +427,16 @@ Poll.run(function()
   end
   local pipes = Poll.spawn(Edits.plumbing)
   local serving: mut {Poll.Task} = {}
-  for _, one in ipairs(Served.ALL) do
+  for _, one in ipairs(Served.here()) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
       if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
-      Served.keep(one, function(why: string, rest: integer)
+      -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
+      while one.at == Dumps.AT and not Shown.zoned do
+        if Clock.sleep(Clock.ms(20)) == nil then return end
+      end
+      Served.keep(one, Shown.zone.name, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)
     end)
@@ -582,9 +594,7 @@ Poll.run(function()
       Model.told_times()
     end
   end)
-  -- Outside of a page, a read that waits would stop all other tasks.
-  assert(sys.set_nonblocking(0, true))
-  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), 64 << 20):each() do
+  for line in going.screen!:lines() do
     local call = Files.called(line)
     local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
     if path == "page/measure" then
@@ -628,5 +638,6 @@ Poll.run(function()
     assert(Clock.sleep(Clock.ms(10)))
   end
   told_all(sys.SIGKILL)
+  going.screen!:close()
   Proc.exit(0)
 end)

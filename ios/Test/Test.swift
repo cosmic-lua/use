@@ -107,7 +107,7 @@ final class Test: XCTestCase {
     waits(guide); waits(signs.firstMatch); sleep(1); picture("15 sections")
     let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
     signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")
-    guide.buttons["Edit"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
+    guide.buttons["Source"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
     closed.firstMatch.tap(); XCTAssert(closed.firstMatch.waitForNonExistence(timeout: 10), "the section did not open"); picture("18 source open")
     // A tap on a short time shows it in full.
     runs("echo 2026-12-01T10:00:00Z > ~/time.md", "~/time.md")
@@ -209,7 +209,7 @@ final class Test: XCTestCase {
     away.tap(); sleep(1); picture("t10 away")
     word.doubleTap(); word.tap(); sleep(1); picture("t11 quick taps")
     // The same in the source.
-    away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
+    away.tap(); app.buttons.matching(identifier: "Source").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
     // The second tap of XCTest begins at the moment when the first one ends. While that one opens the keyboard, iOS at times never sends the second to the
     // app (3 of 22 times in a trace of all touches), so the test then taps again.
     word.doubleTap(); if !copy.waitForExistence(timeout: 5) { picture("t12 lost tap"); word.doubleTap() }

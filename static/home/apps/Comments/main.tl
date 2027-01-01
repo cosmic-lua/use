@@ -8,7 +8,7 @@
 ---     Comments open ID               opens it again
 ---
 --- WHERE is a folder, with all files below it, or one text. Without it, these are the comments on all open windows. An ID is the name of a text and the
---- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. In the tag of an agent, `Comments WHERE` gives the comments to that agent.
+--- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. `Work WHERE` in the tag of an agent gives the comments to that agent.
 
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
@@ -61,7 +61,7 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
     local address = item.name .. ":" .. item.lines
     local id = item.id
     -- The full path, because a name such as `~/plan.md` is not one in every link.
-    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. "\n"
+    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. (if item.old ~= nil then " [Old text](<" .. item.old! .. ">)" else "" end) .. "\n"
     out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
     for _, said in ipairs(item.says) do
       out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)

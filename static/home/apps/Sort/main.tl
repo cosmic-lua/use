@@ -1,4 +1,4 @@
---- Sorts the windows of the column by name: `Sort`. In the window of a folder, `Sort size` sorts its files.
+--- Sorts the files in the window of a folder: `Sort size`, `Sort changed` or `Sort name`.
 
 local Win = require("lib.win")
 

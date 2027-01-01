@@ -60,7 +60,7 @@ local function test_a_raw_window_shows_more()
       end)
     end
     count(1)
-    desk:ctl("s.md", "edit")
+    desk:ctl("s.md", "source")
     count(2)
     -- A page that loads again gets them again.
     local before = #desk.said

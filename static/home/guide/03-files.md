@@ -5,7 +5,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 ## try it
 
 1. Open [practice/plan.md](~/practice/plan.md). You can change it as you like. The guide uses it in several parts.
-2. Click `Edit` in its tag. A Markdown file opens as rendered text, and `Edit` shows its source.
+2. Click `Source` in its tag. A Markdown file opens as rendered text, and `Source` shows its source.
 3. Correct the word `teh` near the end. `Put` and `Undo` light up in the tag.
 4. Click `Put` to save the file, then `View` to see it rendered.
 5. Move the pointer over the text, and click the sign after the words of a heading. The section collapses, and a second click opens it. The file does not change. With Option, the click is for all headings of that level.
@@ -26,6 +26,16 @@ A window works in the folder of its file, and a name that you type begins there.
 The programs and the guide are in [/use](/use/), and not in the home folder. Each start restores that folder, so keep your files in the home folder. [Your page](11-your-page.md) says how to change a program.
 
 To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` closes only the window, and the file stays.
+
+## earlier texts
+
+The folder [/n/dump](/n/dump/) has all your files as they were at the start of each day, or when you first opened the page on that day. A file there has its whole path: on 31 December, `~/practice/plan.md` was `/n/dump/2026/1231/machine/practice/plan.md`. A comment or a drawing also keeps the saved text that it is on, in a folder such as `12311`. You cannot change these files, but you can copy them:
+
+```sh
+cp /n/dump/2026/1231/machine/practice/plan.md ~/practice/plan.md
+```
+
+So a file that you delete or change is still there. To delete it for good, also remove the days that have it: `rm -r /n/dump/2026/1231`. Their space is then free for new files. Only the history of the clipboard is never there.
 
 ## run lines from a text
 
@@ -53,6 +63,6 @@ Paste an image, or drop a file on a window. The page stores the file in the fold
 
 To show an image in a Markdown text, write `![a plan](plan.png)`.
 
-An SVG image is text too. `Edit` shows its source, and `View` shows the image, also before you save it.
+An SVG image is text too. `Source` shows its source, and `View` shows the image, also before you save it.
 
 Next: [Selecting and finding](04-selecting.md)

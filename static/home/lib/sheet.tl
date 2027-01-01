@@ -131,8 +131,9 @@ local class Sheet
   --- Returns the drawn marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
-  --- Returns the open comments for the page. `html` renders a text of one, with its writer and its time.
-  function talks(self, html: function(said: Pins.Said): string): {Host.Remark}
+  --- Returns the open comments for the page. `html` renders a text of one, with its writer and its time. If the words of a comment are gone, `old` is the
+  --- address of the text that had them, for the first text of the comment.
+  function talks(self, html: function(said: Pins.Said, old?: string): string): {Host.Remark}
     return Drawing.talks(self.marks, self.of, html, self.folded, self.drafts)
   end
 
