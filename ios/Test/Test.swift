@@ -166,7 +166,7 @@ final class Test: XCTestCase {
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
     let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md'")).firstMatch, sign = one.buttons["comment sign"], answer = one.textViews["answer"]
     func said(_ words: String) -> XCUIElement { one.textViews.matching(NSPredicate(format: "value CONTAINS %@ AND identifier != 'answer'", words)).firstMatch }
-    waits(one); waits(sign); waits(answer); XCTAssert(said("how many?").exists, "no text of the comment"); picture("30 comment")
+    waits(one); waits(sign); waits(answer); waits(said("how many?")); picture("30 comment")
     answer.tap(); waits(app.keyboards.firstMatch); sleep(1); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
     one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
     sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
