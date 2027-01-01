@@ -1,4 +1,5 @@
---- Finds and shows the documentation of cosmic: run `Docs` in any tag, then type words. The pages are files in /docs (lib/docs.tl).
+--- Finds and shows the documentation of cosmic: run `Docs` in any tag, then type words. The pages are files in /docs (lib/docs.tl). It finds
+--- the `README` of each service in /mnt and /n too.
 ---
 ---     Docs                 shows the guides, and searches while you type
 ---     Docs walk a folder   searches for these words
@@ -60,12 +61,29 @@ local function row(name: string, address: string, about: string, code: boolean):
   return { "[" .. label .. "](" .. address .. ")", about }
 end
 
---- Returns the page for no words: the guides, and the lists of everything else.
+--- The services with a `README`, and the task that reads them. Each search reads them again, because one can start later, and works with those that are
+--- there.
+local services: {Docs.Service} = {}
+local reading: Poll.Task? = nil
+local function read_services(): Poll.Task
+  local now = reading
+  if now ~= nil and not now:has_ended() then return now end
+  local task = Poll.spawn(function() services = Docs.services() end)
+  reading = task
+  return task
+end
+
+--- Returns the page for no words: the guides, the services, and the lists of everything else.
 local function start(): string
   local guides = assert(Fs.read(Docs.ROOT .. "/guides.md"))
+  local lines: mut {string} = {}
+  for i, one in ipairs(services) do
+    lines[i] = "- [" .. one.folder .. "](" .. one.address .. "): " .. one.about .. "\n"
+  end
+  local listed = if #lines > 0 then "\n## Files of this machine\n\n" .. table.concat(lines) else "" end
   return "Type words, such as `read a file`, or a name, such as `Fs.read`. Enter opens the first result.\n\n" ..
     "[Modules](" .. Docs.ROOT .. "/modules.md) · [Commands](" .. Docs.ROOT .. "/help.md) · [Errors](" .. Docs.ROOT .. "/errors.md)\n\n## Guides\n\n" ..
-    (guides:match("\n(%- .*)$") or "")
+    String.trim(guides:match("\n(%- .*)$") or "") .. "\n" .. listed
 end
 
 --- Returns the names that match `words`, best first: the whole name, then the start of the name or of its last part, then any part.
@@ -136,6 +154,26 @@ local function searched(words: string): {Docs.Name}
   return out
 end
 
+--- Returns the services that `words` name, such as `acme`, if `by_its_name` is true, and else the others that have all the words in their text.
+local function serving(words: string, by_its_name: boolean): {Docs.Name}
+  local out: mut {Docs.Name} = {}
+  for _, one in ipairs(services) do
+    local text, name = one.text:lower(), one.folder:match("[^/]*$")
+    local is_named, has_all = false, true
+    for word in words:lower():gmatch("%S+") do
+      if word == name or word == one.folder then
+        is_named = true
+      elseif text:find(word, 1, true) == nil then
+        has_all = false
+      end
+    end
+    if has_all and is_named == by_its_name then
+      out[#out + 1] = { name = one.folder, address = one.address, about = one.about }
+    end
+  end
+  return out
+end
+
 --- The address that Enter opens.
 local best = ""
 local shown = ""
@@ -150,6 +188,9 @@ end
 local function find(words: string, still: function(): boolean)
   best = ""
   if words == "" then
+    show(start())
+    local _, _ = read_services():join()
+    if not still() then return end
     show(start())
     State.idle()
     return
@@ -171,10 +212,14 @@ local function find(words: string, still: function(): boolean)
   -- Show the names at once. The search takes longer.
   if #out > 0 then show(results()) end
   State.working("Searching")
+  local read = read_services()
   local more = searched(words)
+  if #services == 0 then local _, _ = read:join() end
   if not still() then return end
   State.idle()
+  add(serving(words, true))
   add(more)
+  add(serving(words, false))
   show(if #out > 0 then results() else "Nothing matches " .. words:gsub("[%p]", "\\%0") .. ". Try fewer or other words.\n" end)
 end
 

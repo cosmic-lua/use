@@ -1,5 +1,5 @@
 --- A command that runs in a window, with the window as its terminal, as `win` in Acme: the command reads what the person types below its output, and what
---- other programs add to `body` (guide/acme.md). Without a command it is a shell, `cosmic sh`, which runs until `exit`, so folders and variables last.
+--- other programs add to `body` (/mnt/acme/README). Without a command it is a shell, `cosmic sh`, which runs until `exit`, so folders and variables last.
 ---
 --- Enter in a line above runs that line again at the end. `Stop` ends the command that runs, and not the shell. The name of the window follows the folder
 --- of the shell.

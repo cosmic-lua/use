@@ -455,7 +455,7 @@ local class Desk
     return self:window(name).id
   end
 
-  --- Returns the folder of the files of a window or a column, or of the page (guide/acme.md).
+  --- Returns the folder of the files of a window or a column, or of the page (/mnt/acme/README).
   function at(self, name: string): string
     local id = self:id_of(name)
     return "/mnt/acme/" .. (if id == "page" then "screens/main" else id end)
