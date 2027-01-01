@@ -339,7 +339,7 @@ local function back(): boolean
     if ok ~= nil and one.away == true and resuming[one.id] ~= true then
       local to = apart or Layout.new_column()
       apart = to
-      one.away, one.waits = nil, nil
+      one.away, one.waits, one.leaving = nil, nil, nil
       Layout.put_in(to, one)
     end
   end
