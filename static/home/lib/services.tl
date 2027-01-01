@@ -146,6 +146,7 @@ function Services.window(name: string, about: function(token: string): (string) 
   end
 
   local events = Win.events()
+  Win.resumes()
   assert(Win.write(own .. "/ctl", "view"))
   if not signed_in() then start() end
   for event in events do

@@ -33,6 +33,6 @@ A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do e
 
 A program that runs for a long time has `Stop` in the tag of its window. For example, run `Clock`. The clock appears at the top right. It needs no window. To stop it, click `List` in the tag at the top: it shows all windows and programs.
 
-If you reload the page, your programs continue. `Restart` ends all of them and starts the page again. It is not in a tag at first: type it in the tag at the top.
+If you reload the page, your programs continue. `Restart` starts the page again. It ends all programs, and those that can go on then do, such as `Clock`, a shell or an agent. It is not in a tag at first: type it in the tag at the top.
 
 Next: [Files](03-files.md)
