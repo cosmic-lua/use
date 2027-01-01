@@ -50,7 +50,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   edit = function(window: Part, rest: string): (true) | (nil, Failure)
-    if rest ~= "" then return Edits.edited(window, rest) end
+    if rest == "" then
+      return nil, Failure.new(Words.wrong("Edit"))
+    end
+    return Edits.edited(window, rest)
+  end,
+  source = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
     Model.stated(window)
     return true
@@ -184,6 +189,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if not going.lists(Model.name_of(window)) then
       return nil, Failure.new("Sort: this window does not show a folder")
     end
+    if rest == "" then return nil, Failure.new(Words.wrong("Sort")) end
     local order = Folder.turned(window.order or "name", rest)
     if order == nil then
       return nil, Failure.new("Sort: there is no column " .. rest .. ". Write size, changed or name")
@@ -193,7 +199,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
-    if State.seen(window.records or {}, window.running ~= nil) then
+    if State.is_result(window.report) then
+      window.report = if window.running ~= nil then { state = "idle" } else nil end
       going.stated(window)
       going.log(window, "state")
     end
@@ -438,13 +445,6 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   end,
   swap = function(column: Part, rest: string): (true) | (nil, Failure)
     return going.swaps(column, rest)
-  end,
-  sort = function(column: Part): (true) | (nil, Failure)
-    table.sort(assert(column.windows), function(a: Part, b: Part): boolean
-      return Model.name_of(a) < Model.name_of(b)
-    end)
-    Layout.laid()
-    return true
   end,
   delcol = function(column: Part): (true) | (nil, Failure)
     -- The windows move below those of the column that gets the space. If this is the only column, its windows close.
@@ -897,6 +897,8 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     local first = rest:match("^%S+") or ""
     local mine = Own.mine(first)
     local its = if mine then nil else Words.of(rest) end
+    -- This line runs the app, which does not know of the list that the word has opened.
+    if rest:find("^[GD]o%s+%-%-help$") ~= nil then assert(going.pick(part, "gone")) end
     if its ~= nil and its.soon and (word == "run" or its.page or its.takes == "must") then
       return Commands.control(going.target(part, its), its.does)
     end
@@ -932,7 +934,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     local words = if part.windows == nil and part.input ~= true and not mine then Edits.text_command(rest) else nil end
     if words ~= nil then return Edits.edited(part, words) end
     -- A program does not get the words that this program adds to its tag. It can have buttons with the other names.
-    local ours = WORDS[rest] == true and rest ~= "Sort" and WINDOW[rest:lower()] ~= nil
+    local ours = WORDS[rest] == true and Words.of(rest) ~= nil and WINDOW[rest:lower()] ~= nil
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
@@ -1318,7 +1320,7 @@ going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
   if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
-  if does == "delcol" or word.does == "sort" then
+  if does == "delcol" then
     return if part == nil then Layout.active_column() elseif part.windows ~= nil then part else Layout.column_of(part) end
   end
   if part ~= nil and (part.windows == nil or COLUMN[does] ~= nil) then return part end
@@ -1679,8 +1681,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   table.sort(names)
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Draw", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
-    else { "New", "Sort", "Map", "Delcol" } end
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "Source", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
+    else { "New", "Map", "Delcol" } end
   for _, one in ipairs(Able.of(known)) do
     commands_here[#commands_here + 1] = one
   end

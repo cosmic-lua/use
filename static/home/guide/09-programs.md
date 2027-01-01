@@ -30,6 +30,16 @@ Change `count + 1` to `cuont + 1`, click `Put`, and run the program again. The m
 
 `cosmic check` finds errors without running anything, and `cosmic fix` corrects the layout. `fix` changes the file, so click `Get` to see the result.
 
+## see what runs
+
+Each program that runs is a folder in `/prog`. [Show them](<!grep . /prog/*/status>) with this line:
+
+```sh
+grep . /prog/*/status
+```
+
+`echo kill > /prog/NUMBER/ctl` ends one. [Its README](/prog/README) describes the other files. A program can start commands by the files in `/cmd`, as [the README there](/cmd/README) says.
+
 ## look things up
 
 - Hold Cmd and click a name such as `String.lines` in your program. Its page opens.

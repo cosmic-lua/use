@@ -9,9 +9,12 @@
 
 local Docs = require("lib.docs")
 local Fs = require("cosmic.fs")
+local Help = require("lib.help")
 local Json = require("cosmic.json")
 local Pulls = require("lib.pulls")
 local Stream = require("cosmic.stream")
+
+Help.answer()
 
 --- The addresses of the names that cosmic documents, once the page has written them.
 local addresses: mut {string: string} = {}

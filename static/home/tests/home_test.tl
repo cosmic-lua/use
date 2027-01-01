@@ -176,7 +176,7 @@ local function test_errors_in_the_files_are_told()
     -- The page still works with the last kinds and the settings that came with it.
     desk:press("page", "Newcol")
     desk:line("home.md", "plumb /use/agent.md")
-    desk:commands("/use/agent.md", "Edit Get Del")
+    desk:commands("/use/agent.md", "Source Get Del")
   end)
 end
 
