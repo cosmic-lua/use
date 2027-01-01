@@ -125,9 +125,9 @@ function Own.original(name: string): string
   return assert(Fs.read(Own.CAME .. "/" .. name))
 end
 
---- Returns the source of the app `name`, with that of each module in lib/ and in an app that it requires.
-function Own.source(name: string): string
-  local all: mut {string} = { Own.text("apps/" .. name .. "/main.tl") }
+--- Returns `text`, a program, and the source of each module in lib/ and in an app that it requires, also by another one.
+function Own.modules(text: string): mut {string}
+  local all: mut {string} = { text }
   local seen: mut {string: boolean} = {}
   local at = 1
   while all[at] ~= nil do
@@ -139,7 +139,12 @@ function Own.source(name: string): string
     end
     at = at + 1
   end
-  return table.concat(all, "\0")
+  return all
+end
+
+--- Returns the source of the app `name`, with that of each module in lib/ and in an app that it requires.
+function Own.source(name: string): string
+  return table.concat(Own.modules(Own.text("apps/" .. name .. "/main.tl")), "\0")
 end
 
 --- Returns the path of the program of the app `name`. It starts in [`Own.CAME`], because cosmic finds the modules of a program, such as [`lib.win`], from
