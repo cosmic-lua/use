@@ -37,6 +37,7 @@ local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
+local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
@@ -72,7 +73,18 @@ local columns <const> = Model.columns
 local places <const> = Layout.places
 local trail <const> = Layout.trail
 
-local function keep()
+--- The turn of a store. While one waits for the disk, other tasks run, and one of them can ask for the next store.
+local turn <const> = Poll.lock("the page is being stored")
+
+--- A window as it was at the start of a store: its record without the name of the file of its text, and that text.
+local record Snapshot
+  id: string
+  record: mut {string: Json.Value}
+  body?: string
+end
+
+--- Stores the state. All of it is from one moment, because the windows can change while this waits for the disk.
+local function store()
   local function places_out(): Json.Value
     local out: mut {string: Json.Value} = {}
     for name, where in pairs(places) do
@@ -89,36 +101,39 @@ local function keep()
   end
   local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
-  local files: mut {string: boolean} = { ["page.json"] = true }
-  local ok, why: true?, Failure? = true, nil
+  local snapshots: mut {Snapshot} = {}
   for id, part in pairs(parts) do
-    if ok == nil then break end
     -- A program ends with the machine, so store its window only if it contains text.
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local file: string? = nil
-    if body ~= nil then
-      file, why = Kept.follow(id, body)
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+      column = part.windows ~= nil,
+      -- Only a record that counts in the text changes with each change of it.
+      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
+    all[#all + 1] = id
+    snapshots[#snapshots + 1] = { id = id, record = record, body = body }
+  end
+  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops }))
+  local files: mut {string: boolean} = { ["page.json"] = true }
+  local ok, why: true?, Failure? = true, nil
+  for _, one in ipairs(snapshots) do
+    if one.body ~= nil then
+      local file: string? = nil
+      file, why = Kept.follow(one.id, one.body!)
       if file == nil then
         ok = nil
         break
       end
+      one.record["text"], files[file] = file, true
     end
-    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil and part.cons!.keeps then part.console or Json.null else Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
-      column = part.windows ~= nil, text = file or Json.null,
-      -- Only a record that counts in the text changes with each change of it.
-      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
-    all[#all + 1] = id
-    files[id .. ".json"] = true
-    if file ~= nil then files[file] = true end
-    ok, why = Kept.record(id, assert(Json.encode(record)))
+    files[one.id .. ".json"] = true
+    ok, why = Kept.record(one.id, assert(Json.encode(one.record)))
+    if ok == nil then break end
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
-  if ok ~= nil then
-    ok, why = Kept.write("page.json", assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
-  end
+  if ok ~= nil then ok, why = Kept.write("page.json", page) end
   if ok ~= nil then
     Kept.only(files)
     going.full = false
@@ -129,6 +144,15 @@ local function keep()
     going.full = true
     Start.trouble(Layout.in_view(#columns), "The page is not stored, and its next start will show an older state: " .. tostring(why))
   end
+end
+
+--- Stores the state, after the store that is under way. The end of the program does not interrupt it.
+local function keep()
+  Poll.shielded(function()
+    assert(turn:acquire())
+    local _ <close> = Defer.new(function() turn:release() end)
+    store()
+  end)
 end
 going.keep = keep
 
@@ -407,7 +431,7 @@ Poll.run(function()
         -- but a change does not wait for longer than 2 seconds.
         rest = math.min(math.max(Clock.ms(500), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
-        if going.full then assert(Clock.sleep(Clock.seconds(5))) end
+        if going.full and Clock.sleep(Clock.seconds(5)) == nil then break end
       end
     end
   end)
