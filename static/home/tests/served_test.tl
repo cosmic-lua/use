@@ -38,7 +38,7 @@ local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 assert(Fs.write(Own.HOME .. "/pid", tostring(Proc.pid())))
 assert(Service.run("agent", function(): Service.At
-  return Service.folder({ clone = Service.file({ read = function(): string return "id one\n" end }) })
+  return Service.folder({ clone = Service.file({ read = function(): string return "one\n" end }) })
 end))
 ]] } })
 end
