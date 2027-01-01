@@ -16,6 +16,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
+local Machine = require("cosmic.machine")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
@@ -171,6 +172,13 @@ if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, 
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
+-- In the trial branch alone: cmd/try serves a few files of the computer over a WebSocket, and its commands at the socket `cmd`. Nothing connects before a program
+-- uses one. An app signs in to the computer only after this, so it has the name before there is a socket.
+do
+  assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
+  local commands = Machine.sockets()["cmd"] or (if given ~= nil then "/run/cmd.sock" else nil end)
+  if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
+end
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)
 if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end

@@ -8,7 +8,7 @@
   permissions: {contents: "read"},
 
   # The commit of cosmic that the apps have in them.
-  env: {COSMIC: "9968916f1b9ebef675a9087bbc09994be8f18cb0"},
+  env: {COSMIC: "8ed2d7d4318d500610b8ed843a0ffc52958e05b7"},
 
   jobs: {
     # The library and the database of cosmic, which need no Mac.
@@ -33,7 +33,7 @@
         {
           name: "build cosmic's host and its database",
           if: "steps.kept.outputs.cache-hit != 'true'",
-          run: "(cd o/cosmic && bin/zig build native-host --prefix \"$RUNNER_TEMP/native\") && o/cosmic/bin/cosmic cmd/machine/main.tl \"$RUNNER_TEMP/native\"",
+          run: "(cd o/cosmic && bin/zig build boot -Dboot-cores=all && bin/zig build native-host --prefix \"$RUNNER_TEMP/native\") && o/cosmic/bin/cosmic cmd/machine/main.tl \"$RUNNER_TEMP/native\"",
         },
         {
           if: "steps.kept.outputs.cache-hit != 'true'",
@@ -44,7 +44,7 @@
         {name: "compile the programs of a start", run: "o/machine/cosmic cmd/machine/main.tl"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "machine", path: "o/machine\n!o/machine/cosmic", "retention-days": 7, "if-no-files-found": "error", overwrite: true},
+          with: {name: "machine", path: "o/machine", "retention-days": 7, "if-no-files-found": "error", overwrite: true},
         },
       ],
     },
