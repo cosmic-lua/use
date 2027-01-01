@@ -106,7 +106,7 @@ onmessage = async ({data}) => {
   if (data.key) return given.resolve(data.key);
   if (data.path === 'page/came') newer = true;
   // The screen is gone when the input ends. The window program then stores its state and ends, and so does the machine.
-  if (data.lock) { locking = data.lock; measures.flush(); return host.stdin.end(); }
+  if (data.lock) { measures.flush(); locking = data.lock; return host.stdin.end(); }
   // The key stays here. The program receives only its name.
   const change = data.keep ?? data.forget;
   if (change) {
