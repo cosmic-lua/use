@@ -4,6 +4,7 @@
 local Fs = require("cosmic.fs")
 local Marks = require("lib.marks")
 local Net = require("cosmic.net")
+local Dumps = require("lib.dumps")
 local Failure = require("cosmic.failure")
 local Service = require("cosmic.service")
 
@@ -15,7 +16,7 @@ if words ~= nil then
 end
 local marks: Marks.Open? = nil
 assert(Service.run("marks", function(): (Service.At) | (nil, Failure)
-  local opened, why = Marks.open(assert(Fs.state_dir("cosmic")) .. "/marks.db")
+  local opened, why = Marks.open(assert(Fs.state_dir("cosmic")) .. "/marks.db", Dumps.keep)
   if opened == nil then return nil, why end
   marks = opened
   return opened.at

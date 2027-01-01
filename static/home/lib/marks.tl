@@ -62,6 +62,7 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/
 - `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write only what you know, such as `{"quote": "two cups"}`, `{"line": 12}` or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
 - `text` is the first text of the conversation, only in what you write to `new`.
 - `shapes` is the drawing, a list of shapes. A circle and an arrow that belong together are one mark.
+- `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/home/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). It stays while the mark is at the same point. In what you write it does nothing.
 - `by` is the name of the agent that made the mark. The person has none.
 - `at` is when it was made or drawn again, and `state` is `open` or `closed`.
 
@@ -93,7 +94,7 @@ local record Marks
     pen?: string
     text?: string
   end
-  --- What a program writes for a mark. Without `on`, it is at the point of its first shape. `text` is the first text of the conversation. `state`, `at`
+  --- What a program writes for a mark. Without `on`, it is at the point of its first shape. `text` is the first text of the conversation. `state`, `at`, `dump`
   --- and `said` of a mark that was read are allowed here, so that a program can write it back, and they change nothing. `by` is only for a new mark.
   record Draft
     id?: string
@@ -105,6 +106,7 @@ local record Marks
     shapes?: {Sketch}
     text?: string
     said?: {Pins.Said}
+    dump?: string
   end
   --- The service. `close` closes its database.
   record Open
@@ -128,6 +130,7 @@ local COLUMNS <const> = "id, path, state, made, author, drawn"
 local record Drawn
   on: Quote.Point
   shapes: {Pins.Shape}
+  dump?: string
 end
 local DRAWN <const> = Shape.record_of("Drawn")
 
@@ -264,8 +267,9 @@ local function svg(mark: Pins.Mark): (string) | (nil, Failure)
   return Drawing.picture(Drawing.of({ id = mark.id, path = mark.path, state = "open", at = mark.at, on = mark.on, shapes = pictured(mark.shapes), said = {} }, text or ""), Fs.basename(mark.path))
 end
 
---- Opens the marks in the database file `path`, in a task of [`Poll.run`]. Makes the file if it is missing.
-function Marks.open(path: string): (Marks.Open) | (nil, Failure)
+--- Opens the marks in the database file `path`, in a task of [`Poll.run`]. Makes the file if it is missing. `keep` takes the path of a text that gets a mark,
+--- and returns the path where that text stays as it is now, or nil and a Failure if it does not stay: the mark is made all the same.
+function Marks.open(path: string, keep?: function(path: string): (string) | (nil, Failure)): (Marks.Open) | (nil, Failure)
   local made, unmade = Fs.mkdirs(Fs.dirname(path), 0x1c0)
   if made == nil then return nil, unmade end
   -- Only this service opens the database, and a page allows a write-ahead log only so.
@@ -294,7 +298,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     end))
     return {
       id = id, path = row:text(2), state = if row:text(3) == "closed" then "closed" else "open" end, at = time_of(row:integer(4)), by = row:as_text(5), on = its.on,
-      shapes = Json.array(its.shapes), said = Json.array(said),
+      shapes = Json.array(its.shapes), said = Json.array(said), dump = its.dump,
     }
   end
 
@@ -377,6 +381,19 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     end
   end
 
+  --- Returns the point and the drawing that `draft` means for a mark on `its_path`, with the text as it is now.
+  --- `was` is the mark so far: at the same point, it is still about the text that it was about.
+  local function placed(draft: Marks.Draft, its_path: string, was?: Pins.Mark): (Drawn) | (nil, Failure)
+    local its, why = drawn(draft, its_path)
+    if its == nil then return nil, why end
+    local dump = if was ~= nil and was.on.offset == its.on.offset and was.on.quote == its.on.quote then was.dump else nil end
+    if dump == nil and keep ~= nil then
+      local kept, _ = keep(its_path)
+      dump = kept
+    end
+    return { on = its.on, shapes = its.shapes, dump = dump }
+  end
+
   --- Makes the mark that `text` has as JSON, and returns its id.
   local function make(text: string): (string) | (nil, Failure)
     local draft, wrong = DRAFT:decode_into(text)
@@ -390,7 +407,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     if words == "" and #(draft.shapes or {}) == 0 then
       return nil, Failure.new("text: write what you say, or draw something in shapes")
     end
-    local its, why = drawn(draft, its_path)
+    local its, why = placed(draft, its_path)
     if its == nil then return nil, why end
     local name, unnamed = named(draft.id)
     if name == nil then return nil, unnamed end
@@ -419,7 +436,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     if #mark.said == 0 and #(draft.shapes or {}) == 0 then
       return nil, Failure.new("shapes: the mark has no conversation, so draw something, or write `delete` to its ctl")
     end
-    local its, why = drawn(draft, mark.path)
+    local its, why = placed(draft, mark.path, mark)
     if its == nil then return nil, why end
     local set, unset = db:run("UPDATE marks SET drawn = ?2, made = ?3 WHERE id = ?1 AND path = ?4", { id, assert(Json.encode_any(its)), Clock.now_ns(), mark.path })
     if set == nil then return nil, unset end

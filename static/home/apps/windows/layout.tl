@@ -10,7 +10,6 @@ local Model = require("apps.windows.model")
 local Sections = require("lib.sections")
 local Settings = require("lib.settings")
 local Signs = require("lib.signs")
-local State = require("lib.state")
 local View = require("lib.view")
 
 local type Part = Model.Part
@@ -62,7 +61,7 @@ going.signs = function()
   for i, column in ipairs(columns) do
     local windows: mut {Signs.Window} = {}
     for n, one in ipairs(column.windows or {}) do
-      local first = State.first(one.records or {})
+      local first = one.report
       windows[n] = { id = one.id, name = Model.name_of(one), state = if first ~= nil then first.state else "" end }
     end
     all[i] = { id = column.id, windows = windows }

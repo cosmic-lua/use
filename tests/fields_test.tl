@@ -42,7 +42,7 @@ local function test_a_form_in_a_text()
     it:type("!")
     it:click(it:part("f.md", 'a', "Go"))
     it:text("+echo", "fix flakes and more words!/haiku/true")
-    it:command("f.md", "Edit")
+    it:command("f.md", "Source")
     it:is("the text has it", "its.field('f.md').value", (SOURCE:gsub("flakes", "flakes and more words!"):gsub("%(x%) opus %( %)", "( ) opus (x)"):gsub("%[ %]", "[x]")))
   end)
 end

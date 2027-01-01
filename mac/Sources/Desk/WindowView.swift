@@ -367,7 +367,7 @@ final class WindowView: Plain, Owner {
     if state.input && held == nil { writer.types(letters) }
     else if state.free && held == nil {
       // In a text that belongs only to the person, typing continues at its end.
-      if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "edit") }
+      if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "source") }
       self.letters! += letters
     } else { begin(letters.split(whereSeparator: \.isNewline).joined(separator: " ")) }
   }

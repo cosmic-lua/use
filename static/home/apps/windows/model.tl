@@ -28,6 +28,7 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
@@ -182,11 +183,10 @@ local record Part
   mut awaits?: boolean
   --- The Markdown at the right of the tag, as a program wrote it. It is not stored, because the program also ends when the page reloads.
   mut status?: string
-  --- What the program reported about its work (lib/state.tl), and the start of a report that is not complete yet.
-  mut records?: State.Records
+  --- What the program reported about its work (lib/state.tl).
+  mut report?: State.Report
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
-  mut rest?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
@@ -207,6 +207,8 @@ end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
 local record Going
+  --- Where the program draws, from its start on.
+  mut screen?: Screen.Screen
   --- Set when the state has changed since the last time it was stored.
   mut unkept: boolean
   --- Whether the last try to store the state failed.
@@ -344,8 +346,8 @@ local record Going
   mut column: function(word: string): Part?
   --- The ids of the columns that `column N` in `new/ctl` made, by N.
   mut fresh: mut {string: string}
-  --- Applies the reports of a program to its window.
-  mut reported: function(window: Part, reports: {string})
+  --- Shows what the program of a window reports.
+  mut reported: function(window: Part, report: State.Report)
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
   --- The programs of the shell that run, by process id. A window can have none of them, or be gone.
@@ -465,7 +467,7 @@ local going: Going = {
   swaps = function(_: Part, _: string): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
-  end, strip = function() end, reported = function(_: Part, _: {string})
+  end, strip = function() end, reported = function(_: Part, _: State.Report)
   end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
@@ -513,7 +515,7 @@ function Model.tell(what: Host.Message)
     local part = parts[what.id!]
     if what.kind ~= "came" and part ~= nil then going.chooses(part) end
   end
-  assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
+  assert(going.screen):tell(assert(Json.encode_any(what)))
   going.stir()
   if what.kind == "came" then going.meets(what.id) end
   if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end
@@ -543,7 +545,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, Source = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -566,7 +568,7 @@ function Model.index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
+local OFFERED <const>: {string} = { "Source", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -673,7 +675,7 @@ function Model.offer(window: Part)
   local out: mut {string} = {}
   local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
   if Model.is_free(window) or (not Model.prints(window) and Model.kind_of(Model.name_of(window)) ~= "" and not going.lists(Model.name_of(window)) and not Model.is_picture(window)) then
-    out[#out + 1] = if window.rendered then "Edit" else "View" end
+    out[#out + 1] = if window.rendered then "Source" else "View" end
   end
   if not Model.prints(window) then
     out[#out + 1] = "Get"
@@ -893,7 +895,7 @@ function Model.drawn(window: Part, reach?: integer)
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
-  local first = State.first(window.records or {})
+  local first = window.report
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
   local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
   -- A view gets no part of its block.
@@ -971,7 +973,7 @@ end
 --- Tells the page the status at the right of a window's tag.
 function Model.told_status(window: Part)
   local status = window.finds or window.status or ""
-  local first = State.first(window.records or {})
+  local first = window.report
   -- While a word is completed, the matches have the whole place.
   if going.completing ~= nil and going.completing!.id == window.id then
     Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "" })
