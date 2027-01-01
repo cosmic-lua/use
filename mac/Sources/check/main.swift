@@ -140,6 +140,8 @@ print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
 let compiled_ = (try? FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path)) ?? []
 expect("the app has all programs of a start compiled", compiled_.isEmpty, compiled_)
 picture("1-start")
+// The settings as a person has them who changes them. Each command takes space from the windows of its column for a moment, and here home.md is alone.
+page.ask("home.md", "cp -r /original/*.tl /original/themes ~"); settle(1); page.clear("home.md"); settle()
 // home.md has a list with the numbers 9 to 12.
 let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connections", in: "home.md"))
 expect("numbers of one and two digits stand beside their words", nine != nil && nine!.minX == twelve?.minX && twelve!.minY - nine!.minY < 3.5 * nine!.height, [nine, twelve])
@@ -258,8 +260,6 @@ until("after a new start the windows are there again", [names, page.names]) { pa
 picture("5-again")
 
 // The links of a rendered text.
-// The settings as a person has them who changes them.
-page.line("home.md", "cp -r /original/*.tl /original/themes ~"); page.enter(); settle()
 open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
 until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
 expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)
