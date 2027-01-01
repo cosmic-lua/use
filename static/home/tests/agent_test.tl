@@ -514,8 +514,9 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     assert(plan ~= "" and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
     assert(desk:commented("home.md", "nice words") == "text windows")
-    assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
-    assert(desk:file("practice/plan.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>Which day%?') ~= nil)
+    desk:line("home.md", "Comments list --all .; echo end")
+    local all = desk:text("+Comments", "Which day?").body
+    assert(all:find("%+OpenRouter, 20[^\n]*: I say only that now%.") ~= nil and all:find("%+OpenRouter, 20[^\n]*: Which day%?") ~= nil, all)
     -- A sentence that begins with the word is a message.
     local asked = #model.told
     desk:line("+OpenRouter", "Comments are fine")
