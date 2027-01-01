@@ -19,6 +19,8 @@ plumb 266/changes.diff
 echo 'Good.' >> 266/said
 ```
 
+Other people write these texts, so a button in one of these files shows only as its words.
+
 ## keys
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.

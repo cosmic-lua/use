@@ -664,6 +664,16 @@ going.lists = function(name: string): boolean
   return name ~= "" and Folder.is(Model.place(name))
 end
 
+--- Returns true if `name` is a file of /mnt/github, where strangers write. The names of its path decide, so that no service can keep this waiting.
+function Model.is_strange(name: string): boolean
+  if going.lists(name) then return false end
+  local out: mut {string} = {}
+  for part in Model.place(name):gmatch("[^/]+") do
+    if part == ".." then out[#out] = nil elseif part ~= "." then out[#out + 1] = part end
+  end
+  return Fs.within("/" .. table.concat(out, "/"), "/mnt/github")
+end
+
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
 function Model.kind_of(name: string): string
   if going.lists(name) then return "markdown" end
@@ -916,7 +926,9 @@ function Model.drawn(window: Part, reach?: integer)
     if fences % 2 == 1 then start = start:match("^(.*\n)```") end
   end
   if start ~= nil then whole = start end
-  local its = Shown.page(whole, { views = Model.views, view = function(name: string, text: string): string
+  -- A view can draw a button too, so its block shows as code.
+  local plain = not Model.prints(window) and Model.is_strange(Model.name_of(window))
+  local its = Shown.page(whole, { plain = plain, views = if plain then {} else Model.views end, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
     if one == nil then

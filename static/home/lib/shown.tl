@@ -17,6 +17,8 @@ local record Shown
   record Page
     read: Pages.Page
     times: {string}
+    --- Whether its buttons are only words.
+    plain?: boolean
   end
   --- The path of an image, and the version of its contents.
   record Image
@@ -31,6 +33,8 @@ local record Shown
     view?: function(name: string, text: string): string
     --- Returns the file for the address of an image, or nil if the page shows a link.
     image?: function(address: string): Image?
+    --- Shows a button as its words only, for a text that a stranger wrote.
+    plain?: boolean
   end
   --- What changed on a page, as in the message `html` of lib/host.tl.
   record Change
@@ -258,7 +262,11 @@ local function drawing(ways?: Shown.Ways, short?: boolean): Markdown.Draw
           return { { node = node, html = Html.trust('<img data-file="' .. Html.raw(Html.escape(file.path)) .. '" data-stamp="' .. file.stamp .. '" alt="' .. Html.raw(Html.escape(node.alt)) .. '">') } }
         end
       end
-      return around(anchor(node), all(node.kids), "</a>")
+      local first = anchor(node)
+      if ways ~= nil and ways.plain == true and first:find(" data-press=", 1, true) ~= nil then
+        return all(node.kids)
+      end
+      return around(first, all(node.kids), "</a>")
     elseif kind == "time" and short ~= true then
       return around(timed(Html.raw(Html.escape(node.text or ""))), all(node.kids), "</time>")
     elseif kind == "code_block" and node.language ~= nil then
@@ -314,7 +322,8 @@ end
 --- a view.
 function Shown.page(text: string, ways?: Shown.Ways, before?: Shown.Page): Shown.Page
   local views: {string: boolean} = if ways ~= nil then ways.views or {} else {} end
-  local read = Pages.read(text, if before ~= nil then before.read else nil end, drawing(ways), function(block: Pages.Block): boolean
+  local plain = ways ~= nil and ways.plain == true
+  local read = Pages.read(text, if before ~= nil and before.plain == plain then before.read else nil end, drawing(ways), function(block: Pages.Block): boolean
     local its = holds(block.node)
     if #its.times > 0 or its.images then return true end
     for _, name in ipairs(its.names) do
@@ -328,7 +337,7 @@ function Shown.page(text: string, ways?: Shown.Ways, before?: Shown.Page): Shown
       times[#times + 1] = time
     end
   end
-  return { read = read, times = times }
+  return { read = read, times = times, plain = plain }
 end
 
 --- Returns `html`, with signs for its words, as the page of a window whose whole text is `text`.
