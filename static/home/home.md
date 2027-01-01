@@ -16,7 +16,7 @@ First, the basics:
 
 Then, the work with agents:
 
-6. [Comments](guide/06-comments.md): comment on any text, by hand or by voice.
+6. [Comments](guide/06-comments.md): comment on any text, and draw on it.
 7. [An agent](guide/07-agents.md): start an agent and give it work.
 8. [Several agents](guide/08-several-agents.md): write longer messages, and let agents work together.
 

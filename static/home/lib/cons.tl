@@ -21,13 +21,13 @@ local record Taken
   ends: boolean
 end
 
---- In raw mode the text is no part of the body: the program gets it as it is, and shows it itself if it wants to.
+--- After `fieldon` the text is no part of the body: the program gets it as it is, and shows it itself if it wants to.
 local class Cons
   mut sent: mut {Sent}
   --- Whether Enter only breaks the line, and `Send` sends the whole draft (hold mode).
   mut hold: boolean
-  --- Whether the console is in raw mode, and the texts that the program has not read there.
-  raw: boolean
+  --- Whether the window has a field for messages, and the messages that the program has not read.
+  field: boolean
   texts: mut {string}
   --- Whether the console stays after the program has ended. The next text then starts the program again.
   mut keeps: boolean
@@ -71,13 +71,13 @@ local class Cons
     return { bytes = bytes, ends = ends and first.whole }
   end
 
-  --- Adds a text in raw mode.
+  --- Adds a message for a program whose window has a field.
   function put(self, text: string)
     self.texts[#self.texts + 1] = text
     self.news:notify_all()
   end
 
-  --- Takes at most `count` bytes of the first text in raw mode, and whether it ends there. Returns nil if there is none.
+  --- Takes at most `count` bytes of the first message, and whether it ends there. Returns nil if there is none.
   function next(self, count: integer): (string, boolean) | (nil)
     local first = self.texts[1]
     if first == nil then return nil end
@@ -92,7 +92,7 @@ local class Cons
   --- Returns a console for the next start of the program, with the texts that this one has not read. It ends the reads of this one.
   function again(self): Cons
     self:close()
-    local cons = Cons.new(false, self.rendered, if self.raw then self.texts else nil end)
+    local cons = Cons.new(false, self.rendered, if self.field then self.texts else nil end)
     cons.keeps, cons.sent = self.keeps, self.sent
     return cons
   end
@@ -104,10 +104,10 @@ local class Cons
   end
 end
 
---- Returns the console of a window. `guest` and `rendered` are the fields of that name. `texts` are those of a console in raw mode, which this one is then
---- too.
+--- Returns the console of a window. `guest` and `rendered` are the fields of that name. With `texts`, the window has a field for messages, and
+--- these are the texts that its program has not read.
 function Cons.new(guest: boolean, rendered: boolean, texts?: mut {string}): Cons
-  return { sent = {}, hold = false, keeps = false, raw = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
+  return { sent = {}, hold = false, keeps = false, field = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
 end
 
 --- Returns the place `place`, a number of bytes before it, after a change of the text. A text that comes in at the place itself goes behind it.

@@ -11,7 +11,6 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
 local Fs = require("cosmic.fs")
-local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
 local Host = require("lib.host")
 local Html = require("cosmic.html")
@@ -36,11 +35,9 @@ local View = require("lib.view")
 local Words = require("lib.words")
 --- The limits of this program, in one record because a Lua function can have only 200 locals.
 local record Most
-  --- The size in bytes of the program output that a window keeps, of a text that gets colors, and of the part of a text that is searched for names that
-  --- a person can say.
+  --- The size in bytes of the program output that a window keeps and of a text that gets colors.
   body: integer
   colors: integer
-  said: integer
   --- The changes of a text that `Undo` can take back, and their size in bytes.
   steps: integer
   steps_bytes: integer
@@ -89,8 +86,8 @@ local record Part
   mut marks?: string
   --- The ranges of the marked texts that the host has, and the text that they are in.
   mut placed?: Marked.Placed
-  --- Whether the program of the window reads `cons` in raw mode, such as an agent, and the events that wait until it runs. The lines that the person types
-  --- in the tag then go to it. The text shows what the program makes of them, as a page.
+  --- Whether the window has a field for messages (`fieldon`), as that of an agent, and the events that wait until its program runs. The lines that the
+  --- person types in the tag then go to the program. The text shows what the program makes of them, as a page.
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
@@ -99,7 +96,7 @@ local record Part
   mut console?: integer
   --- What was sent to the program of the window, if it reads the file `cons` (lib/acme.tl). `console` is then the output point.
   mut cons?: Cons
-  --- The texts that were added to the body while the program ran and did not use `cons` yet. They are for the program if it writes `rawon`.
+  --- The texts that were added to the body while the program ran and did not use `cons` yet. They are for the program if it writes `fieldon`.
   mut early?: mut {string}
   --- Whether the output of a console ended with `\r`: what follows replaces its last line, as in a terminal.
   mut returned?: boolean
@@ -189,10 +186,6 @@ local record Part
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
   mut rest?: string
-  --- The microphone status, shown beside `status`.
-  mut talks?: string
-  --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
-  mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
@@ -209,21 +202,6 @@ local record Part
   mut outlined?: boolean
   --- The marks that are drawn on the window.
   mut sheet?: Sheet.Sheet
-end
-
---- Speech in progress, and its destination: the body, or the line after the bar.
-local record Saying
-  window: Part
-  in_body: boolean
-  --- The text before the spoken words and the text after them.
-  before: string
-  after: string
-  --- The original body, for `Undo`.
-  was: string
-  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
-  mut now: string
-  prose: boolean
-  names: Heard.Names
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -293,8 +271,6 @@ local record Going
   mut target: function(part: Part?, word: Words.Word): Part?
   --- Sends the page the shortcuts, and the names of the words of which the person has an own version.
   mut keys: function()
-  --- The last text of words.tl without an error.
-  mut words: string
   --- The last theme without an error.
   mut theme?: Host.Theme
   --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
@@ -346,13 +322,11 @@ local record Going
   mut turn: function(words: string): (true) | (nil, Failure)
   --- Brings a column, or the column of a window, into view.
   mut bring: function(id: string)
-  --- The speech in progress.
-  mut saying?: Saying
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
-  --- Every open window with comments, as JSON ([`Comments.Open`] in lib/comments.tl).
-  mut comments: function(): string
-  --- Makes, changes or shows a comment.
-  mut comment: function(part: Part?, rest: string, field?: boolean): (true) | (nil, Failure)
+  --- Shows a comment in the window of its text.
+  mut comments: function(id: string): (true) | (nil, Failure)
+  --- Makes or changes a comment.
+  mut comment: function(window: Part, rest: string, field?: boolean): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
@@ -377,12 +351,12 @@ local record Going
   children: mut {integer: boolean}
   --- Whether the input has ended, so that this program ends too.
   mut over: boolean
-  --- Returns the marks that are drawn on a window, as its file has them now.
+  --- Returns the marks that are drawn on a window, at the words of its text of now.
   mut sheet: function(window: Part): Sheet.Sheet
   --- Returns the name of the file that a window holds, or its name if it holds none.
   mut held: function(window: Part): string
-  --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
-  mut drawn: function(window: Part, done: boolean)
+  --- Tells the page these marks and the tool.
+  mut drawn: function(window: Part)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
@@ -435,14 +409,14 @@ end
 
 local HOME <const> = Env.get("HOME") or "/home"
 Model.HOME = HOME
-local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
+local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 Model.MOST = MOST
 
 local parts: mut {string: Part} = {}
 Model.parts = parts
 local columns: mut {Part} = {}
 Model.columns = columns
-Model.page_tag = "Back Newcol Tidy List Map Talk Draw | "
+Model.page_tag = "Back Newcol Tidy List Map Draw | "
 local going: Going = {
   starts = function(_: Part, _: string) end,
   remarked = function(_: Part, _?: boolean)
@@ -467,7 +441,7 @@ local going: Going = {
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
-  end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
+  end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: string): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
@@ -493,10 +467,10 @@ local going: Going = {
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
     return window.sheet!
-  end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
+  end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(): string return "" end, comment = function(_: Part?, _: string, _?: boolean): (true) | (nil, Failure)
+  comments = function(_: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
@@ -566,7 +540,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Talk = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -993,27 +967,19 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 function Model.told_status(window: Part)
-  local status, talks = window.finds or window.status or "", window.talks or ""
-  -- During speech, there is space only for its buttons.
-  local sends = window.listens
-  if sends ~= nil then
-    status = ""
-    if talks ~= Heard.STATES["writing"] then
-      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
-    end
-  end
+  local status = window.finds or window.status or ""
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
   if going.completing ~= nil and going.completing!.id == window.id then
-    Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "", listens = false })
+    Model.tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "" })
     return
   end
-  local worked = if first ~= nil and sends == nil then State.worked(first, Clock.now_ns()) else nil end
+  local worked = if first ~= nil then State.worked(first, Clock.now_ns()) else nil end
   local right: mut {string} = {}
-  for _, one in ipairs({ status, talks, worked or "" }) do
+  for _, one in ipairs({ status, worked or "" }) do
     if one ~= "" then right[#right + 1] = one end
   end
-  Model.tell({ kind = "status", id = window.id, html = Shown.line(table.concat(right, " · ")), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.told(first) else "" end, listens = sends ~= nil })
+  Model.tell({ kind = "status", id = window.id, html = Shown.line(table.concat(right, " · ")), work = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else "" end })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -1152,9 +1118,9 @@ local function console_adds(window: Part, said: string)
   end
 end
 
---- Returns the console in raw mode of a window whose program receives typed lines.
-function Model.console_raw(window: Part): Cons
-  if window.cons == nil or not window.cons!.raw then
+--- Returns the console of a window that has a field for messages.
+function Model.console_field(window: Part): Cons
+  if window.cons == nil or not window.cons!.field then
     if window.cons ~= nil then window.cons!:close() end
     window.cons, window.console = Cons.new(false, window.rendered, window.early or {}), nil
     window.early = nil
@@ -1165,7 +1131,7 @@ end
 --- Returns what was sent to the program of a window. If no program reads there yet, the window becomes a console, with the output point at the end of
 --- its text.
 function Model.console_of(window: Part): Cons
-  if window.input == true then return Model.console_raw(window) end
+  if window.input == true then return Model.console_field(window) end
   if window.cons == nil then
     local file = window.running == nil and Fs.basename(window.holds or "+"):sub(1, 1) ~= "+"
     window.cons, window.console = Cons.new(file, window.rendered), #window.body
@@ -1179,7 +1145,7 @@ end
 
 --- Makes a window that shows a file that again, if no program uses its console now.
 function Model.console_rests(window: Part, cons: Cons)
-  if cons.readers > 0 or cons.hold or cons.raw or not cons.guest or window.cons ~= cons then
+  if cons.readers > 0 or cons.hold or cons.field or not cons.guest or window.cons ~= cons then
     return
   end
   window.cons, window.console, window.rendered = nil, nil, cons.rendered
@@ -1189,13 +1155,13 @@ function Model.console_rests(window: Part, cons: Cons)
   Model.sent_body(window)
 end
 
---- Ends the console of a program that reads `cons`, whose window is a plain text again. In raw mode, and after `keepon`, the console stays, and what the
+--- Ends the console of a program that reads `cons`, whose window is a plain text again. After `fieldon` and after `keepon`, the console stays, and what the
 --- program has not read waits for its next start.
 function Model.console_ends(window: Part)
   window.early = nil
   local cons = window.cons
   if cons == nil then return end
-  if cons.raw or cons.keeps then
+  if cons.field or cons.keeps then
     window.cons = cons:again()
   else
     window.cons, window.console = nil, nil
@@ -1205,7 +1171,7 @@ end
 
 --- Starts the program of a console again if it has ended.
 function Model.console_wakes(window: Part)
-  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.raw or window.cons!.keeps) then
+  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.field or window.cons!.keeps) then
     going.starts(window, window.ran!)
   end
 end

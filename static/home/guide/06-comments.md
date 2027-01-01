@@ -22,11 +22,11 @@ A comment shows how long ago it was written. Point at that time, or click it, to
 
 The app for the iPhone does not show the groups yet. It marks the words, and Cmd+Option+M waits for an answer in the tag.
 
-A comment is on its words. It moves with them if you change the text. If you delete the words, the sign becomes pale, and it is back if the words are back.
+A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, the sign becomes pale, and it is back if the words are back. A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
 
 ## list them
 
-Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows each change. Click an address to go to the place. `Answer` and `Close` are there too.
+Type `Comments` after the bar of any tag. The window `+Comments` lists the open comments on all your windows, the newest first, and follows them. If you change a text, the list shows the new lines after `Put`. Click an address to go to the place. `Answer` and `Close` are there too.
 
 - `Comments practice/` lists those on all files of that folder, also the files that are not open.
 - `Comments practice/plan.md` lists those on one text.
@@ -50,30 +50,13 @@ You can also draw on a text or on a picture, as with a pen on paper.
 
 To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. While you draw, `Undo` and `Redo` are about the marks.
 
-A mark is on words. It moves with them if you change the text or the width of the window, and a box grows with its words. If you delete the words, the mark becomes pale and stays there. It is back if the words are back.
+A mark is on words. It moves with them if you change the text around them or the width of the window. If you change or delete the words, the mark becomes pale and stays there. It is back if the words are back.
 
-The marks and the comments on `plan.md` are in the file `plan.md.marks.svg`. Agents and programs can read it, and they can draw in it too. The next lines put a box and an arrow on the plan:
+All that you draw between `Draw` and `Done` is one mark. Comments and drawings are not in your text, and there is no file beside it. They are in the folder `/mnt/marks`, where agents and programs read them and add their own ([Marks as files](marks.md)). This puts a box and an arrow on the plan:
 
+```sh
+echo '{"path": "/home/practice/plan.md", "shapes": [{"kind": "box", "on": {"quote": "snacks"}},
+  {"kind": "arrow", "on": {"quote": "snacks"}, "to": {"quote": "Friday"}}]}' > /mnt/marks/new
 ```
-<svg>
-<rect data-on="snacks"/>
-<line data-on="snacks" data-to="Friday"/>
-</svg>
-```
-
-## talk
-
-You can speak in place of typing. Click `Talk` at the top, or press Option+Space.
-
-The words go to the place where typed words would go: the cursor, a comment on your selection, or the line after the bar. The window that listens has two buttons at the right of its tag:
-
-- `■` ends the speech, so that you can correct the words. Escape does the same.
-- `►` runs the words, `+` adds them as a comment, and `↑` sends them. Each of them also ends the speech.
-
-Nothing runs before you press Enter or that button.
-
-A computer needs a graphics chip for `Talk`, and downloads a model of about 300 MB once. The sound does not leave the computer. An iPhone uses its own speech recognition.
-
-`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. Add other words in [words.tl](~/words.tl).
 
 Next: [An agent](07-agents.md)

@@ -8,13 +8,14 @@
 ---     Comments open ID               opens it again
 ---
 --- WHERE is a folder, with all files below it, or one text. Without it, these are the comments on all open windows. An ID is the name of a text and the
---- id of the comment, such as `plan.md#k3x9a7bq`. In the tag of an agent, `Comments WHERE` gives the comments to that agent.
+--- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. In the tag of an agent, `Comments WHERE` gives the comments to that agent.
 
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
@@ -29,7 +30,7 @@ local function fails(why: Failure | string): never
   Proc.exit(1)
 end
 local function change(id: string, words: string, closed?: boolean)
-  local ok, why = Comments.change(id, folder, words, closed)
+  local ok, why = Comments.change(id, words, closed)
   if ok == nil then fails(why) end
 end
 
@@ -44,10 +45,10 @@ local function button(name: string, line: string): string
 end
 
 --- Returns the text of the window. With `all`, it has the closed comments too.
-local function page(where: string, found: {Comments.Found}, unread: {string}, all: boolean): string
+local function page(where: string, found: {Comments.Found}, all: boolean): string
   local open = 0
   for _, one in ipairs(found) do
-    if not one.item.closed then open = open + 1 end
+    if not one.closed then open = open + 1 end
   end
   local closed = #found - open
   local on = if where == "" then "on the open windows" else "in " .. where end
@@ -55,16 +56,12 @@ local function page(where: string, found: {Comments.Found}, unread: {string}, al
   if where == "" then
     out[1] = out[1]! .. "\n`Comments ./` in a tag also shows those on the other files of its folder.\n"
   end
-  for _, one in ipairs(unread) do
-    out[#out + 1] = quote("Cannot read " .. one)
-  end
-  for _, one in ipairs(found) do
-    local item, name = one.item, one.name
+  for _, item in ipairs(found) do
     if item.closed and not all then continue end
-    local address = name .. ":" .. item.lines
-    local id = name .. "#" .. item.id
+    local address = item.name .. ":" .. item.lines
+    local id = item.id
     -- The full path, because a name such as `~/plan.md` is not one in every link.
-    out[#out + 1] = "---\n\n[" .. address .. "](<" .. one.of.path .. ":" .. item.lines .. item.fragment .. ">) " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. "\n"
+    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. "\n"
     out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
     for _, said in ipairs(item.says) do
       out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
@@ -78,28 +75,32 @@ local function show(where: string)
   local all, written = false, ""
   local due: integer? = nil
   local function draw()
-    local found, unread = Comments.find(where, folder)
-    if found == nil then fails(unread) end
-    local text = page(where, found, unread, all)
+    local found, why = Comments.find(where, folder, true)
+    if found == nil then fails(why) end
+    local text = page(where, found, all)
     if text == written then return end
     written = text
     assert(Win.write(own .. "/body", text))
   end
-  -- A change of a text can move its comments too. Many such events come in a row.
+  -- Many events can come in a row.
+  local function soon()
+    if due ~= nil then return end
+    due = Clock.monotonic_ns()
+    Poll.spawn(function()
+      assert(Clock.sleep(Clock.ms(50)))
+      due = nil
+      draw()
+    end)
+  end
   local events = Win.every()
   Poll.spawn(function()
     for event in events do
       local op = event["op"]
-      if event["id"] ~= own and (op == "comment" or op == "del" or op == "new") and due == nil then
-        due = Clock.monotonic_ns()
-        Poll.spawn(function()
-          assert(Clock.sleep(Clock.ms(50)))
-          due = nil
-          draw()
-        end)
-      end
+      -- With another text, the words of a comment can be at another place.
+      if event["id"] ~= own and (op == "put" or op == "del" or op == "new") then soon() end
     end
   end)
+  Poll.spawn(function() Pins.follow(soon) end)
   local presses = Win.events()
   draw()
   Win.does(own, "view\ntop\n")
@@ -122,9 +123,9 @@ end
 local verb = arg[1] or ""
 if verb == "list" then
   local all = arg[2] == "--all"
-  local found, unread = Comments.find(arg[if all then 3 else 2 end] or "", folder)
-  if found == nil then fails(unread) end
-  assert(Fs.stdout:write(Comments.listed(found, unread, all)))
+  local found, why = Comments.find(arg[if all then 3 else 2 end] or "", folder, all)
+  if found == nil then fails(why) end
+  assert(Fs.stdout:write(Comments.listed(found)))
 elseif verb == "add" and #arg >= 4 then
   local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 4))
   if ok == nil then fails(why) end

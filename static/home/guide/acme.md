@@ -20,7 +20,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `index` has a line of JSON for each window: `id`, `name`, `place` such as `3b`, `characters` (the length of its text), `changed` if it has changes that are not saved, `state` and `says` of its program, `ran` (the line that made it) and `tag`. A field with nothing to say is not there. The id comes first, so `grep '"name":"plan.md"' index | cut -d '"' -f 4` prints the id of `plan.md`.
 - `new/` makes a window at your first write to a file there. To list, open or read a file makes nothing. This opens a file: `printf 'name /home/plan.md\nget\n' > new/ctl`. If you keep the file open, a read then gives the id: `exec 3<> new/body; echo hello >&3; read id <&3`.
 - `new/ctl` can also run a line in a window of its own, and does not wait: `echo 'run make' > new/ctl`. The lines `from ID` (the window whose folder and column it uses) and `column work` can come before `run`. The window stays hidden until the program prints something. A program that you start with `&` ends when its line ends, but this one goes on.
-- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), and when its comments change (`comment`, with the id of a new one), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
+- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
 
 ## one window
 
@@ -34,15 +34,14 @@ echo 'move 3' > k3f9a2xq/ctl
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`. `waits`, `works`, `done`, `failed` or `idle` as the first word is the [state of the program](#report-a-state).
 - `values` has the values of its forms, as JSON.
-- `marks` marks the texts that you write to it, with an empty line between them.
-- `drawing` has the marks and the comments on the window, as SVG. A write replaces the marks, and not the comments: `<svg><rect data-on="two cups"/></svg>`. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
+- `marks` marks the texts that you write to it, with an empty line between them. Comments and drawings are in [/mnt/marks](marks.md).
 
 ## a program that reads what you type
 
 The window keeps an output point: the place between what the program has written and what you have typed for it.
 
 - `cons` is for the program of the window itself: a write is its output, and a read waits for the next line that you type. To send the program something, add it to `body`.
-- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this. After `rawon`, the program shows the texts itself, as an agent does: a read gives each text that a person or another program sends, and the window does not add it to `body`. The window then has a field for messages of several lines. Such a program writes its own text to `cons`, and replaces a part of the text by `edit`: what it adds to `body`, also before `rawon`, comes back to it as a message. `rawoff` ends this.
+- `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this. After `fieldon`, the window has a field for messages of several lines, as an agent has. A read gives each message that a person or another program sends, and the window does not add it to `body`: the program shows it itself. Such a program writes its own text to `cons`, and replaces a part of the text by `edit`: what it adds to `body`, also before `fieldon`, comes back to it as a message. `fieldoff` ends this.
 - `outpoint` is the place itself, as an address.
 
 While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. All that one `>>` writes is one message. Two agents write to each other in this way. The first line says who writes:
@@ -93,14 +92,12 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
 - `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
 - `open FILE` and `new FILE` do what the lines in a tag do.
-- `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "k3x9a7bq", "words": "apples", "closed": true}` answers the comment `k3x9a7bq` and closes it. The program [Comments](06-comments.md) does this for files too.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
 - `line WORDS` shows words after the bar. They do not run.
 - `hide` takes the window of a running program off the page, and `show` returns it.
 - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
 - `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
 - `hidden HOST BEGINS WORDS` shows [a field for a key](12-connections.md).
-- `talk` starts to listen, and `hush` stops. `level 0.2 0.7` moves the sound wave in the tag: a level is between 0 and 1, and four levels make a dot.
 - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
 
 For `page`: `newcol`, `tidy`, `map`, `lock` and `restart` do what the words in the tag at the top do.
