@@ -212,13 +212,6 @@ local line = table.concat(arg, " ")
 if line == "" then
   if own == "" then fails(Failure.new("there is no window here: run `Tailnet status`")) end
   window()
-elseif line == "--help" or line == "help" then
-  local source = assert(Fs.read(arg[0]!))
-  for text in source:gmatch("[^\n]+") do
-    local help = text:match("^%-%-%- ?(.*)$")
-    if help == nil then break end
-    print(help)
-  end
 else
   if line ~= "status" then
     local ok, why = Fs.write(NET .. "/ctl", line)

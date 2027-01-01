@@ -2,6 +2,8 @@
 
 Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a shell and in a script, a command is for the window of the shell or the script.
 
+`NAME --help` tells what the command or the app `NAME` does and which words it takes, such as `Move --help` or `Comments --help`. Only `Look --help` in the tag of a window searches for that word.
+
 ## in the tag of a window
 
 - `Edit`, `View`: show the source, or the rendered text.
@@ -63,7 +65,9 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
 - `Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
-- `Counter`, `Demo`: examples.
+- `plumb ADDRESS`: open an address, as a click on it does, such as `plumb home.md:5`. The app `plumber` decides what opens ([Your page](11-your-page.md)).
+- `todo '[x] Read' '[ ] Write'`: show a list of steps.
+- `Counter`, `Demo`: examples. `Demo` uses the app `Script` in place of an agent.
 
 ## keys
 

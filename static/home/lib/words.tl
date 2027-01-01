@@ -77,9 +77,12 @@ function Words.has(name: string): boolean
   return false
 end
 
---- Returns the word that `line` runs, with the whole line of `ctl` in `does`. Returns nil for any other line, such as `Del the last line`.
+--- Returns the word that `line` runs, with the whole line of `ctl` in `does`. Returns nil for any other line, such as `Del the last line`
+--- or `Del --help`.
 function Words.of(line: string): Words.Word?
   local first, rest = String.trim(line):match("^(%S+)%s*(.*)$")
+  -- The app of the word prints its help (lib/win.tl).
+  if rest == "--help" then return nil end
   for _, one in ipairs(Words.ALL) do
     if one.name ~= first then continue end
     local its: string? = nil

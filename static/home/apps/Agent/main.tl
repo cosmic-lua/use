@@ -1,5 +1,5 @@
---- The window of a conversation with an agent. The conversation belongs to /mnt/agent ([`cosmic.agent.files`], services/agent.tl), and this window only shows
---- it.
+--- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.files`], services/agent.tl), and this
+--- window only shows it.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---     Agent MODEL [EFFORT]
