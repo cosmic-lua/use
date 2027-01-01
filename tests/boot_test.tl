@@ -58,15 +58,15 @@ local function test_programs_run_from_use()
     local root <const> = assert(Fs.mkdtemp("boot-"))
     laid(root)
     local app = assert(Fs.read(root .. "/files/apps/Counter/main.tl"))
-    local out = start(root, [[cd; ls; ls apps; cp -r /original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
-      echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /original/lib/win.tl && echo same
+    local out = start(root, [[cd; ls; ls apps; cp -r /use/original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
+      echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /use/original/lib/win.tl && echo same
       mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json
-      cat /original/namespace > namespace; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
+      cp /use/own/namespace .; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
     assert(out == "apps\nhome.md\nlib\npractice\nservices\nviews\n-- MINE\n-- new\nsame\n", out)
     -- The files of a new version, and a folder more in the namespace. A line with an error stops nothing.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
     local heard: mut {string} = {}
-    out = start(root, "cd; cat keys.json; echo; tail -n 1 /use/apps/Counter/main.tl /original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
+    out = start(root, "cd; cat keys.json; echo; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
@@ -80,7 +80,7 @@ local function test_the_copies_of_an_older_version_go()
     local root <const> = assert(Fs.mkdtemp("boot-"))
     laid(root)
     -- The home folder of a version before, which had another text in some files.
-    local _ = start(root, [[cd; rm -r apps lib services views home.md; for to in . .made; do mkdir -p $to; cp -r /original/* $to; echo old > $to/lib/gone.tl; echo old > $to/agent.md; done
+    local _ = start(root, [[cd; rm -r apps lib services views home.md; for to in . .made; do mkdir -p $to; cp -r /use/original/* $to; echo old > $to/lib/gone.tl; echo old > $to/agent.md; done
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])

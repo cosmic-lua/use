@@ -6,8 +6,12 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 local Fs = require("cosmic.fs")
+local Plumb = require("lib.plumb")
+local Settings = require("lib.settings")
+local Shortcuts = require("lib.shortcuts")
+local Theme = require("lib.theme")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Win = require("lib.win")\nprint(Clock.ms(1), arg[1] or "")\nassert(Win.write(Win.SCREEN .. "/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
 
@@ -76,7 +80,7 @@ local function test_the_page_takes_a_changed_theme_at_once()
       return said.theme!.colors!.paper == "#ffffea"
     end)
     desk:line("home.md", "plumb theme.tl")
-    desk:type("theme.tl", "local theme: Host.Theme = { colors = { paper = \"#123456\" } }\nreturn theme\n")
+    desk:type("theme.tl", "local came = require(\"original.theme\")\nlocal theme: Host.Theme = { ...came, colors = { ...came.colors!, paper = \"#123456\" } }\nreturn theme\n")
     desk:press("theme.tl", "Put")
     desk:heard("theme", function(said): boolean
       return said.theme!.colors!.paper == "#123456" and said.theme!.sizes!.size == 16
@@ -84,6 +88,12 @@ local function test_the_page_takes_a_changed_theme_at_once()
     desk:type("theme.tl", "local theme: Host.Theme = {\n  sizes = { size = os.time() },\n}\nreturn theme\n")
     desk:press("theme.tl", "Put")
     desk:text("+Errors", "theme.tl:2: `os.time` is no value.")
+    -- Yours can begin with another theme.
+    desk:type("theme.tl", "local came = require(\"original.themes.acme\")\nlocal theme: Host.Theme = { ...came, tags = \"bottom\" }\nreturn theme\n")
+    desk:press("theme.tl", "Put")
+    desk:heard("theme", function(said): boolean
+      return said.theme!.colors!.paper == "#ffffea" and said.theme!.tags == "bottom" and said.theme!.sizes!.size == 16
+    end)
   end)
 end
 
@@ -114,7 +124,7 @@ local function test_the_settings_name_the_words_of_a_new_column()
     desk:press("page", "Newcol")
     local last = desk.column_ids[#desk.column_ids]!
     assert(String.trim(desk.parts[last]!.tag) == "New Hi |", desk.parts[last]!.tag)
-  end, { files = { ["settings.tl"] = "local settings: Settings.File = { column = { tag = \"New Hi\" } }\nreturn settings\n" } })
+  end, { files = { ["settings.tl"] = "local came = require(\"original.settings\")\nlocal settings: Settings.File = { ...came, column = { tag = \"New Hi\" } }\nreturn settings\n" } })
 end
 
 local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_shortcuts_stay()
@@ -134,14 +144,52 @@ end
 --- The dev server sends changed files of the page. The version of the person stays.
 local function test_new_files_of_the_page_come()
   Desk.run(function(desk)
-    desk:line("home.md", "cp -r /original/apps/Clock apps; echo '-- mine' >> apps/Clock/main.tl; echo copied")
+    desk:line("home.md", "cp -r /use/original/apps/Clock apps; echo '-- mine' >> apps/Clock/main.tl; echo copied")
     desk:text("+cp", "copied")
     local sent: {string: Json.Value} = { ["apps/Clock/main.tl"] = "-- new\n", ["apps/Less/main.tl"] = "-- new\n" }
     desk:write("page/came", assert(Json.encode(sent)))
     assert(desk.refused == nil, desk.refused)
     assert(assert(desk:file("apps/Clock/main.tl")):find("%-%- mine\n$") ~= nil)
-    assert(Fs.read("/original/apps/Clock/main.tl") == "-- new\n" and Fs.read("/use/apps/Less/main.tl") == "-- new\n")
+    assert(Fs.read("/use/original/apps/Clock/main.tl") == "-- new\n" and Fs.read("/use/apps/Less/main.tl") == "-- new\n")
   end)
+end
+
+--- What begins a file of the person is valid, also for cosmic, and changes nothing. TODO: add own/shortcuts.tl and own/kinds.tl once the cosmic in
+--- bin/cosmic.pin spreads a map.
+local function test_the_files_to_begin_with_are_valid()
+  Desk.run(function(desk)
+    desk:line("home.md", "cp /use/own/* . && cd /use && for f in theme settings plumbing; do cosmic own/$f.tl || echo bad $f; done; echo over")
+    local said = desk:text("+cp", "over")
+    assert(said.body:find("bad", 1, true) == nil, said.body)
+    local read = Theme.read(assert(Fs.read("/use/theme.tl")), assert(Fs.read("/use/own/theme.tl")))
+    assert(#read.faults == 0, table.concat(read.faults, "\n"))
+    local keys = Shortcuts.read('local came = require("original.shortcuts") local a: T = { ...came, F2 = "Put", ["Cmd+K"] = "" } return a').does
+    assert(keys["f2"] == "Put" and keys["cmd+k"] == nil and keys["cmd+z"] == "Undo")
+    assert(#Plumb.read(assert(Fs.read("/use/own/plumbing.tl"))).rules == #Plumb.read(assert(Fs.read("/use/plumbing.tl"))).rules)
+    assert(#Settings.faults() == 0)
+  end)
+end
+
+--- A module of the person takes the place of the original, and can use it.
+local function test_a_module_uses_the_original()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd /use; cosmic -e 'print(require(\"lib.quote\").at(\"ab cd\", 1)!.quote)'")
+    desk:text("/use/+cosmic", "mine\nab\n")
+  end, { files = { ["lib/quote.tl"] = [[local Came = require("original.lib.quote")
+local record Quote
+  type Point = Came.Point
+  type Spot = Came.Spot
+  type Found = Came.Found
+  find: function(body: string, point: Came.Point): Came.Found?
+  from: function(body: string, spot: Came.Spot): Came.Point?
+end
+Quote.find, Quote.from = Came.find, Came.from
+function Quote.at(body: string, offset: integer, past?: integer): Quote.Point?
+  print("mine")
+  return Came.at(body, offset, past)
+end
+return Quote
+]] } })
 end
 
 --- Older versions had the guide in the home folder. A window that is left from there shows the text in /use.

@@ -12,10 +12,10 @@
 --   `start`   a program and its words, such as { "view", "%file" }. It runs if no program reads the port, and can then read the text there. No shell reads
 --             the words. Without `to`, it runs for each text
 --   `rules`   other rules at this place: `local work = require("work")` before the table, and `{ rules = work },` in it, take in those of ~/work.tl.
---             `require("use.plumbing")` has the rules of this file, so that yours can come before or after them
+--             `require("original.plumbing")` has the rules of this file, so that yours can come before or after them
 -- /mnt/plumb/README tells more.
 --
--- This file can hold only one table of values. cosmic reads it and never runs it.
+-- To change them, run `cp /use/own/plumbing.tl ~`, which begins a file that takes in this one, and write your rules there. This file can hold only one table of values. cosmic reads it and never runs it.
 
 local Plumb = require("lib.plumb")
 

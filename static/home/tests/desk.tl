@@ -38,7 +38,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "plumbing.tl", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "own", "plumbing.tl", "practice", "services", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views" }
 
 --- A window or a column, as the page shows it.
 local record Part
@@ -808,10 +808,10 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
     end
   end
   local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/use") end)
-  local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/original") end)
+  local _ <close> = Defer.new(function() local _, _ = Directory.unmount("/use/original") end)
   assert(Directory.bind(root .. "/came", "/use"))
   -- The lines of the file `namespace`.
-  assert(Directory.bind("/use", "/original"))
+  assert(Directory.bind("/use", "/use/original"))
   for _, folder in ipairs({ "apps", "lib", "services", "views" }) do
     assert(Fs.mkdirs(root .. "/home/" .. folder))
     assert(Directory.bind(root .. "/home/" .. folder, "/use/" .. folder, { order = "before", creates = true }))

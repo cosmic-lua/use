@@ -133,7 +133,7 @@ for event in events do
       show(text, "[Next](!next) [Close](!close)")
       State.blocked("press Next")
     else
-      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
+      show(text .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.\n\nYou can write such a demo too: copy [its program](/use/apps/Demo/main.tl) with `cp -r /use/original/apps/Demo ~/apps`, change it, and run `Demo` again.", "[Close the demo](!close)")
       assert(Win.act(own, "show"))
       State.done()
     end

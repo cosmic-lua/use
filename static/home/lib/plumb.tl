@@ -191,10 +191,10 @@ local function read_rules(name: string, text: string, others: {string}, texts: m
           file:fault(at .. field, "a rule with `rules` can have no other field")
         end
       end
-      -- `use.plumbing` is /use/plumbing.tl, and another name is a file in the home folder.
-      local came = rules:match("^use%.(.+)$")
+      -- `require("original.plumbing")` names /use/original/plumbing.tl, and another name is a file in the home folder.
+      local came = rules:match("^original%.(.+)$")
       local its = (came or rules):gsub("%.", "/") .. ".tl"
-      local path = (if came ~= nil then Own.CAME else Own.HOME end) .. "/" .. its
+      local path = (if came ~= nil then Own.CAME .. "/original" else Own.HOME end) .. "/" .. its
       local more, missing = Fs.read(path)
       texts[path] = more or ""
       if more == nil then

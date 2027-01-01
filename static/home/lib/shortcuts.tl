@@ -52,6 +52,9 @@ function Shortcuts.read(text: string): Shortcuts.Read
     local name, does = named(keys), file.values[keys]
     if name == nil then
       file:fault(keys, "write the keys, such as Cmd+S")
+    elseif does == "" then
+      -- This removes a key of the original.
+      known[name] = nil
     elseif does is string then
       known[name] = does
     end

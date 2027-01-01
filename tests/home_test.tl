@@ -60,7 +60,7 @@ end
 --- A changed program of the windows runs after a reload. If it is broken, the page says so and starts with the original files.
 local function test_a_broken_program_of_the_windows()
   Page.run({}, function(it: Page)
-    it:line("home.md", "cp -r /original/apps/windows apps; sed -i 's/Move: write a place/Mine: write a place/' apps/windows/commands.tl; echo 'x (' >> apps/windows/commands.tl; echo k")
+    it:line("home.md", "cp -r /use/original/apps/windows apps; sed -i 's/Move: write a place/Mine: write a place/' apps/windows/commands.tl; echo 'x (' >> apps/windows/commands.tl; echo k")
     it:text("+cp", "k\n")
     assert(it.page:reload())
     it:is("the page says so", "/ended with/.test(document.body.innerText)", true)

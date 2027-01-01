@@ -1,15 +1,19 @@
 --- Reads a Teal file that holds only values. Nothing of the file runs, because this reader knows no calls and no operators. The file has one form:
 ---
 ---     local Host = require("lib.host")
+---     local came = require("original.theme")
 ---
----     local theme: Host.Theme = { scheme = "dark", sans = { "Plex", "system-ui" } }
+---     local theme: Host.Theme = { ...came, scheme = "dark", colors = { ...came.colors!, paper = "#111" }, tags = came.tags }
 ---
 ---     return theme
 ---
---- The type is for `cosmic check` and for editors, and this reader does not use it. To get a record from the value, check it with [`cosmic.shape`].
+--- `require("original.theme")` names the file /use/original/theme.tl, which is read in the same way. `...came` takes in all its values, and those after it replace them. The type
+--- is for cosmic and for editors, and this reader does not use it. To get a record from the value, check it with [`cosmic.shape`].
 
 local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 
@@ -23,6 +27,30 @@ local class Checked
   faults: mut {string}
   --- The first byte of each value, by its path.
   froms: {string: integer}
+
+  --- Adds an error for each table that lacks a value of `came`, the values of the original `module`. The file must take them in itself, so that it shows
+  --- where each value comes from.
+  function complete(self, came: {string: Json.Value}, module: string)
+    --- Looks at the table at `path`, which has the values `mine`.
+    local function look(path: string, its: {string: Json.Value}, mine: {string: Json.Value})
+      local names: mut {string} = {}
+      for name in pairs(its) do
+        names[#names + 1] = name
+      end
+      table.sort(names)
+      for _, name in ipairs(names) do
+        local old, new = Json.object_of(its[name]), Json.object_of(mine[name])
+        if mine[name] == nil then
+          local from = if path == "" then "came" else "came." .. path .. "!" end
+          self:fault(path, "`" .. name .. "` is missing. To keep the other original values, begin this table with `..." .. from .. ",` and the file with `local came = require(\"" .. module .. "\")`")
+          return
+        elseif old ~= nil and new ~= nil then
+          look((if path == "" then "" else path .. "." end) .. name, old, new)
+        end
+      end
+    end
+    look("", came, self.values)
+  end
 
   --- Adds the error `why` of the value at `path`. Only the first error of a value counts.
   function fault(self, path: string, why: string)
@@ -66,6 +94,9 @@ local record Data
     --- The first and the last byte of each value in `text`, by its path. The path of the table itself is "".
     froms: {string: integer}
     lasts: {string: integer}
+    --- What each table takes in, by its path, such as `came.colors!`, and the last byte of that.
+    takes: {string: string}
+    took: {string: integer}
     --- The text of the file, with `\n` as each line end.
     text: string
   end
@@ -75,15 +106,17 @@ end
 
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
---- Reads `content`, the text of the file. With `names`, a value of a field of that name can be a name that `local NAME = require("MODULE")`
---- gives, and is the name of that module here.
-function Data.read(content: string, names?: string): Data.Read
+--- Reads `content`, the text of the file. With `names`, a value of a field of that name can be a name that `local NAME = require("MODULE")` gives, and is
+--- the name of that module here. `depth` is the number of files that take in this one.
+function Data.read(content: string, names?: string, depth?: integer): Data.Read
   -- Teal takes each kind of line end for the same.
   local text = content:gsub("\r\n?", "\n")
   local at = 1
   local lines: mut {string: integer} = {}
   local froms: mut {string: integer} = {}
   local lasts: mut {string: integer} = {}
+  local takes: mut {string: string} = {}
+  local took_to: mut {string: integer} = {}
   local fault: string? = nil
   --- The modules, by their names in the file.
   local modules: mut {string: string} = {}
@@ -143,6 +176,51 @@ function Data.read(content: string, names?: string): Data.Read
     end
   end
 
+  --- The values of the modules that were read, by their names in the file.
+  local held: mut {string: Json.Value} = {}
+  --- Returns the values of the file that has the name `name` here.
+  local function values_of(name: string): Json.Value?
+    if held[name] ~= nil then return held[name] end
+    local module = modules[name]!
+    local its = module:match("^original%.(.+)$")
+    if its == nil then
+      refused("`" .. module .. "` is no original. Take in a file of " .. Own.CAME .. "/original, such as `require(\"original.theme\")`")
+      return nil
+    end
+    local path = Own.CAME .. "/original/" .. its:gsub("%.", "/") .. ".tl"
+    local more, why = Fs.read(path)
+    if more == nil then
+      refused(tostring(why))
+      return nil
+    end
+    if (depth or 0) > 8 then
+      refused(path .. " takes in itself")
+      return nil
+    end
+    local read = Data.read(more, nil, (depth or 0) + 1)
+    if read.fault ~= nil then refused(path .. ":" .. read.fault) end
+    if read.value ~= nil then held[name] = read.value end
+    return read.value
+  end
+  --- Reads `came`, or a value in it, such as `came.colors!`. Returns nil if no name of a module is next, or after an error.
+  local function taken(): Json.Value?
+    local name = text:match("^[%a_][%w_]*", at)
+    if name == nil or modules[name] == nil then return nil end
+    at = at + #name
+    local out = values_of(name)
+    while fault == nil do
+      local _, last, field = text:find("^!?%.([%a_][%w_]*)", at)
+      if last == nil or not (field is string) then break end
+      out = (Json.object_of(out) or {})[field]
+      if out == nil then
+        refused("`" .. modules[name]! .. "` has no value `" .. field .. "` there")
+      end
+      at = last + 1
+    end
+    if fault == nil then local _ = took("!") end
+    return if fault == nil then out else nil end
+  end
+
   -- The two functions below call each other.
   local record Walk
     fields: function(path: string): Json.Value?
@@ -151,9 +229,32 @@ function Data.read(content: string, names?: string): Data.Read
   function Walk.fields(path: string): Json.Value?
     local named: mut {string: Json.Value} = {}
     local listed: mut {Json.Value} = {}
+    --- The values that `...` takes in.
+    local came: {string: Json.Value}? = nil
     while true do
       skip()
       if took("}") then break end
+      if took("...") then
+        if came ~= nil or next(named) ~= nil or #listed > 0 then
+          refused("write `...` once, and first in its table")
+          return nil
+        end
+        skip()
+        local from = at
+        local value = taken()
+        came = Json.object_of(value)
+        if came == nil then
+          refused("after `...`, write what `local came = require(\"original.NAME\")` gives, such as `came` or `came.colors!`")
+          return nil
+        end
+        takes[path], took_to[path] = text:sub(from, at - 1), at - 1
+        skip()
+        if not took(",") and not took(";") and text:sub(at, at) ~= "}" then
+          refused("write a comma after `..." .. takes[path]! .. "`")
+          return nil
+        end
+        continue
+      end
       local name = text:match("^([%a_][%w_]*)%s*=", at)
       local begins = at
       if name ~= nil then
@@ -183,7 +284,7 @@ function Data.read(content: string, names?: string): Data.Read
       if one == nil then return nil end
       lasts[its] = at - 1
       if name ~= nil then named[name] = one else listed[#listed + 1] = one end
-      if next(named) ~= nil and #listed > 0 then
+      if (next(named) ~= nil or came ~= nil) and #listed > 0 then
         refused("this table has values with a name and values without one")
         return nil
       end
@@ -191,6 +292,11 @@ function Data.read(content: string, names?: string): Data.Read
       if not took(",") and not took(";") and text:sub(at, at) ~= "}" then
         refused("write a comma after the value of `" .. its .. "`")
         return nil
+      end
+    end
+    if came ~= nil then
+      for name, one in pairs(came) do
+        if named[name] == nil then named[name] = one end
       end
     end
     return if #listed > 0 then Json.array(listed) else named end
@@ -208,6 +314,7 @@ function Data.read(content: string, names?: string): Data.Read
       at = at + #word
       return modules[word]
     end
+    if modules[text:match("^[%a_][%w_]*", at) or ""] ~= nil then return taken() end
     if number == nil and word ~= "true" and word ~= "false" then
       refused((if word == "" then "a value is missing" else "`" .. word .. "` is no value" end) .. ". This file can hold only strings, numbers, true, false and tables")
       return nil
@@ -231,7 +338,7 @@ function Data.read(content: string, names?: string): Data.Read
   if wrong ~= nil then
     at = wrong
     refused("this is not UTF-8")
-    return { lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
+    return { lines = lines, fault = fault, froms = froms, lasts = lasts, takes = takes, took = took_to, text = text }
   end
   local const, is = "%s*<const>", "%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)"
   while true do
@@ -260,7 +367,7 @@ function Data.read(content: string, names?: string): Data.Read
     skip()
     if at <= #text then refused("nothing can come after `return " .. name .. "`") end
   end
-  return { value = if fault == nil then out else nil end, lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
+  return { value = if fault == nil then out else nil end, lines = lines, fault = fault, froms = froms, lasts = lasts, takes = takes, took = took_to, text = text }
 end
 
 --- Reads the file `name` with the content `text`, and checks that it holds what `spec` says. `names` is that of [`Data.read`].
@@ -308,13 +415,28 @@ function Data.set(name: string, text: string, steps: {string}, value: string | i
   if from ~= nil and last ~= nil then
     return read.text:sub(1, from - 1) .. new .. read.text:sub(last + 1)
   end
-  -- The value is not there yet. It begins the innermost table that is.
+  --- Returns the value at the first `count` of `steps`.
+  local function value_at(count: integer): Json.Value?
+    local its = read.value
+    for i = 1, count do
+      its = (Json.object_of(its) or {})[steps[i]!]
+    end
+    return its
+  end
+  -- The value is not there yet. It begins the innermost table that is, after what that table takes in.
   for depth = #steps - 1, 0, -1 do
     local brace = read.froms[table.concat(steps, ".", 1, depth)]
     if brace ~= nil then
       if read.text:sub(brace, brace) ~= "{" then break end
+      local at_depth = table.concat(steps, ".", 1, depth)
+      local takes, last_taken = read.takes[at_depth], read.took[at_depth]
       for i = #steps, depth + 2, -1 do
-        new = "{ " .. steps[i]! .. " = " .. new .. " }"
+        -- The table that this makes replaces one that the file took in, so it takes in that one.
+        local taking = if takes ~= nil and Json.object_of(value_at(i - 1)) ~= nil then "..." .. takes .. "." .. table.concat(steps, "!.", depth + 1, i - 1) .. "!, " else "" end
+        new = "{ " .. taking .. steps[i]! .. " = " .. new .. " }"
+      end
+      if last_taken ~= nil then
+        return read.text:sub(1, last_taken) .. ", " .. steps[depth + 1]! .. " = " .. new .. read.text:sub(last_taken + 1)
       end
       return read.text:sub(1, brace) .. " " .. steps[depth + 1]! .. " = " .. new .. "," .. read.text:sub(brace + 1)
     end
