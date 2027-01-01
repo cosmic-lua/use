@@ -50,7 +50,9 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   edit = function(window: Part, rest: string): (true) | (nil, Failure)
-    if rest == "" then return nil, Failure.new("Edit: write a command after it, such as Edit s/old/new/g. Source shows the source of the text") end
+    if rest == "" then
+      return nil, Failure.new("Edit: write a command after it, such as Edit s/old/new/g. Source shows the source of the text")
+    end
     return Edits.edited(window, rest)
   end,
   source = function(window: Part): (true) | (nil, Failure)
