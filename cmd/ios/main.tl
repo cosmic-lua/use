@@ -1,7 +1,7 @@
 --- Builds the app for the iPhone and the iPad (ios/), from the root of this repository, on a Mac with Xcode 26 or newer. It needs o/machine, the machine
 --- of the app and its library (cmd/machine):
 ---
---- - `bin/cosmic cmd/ios/main.tl build` compiles the app for the simulator and for a device, without a signature;
+--- - `bin/cosmic cmd/ios/main.tl build` compiles the app and its test for a device, without a signature. Each pull request that changes them runs this;
 --- - `bin/cosmic cmd/ios/main.tl test` tests it in the simulator. The result, with pictures, is in o/ios/test.xcresult;
 --- - `bin/cosmic cmd/ios/main.tl upload` signs it and sends it to TestFlight. The workflow `ios` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl;
@@ -45,12 +45,9 @@ end
 
 local function build(): boolean
   lay()
-  for _, platform in ipairs({ "iOS Simulator", "iOS" }) do
-    local passed = Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-configuration", "Release", "-quiet",
-      "-destination", "generic/platform=" .. platform, "-derivedDataPath", "o/ios/build", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "build" })
-    if not passed then return false end
-  end
-  return true
+  -- `build` leaves out the test. The app has no code of its own for the simulator, so one platform is enough.
+  return Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-configuration", "Release", "-quiet",
+    "-destination", "generic/platform=iOS", "-derivedDataPath", "o/ios/build", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "build-for-testing" })
 end
 
 --- Tests the app in the simulator of `device`.
