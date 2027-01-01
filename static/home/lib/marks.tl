@@ -154,7 +154,7 @@ local function time_of(ns: integer): string
 end
 
 --- Returns the point that `spot` means in the text at `path`.
-local function point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Failure)
+function Marks.point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Failure)
   local offset, quote = spot.offset, spot.quote
   if offset ~= nil and offset < 0 then return nil, Failure.new("the offset is below 0") end
   if spot.box ~= nil and #spot.box! ~= 4 then
@@ -215,12 +215,12 @@ local function shape(sketch: Marks.Sketch, path: string, beside: Quote.Spot?): (
   if kind == "text" and String.trim(sketch.text or "") == "" then
     return nil, Failure.new("text: write some words for the shape")
   end
-  local on, unplaced = point(path, its_on or {})
+  local on, unplaced = Marks.point(path, its_on or {})
   if on == nil then return nil, unplaced end
   local to: Quote.Point? = nil
   if kind == "arrow" then
     if sketch.to == nil then return nil, Failure.new("to: say where the arrow ends") end
-    local found, why = point(path, sketch.to!)
+    local found, why = Marks.point(path, sketch.to!)
     if found == nil then return nil, why end
     to = found
   end
@@ -234,7 +234,7 @@ end
 local function drawn(draft: Marks.Draft, path: string): (Drawn) | (nil, Failure)
   local first = (draft.shapes or {})[1]
   local beside = draft.on or (if first ~= nil then first.on else nil end)
-  local on, unplaced = point(path, beside or {})
+  local on, unplaced = Marks.point(path, beside or {})
   if on == nil then return nil, unplaced end
   local shapes: mut {Pins.Shape} = {}
   for i, sketch in ipairs(draft.shapes or {}) do
