@@ -8,7 +8,7 @@ local Poll = require("cosmic.poll")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 120, env = { "PATH", "HOME", "XDG_CACHE_HOME", "COSMIC_TEST_SANDBOX", "COSMIC_TOOL" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
+Test.policy{ timeout = 120, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, env = { "PATH", "COSMIC_TEST_SANDBOX" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
 
 --- Writes `text` to the file `path`.
 local function put(path: string, text: string)
@@ -19,12 +19,12 @@ end
 --- Starts the machine of `root`, waits for its windows, runs the lines `lines` of the shell from there, and returns what they printed. `heard` gets the lines
 --- of the windows.
 local function start(root: string, lines: string, heard?: mut {string}): string
-  local here <const> = assert(Fs.absolute("."))
   put(root .. "/lines.sh", lines)
-  local machine = assert(Child.start({ here .. "/bin/cosmic", "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
+  local started = Test.cosmic({ "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
     cwd = root .. "/disk", stdin = "stream", stdout = "stream", stderr = "inherit", ends_with_parent = true, timeout_ns = Child.FOREVER,
-    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", USE_FILES = root .. "/files", COSMIC_TOOL = Env.get("COSMIC_TOOL") or "" },
-  }))
+    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", USE_FILES = root .. "/files" },
+  })
+  local machine = assert(Child.start(started.argv, started.options))
   local said, asked = "", false
   for text in Stream.lines(assert(machine.stdout_stream), 64 << 20):each() do
     said = said .. text .. "\n"
@@ -84,7 +84,7 @@ local function test_the_copies_of_an_older_version_go()
       echo '-- mine' >> lib/line.tl; echo mine > themes/day-night.tl; echo mine > apps/Counter/more.tl; echo mine > apps/Clock/main.tl; echo mine > kept.md; rm apps/Map/main.tl
       ln -s ../../lib apps/windows/lib; ln -s ../../views apps/Del/more; mv services code; ln -s code services; echo mine > practice/plan.md]])
     local out = start(root, [[cd; find . -path ./.windows -prune -o -type f -print | grep -v '^./[.]' | sort; ls -d .made; ls]])
-    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/marks.tl\n./home.md\n" ..
+    local wanted = "./apps/Clock/main.tl\n./apps/Counter/main.tl\n./apps/Counter/more.tl\n./apps/Del/main.tl\n./code/agent.tl\n./code/dump.tl\n./code/marks.tl\n./home.md\n" ..
       "./kept.md\n./lib/line.tl\n./practice/form.md\n./practice/plan.md\n./themes/day-night.tl\n"
     assert(out:sub(1, #wanted) == wanted, out)
     assert(out:find(".made: No such file", 1, true) ~= nil, out)

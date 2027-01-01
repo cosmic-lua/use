@@ -1,6 +1,7 @@
 --- The services that the program of the windows starts (lib/served.tl), without a browser (tests/desk.tl).
 
 local Desk = require("tests.desk")
+local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -59,4 +60,45 @@ local function test_the_marks_are_files()
     desk:text("+until", '"text":"which?"')
     desk:text("+until", "}\n1\n")
   end)
+end
+
+--- A comment keeps the text that it is on. If the words are deleted, the comment leads to them, and so does the list. The history of the clipboard is in no
+--- snapshot.
+local function test_a_comment_opens_its_old_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.txt")
+    desk:line("home.md", "until ls /n/dump/2*; do sleep 0.1; done 2> /dev/null; until test -e /mnt/marks/index; do sleep 0.1; done; echo ready")
+    desk:text("+until", "ready")
+    desk:line("home.md", "echo 'two cups of beans' > s.txt; mkdir -p .local/share/cosmic; echo hunter2 > .local/share/cosmic/snarf.db; echo written")
+    desk:text("+echo", "written")
+    desk:line("s.txt", "Get")
+    desk:text("s.txt", "two cups of beans")
+    desk:ctl("s.txt", "comment " .. assert(Json.encode({ text = "beans", words = "which?" })))
+    assert(desk.refused == nil, desk.refused)
+    --- Returns the newest HTML of the comment.
+    local function html(): string?
+      for i = #desk.said, 1, -1 do
+        local all = desk.said[i]!.comments
+        if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
+          return all[1]!.says[1]!.html
+        end
+      end
+      return nil
+    end
+    local first = desk:wait("the comment", html)
+    assert(first:find("old text", 1, true) == nil, first)
+    desk:line("home.md", "echo nothing > s.txt; echo changed")
+    desk:text("+echo", "changed")
+    desk:line("s.txt", "Get")
+    local address = desk:wait("the link to the old text", function(): string?
+      return (html() or ""):match('href="[^"]-(/n/dump/[^"]+)"[^>]*>old text</a>')
+    end)
+    desk:line("home.md", "plumb " .. address)
+    desk:text(address:match("^(.*):%d+$")!, "two cups of beans")
+    desk:line("home.md", "Comments list s.txt")
+    desk:text("+Comments", "old text in " .. address)
+    desk:line("home.md", "grep -rE 'hunter2|two cups' /n/dump/2*; echo searched")
+    local found = desk:text("+grep", "searched").body
+    assert(found:find("s.txt:two cups of beans", 1, true) ~= nil and found:find("hunter2", 1, true) == nil, found)
+  end, { disk = true, files = { ["s.txt"] = "" } })
 end

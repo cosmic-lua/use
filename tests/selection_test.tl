@@ -299,7 +299,7 @@ local function test_the_source_of_a_selection()
       it:js([[n => { const walk = document.createTreeWalker(its.window('a.md').querySelector('.body'), NodeFilter.SHOW_TEXT); let k = 0;
         for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('two'); if (at < 0 || ++k < n) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + 3); getSelection().removeAllRanges(); getSelection().addRange(range); return; } }]], n)
       it:is("the words", "its.held('a.md')", "two")
-      it:command("a.md", "Edit")
+      it:command("a.md", "Source")
       it:is("their place " .. tostring(n), "(it => it && it.checkVisibility({visibilityProperty: true}) && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
       it:command("a.md", "View")
       it:is("the rendered text again", "its.window('a.md').querySelector('.body').hidden", false)
@@ -311,7 +311,7 @@ end
 local function test_the_colored_text_follows_the_field()
   Page.run({}, function(it: Page)
     it:sh("i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"The line $i.\"; echo; done > long.md; plumb long.md")
-    it:command("long.md", "Edit")
+    it:command("long.md", "Source")
     it:is("the field", "!!its.window('long.md').querySelector('.colored .typed')", true)
     it:is("the find of the browser", "(getSelection().removeAllRanges(), [find('The line 3.', false, false, true), its.window('long.md').querySelector('.under').contains(getSelection().anchorNode)])", { true, false })
     local TOPS <const> = "['.typed', '.under'].map(it => its.window('long.md').querySelector(it).scrollTop)"
