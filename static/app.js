@@ -1994,7 +1994,7 @@ function dress({scheme, colors, night, sans, mono, sizes, rendered = {}, tags}) 
   return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
 }
 /** Applies the style that `dress` returned. */
-function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem(THEME, style); own.replaceSync(style); room(); shade(); }
+function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem(THEME, style); own.replaceSync(style); for (const part of parts.values()) part.pitch = undefined; room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
