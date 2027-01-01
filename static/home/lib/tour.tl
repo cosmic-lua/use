@@ -29,7 +29,7 @@ local record Tour
     now: string
     done: function(): boolean
   end
-  --- `page` is the text to read after the steps, a file in ~/guide.
+  --- `page` is the text to read after the steps, a file in /use/guide.
   record Part
     title: string
     page: string

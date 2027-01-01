@@ -157,12 +157,10 @@ end
 
 local function test_a_program_waits_for_a_comment_and_answers_it()
   Desk.run(function(desk)
-    desk:line("home.md", "cat /mnt/acme/event | while read -r one; do echo got; case $one in *'\"op\":\"comment\"'*home.md*) Comments answer home.md#$(echo \"$one\" | sed 's/.*\"comment\":\"\\([^\"]*\\)\".*/\\1/') hi; break;; esac; done")
+    desk:line("home.md", "until [ -e /mnt/marks/index ]; do sleep 0.05; done; cat /mnt/marks/event | while read -r one; do echo got; case $one in *'\"op\":\"new\"'*home.md*) Comments answer $(echo \"$one\" | sed 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/') hi; break;; esac; done")
     desk:wait("the first event for the program", function(): true?
-      desk:press("home.md", "Edit")
-      desk:press("home.md", "View")
-      desk:line("home.md", "echo x")
-      return if desk:has("+cat") ~= nil then true else nil end
+      desk:line("home.md", [[echo '{"path": "/tmp/other", "on": {"offset": 0, "quote": "a", "before": "", "after": ""}, "text": "x"}' > /mnt/marks/new]])
+      return if desk:has("+until") ~= nil then true else nil end
     end)
     desk:select("home.md", "use")
     desk:comment("home.md", "hello")

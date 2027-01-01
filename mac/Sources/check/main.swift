@@ -436,7 +436,7 @@ local Clock = require("cosmic.clock")
 local Win = require("lib.win")
 local State = require("lib.state")
 local function add(text: string) assert(Win.write(Win.own .. "/cons", text)) end
-assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
 Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
 State.working()
@@ -537,7 +537,7 @@ page.end("+win", "\u{4f60}"); until("and comes after it", typed_()) { typed_().h
 page.end("+win", ""); page.pastes("; echo two\r\necho three\r\n", in: "+win"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 // The field for messages to a program, such as an agent.
-page.ask("home.md", "cd /mnt/acme/$winid; echo rawon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
+page.ask("home.md", "cd /mnt/acme/$winid; echo fieldon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
 page.say("one", in: "+cd"); page.enter(); page.say("two", in: "+cd"); settle(); expect("Enter breaks the line in it", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
 page.keys("cmd+enter"); until("Cmd+Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none")
 page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag("+cd") == nil }; settle()
@@ -784,7 +784,7 @@ theme("colors = { paper = \"#602020\" }, tags = \"bottom\""); until("the tags go
 theme("colors = { paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
 page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
 page.appearance = NSAppearance(named: .darkAqua); until("by night it has the colors of the night", sees()) { paper(red) }; page.appearance = NSAppearance(named: .aqua); until("and by day the first ones again", sees()) { paper(light) }; page.appearance = nil
-page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
+page.ask("home.md", "cp /original/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
 // Without the sign-in, no program reaches the computer.

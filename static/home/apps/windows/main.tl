@@ -38,7 +38,6 @@ local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
 local Docs = require("lib.docs")
-local Drawing = require("lib.drawing")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
@@ -51,6 +50,7 @@ local Line = require("lib.line")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
+local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
@@ -220,7 +220,15 @@ local function back(): boolean
       if part.console ~= nil then part.console = #part.body end
     end
     if not column and body == nil then
-      local data, why = Start.got(Model.name_of(part), part.order)
+      local named = Model.name_of(part)
+      local data, why = Start.got(named, part.order)
+      if data == nil and named:find("^[/~]") == nil then
+        -- Older versions had the guide and the programs in the home folder.
+        local moved, _ = Start.got(Own.CAME .. "/" .. named, part.order)
+        if moved ~= nil then
+          data, part.tag = moved, part.tag:gsub("^%s*", function(): string return Own.CAME .. "/" end, 1)
+        end
+      end
       -- The pages of the documentation are not written yet.
       part.holds = if data ~= nil or Docs.holds(Model.name_of(part)) then Model.name_of(part) else nil end
       part.body = data or if Docs.holds(Model.name_of(part)) then "" else tostring(why) end
@@ -282,14 +290,15 @@ end
 going.sheet = function(window: Part): Sheet.Sheet
   local name, sheet = going.held(window), window.sheet or Sheet.new(window.id)
   window.sheet = sheet
-  sheet:look(name, if name == "" then "" else Model.place(name) end, window.body)
+  -- A text that is in no file is in /mnt/acme.
+  sheet:look(name, if name == "" or Model.prints(window) then Sheet.own(window.id) else Pins.path(Model.place(name)) end, window.body)
   return sheet
 end
-going.drawn = function(window: Part, done: boolean)
+going.drawn = function(window: Part)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
   local times: mut {string} = {}
-  local comments = sheet:talks(function(its: Drawing.Said): string
+  local comments = sheet:talks(function(its: Pins.Said): string
     times[#times + 1] = its.at
     return Shown.said(its.by or "you", its.at, its.text)
   end)
@@ -297,11 +306,19 @@ going.drawn = function(window: Part, done: boolean)
   going.remarked(window)
   Model.tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
   Model.offer(window)
-  if done then Start.happened(window, { kind = "drawing" }) end
 end
-Sheet.on(function(id: string, done: boolean)
+Sheet.on(function(id: string)
   local window = parts[id]
-  if window ~= nil then going.drawn(window, done) end
+  if window ~= nil then going.drawn(window) end
+end, function(path: string)
+  -- A window without a file can go while the service is away, or at a new start.
+  local ended = path:match("^" .. Acme.AT .. "/(%w+)/body$")
+  if ended ~= nil and parts[ended] == nil then Sheet.ended(ended) end
+  for _, window in pairs(parts) do
+    if window.sheet ~= nil and (window.sheet!.path == path or Sheet.own(window.id) == path) then
+      local _ = going.sheet(window)
+    end
+  end
 end)
 
 Poll.run(function()
@@ -366,6 +383,7 @@ Poll.run(function()
       end)
     end)
   end
+  serving[#serving + 1] = Poll.spawn(function() Sheet.ALL:follow() end)
   Poll.spawn(function()
     -- Write the documentation when the start of the page is over, or at once if one of them shows it.
     local readers: mut {Part} = {}
@@ -416,9 +434,6 @@ Poll.run(function()
       going.stir()
     end)
   end)
-  -- The files with the marks of the windows, what follows them, and whether one of them can have changed since it was read.
-  local sheeted, unsheeted = "", true
-  local sheeting: Poll.Task? = nil
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -447,40 +462,11 @@ Poll.run(function()
       stirred = false
       reads, unread = unread, false
       Edits.addressed()
-      local paths: mut {string} = {}
-      -- The file with the marks of each window, or "", by the id of the window.
-      local at: mut {string: string} = {}
+      -- The text or the name can have changed without the marks, as after a change in a form.
       for _, one in ipairs(Commands.ordered()) do
-        local name = if one.windows == nil and one.waits == nil then going.held(one) else "" end
-        local path = if name == "" then "" else Model.place(name) .. ".marks.svg" end
-        at[one.id] = path
-        if path ~= "" then paths[#paths + 1] = path end
-      end
-      table.sort(paths)
-      local sheets = table.concat(paths, "\0")
-      if sheets ~= sheeted then
-        sheeted, unsheeted = sheets, true
-        if sheeting ~= nil then sheeting!:cancel() end
-        sheeting = if #paths == 0 then nil else Poll.spawn(function()
-          Own.follow(paths, function()
-            unsheeted = true
-            going.stir()
-          end)
-        end) end
-      end
-      local looks = unsheeted
-      unsheeted = false
-      for _, one in ipairs(Commands.ordered()) do
-        if one.windows ~= nil or one.waits ~= nil then continue end
-        local sheet = one.sheet
-        -- The text or the name can have changed without the sheet, as after a change in a form.
-        if sheet == nil or sheet.late or looks or sheet.of ~= one.body or sheet.path ~= at[one.id] then
-          sheet = going.sheet(one)
+        if one.windows == nil and one.waits == nil then
+          local _ = going.sheet(one)
         end
-        local fault = sheet!:tend()
-        if fault ~= nil then Start.trouble(one, tostring(fault)) end
-        -- Marks that moved are stored after a rest, so look again.
-        if sheet!.moved ~= nil and sheet!.unread == nil then stirred = true end
       end
       local mine = if reads then table.concat(Own.own(), " ") else owned end
       if mine ~= owned then
@@ -590,7 +576,6 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
-  if sheeting ~= nil then sheeting!:cancel() end
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

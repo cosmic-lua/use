@@ -1,12 +1,12 @@
 # 11. your page
 
-The page is made of files in the folder [/use](/use/): its settings and all its programs. Each start restores that folder. To change a file for good, copy it from `/original` to your home folder and change the copy. The page then uses your version instead. Agents can do this too, so you can ask an agent for a change.
+The page is made of files in the folder [/use](/use/): its settings and all its programs. Each start restores that folder. To change a file for good, copy it from `/original` to your home folder and change the copy. The page then uses your version instead. `/original` is the folder `/use` without your programs. Agents can do this too, so you can ask an agent for a change.
 
 - A settings file goes into the home folder itself: `cp /original/settings.tl ~`.
 - An app goes into `~/apps`, with all its files: `cp -r /original/apps/Map ~/apps`.
 - A module of the programs goes into `~/lib`: `cp /original/lib/win.tl ~/lib`. All programs then use yours.
 
-To go back to the original, delete your version, such as with `rm -r ~/apps/Map`.
+To go back to the original, delete your version, such as with `rm -r ~/apps/Map`. A folder in `~/apps` hides the whole app of that name, also if it is empty.
 
 ## colors
 
@@ -28,7 +28,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 - [words.tl](/use/words.tl) has the words that `Talk` must know.
 - [agent.md](/use/agent.md) has the instructions for new agents.
 - [start.sh](/use/start.sh) runs when the machine starts.
-- [namespace](/use/namespace) puts your folders `~/apps`, `~/lib`, `~/services` and `~/views` before those in `/use`, and the files as they came at `/original`, when the machine starts.
+- [namespace](/use/namespace) puts your folders `~/apps`, `~/lib`, `~/services` and `~/views` before those in `/use`, when the machine starts.
 - [/use/apps/](/use/apps/) and [/use/lib/](/use/lib/) have the programs, with yours among them. The app [windows](/use/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumber](/use/apps/plumber/main.tl) decides what opens when you click a link or a word.
 
 ## when something does not work

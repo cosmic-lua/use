@@ -1,9 +1,6 @@
 # The binds that each start makes, as namespace(6) of Inferno has them. To change them, copy this file to your home folder. A `#` begins a comment.
 # With `?plain` at the end of the address of the page, no line runs.
 
-# The files as they came. Copy a program from here: the new copy hides the one in /use at once.
-bind /use /original
-
 # Your version of a program comes before the one of the page, and new files go to your folder.
 bind -bc $HOME/apps /use/apps
 bind -bc $HOME/lib /use/lib

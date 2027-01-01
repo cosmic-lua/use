@@ -89,8 +89,8 @@ local record Part
   mut marks?: string
   --- The ranges of the marked texts that the host has, and the text that they are in.
   mut placed?: Marked.Placed
-  --- Whether the program of the window reads `cons` in raw mode, such as an agent, and the events that wait until it runs. The lines that the person types
-  --- in the tag then go to it. The text shows what the program makes of them, as a page.
+  --- Whether the window has a field for messages (`fieldon`), as that of an agent, and the events that wait until its program runs. The lines that the
+  --- person types in the tag then go to the program. The text shows what the program makes of them, as a page.
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
@@ -347,10 +347,10 @@ local record Going
   --- The speech in progress.
   mut saying?: Saying
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
-  --- Every open window with comments, as JSON ([`Comments.Open`] in lib/comments.tl).
-  mut comments: function(): string
-  --- Makes, changes or shows a comment.
-  mut comment: function(part: Part?, rest: string, field?: boolean): (true) | (nil, Failure)
+  --- Shows a comment in the window of its text.
+  mut comments: function(id: string): (true) | (nil, Failure)
+  --- Makes or changes a comment.
+  mut comment: function(window: Part, rest: string, field?: boolean): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
@@ -375,12 +375,12 @@ local record Going
   children: mut {integer: boolean}
   --- Whether the input has ended, so that this program ends too.
   mut over: boolean
-  --- Returns the marks that are drawn on a window, as its file has them now.
+  --- Returns the marks that are drawn on a window, at the words of its text of now.
   mut sheet: function(window: Part): Sheet.Sheet
   --- Returns the name of the file that a window holds, or its name if it holds none.
   mut held: function(window: Part): string
-  --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
-  mut drawn: function(window: Part, done: boolean)
+  --- Tells the page these marks and the tool.
+  mut drawn: function(window: Part)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- The last answer of the host to `info`, or nil while it has not come.
@@ -491,10 +491,10 @@ local going: Going = {
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
     return window.sheet!
-  end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
+  end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(): string return "" end, comment = function(_: Part?, _: string, _?: boolean): (true) | (nil, Failure)
+  comments = function(_: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
@@ -1150,9 +1150,9 @@ local function console_adds(window: Part, said: string)
   end
 end
 
---- Returns the console in raw mode of a window whose program receives typed lines.
-function Model.console_raw(window: Part): Cons
-  if window.cons == nil or not window.cons!.raw then
+--- Returns the console of a window that has a field for messages.
+function Model.console_field(window: Part): Cons
+  if window.cons == nil or not window.cons!.field then
     if window.cons ~= nil then window.cons!:close() end
     window.cons, window.console = Cons.new(false, window.rendered, {}), nil
   end
@@ -1162,7 +1162,7 @@ end
 --- Returns what was sent to the program of a window. If no program reads there yet, the window becomes a console, with the output point at the end of
 --- its text.
 function Model.console_of(window: Part): Cons
-  if window.input == true then return Model.console_raw(window) end
+  if window.input == true then return Model.console_field(window) end
   if window.cons == nil then
     local file = window.running == nil and Fs.basename(window.holds or "+"):sub(1, 1) ~= "+"
     window.cons, window.console = Cons.new(file, window.rendered), #window.body
@@ -1176,7 +1176,7 @@ end
 
 --- Makes a window that shows a file that again, if no program uses its console now.
 function Model.console_rests(window: Part, cons: Cons)
-  if cons.readers > 0 or cons.hold or cons.raw or not cons.guest or window.cons ~= cons then
+  if cons.readers > 0 or cons.hold or cons.field or not cons.guest or window.cons ~= cons then
     return
   end
   window.cons, window.console, window.rendered = nil, nil, cons.rendered
@@ -1186,12 +1186,12 @@ function Model.console_rests(window: Part, cons: Cons)
   Model.sent_body(window)
 end
 
---- Ends the console of a program that reads `cons`, whose window is a plain text again. In raw mode, and after `keepon`, the console stays, and what the
+--- Ends the console of a program that reads `cons`, whose window is a plain text again. After `fieldon` and after `keepon`, the console stays, and what the
 --- program has not read waits for its next start.
 function Model.console_ends(window: Part)
   local cons = window.cons
   if cons == nil then return end
-  if cons.raw or cons.keeps then
+  if cons.field or cons.keeps then
     window.cons = cons:again()
   else
     window.cons, window.console = nil, nil
@@ -1201,7 +1201,7 @@ end
 
 --- Starts the program of a console again if it has ended.
 function Model.console_wakes(window: Part)
-  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.raw or window.cons!.keeps) then
+  if window.running == nil and window.ran ~= nil and window.cons ~= nil and (window.cons!.field or window.cons!.keeps) then
     going.starts(window, window.ran!)
   end
 end

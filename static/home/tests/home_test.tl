@@ -5,6 +5,7 @@ local Codec = require("cosmic.codec")
 local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
+local Fs = require("cosmic.fs")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
@@ -127,6 +128,41 @@ local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_short
     desk:heard("shortcuts", function(said): boolean
       return said.shortcuts!["cmd+s"] == "Put"
     end)
+  end)
+end
+
+--- The dev server sends changed files of the page. The version of the person stays.
+local function test_new_files_of_the_page_come()
+  Desk.run(function(desk)
+    desk:line("home.md", "cp -r /original/apps/Clock apps; echo '-- mine' >> apps/Clock/main.tl; echo copied")
+    desk:text("+cp", "copied")
+    local sent: {string: Json.Value} = { ["apps/Clock/main.tl"] = "-- new\n", ["apps/Less/main.tl"] = "-- new\n" }
+    desk:write("page/came", assert(Json.encode(sent)))
+    assert(desk.refused == nil, desk.refused)
+    assert(assert(desk:file("apps/Clock/main.tl")):find("%-%- mine\n$") ~= nil)
+    assert(Fs.read("/original/apps/Clock/main.tl") == "-- new\n" and Fs.read("/use/apps/Less/main.tl") == "-- new\n")
+  end)
+end
+
+--- Older versions had the guide in the home folder. A window that is left from there shows the text in /use.
+local function test_a_window_of_an_older_version()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb guide/marks.md")
+    desk:text("guide/marks.md", "old")
+    assert(Fs.remove(desk.home .. "/guide/marks.md"))
+    local again = Desk.again(desk)
+    again:text("/use/guide/marks.md", "# ")
+    again:close()
+  end, { files = { ["guide/marks.md"] = "old\n" } })
+end
+
+local function test_an_error_in_the_original_settings_ends_nothing()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo 'return {' > /use/settings.tl; echo written")
+    desk:text("+echo", "written")
+    desk:press("page", "Newcol")
+    desk:line("home.md", "echo on")
+    desk:text("+echo", "on")
   end)
 end
 

@@ -600,13 +600,14 @@ function Edits.wake(window: Part, event: {string: Json.Value})
   if window.running == nil then Start.shell(window, window.ran or "", nil, nil, nil, true) end
 end
 
---- Gives a text to a program that reads `cons` in raw mode, and starts it again if it has ended. The first line of a text from the window `from` says so.
---- If `now` is true, the program stops its work for the text. The event has the text too, because the program can have taken that first, and must then go on.
+--- Gives a text to a program that has a field for messages (`fieldon`), and starts it again if it has ended. The first line of a text from the window
+--- `from` says so. If `now` is true, the program stops its work for the text. The event has the text too, because the program can have taken that first,
+--- and must then go on.
 function Edits.console_gives(window: Part, text: string, from: Part?, now: boolean)
   local head = if from ~= nil and from ~= window then ("From %s (window %s):\n"):format(Start.called_by(from, window.id), from.id) else "" end
   local said = head .. String.as_utf8(text)
   if now then Start.happened(window, { kind = "now", text = said }) end
-  Model.console_raw(window):put(if String.ends_with(said, "\n") then said else said .. "\n" end)
+  Model.console_field(window):put(if String.ends_with(said, "\n") then said else said .. "\n" end)
   Model.console_wakes(window)
 end
 

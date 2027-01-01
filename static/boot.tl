@@ -17,6 +17,7 @@ local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
+local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
@@ -72,26 +73,43 @@ local function text_of(path: string): string?
 end
 
 --- Removes the copies that older versions made in the home folder, with the record of them in ~/.made. What the person changed stays. An app stays whole
---- if one of its files is changed or new. If this is interrupted, the next start continues it.
+--- if something in it is changed or new. If this is interrupted, the next start continues it.
 local function copies()
   local made_at <const> = HOME .. "/.made"
   local made, _ = Fs.walk(made_at)
   if made == nil then return end
+  -- Older versions linked `lib` into the folder of each app.
+  local apps, _ = Fs.list(HOME .. "/apps")
+  for _, app in ipairs(apps or {}) do
+    local link = HOME .. "/apps/" .. app .. "/lib"
+    if Fs.readlink(link) == "../../lib" then assert(Fs.remove(link)) end
+  end
+  --- Returns true if a folder on the way to the file `name` is a link, so that the file is in another place.
+  local function elsewhere(name: string): boolean
+    local folder = Fs.dirname(name)
+    while folder ~= "." do
+      if Fs.readlink(HOME .. "/" .. folder) ~= nil then return true end
+      folder = Fs.dirname(folder)
+    end
+    return false
+  end
   local function same(name: string): boolean
     local mine = text_of(HOME .. "/" .. name)
     return mine ~= nil and (mine == text_of(made_at .. "/" .. name) or mine == text_of(CAME .. "/" .. name))
   end
   local stays: mut {string: boolean} = {}
-  local apps, _ = Fs.list(HOME .. "/apps")
   for _, app in ipairs(apps or {}) do
-    local files, _ = Fs.walk(HOME .. "/apps/" .. app)
+    local files, _ = Fs.walk(HOME .. "/apps/" .. app, { skip = function(_: string, _: string, kind: Fs.Kind): boolean
+      if kind ~= "file" and kind ~= "dir" then stays[app] = true end
+      return false
+    end })
     for _, file in ipairs(files or {}) do
       if not same("apps/" .. app .. "/" .. file) then stays[app] = true end
     end
   end
   local folders: mut {string: boolean} = {}
   for _, name in ipairs(made) do
-    if stays[name:match("^apps/([^/]+)/") or ""] == true or String.starts_with(name, "practice/") then
+    if stays[name:match("^apps/([^/]+)/") or ""] == true or String.starts_with(name, "practice/") or elsewhere(name) then
       continue
     end
     if same(name) then assert(Fs.remove(HOME .. "/" .. name)) end
@@ -182,12 +200,22 @@ if given == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
+-- The node of the tailnet serves these files outside of this machine (tailnet.js). It starts when a program uses them. `cosmic machine` serves them in another host.
+if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, true) ~= nil then
+  assert(Fs.mkdirs("/net"))
+  assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
+end
 copies()
 for _, name in ipairs({ "home.md", "practice" }) do
-  if Fs.stat(HOME .. "/" .. name) == nil then
-    assert(Fs.copy_tree(CAME .. "/" .. name, HOME .. "/" .. name))
+  if Fs.lstat(HOME .. "/" .. name) == nil then
+    -- If this is interrupted, the next start makes the copy.
+    assert(Fs.remove_tree(HOME .. "/.new"))
+    assert(Fs.copy_tree(CAME .. "/" .. name, HOME .. "/.new"))
+    assert(Fs.rename(HOME .. "/.new", HOME .. "/" .. name))
   end
 end
+-- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
+assert(Directory.bind(CAME, "/original"))
 namespace()
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)

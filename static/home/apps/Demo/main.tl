@@ -1,11 +1,11 @@
 --- Shows the work with an agent, one step for each press on `Next`. It is also an example: a program can do with the windows all that a person does.
---- Change it, click `Put`, and run `Demo` again.
+--- To change it, copy its folder to ~/apps, and run `Demo` again.
 ---
 --- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. /use/guide/acme.md describes them, and /use/lib/win.tl reads and writes
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
-local Json = require("cosmic.json")
+local Comments = require("lib.comments")
 local State = require("lib.state")
 local Win = require("lib.win")
 
@@ -34,7 +34,7 @@ local function comment(id: string, text: string, words: string)
   pause()
   assert(Win.type(id, words, true))
   pause()
-  assert(Win.write(id .. "/ctl", "comment " .. assert(Json.encode({ text = text, words = words })) .. "\n"))
+  assert(Comments.add(id, "/", text, words))
   assert(Win.type(id, ""))
   assert(Win.write(id .. "/marks", ""))
 end
@@ -79,7 +79,7 @@ local steps <const>: {Step} = {
   },
   {
     title = "List the comments",
-    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are in the file `demo/plan.md.marks.svg`, so any program can read them.",
+    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are files in `/mnt/marks`, so any program can read them.",
     run = function()
       comment(plan, "the museum, then the river", "swap these if it rains")
       pause()
