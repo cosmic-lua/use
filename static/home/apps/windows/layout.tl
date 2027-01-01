@@ -51,7 +51,7 @@ going.layout = function(): {Host.Column}
     for n, window in ipairs(column.windows or {}) do
       windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), letter = Lines.letter(n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
     end
-    out[#out + 1] = { id = column.id, name = column.name, size = going.view:width_of(i), windows = Json.array(windows), seen = going.view:has(i) }
+    out[#out + 1] = { id = column.id, name = column.name, size = going.view:width_of(i), windows = Json.array(windows), rows = going.view.own[column.id], seen = going.view:has(i) }
   end
   return Json.array(out)
 end
@@ -227,7 +227,9 @@ function Layout.put_in(column: Part, window: Part, from?: Part)
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
-  if not going.view.single and own > 0 and #windows >= going.view.rows then at, share = own, 0 end
+  if not going.view.single and own > 0 and #windows >= going.view:rows_of(column.id) then
+    at, share = own, 0
+  end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then Layout.grow(column, before) end
   if share == 0 then share = before.size / 2 end
@@ -281,13 +283,29 @@ going.swaps = function(column: Part, name: string): (true) | (nil, Failure)
   return true
 end
 
+--- Gives `column` a number of windows of its own, or that of the page again without `n`. The window where the person was last stays in view.
+function Layout.rows(column: Part, n?: integer)
+  local view = going.view
+  if n ~= nil then view.own[column.id] = n else view.own[column.id] = nil end
+  view.given[column.id] = nil
+  local last = going.last_in(column)
+  if last ~= nil and last.turn ~= nil then
+    local _ = view:reveal(column.id, last.id)
+  end
+  going.shows()
+end
+
 --- Removes `part` from `all`. The next part gets its space, or the previous one if there is no next part.
 function Layout.take(all: mut {Part}, part: Part)
+  local rows = going.view.rows
+  for _, column in ipairs(columns) do
+    if column.windows == all then rows = going.view:rows_of(column.id) end
+  end
   for i, one in ipairs(all) do
     if one == part then
       table.remove(all, i)
       -- The widths belong to the places on the page. A window from outside the view takes the place of this one.
-      if part.windows ~= nil or (not going.view.single and #all >= going.view.rows) then return end
+      if part.windows ~= nil or (not going.view.single and #all >= rows) then return end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return

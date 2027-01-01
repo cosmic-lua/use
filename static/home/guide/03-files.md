@@ -7,7 +7,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 1. Open [practice/plan.md](~/practice/plan.md). You can change it as you like. The guide uses it in several parts.
 2. Click `Source` in its tag. A Markdown file opens as rendered text, and `Source` shows its source.
 3. Correct the word `teh` near the end. `Put` and `Undo` light up in the tag.
-4. Click `Put` to save the file, then `View` to see it rendered.
+4. Click `Put` or press Cmd+S to save the file, then `View` to see it rendered.
 5. Move the pointer over the text, and click the sign after the words of a heading. The section collapses, and a second click opens it. The file does not change. With Option, the click is for all headings of that level.
 
 ## open and make files
@@ -18,7 +18,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 - Press Cmd+P and type a few letters of a name, such as `plan`. A list shows the windows and files that fit. Up and Down choose, and Enter goes there. `Go plan` in any tag does the same, and `plan:5` goes to line 5.
 - Type the name of a file after the bar of a tag and press Enter. A number after the name, such as in `~/home.md:5`, is a line of the file.
 - Type `New list.md` to make a file. An empty window opens, and `Put` makes the file. If the file exists, `New` opens it.
-- Click `New` without a name to open an empty window in the same folder. Its tag starts with the folder. Write the name of the file after it.
+- Click `New` without a name to open an empty window in the same folder. Its tag starts with the folder. Write the name of the file after it, or click `Put`: the first words of the text become the name, and a second `Put` stores the file.
 - If a file has a byte that is not text, as a damaged log can, the window shows a box for it. `Put` saves that byte as it was.
 - `Get` loads the file again, for example after a program changed it.
 

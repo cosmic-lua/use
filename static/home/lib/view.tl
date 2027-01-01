@@ -100,8 +100,9 @@ local class View
   mut first: string
   --- The shares of the places, for each number of places that a person has divided.
   shares: mut {string: {number}}
-  --- The number of windows that the person wants to see in each column.
+  --- The number of windows that the person wants to see in each column, and in those that have a number of their own, by column.
   mut rows: integer
+  mut own: mut {string: integer}
   --- The ids of the windows of each column, and of the first one in view, by column.
   mut windows: {string: {string}}
   mut tops: mut {string: string}
@@ -165,10 +166,13 @@ local class View
     return widths[turned(n - self:at(), #widths) + 1] or 1
   end
 
+  --- Returns how many windows `column` shows.
+  function rows_of(self, column: string): integer return self.own[column] or self.rows end
+
   --- Returns whether the window at the place `n` of a column is in view.
   function shows(self, column: string, n: integer): boolean
     if self.single then return true end
-    local first, last = range_of(self.windows[column] or {}, self.tops[column], self.rows)
+    local first, last = range_of(self.windows[column] or {}, self.tops[column], self:rows_of(column))
     return n >= first and n <= last
   end
 
@@ -176,8 +180,8 @@ local class View
   function reveal(self, column: string, id: string): boolean
     local all = self.windows[column] or {}
     if self.single or place_of(all, id) == nil then return false end
-    local first = first_with(all, self.tops[column], self.rows, id)
-    if first == (range_of(all, self.tops[column], self.rows)) then return false end
+    local first = first_with(all, self.tops[column], self:rows_of(column), id)
+    if first == (range_of(all, self.tops[column], self:rows_of(column))) then return false end
     self.tops[column] = all[first]!
     self.given[column] = nil
     return true
@@ -193,21 +197,23 @@ local class View
       if n ~= nil and self:shows(column, n) then seen = true end
     end
     local tops: mut {string: string} = {}
+    local own: mut {string: integer} = {}
     for column, ids in pairs(columns) do
+      if self.own[column] ~= nil then own[column] = self.own[column]! end
       local was, top = self.windows[column] or {}, self.tops[column]
-      local first = (range_of(was, top, self.rows))
+      local first = (range_of(was, top, self:rows_of(column)))
       -- Without windows before, the id of the first one comes from the last run.
       if #was > 0 and table.concat(was, " ") ~= table.concat(ids, " ") then
         self.given[column] = nil
         top = ids[if #was == #ids then first else heir_of(was, ids, first) or 1 end]
         if seen and place_of(ids, stays or "") ~= nil then
-          top = ids[first_with(ids, top, self.rows, stays!)]
+          top = ids[first_with(ids, top, self:rows_of(column), stays!)]
         end
       end
-      if not self.single then top = ids[(range_of(ids, top, self.rows))] end
+      if not self.single then top = ids[(range_of(ids, top, self:rows_of(column)))] end
       if top ~= nil then tops[column] = top end
     end
-    self.windows, self.tops = columns, tops
+    self.windows, self.tops, self.own = columns, tops, own
   end
 
   --- Gives the window `id` of `column` a size: `all` the space, only its `tag`, or the `share` that it had before. Without `how`, it is the next of
@@ -358,7 +364,7 @@ end
 
 --- Returns the view of a host that has not reported its width yet.
 function View.new(count: integer): View
-  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, rows = 3, windows = {}, tops = {}, given = {} }
+  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, rows = 3, own = {}, windows = {}, tops = {}, given = {} }
 end
 
 --- Returns the sizes of the windows in view after the window `n` of them has come forward: it has two thirds of the space `room`, or `most` if its
