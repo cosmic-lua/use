@@ -94,7 +94,8 @@ final class WindowView: UIView, Owner {
   /// Does `then` while the window has the size `size` and is not hidden, and puts it back after that. iOS draws nothing in between.
   func posed<T>(_ size: CGSize, _ then: () throws -> T) rethrows -> T {
     let was = (frame: frame, hidden: isHidden, places: [body, sheet].map(\.contentOffset), follows: follows, last: last)
-    isHidden = false; frame.size = size; setNeedsLayout(); layoutIfNeeded()
+    // A higher window can show more of the end of its text.
+    isHidden = false; frame.size = size; setNeedsLayout(); layoutIfNeeded(); top = { top }()
     defer {
       frame = was.frame; setNeedsLayout(); layoutIfNeeded(); isHidden = was.hidden
       for (one, place) in zip([body, sheet], was.places) { one.contentOffset = place }; (follows, last) = (was.follows, was.last)

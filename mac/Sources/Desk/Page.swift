@@ -55,6 +55,8 @@ public final class Page: NSView, Owner, Stage {
   private var grows: (column: String, from: [String: Double], part: Double)?, climb = Glide(), ends: Timer?
   /// Whether nothing moves.
   var rests: Bool { slide == 0 && grows == nil }
+  /// Gives the windows of a column that a scroll changes their new heights at once.
+  func lands() { if grows != nil { climb.stop(); grows = nil; needsLayout = true; room() } }
   /// How many windows a column shows.
   private(set) var rows = 3
   /// What the numbers of the columns and the letters of the windows show, by the ids of these.

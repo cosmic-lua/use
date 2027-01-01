@@ -485,6 +485,7 @@ extension Page {
   /// The size of a window in points, rounded, and the height that one alone in its column would have.
   public func size(_ name: String) -> [Int]? { named(name).map { [Int($0.bounds.width.rounded()), Int($0.bounds.height.rounded())] } }
   public func room(_ name: String) -> Int? { named(name).flatMap { strip.column(of: $0.id) }.flatMap { columns[strip.columns[$0].id] }.map { Int($0.free.rounded()) } }
+  public func follows(_ name: String) -> Bool? { named(name)?.follows }
   public var size: [Int] { [Int(bounds.width.rounded()), Int(bounds.height.rounded())] }
   /// Whether a window is in view.
   public func sees(_ name: String) -> Bool { named(name).map(visible) == true }

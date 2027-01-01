@@ -12,7 +12,7 @@ extension Page {
   }
   /// Returns a picture of the window `id`, or of the page without an id, as PNG. A window that is not in view gets the height of its column.
   func shot(of id: String?) throws -> Data {
-    layoutSubtreeIfNeeded()
+    if id != nil { lands() }; layoutSubtreeIfNeeded()
     guard let id else { return try shot(self) }
     guard let one = windows[id], let n = strip.column(of: id), let column = columns[strip.columns[n].id] else { throw Fault("this window is not on the page: a window opens with its first output") }
     if map != nil || visible(one) { return try shot(one) }
