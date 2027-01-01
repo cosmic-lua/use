@@ -461,7 +461,7 @@ final class WindowView: Plain, Owner {
     let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
     secret.stringValue = ""
     guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = asks.wrong; return }
-    page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+    page?.session.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
   }
 
   // The signs of open sections show only below the mouse.

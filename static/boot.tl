@@ -4,8 +4,8 @@
 --- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
---- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
+--- The host can set these variables. `DISK` is the folder with the disk of the machine, which another host than the page sets. `USE_FILES` is a folder with the
+--- files that came with the host, if they are not in /use from the start. Each start puts them there as they are. `PLAIN`
 --- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
 --- are the same in each host.
 ---
@@ -194,7 +194,7 @@ end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.
-if given == nil then
+if Env.get("DISK") == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end

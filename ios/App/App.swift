@@ -1,4 +1,5 @@
 import Host
+import Inside
 import UIKit
 
 /// The app for the iPhone and the iPad: `cosmic machine` in this process, and its windows (static/home/apps/windows/main.tl) as native views.
@@ -10,15 +11,41 @@ final class App: UIResponder, UIApplicationDelegate {
     Look.fonts(in: parts.appendingPathComponent("fonts"))
     // Files, and not caches, which iOS can delete. It also copies them to a new iPhone.
     let folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("machine"))
-    let page = Page(folders.last, of: folders, parts: parts); page.dress(); page.start(); return page
+    #if targetEnvironment(simulator)
+    let seal = Stand()
+    #else
+    let seal = Enclave(after: App.active)
+    #endif
+    let session = Session(folders.last, of: folders, seal: seal, able: ["Lock"]) { name in
+      let root = folders.folder(name), places = Places(disk: root.appendingPathComponent("disk"), root: root)
+      return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(places, parts: parts), nap: Nap(places, build: App.build, safe: Closed(name, build: App.build)))
+    }
+    let page = Page(session); page.dress(); session.start(); return page
   }()
+  /// This version of the app.
+  private static let build: String = {
+    let info = Bundle.main.infoDictionary ?? [:], made = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
+    return "\(info["CFBundleVersion"] as? String ?? "") \(info["Commit"] as? String ?? "") \(made?.timeIntervalSince1970 ?? 0)"
+  }()
+  /// Waits until the person sees the app. Before that, iOS does not ask for Face ID.
+  @MainActor private static func active() async {
+    while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(50)) }
+  }
   func application(_: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {
     let one = UISceneConfiguration(name: nil, sessionRole: session.role); one.delegateClass = Scene.self; return one
   }
   /// The person has locked the device. The keychain closes a few seconds later, and then a sign-in that changes could not be stored.
   func applicationProtectedDataWillBecomeUnavailable(_: UIApplication) { Self.page.sleeps() }
-  func applicationWillTerminate(_: UIApplication) { Self.page.close() }
+  func applicationWillTerminate(_: UIApplication) { Self.page.session.close() }
 }
+
+#if targetEnvironment(simulator)
+/// A simulator has no Secure Enclave and no person, so there the record of a locked disk is its key.
+private final class Stand: Seal {
+  func make() async throws -> (key: Data, record: Data) { let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); return (key, key) }
+  func open(_ record: Data) async throws -> Data { record }
+}
+#endif
 
 final class Scene: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?

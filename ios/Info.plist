@@ -5,5 +5,6 @@
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <!-- The answer to the question of Apple about encryption (Will, 2026-12-28). Without it, the testers get no build. -->
 <key>ITSAppUsesNonExemptEncryption</key><false/>
+<key>NSFaceIDUsageDescription</key><string>To open your files after you locked them</string>
 <key>Commit</key><string>$(COSMIC_COMMIT)</string>
 </dict></plist>

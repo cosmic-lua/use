@@ -1,33 +1,16 @@
 import Host
-import Inside
 import UIKit
-import os
-
-/// What happens to a saved machine, for the log of the device. It holds nothing of the person.
-private let journal = Logger(subsystem: "as.cosmic.app", category: "machine")
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the form of static/app.js for the iPhone and the iPad.
-final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognizerDelegate {
   let id = "page"
   var page: Page? { self }
   var active: Bool { true }
-  /// The name of the open environment. Each one has a folder and keys of its own.
-  private var name: String
-  private let folders: Folders
-  private var root: URL { folders.folder(name) }
-  private var keys: Keychain
-  /// The folder with cosmic and the files of the machine.
-  let parts: URL
-  private var machine: Machine?
-  /// The programs of the open environment, while the app is closed.
-  private var nap: Nap { Nap(Places(disk: root.appendingPathComponent("disk")), build: Closed.build, safe: Closed(name)) }
-  /// When a saved machine went on, until its window program answers.
-  private var waits: Date?
-  /// Whether the program has sent its first state, and whether the machine runs the original programs, which the next start does not.
-  private var ready = false, plain = false
-  /// Whether the machine was saved while the app was in the background, and what lets the app work there.
-  private var asleep = false, works = UIBackgroundTaskIdentifier.invalid
+  /// The machine and its environment.
+  let session: Session
+  /// What lets the app work in the background.
+  private var works = UIBackgroundTaskIdentifier.invalid
   private(set) var look: Look
   /// The theme. The app keeps it, so that the next start has its colors at once.
   private var style: Style { didSet { if style != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(style), forKey: "theme") }; dress(); room() } }
@@ -57,19 +40,20 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Whether one window fills the page, as on a phone. static/style.css uses the same width.
   private var small: Bool { bounds.width <= 600 }
 
-  /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
-  private(set) var calls = 0
-  private var writing: [String: Int] = [:], seen = 0
+  /// The number of the last call, and the last one that the program has processed.
+  var calls: Int { session.calls }
+  private var seen: Int { session.seen }
   /// The id of the column to which the person swiped, until the program answers that. The layouts that come before have an older view.
   private var mine: String?
   /// How many windows a column shows.
   private var rows = 3
   private var rooming: Timer?, swiped = false
 
-  init(_ name: String, of folders: Folders, parts: URL) {
-    self.name = name; self.folders = folders; self.parts = parts; keys = Keychain(name)
+  init(_ session: Session) {
+    self.session = session
     style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look); choices = Choices(look: look)
     super.init(frame: UIScreen.main.bounds)
+    session.stage = self
     for one in [bar, slide, numbers, status, under, across, choices] { addSubview(one) }
     slide.addSubview(tag_)
     across.delegate = self
@@ -87,101 +71,50 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: The machine
 
-  /// Starts the machine, or goes on with a saved one. With `plain` it runs the original of each program.
-  func start(plain: Bool = false) { blank(); run(plain) }
-  /// Takes away all that the last machine has shown.
-  private func blank() {
+  func blank(_ words: String) {
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
-    (writing, calls, seen, chose, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    (chose, mine) = (0, nil); status.pieces = []; tag_.put(words); tag_.words = []
   }
-  /// The seconds that a saved machine has to answer. In a new process on GitHub's slow simulator it needs two.
-  private static let patience = 5.0
-  private func run(_ plain: Bool) {
-    self.plain = plain; ready = false; waits = nil
-    let kept = nap.take(disk: nil), saved = plain ? nil : kept
-    if plain { nap.forget() }
-    do {
-      let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl", able: []); self.machine = machine
-      machine.heard = { [weak self, weak machine] all in guard let self else { return }
-        // A message can end this machine.
-        for one in all where machine === self.machine { self.heard(one) }
-        self.setNeedsLayout()
-      }
-      machine.keeps = { [keys] in try keys.keep($0, for: $1) }
-      machine.failed = { [weak self, weak machine] why, faults in
-        guard let self, machine === self.machine else { return }
-        // A saved machine that ends before it answers starts anew.
-        if self.waits != nil { journal.error("the saved machine ended: \(why, privacy: .public)"); self.start() } else { self.failed(why, faults) }
-      }
-      if try machine.start(keys: keys.all(), saved: saved) {
-        waits = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak machine] in
-          if let self, let machine, machine === self.machine, self.waits != nil { journal.error("the saved machine did not answer"); self.stop(); self.start() }
-        }
-      } else { blank() }
-      room()
-    } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
+  func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
+    blank(why)
+    let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
+    view.go = { [weak self] in self?.session.goes($0) }; setNeedsLayout()
   }
-  /// Saves the machine and ends it. The next start goes on with its programs.
-  func close() {
-    // A machine that hangs, or that did not start, is not worth saving.
-    guard let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -Self.patience }) ?? ready else { return stop() }
-    calls += 1; machine.stores(n: calls)
-    self.machine = nil; let saved = nap.save(machine, disk: nil); if saved { journal.notice("the machine was saved") } else { journal.error("the machine was not saved") }
+  func heard() { setNeedsLayout() }
+  func passes(_ step: Session.Step) {
+    switch step {
+    case .starts: accessibilityIdentifier = nil
+    case .runs: room()
+    case .ready: let name = session.opened.name; accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"
+    case .switched: drawings.forget()
+    case .confirmed, .ends: break
+    }
   }
 
   /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. The machine is saved after 25 seconds of it, or
   /// when iOS says that the time ends. A test in a simulator has no such end.
   func goes_away() {
-    guard machine != nil, works == .invalid else { return }
+    guard session.machine != nil, works == .invalid else { return }
     write("page/ctl", "store")
     works = UIApplication.shared.beginBackgroundTask { [weak self] in self?.sleeps() }
     if works == .invalid { return sleeps() }
     let one = works; DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in if let self, self.works == one { self.sleeps() } }
   }
   /// Saves the machine until the person comes back.
-  func sleeps() {
-    if machine != nil { close(); asleep = true }
-    ends_work()
-  }
+  func sleeps() { session.sleeps(); ends_work() }
   /// The person is back. The windows still show what they did, and the program sends all of it again.
-  func wakes() {
-    ends_work()
-    if asleep { asleep = false; (writing, seen) = ([:], calls); run(plain) }
-  }
+  func wakes() { ends_work(); session.wakes() }
   private func ends_work() { if works != .invalid { UIApplication.shared.endBackgroundTask(works); works = .invalid } }
-  /// Ends the machine, after its programs have stored their state.
-  func stop() { let machine = machine; self.machine = nil; machine?.stop() }
-  /// Says why there is no machine, and gives the ways to start it. A change of the person in one of the programs can be the reason, which the original programs can repair.
-  private func failed(_ why: String, _ faults: String) {
-    machine = nil; tag_.put(why); status.pieces = []; folds(); lay([]); failure?.removeFromSuperview()
-    let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")] + folders.others(than: name)); failure = view; addSubview(view)
-    view.go = { [weak self] link in if let name = Folders.name(in: link) { self?.opens(name) } else { self?.start(plain: link == "!plain") } }; setNeedsLayout()
-  }
-  /// Closes this environment as the app does, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
-  private func opens(_ name: String) {
-    if name == self.name { return say("This environment is open already") }
-    do { try FileManager.default.createDirectory(at: folders.folder(name), withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
-    close(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
-  }
 
   /// Tells the program what the person copied or pasted now, for the history of the clipboard.
   func kept(_ how: String) { if let its = Snarf.kept(how) { write("page/copied", its) } }
   /// Writes `data` to `path`, as a program does.
   /// `lines` is the number of lines that the person has ended in a text for a program, and `at` the cursor in a text with closed sections.
   func write(_ path: String, _ data: String, lines: Int = 0, at: Int? = nil) {
-    calls += 1
-    // A line of `ctl` does not change a text here, so it needs no confirmation.
-    if !path.hasSuffix("/ctl") { writing[path] = calls }
-    var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
-    // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
-    if path.hasSuffix("/body") || path.hasSuffix("/ctl") || path.hasSuffix("/sel"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
-    machine?.call(path, data, n: calls, more)
+    session.write(path, data, lines: lines, at: at, on: windows[String(path.prefix { $0 != "/" })]?.on)
   }
   /// The box with the full time of a short one.
   weak var full: Full?
-  /// Says something to the person in the tag of the page.
-  private func say(_ text: String) { write("page/status", text) }
   /// The pictures in the texts, by path, with the version of each file. An SVG has its text.
   private var pictures: [String: (stamp: String, image: UIImage?, xml: String?)] = [:]
   /// Returns the picture in a file. If the file is new or has changed, requests it.
@@ -190,32 +123,15 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if known?.stamp != stamp { pictures[file] = (stamp, known?.image, known?.xml); write("page/ctl", "picture \(file)") }
     return known?.image ?? known?.xml.flatMap { drawings.picture($0, for: file) }
   }
-  /// Stores a key of the person outside of the machine, and lets the programs of the machine use it.
-  func keep(_ key: String, for host: String, then: () -> Void = {}) {
-    let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    do { try keys.keep(key, for: host); machine?.keep(key, for: host); then() } catch { say("This device could not store the key: \(error.localizedDescription)") }
-  }
-
-  private func heard(_ it: Message) {
-    // A text that the person has changed since is outdated.
-    if let file = ([.tag: "tag", .body: "body", .more: "body", .draft: "draft", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+  func hear(_ it: Message) {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
-    case .did:
-      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
-      if let error = it.error { NSLog("%@", error) }
-      map?.drops(seen)
-      if it.n == 0, let since = waits {
-        waits = nil; journal.notice("the saved machine answered after \(-since.timeIntervalSinceNow) s\(it.error.map { ": " + $0 } ?? "", privacy: .public)")
-        if it.error != nil { stop(); start() }
-      }
-    case .ready: ready = true; accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"; folders.ran(name)
-    case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
-    case .restart: stop(); start()
-    case .switch: opens(it.name ?? "")
+    case .did: map?.drops(seen)
+    // `Session` has done these.
+    case .ready, .keep, .restart, .switch, .lock, .snarf: break
     case .map: show_map()
-    // The app does not say that it can do these (`able`).
-    case .lock, .drawing: break
+    // The app does not say that it can do this (`able`).
+    case .drawing: break
 
     case .layout:
       let rows = it.columns ?? []; if mine == it.id || !rows.contains(where: { $0.id == mine }) { mine = nil }
@@ -256,8 +172,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    case .snarf: write("page/snarf", Snarf.answer(it))
-    case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))
+    case .info: session.tells("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
@@ -332,7 +247,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     across.stands { across.frame = CGRect(origin: CGPoint(x: left, y: top), size: room) }
     failure?.frame = across.frame
     choices.stand(holder(self) as? Tag, in: across.frame, of: self)
-    if laid != room { laid = room; if machine != nil { write("page/room", json(space)) }; self.room() }
+    if laid != room { laid = room; if session.machine != nil { write("page/room", json(space)) }; self.room() }
     strip.width = wide; strip.single = small
     for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { let handle = windows[one.id]!.handle; handle.label = one.letter; handle.sign = signs[one.id]?.state; handle.about = signs[one.id]?.about ?? "" } }
     across.backgroundColor = map == nil ? look.paper : look.column
