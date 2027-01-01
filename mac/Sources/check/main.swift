@@ -571,8 +571,8 @@ page.end("+win", ""); page.pastes("; echo two\r\necho three\r\n", in: "+win"); u
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 // The field for messages to a program, such as an agent.
 page.ask("home.md", "cd /mnt/acme/$winid; echo fieldon > consctl; echo view > ctl; while text=$(cat cons); do echo \"heard $text\"; done"); until("a program that takes messages has a field", page.names) { page.message("+cd") == "" }; settle()
-page.say("one", in: "+cd"); page.enter(); page.say("two", in: "+cd"); settle(); expect("Enter breaks the line in it", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
-page.keys("cmd+enter"); until("Cmd+Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none")
+page.say("one\ntwo", in: "+cd"); settle(); expect("a message can have several lines", page.message("+cd") == "one\ntwo", page.message("+cd") ?? "none"); picture("message")
+page.enter(); until("Enter sends the message", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard one\ntwo") == true }; expect("and empties the field", page.message("+cd") == "" && page.answering == "", page.message("+cd") ?? "none"); page.say("three", in: "+cd"); settle(); page.keys("cmd+enter"); until("Cmd+Enter sends it too", page.text("+cd") ?? "") { page.text("+cd")?.contains("heard three") == true }
 page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag("+cd") == nil }; settle()
 open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()

@@ -12,6 +12,8 @@ local record Settings
     columns?: integer
     --- The number of windows in view in each column.
     windows?: integer
+    --- What Enter does in the field for a message: `send`, or `line` for a new line.
+    enter?: string
   end
   record Column
     --- The words in the tag of a new column.

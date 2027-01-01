@@ -1,6 +1,6 @@
 import AppKit
 
-/// The field below the text of a window for messages to its program, and the word `Send`. Enter breaks the line there, because a message can have several.
+/// The field below the text of a window for messages to its program, and the word `Send`. Enter sends the message, and Shift+Enter breaks the line. The setting `enter` can have Enter break it.
 final class Writer: Plain {
   private weak var owner: WindowView?
   let field: Answer
@@ -8,7 +8,7 @@ final class Writer: Plain {
   private static let above: CGFloat = 6, below: CGFloat = 8
   init(_ owner: WindowView, _ look: Look) {
     self.owner = owner; field = Answer(look: look); super.init(frame: .zero)
-    field.name = "Message"; field.breaks = true; field.edged = false; field.autoresizingMask = .width
+    field.name = "Message"; field.edged = false; field.enters = { [weak self] in self?.sends() }; field.autoresizingMask = .width
     scroll.documentView = field; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
     addSubview(scroll); addSubview(send); send.name = "Send"; send.does = { [weak self] _ in self?.sends() }
     field.leaves = { [weak owner] in if let owner { owner.window?.makeFirstResponder(owner.view) } }
