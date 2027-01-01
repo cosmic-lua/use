@@ -34,6 +34,13 @@ local function test_of_two_names_for_one_thing_the_last_one_counts()
   assert(does["alt+arrowup"] == "B" and does["x"] == "C")
 end
 
+local function test_shortcuts_lie_over_those_that_came()
+  local came = { ["cmd+k"] = "Bar", ["cmd+z"] = "Undo", ["cmd+f"] = "Look" }
+  local does = Shortcuts.read('local a: T = { ["Cmd+F"] = "Find", ["Cmd+K"] = "", F2 = "Put" }\nreturn a\n', came).does
+  assert(does["cmd+z"] == "Undo" and does["cmd+f"] == "Find" and does["f2"] == "Put" and does["cmd+k"] == nil)
+  assert(came["cmd+k"] == "Bar")
+end
+
 local function test_a_file_with_an_error_is_not_changed()
   local text, why = Data.set("a.tl", "local a: T = { b = f() }\nreturn a\n", { "b" }, "x")
   assert(text == nil and tostring(why):find("a.tl:1:", 1, true) ~= nil, tostring(why))

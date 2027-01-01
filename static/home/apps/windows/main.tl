@@ -553,12 +553,13 @@ Poll.run(function()
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
       if keys ~= nil then
-        local found = Shortcuts.read(keys)
+        local came = Shortcuts.read(Own.original("shortcuts.tl")).does
+        local found = Shortcuts.read(keys, came)
         -- After an error, the last shortcuts stay.
         if #found.faults == 0 then
           going.shortcuts = found.does
         elseif going.shortcuts == nil then
-          going.shortcuts = Shortcuts.read(Own.original("shortcuts.tl")).does
+          going.shortcuts = came
         end
         going.keys()
         told_faults(found.faults)

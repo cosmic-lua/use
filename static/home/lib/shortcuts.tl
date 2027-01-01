@@ -44,16 +44,19 @@ local function named(keys: string): string?
   return table.concat(out, "+")
 end
 
---- Reads the shortcuts from `text`.
-function Shortcuts.read(text: string): Shortcuts.Read
+--- Reads the shortcuts from `text`. `under` has those that count where `text` has no such key. A key with an empty action has none, so the browser gets it.
+function Shortcuts.read(text: string, under?: {string: string}): Shortcuts.Read
   local file = Data.file("shortcuts.tl", text, Shape.map(Shape.string))
   local known: mut {string: string} = {}
+  for name, does in pairs(under or {}) do
+    known[name] = does
+  end
   for _, keys in ipairs(file:names()) do
     local name, does = named(keys), file.values[keys]
     if name == nil then
       file:fault(keys, "write the keys, such as Cmd+S")
     elseif does is string then
-      known[name] = does
+      if does:match("%S") ~= nil then known[name] = does else known[name] = nil end
     end
   end
   return { does = if #file.faults == 0 then known else {} end, faults = file:sorted() }

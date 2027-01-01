@@ -23,7 +23,7 @@ Copy one of these to your home folder to change it. Yours can leave out a value,
 The files whose names end in `.tl` hold only values, as `theme.tl` does. A file with an error has no effect until you correct it, and `+Errors` names the line.
 
 - [settings.tl](/use/settings.tl) sets the number of columns, the commands in new tags, and the model for new agents.
-- [shortcuts.tl](/use/shortcuts.tl) sets the keys. Each line has a key and what it does. Add the line `F2 = "Put",`, and F2 saves the text where you type.
+- [shortcuts.tl](/use/shortcuts.tl) sets the keys. Each line has a key and what it does. Add the line `F2 = "Put",`, and F2 saves the text where you type. The keys that your file leaves out stay as they were, and `["Cmd+K"] = "",` leaves a key to the browser.
 - [kinds.tl](/use/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](/use/views/meter.tl).
 - [plumbing.tl](/use/plumbing.tl) sets what opens when you click a link or a word. The line `{ match = "^BUG%-(%d+)$", to = "web", data = "https://bugs.example.com/%1" },` before the others opens BUG-12 in the browser. Programs open things by the same rules ([/mnt/plumb](/mnt/plumb/README)).
 - [agent.md](/use/agent.md) has the first text for new agents.
