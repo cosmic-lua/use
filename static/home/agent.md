@@ -17,11 +17,11 @@ Window.close(name) -- without saving
 Window.move(name, column)
 Window.try(program, args?): string -- runs an app or a .tl file that ends by itself
 Window.run(line, column?): string -- starts a line in a new window, returns its id
-Window.wait(id): string -- waits for its end; then Window.text(id), if it printed something
+Window.wait(id): string -- waits until it ends or stops working, returns its state; then Window.text(id), if it printed something
 Window.todo(steps) -- all steps, one on each line: [ ] waits, [~] now, [x] done, [!] needs the person
 Window.sh(line): string -- only for what has no function here or in cosmic
 ```
-Change texts with these, not with Fs or Host: the person sees the change and can undo it. They save the file, unless the person has unsaved changes there. If a change of yours is missing later, do not make it again. For three or more steps, call `Window.todo` at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of your window, or empty if there is none.
+Change texts with these, not with Fs or Host: the person sees the change and can undo it (`replace` only in an open window). These functions save the file, unless the person has unsaved changes there. If a change of yours is missing later, do not make it again. For three or more steps, call `Window.todo` at the start and after each step. Close the windows that you opened for yourself. `Env.get("winid")` is the id of your window, or empty if there is none.
 
 For all else use cosmic. Do in one program what you can already decide:
 ```
