@@ -5,42 +5,34 @@ local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Page = require("tests.page")
-local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 240, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } }, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
---- A `cosmic machine --page` in a home folder of its own, with a service of Claude Code, which is the stand-in of the folder `computer`.
+--- A `cosmic machine --page` in a home folder of its own.
 local class Computer
   home: string
   port: integer
   --- The site that it gives.
   site: string
-  --- More options of the command.
-  mut more: {string}
+  --- The services that the person names, as paths of sockets.
+  mut services: {string}
   mut process?: Child.Handle
-  mut claude?: Child.Handle
-
-  --- Starts `cosmic` with the words `words`.
-  function starts(self, words: {string}): Child.Handle
-    local here = assert(Fs.absolute("."))
-    local started = Test.cosmic(words, {
-      cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-      env = { HOME = self.home, COSMIC = assert(Proc.executable()), PATH = here .. "/tests/computer:" .. (Env.get("PATH") or "") },
-    })
-    return assert(Child.start(started.argv, started.options))
-  end
 
   --- Starts it, and returns the first address that it prints, or with `anew` the one for a new passkey.
   function start(self, anew?: boolean): string
-    self.claude = self:starts({ "-e", 'assert(require("cosmic.agent.claude_code.srv").run())' })
-    local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site, "--service", "claude", "--service", self.home .. "/still.sock", "--service", self.home .. "/notes.sock", "--service", self.home .. "/agent.sock" }
-    for _, word in ipairs(self.more) do
-      words[#words + 1] = word
+    local words: mut {string} = { "machine", "--page", tostring(self.port), "--site", self.site }
+    for _, path in ipairs(self.services) do
+      words[#words + 1] = "--service"
+      words[#words + 1] = path
     end
-    local process = self:starts(words)
+    local started = Test.cosmic(words, {
+      cwd = self.home, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
+      env = { HOME = self.home, PATH = Env.get("PATH") or "" },
+    })
+    local process = assert(Child.start(started.argv, started.options))
     self.process = process
     for line in Stream.lines(assert(process.stdout_stream)):each() do
       if not (anew == true) then return line end
@@ -50,13 +42,18 @@ local class Computer
     error("cosmic machine --page ended")
   end
 
-  --- Ends both programs.
   function stop(self)
     assert(self.process!:stop())
     assert(self.process!:wait())
-    local _, _ = self.claude!:stop()
-    assert(self.claude!:wait())
   end
+end
+
+--- Returns a computer with a free port and the site of `it`.
+local function computer_of(it: Page): Computer
+  local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+  local port = assert(free.address.port)
+  assert(free:close())
+  return { home = assert(Fs.mkdtemp("computer-")), port = port, site = it.url:sub(1, -2), services = {}, process = nil }
 end
 
 --- Goes to the address `at` of the sign-in, uses the passkey there, and waits for the page.
@@ -67,41 +64,28 @@ local function sign_in(it: Page, at: string)
   it:ready()
 end
 
---- The page of a computer: the sign-in with a passkey, Claude Code of that computer, and its services.
+--- The page of a computer: the sign-in with a passkey, and the services of that computer as files. What the windows do with an agent there is in
+--- static/home/tests/agent_test.tl, and what the computer gives to a page is in cmd/cosmic/machine_page_tool_test.tl of cosmic.
 local function test_the_page_of_a_computer()
   Page.run({}, function(it: Page)
     it:passkeys()
-    local home <const> = assert(Fs.mkdtemp("computer-"))
-    local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
-    local port = assert(free.address.port)
-    assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil, claude = nil }
+    local computer = computer_of(it)
+    local home <const> = computer.home
     -- A service that never answers.
     local still = assert(Net.listen(Net.unix(home .. "/still.sock")))
-    -- A service, and another one that the person does not name.
     local day = "a sunny day\n"
-    local function notes(): Service.At
-      return Service.folder({ today = Service.file({
-        read = function(): string return day end,
-        write = function(text: string): (true) | (nil, Failure)
-          day = text
-          return true
-        end,
-      }) })
-    end
-    local named = assert(Directory.listen(Net.unix(home .. "/notes.sock"), notes()))
-    local other = assert(Directory.listen(Net.unix(home .. "/secret.sock"), notes()))
+    local notes = assert(Directory.listen(Net.unix(home .. "/notes.sock"), Service.folder({ today = Service.file({
+      read = function(): string return day end,
+      write = function(text: string): (true) | (nil, Failure)
+        day = text
+        return true
+      end,
+    }) })))
+    computer.services = { home .. "/still.sock", home .. "/notes.sock" }
     local first = computer:start()
-    it.url = "http://localhost:" .. tostring(port) .. "/"
+    it.url = "http://localhost:" .. tostring(computer.port) .. "/"
     assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
-    -- A window of Claude says what to start, and does not ask for a key.
-    it:go()
-    it:line("home.md", "Claude sonnet low")
-    it:text("+Claude", "no way to the agent service")
     sign_in(it, first)
-    it:line("+Claude", "who are you")
-    it:text("+Claude", "claude/sonnet answers here, with low effort")
-    it:text("+Claude", "sonnet with low, told nothing.")
     -- The list of the services asks none of them: the program of the windows would wait for one that never answers.
     it:line("home.md", "/n/")
     it:text("/n/", "still/")
@@ -109,18 +93,8 @@ local function test_the_page_of_a_computer()
     it:line("home.md", "ls /n; cat /n/notes/today; echo rain > /n/notes/today; cat /n/notes/today")
     it:text("+ls", "notes")
     it:text("+ls", "a sunny day\nrain")
-    it:is("no other service", "await (await fetch('/services')).json()", { services = { "agent", "claude", "notes", "still" } })
-    it:line("home.md", "echo /n/secret*; until ls -d /mnt/agent/clone 2> /dev/null; do sleep 0.1; done")
-    it:text("+echo", "/n/secret*\n/mnt/agent/clone")
-    it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
-    it:text("+Claude", "ran run")
-    -- A page that loads again ends the command, and the agent hears of that.
+    -- The machine that goes on after a reload has the service too.
     it:reload()
-    it:text("+Claude", "It printed the machine with the tools is gone.")
-    it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
-    it:line("home.md", "echo > later")
-    it:text("+Claude", "It printed later.")
-    -- The machine that goes on has the service too.
     it:line("home.md", "cat /n/notes/today")
     it:text("+cat", "rain")
     -- A program of the page keeps its name when the computer has one that is the same.
@@ -133,22 +107,17 @@ end))
     it:line("home.md", "cosmic mine.tl")
     it:line("home.md", "until cat /n/mine/today 2> /dev/null; do sleep 0.1; done")
     it:text("+until", "from the page")
-    -- The person signs in again with the same passkey, and the conversation is there.
+    -- The person signs in again with the same passkey.
     computer:stop()
-    it:line("+Claude", "are you there")
-    it:text("+Claude", "Your words wait.")
-    computer.more = { "--service", home .. "/mine.sock" }
+    computer.services = { home .. "/still.sock", home .. "/notes.sock", home .. "/mine.sock" }
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
-    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "agent", "claude", "mine", "notes", "still" } })
+    it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "mine", "notes", "still" } })
     it:line("home.md", "tail -n 1 /n/mine/today")
     it:text("+tail", "from the page")
-    it:line("+Claude", "recall")
-    it:text("+Claude", "I know who are you, run while")
     computer:stop()
-    named:close()
-    other:close()
+    notes:close()
     assert(still:close())
   end, true)
 end
@@ -168,13 +137,9 @@ local function test_a_passkey_that_is_stored_late()
         return get.call(navigator.credentials, how);
       };
     ]] }))
-    local home <const> = assert(Fs.mkdtemp("computer-"))
-    local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
-    local port = assert(free.address.port)
-    assert(free:close())
-    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), more = {}, process = nil, claude = nil }
+    local computer = computer_of(it)
     local first = computer:start()
-    it.url = "http://localhost:" .. tostring(port) .. "/"
+    it.url = "http://localhost:" .. tostring(computer.port) .. "/"
     assert(it.page:go(first))
     local BUTTONS <const> = "[...document.querySelectorAll('button')].filter(one => one.checkVisibility()).map(one => one.textContent)"
     it:is("a new browser", BUTTONS, { "Create a passkey" })
