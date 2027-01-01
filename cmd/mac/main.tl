@@ -24,6 +24,7 @@ local Service = require("cosmic.service")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
+local Failure = require("cosmic.failure")
 
 local OUT <const> = "o/mac"
 local MACHINE <const> = "o/machine"
@@ -165,15 +166,14 @@ local function computer(): (Child.Handle, Child.Handle, string)
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
-  local sockets = out .. "/person/.local/state/cosmic/srv"
-  assert(Fs.mkdirs(sockets))
+  assert(Fs.mkdirs(out .. "/person"))
   local options: Child.Options = {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }
   local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_service").run())' }, options))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person", "--socket", sockets, "--service", out .. "/services/notes.sock" }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, claude, line
   end
@@ -186,25 +186,27 @@ local function check()
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
   local process, claude, address = computer()
-  -- A server that answers what it gets.
-  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
-  local serving = Poll.spawn(function()
-    while true do
-      local conn, _ = echo:accept()
-      if conn == nil then return end
-      Poll.spawn(function()
-        local _, _ = Stream.copy(conn, conn)
-        local _, _ = conn:close()
-      end)
-    end
-  end)
   assert(Fs.mkdirs(OUT .. "/check/services"))
-  local notes = assert(Directory.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/services")) .. "/notes.sock"),
-    Service.folder({ today = Service.file({ read = function(): string return "a sunny day\n" end }) })))
+  -- `same` tells whether `back` got what `big` gives.
+  local lines: mut {string} = {}
+  for n = 1, 300000 do
+    lines[#lines + 1] = ("%09d\n"):format(n)
+  end
+  local big <const> = table.concat(lines)
+  local back = ""
+  local notes = assert(Directory.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/services")) .. "/notes.sock"), Service.folder({
+    today = Service.file({ read = function(): string return "a sunny day\n" end }),
+    big = Service.file({ read = function(): string return big end }),
+    back = Service.file({ read = function(): string return back end, write = function(text: string): (true) | (nil, Failure)
+      back = text
+      return true
+    end }),
+    same = Service.file({ read = function(): string
+      return if back == big then "all the same\n" else tostring(#back) .. " bytes\n" end
+    end }),
+  })))
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
   notes:close()
-  serving:cancel()
-  assert(echo:close())
   assert(process:stop())
   local _, _ = claude:stop()
 end

@@ -7,7 +7,6 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Keys = require("cosmic.agent.keys")
-local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local String = require("cosmic.string")
 
@@ -45,9 +44,9 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Returns whether the computer has the agent service `name`.
+--- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its folder `new`, and /n/agent is /mnt/agent.
 function Talks.offers(name: string): boolean
-  return name ~= "computer" and Talks.COMPANIES[name] == nil and Machine.sockets()[name] ~= nil
+  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/new") ~= nil
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.
