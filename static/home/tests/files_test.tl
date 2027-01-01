@@ -43,10 +43,15 @@ local function test_a_log_with_a_damaged_line_opens()
     -- A command in `Edit` gets the bytes, and gives bytes.
     desk:line("bad.log", "Edit ,|tr '\\377' '\\376'")
     desk:text("bad.log", "one\nbad \u{10FEFE} byte\ntwo \u{e9}\n")
+    desk:line("bad.log", "Edit ,>od -An -tx1 | head -n 1; echo end")
+    desk:text("+od", "6f 6e 65 0a 62 61 64 20 fe")
+    -- A comment on a file without a window finds its words behind the byte.
+    desk:line("home.md", "Comments add shut.log byte 'which?' && Comments ./")
+    desk:text("+Comments", "which?")
     -- What is no text says so, and does not run as a command.
     desk:line("home.md", "x.bin")
     desk:text("+Errors", "x.bin: the file is not text")
-  end, { files = { ["bad.log"] = "one\nbad \xFF byte\n", ["x.bin"] = "\0\xFF" } })
+  end, { files = { ["bad.log"] = "one\nbad \xFF byte\n", ["shut.log"] = "one\nbad \xFF byte\n", ["x.bin"] = "\0\xFF" } })
 end
 
 local PLAN <const> = "# Plan\n\nSee [b](b.md), and sub/c.md:3 too.\n"
