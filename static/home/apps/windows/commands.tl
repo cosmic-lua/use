@@ -738,6 +738,7 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   end
   Model.remember(window, body, true)
   window.body = body
+  Model.tabbed(window)
   Model.changed({ kind = "body", id = window.id, text = body })
   -- The page takes a new form only after it has heard that this change came, and a press waits for the new values.
   window.awaits = true

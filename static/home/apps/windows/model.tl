@@ -84,6 +84,8 @@ local record Part
   --- Set only for a column.
   windows?: mut {Part}
   mut body: string
+  --- The distance of its tab stops (`Lines.tab`), which the page has.
+  mut tab?: integer
   mut rendered: boolean
   --- The texts that a program marked in the body.
   mut marks?: string
@@ -777,7 +779,15 @@ function Model.offer(window: Part)
 end
 
 function Model.state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown", tab = window.tab or Lines.TAB }
+end
+
+--- Tells the page the distance of the tab stops, if the text of a window needs another one now.
+function Model.tabbed(window: Part)
+  local tab = Lines.tab(window.body)
+  if tab == (window.tab or Lines.TAB) then return end
+  window.tab = tab
+  Model.changed({ kind = "state", id = window.id, state = Model.state(window) })
 end
 
 --- Returns the headings of a Markdown window.
@@ -1066,6 +1076,7 @@ end
 function Model.sent_body(window: Part, more?: string, anew?: boolean)
   local updates = window.updates or Updates.new()
   window.updates, window.tinted = updates, nil
+  Model.tabbed(window)
   if more ~= nil then
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end

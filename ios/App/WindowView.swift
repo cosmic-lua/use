@@ -152,7 +152,7 @@ final class WindowView: UIView, Owner {
     mark(marking); found(matches); ink.again(); groups.again(); page?.room()
   }
   func take(_ state: Message.State) {
-    let was = self.state; self.state = state
+    let was = self.state; self.state = state; body.tab = state.tab
     if was.asks != state.asks { ask(state.asks) }
     if was.input != state.input {
       writer.isHidden = !state.input; setNeedsLayout()

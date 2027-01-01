@@ -8,7 +8,7 @@ final class Trial: UIViewController {
   static let asked = CommandLine.arguments.contains("trial")
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    let says = UILabel(frame: view.bounds); says.numberOfLines = 0; says.accessibilityIdentifier = "trial"; says.text = changes() ?? "no faults"
+    let says = UILabel(frame: view.bounds); says.numberOfLines = 0; says.accessibilityIdentifier = "trial"; says.text = [changes(), columns()].compactMap { $0 }.joined(separator: "\n"); if says.text == "" { says.text = "no faults" }
     view.backgroundColor = .systemBackground; view.addSubview(says)
   }
   private let look = Look(Style(), dark: false), size = CGRect(x: 0, y: 0, width: 390, height: 600)
@@ -16,6 +16,12 @@ final class Trial: UIViewController {
   private func changes() -> String? {
     let one = Sheet(look: look); one.frame = size; one.layoutIfNeeded()
     return Changes.fault(1...3, steps: 200, take: { one.draw($0, []) }, has: { one.looks }, wants: { let new = Sheet(look: self.look); new.frame = self.size; new.layoutIfNeeded(); new.draw($0, []); return new.looks })
+  }
+  /// The columns of a text line up at the tab stops that the program gives.
+  private func columns() -> String? {
+    let one = Body(look: look), text = "Go\tshort\nProgramming\tlong\n"; one.frame = size; one.put(text); one.tab = 13; one.layoutIfNeeded()
+    let at = ["short", "long"].map { one.boxes(one.content.range(of: $0)).first?.minX ?? 0 }, wide = one.boxes(one.content.range(of: "Programming")).first?.width ?? 0, from = one.boxes(NSRange(location: 0, length: 1)).first?.minX ?? 0
+    return abs(at[0] - at[1]) < 0.5 && abs(at[0] - from - wide / 11 * 13) < 1 ? nil : "the columns start at \(at), and not at \(from + wide / 11 * 13)"
   }
 }
 

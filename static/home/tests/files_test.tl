@@ -2,6 +2,7 @@
 
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Lines = require("lib.lines")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/touch", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -30,6 +31,29 @@ local function test_new_begins_a_file()
     desk:line("home.md", "plumb none.md")
     desk:text("+plumb", "To create a file, run the line: New none.md")
   end)
+end
+
+local function test_columns_line_up()
+  assert(Lines.tab("no tab") == 8 and Lines.tab("a\tb\n") == 8 and Lines.tab("12345678\tb\n") == 10)
+  assert(Lines.tab("\u{e9}\u{e9}345678\tb\n") == 10, "letters count, and not bytes")
+  assert(Lines.tab("a\tthe last cell of a line can be long\n") == 8)
+  assert(Lines.tab("name of a thing\t= 1\n\tcode\n") == 8 and Lines.tab("\ta long word\tb\n") == 8, "code keeps its tab stops")
+  assert(Lines.tab(("x"):rep(90) .. "\tb\n") == 40 and Lines.tab(("x"):rep(30) .. ("\tb"):rep(6)) == 16)
+  Desk.run(function(desk)
+    --- Waits until the text of a window has tab stops at each `wanted` letters.
+    local function stops(name: string, wanted: integer)
+      desk:wait("tab stops at " .. tostring(wanted), function(): true?
+        local state = desk:window(name).state
+        return if state ~= nil and state.tab == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "t.tsv")
+    stops("t.tsv", 14)
+    desk:type("t.tsv", "a\tb\n")
+    stops("t.tsv", 8)
+    desk:line("home.md", "cat t.tsv; echo")
+    stops("+cat", 14)
+  end, { files = { ["t.tsv"] = "twelve chars\tb\nc\td\n" } })
 end
 
 local PLAN <const> = "# Plan\n\nSee [b](b.md), and sub/c.md:3 too.\n"

@@ -260,6 +260,8 @@ local record Host
     asks?: Ask
     --- Whether its source is Markdown, so that a host shows signs at its headings.
     markdown: boolean
+    --- The distance of the tab stops in its source, in letters. The program changes it with the text, so that columns line up.
+    tab: integer
   end
 
   --- A heading in a text, which goes from `at` to before `from`, and its section, which goes from there to before `to`. A section without a text has no sign.

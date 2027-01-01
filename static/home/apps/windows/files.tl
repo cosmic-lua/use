@@ -450,6 +450,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
       Model.console_moved(part, body)
       part.body = body
     end
+    if person then Model.tabbed(part) end
     if person and part.sheet ~= nil then part.sheet!:follow(body) end
     if person then going.remarked(part) end
     if person and part.sections ~= nil then
