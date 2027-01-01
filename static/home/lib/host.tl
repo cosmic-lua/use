@@ -1,5 +1,6 @@
 --- The messages between the program that holds the windows (apps/windows/main.tl) and its host, which draws them: the page, a native app or a test.
---- Each message is one line of JSON. [`Host.Message`] goes to the host, and [`Host.Call`] comes from it.
+--- Each message is one line of JSON. [`Host.Message`] goes to the host, and [`Host.Call`] comes from it. The program has both in /dev/draw
+--- (lib/screen.tl). `cosmic machine` serves these files, and gives its host each message as `draw` and takes each call as `act` (`cosmic docs cosmic.machine`).
 ---
 ---     {"kind":"show","id":"k3f9a2xq","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a2xq/ctl","data":"press Put"}
@@ -26,7 +27,7 @@
 --- was there.
 ---
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
---- machine without the end of its input.
+--- machine without `eof`.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---

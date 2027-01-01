@@ -76,7 +76,4 @@ function Talks.backend(company: string, name: string): (Choice.Backend) | (nil, 
   end, { provider = company, model = name })
 end
 
---- Returns the file where the window `window` keeps which conversation it shows.
-function Talks.kept(window: string): string return Own.HOME .. "/.agent-" .. window end
-
 return Talks
