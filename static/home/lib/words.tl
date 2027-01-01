@@ -1,4 +1,4 @@
---- The words of the tags, such as `Del` and `Newcol`. Each one is also an app in ~/apps with the same line of `ctl`, for a `Shell`, a script and an agent.
+--- The words of the tags, such as `Del` and `Newcol`. Each one is also an app in ~/apps with the same line of `ctl`, for a shell, a script and an agent.
 --- In a tag, the window program does the word itself, which is faster than to start the app. If the person has an own version of the app, it runs instead.
 
 local String = require("cosmic.string")
@@ -42,8 +42,8 @@ local function reads(page: boolean, like: string, does: function(rest: string): 
 end
 
 add(true, true, "", { "Left", "Right" })
-add(true, false, "", { "Back", "Newcol", "Tidy", "Map", "Restart", "Lock" })
-add(true, false, "some", { "Go pick Go", "Do pick Do" })
+add(true, false, "", { "Back", "Newcol", "Tidy", "Map", "Restart" })
+add(true, false, "some", { "Lock", "Go pick Go", "Do pick Do" })
 reads(true, "Column 1", function(rest: string): string?
   return if rest:find("^%d+$") ~= nil then "column " .. rest else nil end
 end)

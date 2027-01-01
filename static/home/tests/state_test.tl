@@ -6,7 +6,7 @@ local Json = require("cosmic.json")
 local State = require("lib.state")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Returns the report `body` as a program prints it.
 local function osc(body: string, last?: string): string
@@ -58,21 +58,22 @@ end
 --- A script that waits for a file before each step, so that the test sees each state.
 local JOB <const> = [[
 echo begins
-win state working 40% 'Pushing <b>image</b>'
+status=/mnt/acme/$winid/status
+echo 'works 40% Pushing <b>image</b>' > $status
 while [ ! -e go1 ]; do sleep 0.02; done
-win state blocked 'Which one?'
+echo 'waits Which one?' > $status
 while [ ! -e go2 ]; do sleep 0.02; done
-win state error 'No room'
+echo 'failed No room' > $status
 while [ ! -e go3 ]; do sleep 0.02; done
-win state idle
+echo idle > $status
 while [ ! -e go4 ]; do sleep 0.02; done
-win state done Pushed
+echo done Pushed > $status
 echo ends
 ]]
 
 local function test_a_window_shows_what_its_program_reports()
   Desk.run(function(desk)
-    desk:line("home.md", "win run --column 3 sh job.sh")
+    desk:starts("sh job.sh", 3)
     desk:status("+sh", "working: 40% Pushing <b>image</b>")
     assert(desk:window("+sh").body == "begins\n", desk:picture())
     for i, says in ipairs({ "blocked: Which one?", "error: No room", "idle", "done: Pushed" }) do
@@ -109,7 +110,7 @@ end
 
 local function test_a_tag_shows_how_long_its_program_works()
   Desk.run(function(desk)
-    desk:line("home.md", "win run --column 3 sh job.sh")
+    desk:starts("sh job.sh", 3)
     desk:status("+sh", "\u{a0}1s")
     desk:put("go1", "")
     desk:status("+sh", "blocked: Which one?")
@@ -121,7 +122,7 @@ end
 local function test_the_time_of_two_works()
   local A <const>, B <const> = "\\033]7501;state=working:id=a:msg=b25l\\033\\134", "\\033]7501;state=working:id=b:msg=dHdv\\033\\134"
   Desk.run(function(desk)
-    desk:line("home.md", "win run --column 3 sh two.sh")
+    desk:starts("sh two.sh", 3)
     desk:status("+sh", "\u{a0}2s")
     desk:status("+sh", "\u{a0}3s")
     assert(desk:window("+sh").says == "working: a, one", desk:picture())
@@ -143,5 +144,5 @@ local function test_a_report_from_inside_a_pipe()
     desk:ctl("+sh", "seen")
     desk:status("+sh", "idle")
     desk:drawn("+List", "idle")
-  end, { files = { ["early.sh"] = "x=$(win state working 5% early; echo out)\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho $x\nwin state done ready\nsleep 100\n" } })
+  end, { files = { ["early.sh"] = "x=$(echo works 5% early > /mnt/acme/$winid/status; echo out)\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho $x\necho done ready > /mnt/acme/$winid/status\nsleep 100\n" } })
 end

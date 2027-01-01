@@ -1,5 +1,5 @@
 --- Sends the text to an agent: `Send`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Send")
+Win.word("Send")

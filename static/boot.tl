@@ -85,8 +85,8 @@ end
 local function files()
   -- Older home folders hold the plumber as plumb.tl.
   local plumber = text_of(HOME .. "/plumb.tl")
-  if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumb/main.tl") == nil then
-    put(HOME .. "/apps/plumb/main.tl", plumber)
+  if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumber/main.tl") == nil then
+    put(HOME .. "/apps/plumber/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
   end
   -- Older versions linked `lib` into the folder of each app.

@@ -6,15 +6,14 @@
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
---- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. Claude Code
----   can answer at a socket of its own, `claude` or the path in the setting `claude_socket`. Otherwise the machine starts the program at its socket
----   `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
+--- - `claude/opus`: Claude Code on the person's computer, with its own sign-in. It can answer at a socket of its own, `claude` or the path in the
+---   setting `claude_socket`. Otherwise the machine starts the program at its socket `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
 ---
---- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter`, `claude` or `antigravity`. The apps Claude, Antigravity, Gemini, GPT and OpenRouter
+--- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter` or `claude`. The apps Claude, Gemini, GPT and OpenRouter
 --- pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
---- in its tag ask again. `Say` opens a window for a longer text to this agent (apps/Say). `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
+--- in its tag ask again. `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
 --- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
@@ -31,7 +30,6 @@ local Fs = require("cosmic.fs")
 local Inbox = require("cosmic.agent.inbox")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
-local Link = require("lib.link")
 local Machine = require("cosmic.machine")
 local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
@@ -45,12 +43,13 @@ local String = require("cosmic.string")
 local Todo = require("lib.todo")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
+local Win = require("lib.win")
 local Worker = require("cosmic.agent.worker")
 local sys = require("cosmic.sys")
 
-local own = Link.own
+local own = Win.own
 local cwd <const> = assert(sys.getcwd())
--- lib.link has changed to the folder of the agent. A program that the agent starts is there already.
+-- lib.win has changed to the folder of the agent. A program that the agent starts is there already.
 assert(Env.set("FROM"))
 --- What a restarted agent needs to continue. The conversation itself is in the database of the sessions (lib/session.tl).
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk.json"
@@ -58,9 +57,9 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
 
---- The company of this agent, or "any".
-local COMPANY <const> = arg[1] or "any"
-local CALLED <const>: {string: string} = { anthropic = "Anthropic", antigravity = "Antigravity", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+local CALLED <const>: {string: string} = { anthropic = "Anthropic", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+--- The company of this agent, or "any", also if there is no such company.
+local COMPANY <const> = if CALLED[arg[1] or ""] ~= nil then arg[1]! else "any" end
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -87,7 +86,10 @@ local function reachable(company: string): boolean
 end
 
 --- Returns the company of the model `name`, or nil if no company has it.
-local function company_of(name: string): string? return Choice.provider(name) end
+local function company_of(name: string): string?
+  local company = Choice.provider(name)
+  return if company ~= nil and CALLED[company] ~= nil then company else nil end
+end
 
 --- Returns the backend for `model`. Returns nil and why if it cannot answer, and whether only its key is missing.
 local function backend(): (Choice.Backend) | (nil, Failure, boolean)
@@ -120,7 +122,7 @@ local function flush()
   while waiting ~= "" do
     local text = waiting
     waiting = ""
-    local ok, why = Link.write(own .. "/add", text)
+    local ok, why = Win.write(own .. "/cons", text)
     if ok == nil then
       -- The next one tries again.
       waiting, writes = text .. waiting, false
@@ -152,20 +154,19 @@ end
 --- The texts that the model changed, and the person's undos in them that the model has not received yet.
 local touched: mut {string: boolean} = {}
 local news: mut {string} = {}
---- The requests of other programs that this turn answers, and the last text of the model.
-local asks: mut {string} = {}
+--- The last text of the model.
 local said = ""
 local type Event = {string: Json.Value}
 --- The events that wait for the agent. `cosmic docs cosmic.agent.inbox` says when each kind goes to the model.
 local inbox: Inbox.Queue<Event> = Inbox.new()
 --- Wakes the program when an event arrives. It closes with the window.
 local bell: Channel.Queue<boolean>? = nil
---- The number of messages for the model that arrived, and how many of them had arrived when the model last received some.
-local arrived, given = 0, 0
 --- Whether the person asked for the result of this turn, and not only other programs.
 local for_person = false
 --- Whether the model is working.
 local works = false
+--- The last text that the model received, and when.
+local taken, taken_at = "", 0
 
 --- Adds an event for the agent.
 local function put(event: Event, kind: Inbox.Kind)
@@ -209,7 +210,7 @@ end
 --- Returns words for the model if the person changed the list or removed it since the agent last saw it.
 local function relisted(): string?
   if listed == "" then return nil end
-  local now = Todo.last(assert(Link.read(own .. "/body")), list_name)
+  local now = Todo.last(assert(Win.read(own .. "/body")), list_name)
   if now == nil then
     listed, lists = "", false
     return "The person removed your todo list."
@@ -225,10 +226,10 @@ local function number(name: string): integer return math.tointeger(tonumber(name
 --- Shows `block` as the list of this turn: in the place of the list, or as a new one at the end.
 local function list(block: string)
   flush()
-  local body = assert(Link.read(own .. "/body"))
+  local body = assert(Win.read(own .. "/body"))
   local change = if lists then Todo.change(body, block, list_name) else nil end
   if change ~= nil then
-    assert(Link.write(own .. "/ctl", change))
+    assert(Win.write(own .. "/ctl", change))
   else
     local before = Todo.last(body, "%d+")
     list_name = tostring(math.max(number(list_name), if before ~= nil then number(before.name) else 0 end) + 1)
@@ -246,13 +247,15 @@ end
 
 --- Remembers that the agent changed the text `name`, so that it hears of each undo there.
 local function changes(name: string)
-  if name ~= "" then touched[name:gsub("^%./", "")] = true end
+  if name ~= "" then touched[Win.path(name, cwd)] = true end
 end
 
 --- Returns the arguments of `Agent` that start another agent of this kind: the company, the model, and the effort if the person chose one.
 local function own_kind(): string
   return (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end)
 end
+-- The comments of this program are those of an agent too (lib/comments.tl).
+assert(Env.set("AGENT", own_kind()))
 
 local function good(text: string): Tools.Result return { text = text, is_error = false } end
 local function bad(why: Failure | string): Tools.Result
@@ -284,45 +287,6 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     step(word(input, "text"))
     changes(word(input, "changed"))
     return good("")
-  end,
-  ask = function(input: Tools.Object, context: Tools.Context): Tools.Result
-    local name, words, before, ends = word(input, "name"), word(input, "words"), given, end_of(context)
-    step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
-    local answer: string? = nil
-    local failed, left, person = false, false, for_person
-    Poll.spawn(function()
-      local text, why = Link.ask(name, words)
-      answer, failed = text or tostring(why), text == nil
-      if left then
-        put({ kind = "answer", name = name, text = answer or "", person = person }, "steer")
-      end
-    end)
-    local count = 0
-    while answer == nil do
-      -- The program can end before the answer comes, and then this task is cancelled.
-      if Clock.sleep(Clock.ms(50)) == nil or inbox:stopping() then
-        left = true
-        -- It can also have come during this sleep.
-        if answer ~= nil then
-          put({ kind = "answer", name = name, text = answer or "", person = person }, "steer")
-        end
-        return bad("stopped before the answer. You receive the answer automatically")
-      end
-      count = count + 1
-      local needs: string? = nil
-      if count % 20 == 0 then
-        local its, _ = Link.state(name)
-        if its ~= nil and its.state == "blocked" then
-          needs = if its.msg ~= "" then its.msg else "waits for the person" end
-        end
-      end
-      if answer == nil and (arrived ~= before or needs ~= nil or late(ends)) then
-        left = true
-        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" elseif arrived ~= before then "a message for you arrived first" else "the time of your program ends" end) .. ". You receive the answer automatically.")
-      end
-    end
-    if failed then return bad(answer or "") end
-    return good(answer or "")
   end,
   todo = function(input: Tools.Object, _: Tools.Context): Tools.Result
     local block = Todo.block(word(input, "steps"))
@@ -366,8 +330,8 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
   shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
     local line, ends = word(input, "line"), end_of(context)
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    -- `todo` in this line prints its list, which the agent then shows.
+    local script = "export REPORTS=print FROMID=$winid; " .. (Env.get("COMMANDS") or "") .. line
     local env = Env.all()
     env["AGENT"] = own_kind()
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = if ends ~= nil then math.max(ends - Clock.monotonic_ns(), 1) else Child.FOREVER end })
@@ -433,6 +397,8 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort = word(kept, "model"), word(kept, "effort")
+  -- This version may not know the company of the stored model.
+  if company_of(model) == nil then model = "" end
   listed, list_name, owed, turned = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed"), word(kept, "turned")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -478,23 +444,11 @@ end
 local function heard(event: {string: Json.Value}): string
   flush()
   local words = word(event, "text")
-  local from = word(event, "from")
-  if event["kind"] == "answer" then
-    local name = word(event, "name")
-    quoted("[" .. name .. "](<" .. name .. ">) answers: " .. words)
-    return name .. " answers your message:\n\n" .. words
-  end
-  local ask = word(event, "ask")
-  if ask ~= "" then asks[#asks + 1] = ask end
-  if from ~= "" then
-    local name = word(event, "name")
-    quoted("[" .. name .. "](<" .. name .. ">): " .. words)
-    return "From the program or agent " .. from .. " in the window " .. name .. ", not from the person" .. (if ask ~= "" then ". It receives the last text of this turn automatically" else "" end) .. ":\n\n" .. words
-  end
-  local of = word(event, "of")
-  if of ~= "" then
-    quoted(words)
-    return "The person sent you this from the window " .. of .. ":\n\n" .. words
+  taken, taken_at = words, Clock.monotonic_ns()
+  local name, _, message = Win.sender(words)
+  if name ~= nil then
+    quoted("[" .. name .. "](<" .. (if name:sub(1, 1) == "+" then "~/" .. name else name end) .. ">): " .. message)
+    return words
   end
   -- `Comments` in the tag, with a folder or a text after it if the person typed one. A line that names none is a message.
   local where = words:match("^Comments%s+(%S+)$") or if words == "Comments" then "" else nil end
@@ -527,11 +481,11 @@ end
 --- Lists the open windows with their status.
 local function windows(): string
   local out: mut {string} = {}
-  for line in String.lines(assert(Link.read(""))) do
-    local id, name, does = line:match("^(%S+) (%S+) ?(.*)$")
-    if id ~= nil and id ~= own and name ~= nil then
-      out[#out + 1] = id .. " " .. name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
-    end
+  local all: {Win.Row} = assert(Win.all())
+  for _, one in ipairs(all) do
+    if one.id == own or one.name == "" then continue end
+    local does = String.trim((if one.state == "" and one.runs and one.says == "" then "running" else one.state end) .. " " .. one.says)
+    out[#out + 1] = one.id .. " " .. one.name .. (if does ~= "" then " (" .. does .. ")" else "" end)
   end
   return table.concat(out, ", ")
 end
@@ -554,7 +508,6 @@ end
 local MENU <const>: {string: string} = {
   anthropic = "Claude, with a key of Anthropic: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
   claude = "Claude Code of this computer: " .. buttons(Complete.MODELS["claude"]!, "model"),
-  antigravity = "Antigravity of this computer: " .. buttons(Complete.MODELS["antigravity"]!, "model"),
   gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
   openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. Models.FIRST["openrouter"]! .. "`",
@@ -566,7 +519,7 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  for _, company in ipairs({ "claude", "antigravity", "anthropic", "gemini", "openai", "openrouter" }) do
+  for _, company in ipairs({ "claude", "anthropic", "gemini", "openai", "openrouter" }) do
     -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
     if COMPANY == company or (COMPANY == "any" and (not outside(company) or reachable(company))) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")
@@ -633,7 +586,7 @@ end
 --- Returns when an event goes to the model. A setting waits for the end of the turn.
 local function kind_of(event: Event): Inbox.Kind
   if event["kind"] == "typed" or setting(event) ~= nil then return "setting" end
-  return if event["now"] == true then "now" else "steer" end
+  return "steer"
 end
 
 --- Handles an event that changes a setting ([`setting`]) and returns true, or returns false for any other event. [`ready`] asks for a missing key.
@@ -672,7 +625,7 @@ local function ready(): Choice.Backend?
   while true do
     local now, why, unsigned = backend()
     if model ~= "" and now ~= nil then
-      if asked ~= "" then assert(Link.write(own .. "/ctl", "hidden")) end
+      if asked ~= "" then assert(Win.write(own .. "/ctl", "hidden")) end
       doing("idle")
       if #held > 0 then
         -- They go before what came after them.
@@ -687,7 +640,7 @@ local function ready(): Choice.Backend?
     end
     local company = if model == "" then "" else company_of(model) or "" end
     if company ~= asked and outside(company) then
-      if asked ~= "" and not outside(asked) then assert(Link.write(own .. "/ctl", "hidden")) end
+      if asked ~= "" and not outside(asked) then assert(Win.write(own .. "/ctl", "hidden")) end
       asked = company
       doing("blocked", "needs " .. CALLED[company]!, "question")
       unreached(why!)
@@ -699,7 +652,7 @@ local function ready(): Choice.Backend?
       asked = company
       doing("blocked", "needs a key", "auth")
       tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The key is stored outside of the machine and goes only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
-      assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
+      assert(Win.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
     end
     local event = take()
     if event == nil then return nil end
@@ -729,7 +682,7 @@ end
 
 --- Adds the words of this program to the tag. It adds each word only once, because the person can remove it.
 local function words_in_tag()
-  local left, right = assert(Link.read(own .. "/tag")):match("^([^|]*)(.*)$")
+  local left, right = assert(Win.read(own .. "/tag")):match("^([^|]*)(.*)$")
   local out = String.trim(left or "")
   for _, one in ipairs(WORDS) do
     if offered[one] ~= true and (" " .. out .. " "):find(" " .. one .. " ", 1, true) == nil then
@@ -737,23 +690,23 @@ local function words_in_tag()
     end
   end
   if out ~= String.trim(left or "") then
-    assert(Link.write(own .. "/tag", out .. " " .. (right or "")))
+    assert(Win.write(own .. "/ctl", "tag " .. out .. " " .. (right or "")))
   end
 end
 
---- Returns whether an event comes from the person. The answer of another agent belongs to the one who caused the question.
+--- Returns whether an event comes from the person.
 local function asked_by_person(event: {string: Json.Value}): boolean
-  return if event["kind"] == "answer" then event["person"] == true else event["from"] == nil end
+  return Win.sender(word(event, "text")) == nil
 end
 
 --- Runs the agent in this window.
 local function serve()
-  local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
+  local events, all = Win.events(), Win.every()
   bell = Channel.new({ capacity = 1, overflow = "drop_newest" })
   local held = back()
   owed = relisted() or owed
   -- If this program ended in the middle of a turn, the list of that turn is newer than the stored one.
-  local left = Todo.last(assert(Link.read(own .. "/body")), "%d+")
+  local left = Todo.last(assert(Win.read(own .. "/body")), "%d+")
   if left ~= nil and number(left.name) > number(list_name) then
     listed, list_name = left.text, left.name
   end
@@ -780,44 +733,44 @@ local function serve()
       model = Models.FIRST[COMPANY]!
     end
   end
-  assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
+  assert(Win.write(own .. "/consctl", "fieldon"))
+  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
   words_in_tag()
   -- The program can have ended inside a `steps` block.
-  local steps = if held then assert(Link.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end
+  local steps = if held then assert(Win.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end
   if steps ~= nil and steps:find("```", 1, true) == nil then last = "step" end
+  --- Queues an event for the agent.
+  local function enters(event: Event)
+    local kind = kind_of(event)
+    put(event, kind)
+    if works then busy() end
+  end
   Poll.spawn(function()
     for event in events do
       if event["kind"] == "stop" then
         -- If the model is idle, `Stop` ends the program.
         if not works then Proc.exit(130) end
         inbox:stop()
-      end
-      if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
-        -- Clear the tag only for a line that the person typed there.
-        if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
-          assert(Link.write(own .. "/ctl", "line"))
-        end
-        -- `Say` is for the person and not for the model: it opens a window for a longer text to this agent.
-        if event["kind"] ~= "typed" and event["from"] == nil and event["of"] == nil and String.trim(word(event, "text")) == "Say" then
-          assert(Link.run("Say"))
-          continue
-        end
-        local kind = kind_of(event)
-        if kind ~= "setting" then
-          arrived = arrived + 1
-        elseif works and event["now"] == true then
-          inbox:stop()
-        end
-        put(event, kind)
-        if works then busy() end
+      elseif event["kind"] == "now" then
+        -- The text of `Now` comes by another file. If the model has just received it, it already works on it.
+        local has = taken == word(event, "text") and Clock.monotonic_ns() - taken_at < Clock.seconds(2)
+        if works and not has then inbox:stop() end
+      elseif event["kind"] == "press" or event["kind"] == "typed" then
+        enters(event)
       end
     end
     assert(bell):close()
   end)
   Poll.spawn(function()
+    for text in Win.texts() do
+      local words = text:gsub("\n$", "")
+      enters({ kind = "line", text = words })
+    end
+  end)
+  Poll.spawn(function()
     for event in all do
-      local how, name = word(event, "how"), word(event, "name")
-      if how ~= "" and touched[name] == true then
+      local how, name = word(event, "op"), word(event, "name")
+      if (how == "undo" or how == "redo") and touched[Win.path(name, Own.HOME)] == true then
         local pressed = "The person pressed " .. (if how == "undo" then "Undo" else "Redo" end) .. " in " .. name .. ". This replaced `" .. word(event, "was"):sub(1, 300) .. "` with `" .. word(event, "now"):sub(1, 300) .. "`."
         news[#news + 1] = pressed
       end
@@ -897,7 +850,6 @@ local function serve()
   local function stopping(): boolean return inbox:stopping() end
   local function steering(): {string}
     local out: mut {string} = {}
-    given = arrived
     local steers = inbox:steering()
     if #steers > 0 then busy() end
     local changed = relisted()
@@ -968,7 +920,7 @@ local function serve()
         said = ""
         local result, says = "", ""
         for_person = asked_by_person(event)
-        works, given = true, arrived
+        works = true
         inbox:begin()
         doing("working")
         local changed = relisted() or owed
@@ -1012,10 +964,7 @@ local function serve()
           if lists then rest() end
         end
         keep()
-        for _, ask in ipairs(asks) do
-          assert(Link.answer(ask, said))
-        end
-        asks, works = {}, false
+        works = false
         doing(if result ~= "" then result elseif for_person then "done" else "idle" end, says)
       end
     end

@@ -1,5 +1,5 @@
 --- Goes to the next column on the left: `Left`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Left")
+Win.word("Left")

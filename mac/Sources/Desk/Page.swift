@@ -103,7 +103,7 @@ public final class Page: NSView, Owner {
       if piece.press != nil { self.tag_.press(to) } else { self.write("page/ctl", "plumb \(to)") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
-    numbers.swaps = { [weak self] from, to in if let self, self.strip.columns.indices.contains(from - 1) { self.write("\(self.strip.columns[from - 1].id)/ctl", "swap \(to)") } }
+    numbers.swaps = { [weak self] from, to in if let self, case let all = self.strip.columns, all.indices.contains(from - 1), all.indices.contains(to - 1) { self.write("\(all[from - 1].id)/ctl", "swap \(all[to - 1].id)") } }
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -258,7 +258,7 @@ public final class Page: NSView, Owner {
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .draft: "draft", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did:
@@ -269,7 +269,8 @@ public final class Page: NSView, Owner {
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
     case .switch: opens(it.name ?? "")
-    case .lock: lock()
+    // The key of this app is in the Secure Enclave, so there is no passkey to make.
+    case .lock: if it.name == "new" { write("page/status", "This app locks with this Mac and uses no passkey. Type Lock") } else { lock() }
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
@@ -301,10 +302,10 @@ public final class Page: NSView, Owner {
     case .state: if let state = it.state { one?.take(state) }
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
-    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
+    case .html: one?.draw(it); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
-    case .marks: one?.mark(it.marked ?? [])
+    case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
@@ -324,12 +325,16 @@ public final class Page: NSView, Owner {
     case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
     case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .draft: one?.writer.put(it.text ?? "")
     case .latest: one?.latest()
     case .top: if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
     case .cursor:
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
+      else if let one, one.state.input { if map == nil { window?.makeFirstResponder(one.writer.field); if hand.new.contains(one.id) { lead(to: one) } } }
+      // The map keeps the keys.
+      else if let column { if map == nil { lead(to: column) } }
       else { its?.focus() }
     case .place:
       guard let one, !(it.how == "lost" && seen < chose), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
@@ -410,6 +415,11 @@ public final class Page: NSView, Owner {
     let new = hand.new.contains(one.id)
     if map == nil && (new || hand.command == nil) { layoutSubtreeIfNeeded(); hand.follow(to: screen(one.spot), opens: new ? one.id : nil) }
   }
+  /// Puts the cursor and the pointer at the end of the tag of a new column.
+  private func lead(to one: ColumnView) {
+    layoutSubtreeIfNeeded(); one.tag_.focus()
+    if let end = one.tag_.boxes(NSRange(location: 0, length: one.tag_.content.length)).last { hand.follow(to: screen(one.tag_.convert(NSPoint(x: end.maxX, y: end.midY), to: nil))) }
+  }
   /// Keeps the pointer on the handle of a window or a column that has moved.
   private func hold(_ id: String) {
     layoutSubtreeIfNeeded()
@@ -421,7 +431,8 @@ public final class Page: NSView, Owner {
     layoutSubtreeIfNeeded()
     if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
   }
-  private func screen(_ point: NSPoint) -> NSPoint { window?.convertPoint(toScreen: point) ?? point }
+  /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
+  private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
   private func dress() {
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
@@ -567,7 +578,7 @@ public final class Page: NSView, Owner {
     }
     let onto = numbers.onto; ends()
     hand.clicked(); hand.asks()
-    if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(onto)") }
+    if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(strip.columns.indices.contains(onto - 1) ? strip.columns[onto - 1].id : String(onto))") }
     if !moved { hand.sized = id; return write("\(id)/ctl", "size") }
     asks(id, act); hold(id)
   }
@@ -608,7 +619,7 @@ public final class Page: NSView, Owner {
         column.windows.forEach { self.windows[$0.id]?.widen(wide) }
       }
       let all = self.columns.values.map { ["id": $0.id, "height": $0.free] as [String: Any] } + self.windows.values.map { one in
-        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.textHeight]
+        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.takes]
         if self.map == nil && self.visible(one) { its["high"] = one.frame.height }
         if one.most.isFinite { its["most"] = one.most }
         return its
@@ -620,12 +631,12 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { if map == nil { write("page/ctl", "turn \(by)") } }
+  func turn(by: Int) { if map == nil { write("page/ctl", "turn \(by) \(strip.columns.isEmpty ? "" : strip.columns[strip.at].id)") } }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
     if let map { return map.close(strip.columns[n - 1].id) }
-    write("page/ctl", "column \(n)")
+    write("page/ctl", "column \(strip.columns[n - 1].id)")
   }
   /// Makes a window active. With `named`, the program has named it.
   func choose(_ one: WindowView, named: Bool = false) {
@@ -667,7 +678,12 @@ public final class Page: NSView, Owner {
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
-    if let answer = at as? Answer { return answer.undo(does) }
+    if let answer = at as? Answer {
+      if answer.undo(does) { return true }
+      // The keys of a window work from its field for messages too.
+      guard let writer = current?.writer, writer.field === answer, does != "All" else { return false }
+      if does == "Run" || does == "Now" { writer.sends(now: does == "Now"); return true }
+    }
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
   }

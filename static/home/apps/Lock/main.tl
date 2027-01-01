@@ -1,5 +1,5 @@
---- Locks the files with a passkey: `Lock`.
+--- Locks the files with a passkey: `Lock`. `Lock new` makes another passkey for the next `Lock`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Lock")
+Win.word("Lock")

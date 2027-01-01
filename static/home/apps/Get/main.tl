@@ -1,5 +1,5 @@
 --- Reads the file of the window again: `Get`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Get")
+Win.word("Get")

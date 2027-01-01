@@ -6,7 +6,7 @@ local Json = require("cosmic.json")
 local Sections = require("lib.sections")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/touch", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/touch", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local TEXT <const> = "# Plan\n\nBegin.\n\n## One\n\nfirst words\n\n### Deep\n\ndeep words\n\n## Two\n\nsecond\n\n## Three\n\nlast words\n"
 
@@ -75,13 +75,13 @@ end
 
 local function test_sections_collapse()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb p.md")
+    desk:line("home.md", "plumb p.md")
     desk:drawn("p.md", "<h2>Three")
     click(desk, "p.md", "## One")
     local SHORT <const> = "# Plan\n\nBegin.\n\n## One\n## Two\n\nsecond\n\n## Three\n\nlast words\n"
     shows(desk, "p.md", SHORT)
     -- It stays so after a change of the text, in the source, and after a start.
-    desk:line("home.md", "win write p.md/ctl 'edit ,s/Begin/Starting/'")
+    desk:line("home.md", "printf '%s\\n' 'edit ,s/Begin/Starting/' > " .. desk:at("p.md") .. "/ctl")
     shows(desk, "p.md", (SHORT:gsub("Begin", "Starting")))
     desk:press("p.md", "Put")
     desk:press("p.md", "Edit")
@@ -90,7 +90,7 @@ local function test_sections_collapse()
     shows(again, "p.md", (SHORT:gsub("Begin", "Starting")))
     -- Also if the window closes and opens again.
     again:press("p.md", "Del")
-    again:line("home.md", "win plumb p.md")
+    again:line("home.md", "plumb p.md")
     shows(again, "p.md", (SHORT:gsub("Begin", "Starting")))
     -- With Option, all sections of the level.
     click(again, "p.md", "## Two", true)
@@ -100,7 +100,7 @@ local function test_sections_collapse()
     -- What a search or an address shows opens its section.
     click(again, "p.md", "# Plan")
     shows(again, "p.md", "# Plan\n")
-    again:line("home.md", "win plumb p.md:11")
+    again:line("home.md", "plumb p.md:11")
     again:selected("p.md", "deep words")
     shows(again, "p.md", (TEXT:gsub("Begin", "Starting")))
     -- So does `Back` to a selection there.
@@ -120,7 +120,7 @@ end
 --- The cursor is never in a closed section: Enter at the end of its heading opens it, and other words in the heading do not.
 local function test_typing_at_a_closed_section()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb p.md")
+    desk:line("home.md", "plumb p.md")
     desk:press("p.md", "Edit")
     click(desk, "p.md", "## Two")
     local function typed(text: string, cursor: integer)
@@ -142,15 +142,15 @@ local function test_typing_at_a_closed_section()
     local fewer = joined:gsub("deep words\n\n", "deep words\n")
     typed(fewer, at(fewer, "## Two") - 1)
     shows(desk, "p.md", fewer)
-    -- What a program adds at the end belongs to the last section.
+    -- What a program adds at the end belongs to the last section, which opens to show it.
     click(desk, "p.md", "## Two more")
-    desk:line("home.md", "printf 'more\\n\\n## Four\\n\\nz\\n' | win write p.md/add")
-    shows(desk, "p.md", fewer:sub(1, at(fewer, "## Two more") + 11) .. "## Four\n\nz\n")
+    desk:line("home.md", "printf 'more\\n\\n## Four\\n\\nz\\n' >> " .. desk:at("p.md") .. "/body")
+    shows(desk, "p.md", fewer .. "more\n\n## Four\n\nz\n")
     -- Another file in the same window has its own sections.
     click(desk, "p.md", "# Plan")
     desk:line("p.md", "")
     desk:put("q.md", TEXT)
-    desk:line("home.md", "win write p.md/tag 'q.md | '; win write q.md/ctl 'press Get'")
+    desk:line("home.md", "cd " .. desk:at("p.md") .. "; echo name q.md > ctl; echo press Get > ctl")
     desk:drawn("q.md", "<h2>Three")
     shows(desk, "q.md", TEXT)
   end, { files = { ["p.md"] = TEXT } })

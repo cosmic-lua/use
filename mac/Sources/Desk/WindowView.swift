@@ -23,6 +23,8 @@ final class WindowView: Plain, Owner {
   private(set) lazy var ink = Ink(self)
   /// The comments on the text.
   private(set) lazy var groups = Groups(self)
+  /// The field for messages to the program of the window, which shows only if that takes them.
+  private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
   private let under = Plain()
   private var secret: NSSecureTextField?
@@ -65,7 +67,8 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.automaticallyAdjustsContentInsets = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [scroll, ink, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
+    writer.isHidden = true
+    for one in [scroll, ink, writer, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
     wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
@@ -86,7 +89,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; writer.dress(look); wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
     needsLayout = true
   }
 
@@ -109,11 +112,14 @@ final class WindowView: Plain, Owner {
   private var left_ = false
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
+  /// The height that the text would take in a window. More than that of the page makes no difference. A window that
+  /// follows output lays all of it out, because it must know where the end is.
+  var takes: CGFloat { prints ? textHeight : view.textHeight(to: max(page?.area.frame.height ?? 0, 1000)) + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text, and one of which only the tag shows is not higher
   /// than that.
   var most: CGFloat {
     let high = tag_.isFocused ? oneRow : barHeight
-    return how == "tag" ? high : state.fits && !sized && how != "all" ? high + max(textHeight, 76) + 1 : .infinity
+    return how == "tag" ? high : state.fits && !sized && how != "all" ? high + max(takes, 76) + 1 : .infinity
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
@@ -133,7 +139,8 @@ final class WindowView: Plain, Owner {
     wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
     // The field for a secret stands below the whole tag, and the text below that.
     let base = secret == nil ? oneRow : high + 48, more: CGFloat = secret == nil ? max(high - oneRow, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
-    let place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base, 0))
+    let foot = state.input ? writer.high(in: wide, of: bounds.height) : 0, place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base - foot, 0))
+    if state.input { writer.frame = NSRect(x: 0, y: place.maxY, width: wide, height: foot) }
     // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
     let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
     if another || over != self.over || start && self.top != -Double(over.top) {
@@ -173,7 +180,7 @@ final class WindowView: Plain, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String, _ places: [[Int]]) { writes { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } } }
+  func draw(_ it: Message) { writes { sheet.draw(it, body.sections); if rendered { first(); followEnd() } } }
   /// Does a change that the program makes to the text.
   private func writes(_ change: () -> Void) { let was = writing; writing = true; scroll.quietly(change); writing = was }
   /// Changes a text without a change of what the person selected.
@@ -208,6 +215,11 @@ final class WindowView: Plain, Owner {
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
     if was.asks != state.asks { ask(state.asks) }
+    if was.input != state.input {
+      writer.isHidden = !state.input; needsLayout = true
+      // The cursor goes to the field of a program that has just started, unless the person types in the tag.
+      if state.input && tag_.isFocused && tag_.line.isEmpty { window?.makeFirstResponder(writer.field) }
+    }
     if was.rendered != state.rendered { turned() }
     followEnd()
     if !state.rendered, let typed = letters {
@@ -229,17 +241,7 @@ final class WindowView: Plain, Owner {
     if units == body.content.length { body.colors = Colors(colors) }
   }
   /// Shows the marked texts.
-  func mark(_ marked: [Message.Marked]) { marking = marked; view.marks = marked.compactMap { find($0.text, $0.from, $0.to) }.sorted { $0.location < $1.location } }
-  /// Returns the range in the view that shows `start` to `end` of the source if it has `text`, or else the nearest one that does.
-  private func find(_ text: String, _ start: Int?, _ end: Int?) -> NSRange? {
-    if rendered { return sheet.letters.find(start.flatMap { from in end.flatMap { range(from, $0) } }, text) }
-    let all = body.content, near = min(start ?? 0, all.length)
-    if let start, let end, start <= end, end <= all.length, all.substring(with: NSRange(location: start, length: end - start)) == text { return NSRange(location: start, length: end - start) }
-    guard !text.isEmpty else { return nil }
-    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: near))
-    if after.location == NSNotFound || before.location == NSNotFound { let one = after.location == NSNotFound ? before : after; return one.location == NSNotFound ? nil : one }
-    return near - before.location < after.location - near ? before : after
-  }
+  func mark(_ marked: [Message.Marked]) { marking = marked; let all = marked.compactMap { range($0.from, $0.to) }; view.marks = (rendered ? all.compactMap { sheet.letters.shows($0) } : all).sorted { $0.location < $1.location } }
   func found(_ ranges: [[Int]]) { matches = ranges; let all = ranges.compactMap { range($0[0], $0[1]) }; view.finds = rendered ? all.compactMap { sheet.letters.shows($0) } : all }
   /// Returns the part of the text from `start` to `end`, if the text has it.
   private func range(_ start: Int, _ end: Int) -> NSRange? { start >= 0 && start <= end && end <= body.content.length ? NSRange(location: start, length: end - start) : nil }
@@ -262,7 +264,7 @@ final class WindowView: Plain, Owner {
   func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }
     if rendered {
-      guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.setSelectedRange(NSRange(location: NSMaxRange(sheet.selectedRange()), length: 0)) }; return }
+      guard range.length > 0, let its = sheet.letters.shows(range) else { if range.length == 0 { held = nil; sheet.setSelectedRange(NSRange(location: NSMaxRange(sheet.selectedRange()), length: 0)) }; return }
       sheet.setSelectedRange(its); held = Held(text: sheet.letters.words(its), start: range.location, end: NSMaxRange(range), jumped: jumped); return
     }
     body.setSelectedRange(range)
@@ -370,7 +372,8 @@ final class WindowView: Plain, Owner {
 
   /// Takes letters that the person typed or pasted in a rendered text. A tag is one line, so there lines become one.
   func begins(_ letters: String) {
-    if state.free && held == nil {
+    if state.input && held == nil { writer.types(letters) }
+    else if state.free && held == nil {
       // In a text that belongs only to the person, typing continues at its end.
       if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "edit") }
       self.letters! += letters
@@ -408,8 +411,8 @@ final class WindowView: Plain, Owner {
   var top: Double {
     get { Double(scroll.contentView.bounds.minY) }
     set {
-      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them.
-      _ = view.textHeight
+      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them. The start needs only what is in sight.
+      _ = newValue > 0 ? view.textHeight : view.textHeight(to: scroll.contentSize.height + 1)
       scroll.quietly {
         view.settles(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most))))
@@ -430,9 +433,9 @@ final class WindowView: Plain, Owner {
   }
   /// Reports the position, which the program stores.
   func place() { if page != nil { page?.write("\(id)/where", json(position)) } }
-  /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
+  /// Scrolls to the end if the window follows its text. If text is selected there, or the cursor is between its start and its end, the window does not scroll.
   func followEnd() {
-    if follows && prints && held == nil && (window?.firstResponder !== body || state.console && body.selectedRange().location == body.content.length) && !(state.fits && rendered) && textHeight + over.bottom > scroll.contentSize.height { top = .greatestFiniteMagnitude }
+    if follows && prints && held == nil && (window?.firstResponder !== body || [0, body.content.length].contains(body.selectedRange().location)) && !(state.fits && rendered) && textHeight + over.bottom > scroll.contentSize.height { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
     var out: [String: Any] = ["id": id, "name": name, "top": max(top, 0), "follows": follows]

@@ -7,7 +7,7 @@ local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 local Words = require("lib.words")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Checks the names of the windows of each column, with a bar between columns.
 local function columns(desk: Desk, wanted: string)
@@ -44,7 +44,7 @@ end
 --- Returns the demo, its agent and what types for them without most of the time that a person needs to read.
 local function quick_demo(): {string: string | false}
   local out: mut {string: string | false} = {}
-  for path, waits in pairs({ ["apps/Demo/main.tl"] = "Clock%.ms%((900)%)", ["apps/Script/main.tl"] = "Clock%.ms%((ms)%)", ["lib/link.tl"] = "Clock%.ms%((45)%)" }) do
+  for path, waits in pairs({ ["apps/Demo/main.tl"] = "Clock%.ms%((900)%)", ["apps/Script/main.tl"] = "Clock%.ms%((ms)%)", ["lib/win.tl"] = "Clock%.ms%((45)%)" }) do
     local text, count = assert(Fs.read(path)):gsub(waits, "Clock.ms(%1 // 50)")
     assert(count == 1, path)
     out[path] = text
@@ -57,16 +57,16 @@ local function test_new_windows_go_where_there_is_space()
     -- The first output goes to a new column, and more of it below a short text there.
     desk:line("home.md", "echo done")
     desk:text("+echo", "done")
-    desk:line("home.md", "win run --column 2 nosuch")
+    desk:starts("nosuch", 2)
     desk:text("+nosuch", "not found")
     columns(desk, "home.md | +echo +nosuch")
     -- A file goes below the window that opened it, or into blank space.
-    desk:line("home.md", "win plumb long.txt")
+    desk:line("home.md", "plumb long.txt")
     desk:window("long.txt")
     columns(desk, "home.md long.txt | +echo +nosuch")
-    desk:line("long.txt", "win plumb a.md")
+    desk:line("long.txt", "plumb a.md")
     desk:window("a.md")
-    desk:line("a.md", "win plumb b.md")
+    desk:line("a.md", "plumb b.md")
     desk:window("b.md")
     columns(desk, "home.md long.txt a.md b.md | +echo +nosuch")
     desk:press("b.md", "Del")
@@ -77,9 +77,9 @@ end
 
 local function test_output_opens_in_the_column_of_the_window_that_started_it()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     desk:window("a.md")
-    desk:line("home.md", "win plumb b.md")
+    desk:line("home.md", "plumb b.md")
     desk:window("b.md")
     desk:line("a.md", "Move 2")
     desk:line("b.md", "Move 3")
@@ -87,7 +87,7 @@ local function test_output_opens_in_the_column_of_the_window_that_started_it()
     -- A line, a program that a program starts, an error and a window without a file.
     desk:line("home.md", "echo one")
     desk:text("+echo", "one")
-    desk:line("a.md", "win run sh two.sh")
+    desk:starts("sh two.sh", nil, "a.md")
     desk:text("+sh", "two")
     desk:line("a.md", "+Plan")
     desk:window("+Plan")
@@ -105,7 +105,7 @@ end
 
 local function test_an_error_of_a_window_that_was_closed_shows()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.md")
+    desk:line("home.md", "plumb a.md")
     desk:window("a.md")
     desk:line("a.md", "Move 2")
     columns(desk, "home.md | a.md")
@@ -137,12 +137,10 @@ end
 
 local function test_a_program_that_prints_nothing_stays_hidden()
   Desk.run(function(desk)
-    desk:line("home.md", "win run sh quiet.sh")
+    desk:starts("sh quiet.sh")
     desk:line("page", "List")
     desk:wait("one hidden program in the list", function(): true?
-      -- The program `win` is there too until it has started the other one.
-      local html = desk:window("+List").html
-      return if html:find("sh quiet.sh", 1, true) ~= nil and html:find("win run", 1, true) == nil then true else nil end
+      return if desk:window("+List").html:find("sh quiet.sh", 1, true) ~= nil then true else nil end
     end)
     columns(desk, "home.md | +List")
     desk:follow("+List", "Show")
@@ -163,14 +161,60 @@ local function test_a_program_that_prints_nothing_stays_hidden()
   end, { files = { ["quiet.sh"] = "sleep 100\n" } })
 end
 
+local function test_the_cursor_goes_to_the_window_that_a_line_opens()
+  Desk.run(function(desk)
+    local function at(name: string)
+      local id = desk:window(name).id
+      desk:wait("the cursor in " .. name, function(): true?
+        return if desk.focused == id then true else nil end
+      end)
+    end
+    desk:line("home.md", "echo one")
+    at("+echo")
+    desk:over("+echo")
+    -- The same window again, and a line in the tag of the page.
+    desk:line("home.md", "New a.txt")
+    at("a.txt")
+    desk:line("a.txt", "echo two")
+    at("+echo")
+    desk:line("page", "cat plan")
+    at("+cat")
+    -- The person types on before the output comes.
+    desk:line("a.txt", "sh wait.sh")
+    desk:bar("a.txt", "next")
+    desk:put("go", "")
+    desk:text("+sh", "done")
+    desk:settle()
+    assert(desk.focused ~= desk:window("+sh").id, desk:picture())
+    -- A line without output leaves the cursor in the tag, also if its window was there before.
+    desk:over("+sh")
+    desk:put("wait.sh", "exit 0\n")
+    desk.focused = ""
+    desk:line("a.txt", "sh wait.sh")
+    desk:wait("the window closes", function(): true?
+      return if desk:has("+sh") == nil then true else nil end
+    end)
+    assert(desk.focused == "", desk:picture())
+    -- The words of a text, a click and a program leave the cursor where it is.
+    desk.focused = ""
+    desk:select("a.txt", "")
+    desk:line("home.md", "echo run seq 3 > /mnt/acme/new/ctl")
+    desk:text("+seq", "3")
+    desk:press("page", "List")
+    desk:drawn("+List", "<table")
+    desk:settle()
+    assert(desk.focused == "", desk:picture())
+  end, { files = { plan = "a map\n", ["wait.sh"] = "while [ ! -e go ]; do sleep 0.05; done; echo done\n" } })
+end
+
 local function test_list_draws_a_table_of_the_windows()
   Desk.run(function(desk)
     desk:line("home.md", "echo one | cat")
     desk:over("+echo")
     desk:line("page", "Newcol")
-    desk:line("home.md", "win run sh wait.sh")
+    desk:starts("sh wait.sh")
     desk:line("page", "List")
-    desk:line("home.md", "win run sh quiet.sh 'e\\|f'")
+    desk:starts("sh quiet.sh 'e\\|f'")
     desk:drawn("+List", "x|y")
     desk:drawn("+List", "sh quiet.sh")
     local html = desk:window("+List")
@@ -185,7 +229,7 @@ local function test_list_draws_a_table_of_the_windows()
     assert(count >= 4, html.html)
     assert(html.body:find("| [1](<!column 1>) | [`home.md`](<home.md>) | ", 1, true) ~= nil, html.body)
     assert(html.body:find("| none | ", 1, true) ~= nil, html.body)
-  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
+  end, { files = { ["wait.sh"] = "echo 'works x|y' > /mnt/acme/$winid/status\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
 end
 
 local function test_tidy_closes_the_output_of_programs_that_ended()
@@ -354,7 +398,7 @@ local function test_a_program_restores_the_layout()
       desk:line("home.md", name)
       desk:ctl(name, "move 3")
     end
-    desk:line("home.md", "win cat page/layout > before")
+    desk:line("home.md", "cat /mnt/acme/columns/layout > before")
     desk:wait("the layout", function(): string?
       local text = desk:file("before") or ""
       return if text ~= "" then text else nil end
@@ -369,7 +413,7 @@ local function test_a_program_restores_the_layout()
     desk:ctl("+Far", "move 4")
     desk:ctl(desk.column_ids[3]!, "delcol")
     columns(desk, "home.md +Beside | +echo | +Far +Plan")
-    desk:line("home.md", "win write page/layout < before; rm before")
+    desk:line("home.md", "cat before > /mnt/acme/columns/layout; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
     end)
@@ -449,7 +493,7 @@ local function test_a_program_opens_in_a_column_by_number()
   Desk.run(function(desk)
     desk:line("home.md", "echo hi")
     desk:over("+echo")
-    desk:line("home.md", "for name in one two three; do win run -i --column 3 sh $name.sh; done > ids")
+    desk:line("home.md", "for name in one two three; do printf 'column 3\\nrun sh %s.sh\\n' $name > /mnt/acme/new/ctl; done")
     desk:text("+sh3", "tick")
     desk:text("+sh2", "tick")
     desk:text("+sh", "tick")
@@ -473,15 +517,13 @@ local function test_a_program_opens_in_a_column_by_number()
       end
     end
     assert(desk.focused ~= desk:window("+sh3").id, "the person stays where they were")
-    desk:line("home.md", "win run --column 4 sh quiet.sh; win wait nosuch; echo over")
-    desk:text("+win", "over")
+    desk:starts("sh quiet.sh", 4)
     desk:wait("the end of the silent program", function(): true?
       return if desk:file("quiet") ~= nil then true else nil end
     end)
     assert(#desk.columns == 3, desk:picture())
-    desk:over("+win")
-    desk:line("home.md", "win run --column x sh one.sh")
-    desk:text("+win", "--column needs the number")
+    desk:line("home.md", "printf 'column x\\nrun sh one.sh\\n' > /mnt/acme/new/ctl")
+    desk:text("+printf", "column")
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
 

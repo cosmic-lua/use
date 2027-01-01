@@ -16,15 +16,15 @@ local Flags = require("cosmic.flags")
 local Fs = require("cosmic.fs")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
-local Link = require("lib.link")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 local Table = require("lib.table")
+local Win = require("lib.win")
 
-local own = Link.own
+local own = Win.own
 
 --- A machine or a Service of the tailnet.
 local record Machine
@@ -166,13 +166,13 @@ end
 
 --- Follows the state and the buttons in this window.
 local function window()
-  local presses = assert(Link.follow(own))
+  local presses = Win.events()
   Poll.run(function()
-    assert(Link.write(own .. "/ctl", "view"))
+    assert(Win.write(own .. "/ctl", "view"))
     local text, said = "", ""
     local function draw()
       if text ~= "" then
-        assert(Link.write(own .. "/body", drawn(assert(Shape.decode_into(text, STATE.spec)), said)))
+        assert(Win.write(own .. "/body", drawn(assert(Shape.decode_into(text, STATE.spec)), said)))
       end
     end
     Poll.spawn(function()
@@ -181,7 +181,7 @@ local function window()
         local now, why = call("look", text)
         if now == nil then
           if text == "" then
-            assert(Link.write(own .. "/body", "# Tailnet\n\n" .. code(why.message) .. "\n"))
+            assert(Win.write(own .. "/body", "# Tailnet\n\n" .. code(why.message) .. "\n"))
           end
           if Clock.sleep(Clock.seconds(1)) == nil then return end
         elseif now ~= text then

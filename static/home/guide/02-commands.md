@@ -6,7 +6,7 @@ The page has a shell: `ls`, `grep`, `sed` and many other tools are here, and the
 
 ## a shell
 
-[Shell](<!Shell>) opens a window with a `$` where you type. It starts in the folder of the window where you clicked. `exit` closes it.
+[win](<!win>) opens a window with a `$` where you type. It starts in the folder of the window where you clicked. `exit` closes it.
 
 One shell runs all lines of its window, so folders and variables last. More about it:
 
@@ -21,7 +21,7 @@ Programs that fill a whole terminal, such as `vim`, do not work there. To change
 
 ## a line in a tag
 
-For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. To look for another word, press Up, change the line and press Enter. The same window shows the new output.
+For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. The cursor goes there, unless you did something else before the output came. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. To look for another word, press Cmd+K and then Up, change the line and press Enter. The same window shows the new output.
 
 In the tag of a shell, the line goes to that shell. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 
@@ -31,7 +31,7 @@ A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do e
 
 ## programs that continue
 
-A program that runs for a long time has `Stop` in the tag of its window. Start it with `win run`, for example `win run Clock`. The clock appears at the top right. It needs no window. To stop it, click `List` in the tag at the top: it shows all windows and programs.
+A program that runs for a long time has `Stop` in the tag of its window. For example, run `Clock`. The clock appears at the top right. It needs no window. To stop it, click `List` in the tag at the top: it shows all windows and programs.
 
 If you reload the page, your programs continue. `Restart` ends all of them and starts the page again. It is not in a tag at first: type it in the tag at the top.
 

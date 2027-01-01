@@ -6,9 +6,9 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
-local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
+local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Win = require("lib.win")\nprint(Clock.ms(1), arg[1] or "")\nassert(Win.write(Win.SCREEN .. "/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
 
 local function test_an_app_runs_in_any_folder_and_in_a_script()
   Desk.run(function(desk)
@@ -18,22 +18,22 @@ local function test_an_app_runs_in_any_folder_and_in_a_script()
     desk:over("proj/+Clock2")
     desk:line("home.md", "cd proj; sh s.sh | tail -1")
     desk:text("proj/+sh", "1000000\ty\n")
-  end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "win ls | head -1; Clock2 y\n" } })
+  end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "head -n 1 /mnt/acme/index; Clock2 y\n" } })
 end
 
 local function test_a_program_in_the_home_folder_uses_lib()
   Desk.run(function(desk)
     desk:line("home.md", "cosmic c.tl")
     desk:text("+cosmic", "true")
-  end, { files = { ["c.tl"] = 'local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n' } })
+  end, { files = { ["c.tl"] = 'local Win = require("lib.win")\nprint(#assert(Win.read(Win.SCREEN .. "/tag")) > 0)\n' } })
 end
 
 local function test_a_window_has_an_id_for_programs()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
-    assert(id:match("^%l[%l%d][%l%d][%l%d][%l%d]$") ~= nil and id:find("%d") ~= nil, id)
-    desk:line("home.md", "win write " .. id .. "/status '*hi*'; win cat " .. id .. "/status")
-    desk:text("+win", "*hi*")
+    assert(id:match("^%l[%l%d]+$") ~= nil and #id == 8 and id:find("%d") ~= nil, id)
+    desk:line("home.md", "echo '*hi*' > /mnt/acme/" .. id .. "/status; cat /mnt/acme/" .. id .. "/status")
+    desk:text("+echo", "hi")
     assert(desk:window("home.md").status:find("<em>hi</em>", 1, true) ~= nil, desk:picture())
   end)
 end
@@ -43,7 +43,7 @@ local function test_start_sh_runs_with_the_page()
     desk:wait("the status", function(): true?
       return if desk.page_status:find("started", 1, true) ~= nil then true else nil end
     end)
-  end, { files = { ["start.sh"] = "win write page/status started\n" } })
+  end, { files = { ["start.sh"] = "echo started > /mnt/acme/screens/main/status\n" } })
 end
 
 local function test_words_of_the_host_stand_beside_the_tag_for_a_moment()
@@ -59,7 +59,7 @@ local function test_words_of_the_host_stand_beside_the_tag_for_a_moment()
     desk:write("page/status", "Nothing to lock")
     shows("Nothing to lock")
     shows("started")
-  end, { files = { ["start.sh"] = "win write page/status started\n" } })
+  end, { files = { ["start.sh"] = "echo started > /mnt/acme/screens/main/status\n" } })
 end
 
 local function test_the_page_takes_a_changed_theme_at_once()
@@ -74,7 +74,7 @@ local function test_the_page_takes_a_changed_theme_at_once()
     desk:heard("theme", function(said): boolean
       return said.theme!.colors!.paper == "#ffffea"
     end)
-    desk:line("home.md", "win plumb theme.tl")
+    desk:line("home.md", "plumb theme.tl")
     desk:type("theme.tl", "local theme: Host.Theme = { colors = { paper = \"#123456\" } }\nreturn theme\n")
     desk:press("theme.tl", "Put")
     desk:heard("theme", function(said): boolean
@@ -140,14 +140,14 @@ local function test_errors_in_the_files_are_told()
     desk:text("+Errors", "kinds.tl:1: ")
     -- The page still works with the last kinds and the settings that came with it.
     desk:press("page", "Newcol")
-    desk:line("home.md", "win plumb agent.md")
+    desk:line("home.md", "plumb agent.md")
     desk:commands("agent.md", "Edit Get Del")
   end)
 end
 
 local function test_a_dropped_file_opens_in_the_folder_of_the_window()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb box/c.md")
+    desk:line("home.md", "plumb box/c.md")
     local id = desk:window("box/c.md").id
     --- Drops a file with the bytes `data` on the window.
     local function drop(name: string, data: string)
@@ -166,7 +166,7 @@ end
 
 local function test_find_goes_from_match_to_match_in_a_window()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.md")
+    desk:line("home.md", "plumb c.md")
     local id = desk:window("c.md").id
     --- Searches, and checks the number of the match in the status, and its words. Without `line`, it presses Enter with the state `more`.
     local function find(line: string, status: string, text: string, more?: string)
@@ -197,7 +197,7 @@ end
 --- A page that loads again does not know which window was the active one, and a phone shows only that one.
 local function test_a_page_that_loads_again_gets_its_active_window()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.txt")
+    desk:line("home.md", "plumb a.txt")
     desk:window("a.txt")
     for _, name in ipairs({ "a.txt", "home.md" }) do
       desk:ctl(name, "held {}")

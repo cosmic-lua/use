@@ -16,7 +16,7 @@ local Sqlite = require("cosmic.sqlite")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 120, env = { "DESK_CACHE", "USE_ROOT", "PATH" }, requires = { "env:USE_ROOT" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 120, env = { "DESK_CACHE", "USE_ROOT", "PATH" }, requires = { "env:USE_ROOT" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local ROOT <const> = assert(Fs.absolute(Env.get("USE_ROOT") or "."))
 
@@ -211,7 +211,7 @@ local function claude_at(path: string, home: string, told: mut {string}): (Net.L
   end)
 end
 
---- Claude Code answers at a socket of its own, and this machine has no socket `computer`. So Agent offers it, and not Antigravity.
+--- Claude Code answers at a socket of its own, and this machine has no socket `computer`.
 local function test_claude_code_at_its_own_socket()
   Poll.run(function()
     local home <const>, sockets <const> = assert(Fs.mkdtemp("computer-")), assert(Fs.mkdtemp("sockets-"))
@@ -220,16 +220,26 @@ local function test_claude_code_at_its_own_socket()
     Desk.within(function(desk)
       desk:line("home.md", "Agent")
       desk:text("+Agent", "Claude Code of this computer")
-      assert(times(desk, "+Agent", "Antigravity of this computer") == 0, desk:picture())
       desk:line("home.md", "Claude opus high")
       desk:text("+Claude", "claude/opus answers here by Claude Code")
       say(desk, "+Claude", "who are you", "opus with high, told agent.md.")
       say(desk, "+Claude", "run echo $((6 * 7))", "It printed 42.")
       assert(#told == 1 and told[1]!:find('"--model=opus"', 1, true) ~= nil, table.concat(told, "\n"))
-      desk:line("home.md", "Antigravity")
-      desk:text("+Antigravity", "The host of this page does not offer Antigravity")
     end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
     serving:cancel()
+    assert(listener:close())
+  end)
+end
+
+--- The host of the page gives another socket, but no way to Claude Code.
+local function test_a_host_without_claude_code()
+  Poll.run(function()
+    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+    local listener = assert(Net.listen(Net.unix(sockets .. "/build.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "Claude")
+      desk:text("+Claude", "The host of this page does not offer Claude Code")
+    end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
     assert(listener:close())
   end)
 end

@@ -19,6 +19,8 @@ final class WindowView: UIView, Owner {
   weak var page: Page?
   let body: Body, sheet: Sheet, status: Status, says: Status, handle: Handle
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
+  /// The field for messages to the program of the window, which shows only if that takes them.
+  private(set) lazy var writer = Writer(self, body.look)
   private let bar = UIView(), under = UIView()
   private var secret: UITextField?
 
@@ -50,7 +52,8 @@ final class WindowView: UIView, Owner {
     body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look); handle = Handle(look: page.look)
     super.init(frame: .zero)
     body.owner = self; sheet.owner = self; clipsToBounds = true
-    for one in [bar, handle, tag_, says, status, body, sheet, under] { addSubview(one) }
+    for one in [bar, handle, tag_, says, status, body, sheet, writer, under] { addSubview(one) }
+    writer.isHidden = true
     handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
     sheet.isHidden = true
     for one in [status, says] { one.follow = { [weak self] piece in self?.follow(press: piece.press, open: piece.open) } }
@@ -68,7 +71,7 @@ final class WindowView: UIView, Owner {
   func dress() {
     guard let look = page?.look else { return }
     backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
-    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; handle.look = look; setNeedsLayout()
+    body.look = look; sheet.look = look; tag_.look = look; writer.dress(look); status.look = look; says.look = look; handle.look = look; setNeedsLayout()
   }
 
   // MARK: Layout
@@ -94,7 +97,10 @@ final class WindowView: UIView, Owner {
     handle.frame = CGRect(x: 0, y: top + line, width: Handle.wide, height: row); tag_.frame = CGRect(x: Handle.wide, y: top + line, width: max(wide - right - middle - Handle.wide, 60), height: row)
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
     let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
-    let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))
+    // The field for messages stands above the space at the end of the screen, or above the tag there.
+    let last = state.input ? writer.high(in: wide, of: bounds.height) + (below ? 0 : floor) : 0
+    let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap - last, 0))
+    if state.input { writer.floor = below ? 0 : floor; writer.frame = CGRect(x: 0, y: place.maxY, width: wide, height: last) }
     for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; if wide { one.renewed() }; one.widened(); if wide { page?.full?.removeFromSuperview() } }
     followEnd()
   }
@@ -122,7 +128,7 @@ final class WindowView: UIView, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String, _ places: [[Int]]) { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } }
+  func draw(_ it: Message) { sheet.draw(it, body.sections); if rendered { first(); followEnd() } }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Is called when the rendered text has changed.
@@ -134,6 +140,11 @@ final class WindowView: UIView, Owner {
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
     if was.asks != state.asks { ask(state.asks) }
+    if was.input != state.input {
+      writer.isHidden = !state.input; setNeedsLayout()
+      // The cursor goes to the field of a program that has just started, unless the person types in the tag.
+      if state.input && tag_.isFirstResponder && tag_.line.isEmpty { writer.field.becomeFirstResponder() }
+    }
     if was.rendered != state.rendered {
       let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
       if state.rendered { sheet.outline(body.sections) }
@@ -163,19 +174,7 @@ final class WindowView: UIView, Owner {
     if units == body.content.length { body.colors = Colors(colors) }
   }
   /// Shows the marked texts.
-  func mark(_ marked: [Message.Marked]) {
-    marking = marked
-    view.marks = marked.compactMap { one in let part = one.from.flatMap { from in one.to.flatMap { range(from, $0) } }; return rendered ? sheet.letters.find(part, one.text) : find(one.text, part) }.sorted { $0.location < $1.location }
-  }
-  /// Returns the place of `text` in the source: `part` if it has it, or else the nearest one.
-  private func find(_ text: String, _ part: NSRange?) -> NSRange? {
-    let all = body.content, near = part?.location ?? 0
-    if let part, all.substring(with: part) == text { return part }
-    guard !text.isEmpty else { return nil }
-    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: min(near + text.utf16.count, all.length)))
-    if after.location == NSNotFound || before.location == NSNotFound { let one = after.location == NSNotFound ? before : after; return one.location == NSNotFound ? nil : one }
-    return near - before.location < after.location - near ? before : after
-  }
+  func mark(_ marked: [Message.Marked]) { marking = marked; let all = marked.compactMap { range($0.from, $0.to) }; view.marks = (rendered ? all.compactMap { sheet.letters.shows($0) } : all).sorted { $0.location < $1.location } }
   func found(_ ranges: [[Int]]) { matches = ranges; let all = ranges.compactMap { range($0[0], $0[1]) }; view.finds = rendered ? all.compactMap { sheet.letters.shows($0) } : all }
   /// Returns the part of the text from `start` to `end`, if the text has it.
   private func range(_ start: Int, _ end: Int) -> NSRange? { start >= 0 && start <= end && end <= body.content.length ? NSRange(location: start, length: end - start) : nil }
@@ -191,7 +190,7 @@ final class WindowView: UIView, Owner {
     if range.length == 0 { view.lighted = nil }
     quietly {
       if rendered {
-        guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.selectedRange = NSRange(location: NSMaxRange(sheet.selectedRange), length: 0) }; return }
+        guard range.length > 0, let its = sheet.letters.shows(range) else { if range.length == 0 { held = nil; sheet.selectedRange = NSRange(location: NSMaxRange(sheet.selectedRange), length: 0) }; return }
         sheet.selectedRange = its; held = Held(text: sheet.letters.words(its), start: range.location, end: NSMaxRange(range), jumped: jumped); return
       }
       body.selectedRange = range

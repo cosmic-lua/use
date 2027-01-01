@@ -5,22 +5,22 @@ local Test = require("cosmic.test")
 Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
 --- The text of the shell, and whether the cursor is at its end and the end is in view.
-local ENDS <const> = "(it => [document.activeElement === it, it.selectionStart === it.value.length, it.scrollHeight - it.scrollTop - it.clientHeight < 3])(its.field('+Shell'))"
+local ENDS <const> = "(it => [document.activeElement === it, it.selectionStart === it.value.length, it.scrollHeight - it.scrollTop - it.clientHeight < 3])(its.field('+win'))"
 
 local function shell(it: Page)
   -- The first start takes longer than the 5 s in which a new window may take the focus, if the machine has too much work.
-  it:line("home.md", "Shell")
-  it:text("+Shell", "$ ")
-  it:command("+Shell", "Del")
-  it:is("closed", "!!its.window('+Shell')", false)
-  it:line("home.md", "Shell")
-  it:text("+Shell", "$ ")
-  it:is("the cursor is in the new shell", "document.activeElement === its.field('+Shell')", true)
+  it:line("home.md", "win")
+  it:text("+win", "$ ")
+  it:command("+win", "Del")
+  it:is("closed", "!!its.window('+win')", false)
+  it:line("home.md", "win")
+  it:text("+win", "$ ")
+  it:is("the cursor is in the new shell", "document.activeElement === its.field('+win')", true)
 end
 
 --- Waits until the text of the shell ends with `text`.
 local function ends(it: Page, text: string)
-  it:is("the end of the shell", "its.field('+Shell').value.slice(-" .. tostring(#text) .. ")", text)
+  it:is("the end of the shell", "its.field('+win').value.slice(-" .. tostring(#text) .. ")", text)
 end
 
 --- A person types in a shell while it prints.
@@ -29,7 +29,7 @@ local function test_type_in_a_shell()
     shell(it)
     it:type("for n in $(seq 40); do echo line $n; sleep 0.05; done")
     it:press("Enter")
-    it:text("+Shell", "line 3\n")
+    it:text("+win", "line 3\n")
     for letter in ("echo typed"):gmatch(".") do
       it:type(letter)
       assert(Clock.sleep(Clock.ms(60)))
@@ -39,7 +39,7 @@ local function test_type_in_a_shell()
     it:press("Enter")
     ends(it, "$ echo typed\ntyped\n$ ")
     -- Enter in a line above runs it at the end.
-    it:js("(it => { const at = it.value.indexOf('$ echo typed') + 4; it.setSelectionRange(at, at); })(its.field('+Shell'))")
+    it:js("(it => { const at = it.value.indexOf('$ echo typed') + 4; it.setSelectionRange(at, at); })(its.field('+win'))")
     it:press("Enter")
     ends(it, "$ echo typed\ntyped\n$ echo typed\ntyped\n$ ")
     it:is("the cursor goes there", ENDS, { true, true, true })
@@ -47,20 +47,20 @@ local function test_type_in_a_shell()
     it:press("Enter")
     ends(it, "$ echo runs; sleep 100\nruns\n")
     it:hit("Stop")
-    it:is("Stop gives a prompt", "/\\nruns\\n[^]*\\$ $/.test(its.field('+Shell').value)", true)
+    it:is("Stop gives a prompt", "/\\nruns\\n[^]*\\$ $/.test(its.field('+win').value)", true)
     -- Output does not break the word of an input method.
-    it:click(it:part("+Shell", "textarea"))
+    it:click(it:part("+win", "textarea"))
     it:press("Control+End")
     it:type("sleep 1; echo came")
     it:press("Enter")
-    it:is("the line runs", "its.field('+Shell').value.endsWith('echo came\\n')", true)
+    it:is("the line runs", "its.field('+win').value.endsWith('echo came\\n')", true)
     assert(it.page:send("Input.imeSetComposition", { text = "にほ", selectionStart = 2, selectionEnd = 2 }))
     -- The output waits for the end of the word.
     assert(Clock.sleep(Clock.ms(1500)))
-    it:is("the word stays", "its.field('+Shell').value.split('echo came\\n')[1]", "にほ")
+    it:is("the word stays", "its.field('+win').value.split('echo came\\n')[1]", "にほ")
     assert(it.page:send("Input.imeSetComposition", { text = "にほん", selectionStart = 3, selectionEnd = 3 }))
     assert(it.page:send("Input.insertText", { text = "日本" }))
-    it:is("the word is there once", "its.field('+Shell').value.split('echo came\\n')[1]", "came\n$ 日本")
+    it:is("the word is there once", "its.field('+win').value.split('echo came\\n')[1]", "came\n$ 日本")
   end)
 end
 
@@ -140,6 +140,8 @@ local function test_an_environment_of_its_own()
     it:js("() => { globalThis.second = open('/', 'second'); }")
     it:is("a second tab", "!!second.document.querySelector('.window .body h1')", true)
     it:js("() => { second.close(); }")
+    it:line("page", "Lock")
+    it:is("a passkey", "/The passkey is created/.test(document.body.innerText)", true)
     it:line("page", "Lock")
     it:is("Locking", "its.tag('page')?.textContent.trim()", "Locking")
     it:ready()

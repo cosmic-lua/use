@@ -1,13 +1,12 @@
---- The fields that every app shows as they are: signs of columns and windows, marked texts, what a link does, and the field for a key.
+--- The fields that every app shows as they are: signs of columns and windows, what a link does, and the field for a key.
 
 local Desk = require("tests.desk")
 local Host = require("lib.host")
-local Json = require("cosmic.json")
 local Shown = require("lib.shown")
 local Signs = require("lib.signs")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function same(is: string, wanted: string)
   assert(is == wanted, " is     " .. is .. "\n wanted " .. wanted)
@@ -31,18 +30,9 @@ local function test_a_column_has_the_most_urgent_sign_of_its_windows()
   same(sign("c3"), "3: empty []")
 end
 
-local function test_marked_texts_have_their_places()
-  local function read(text: string): string
-    return assert(Json.encode_any(Json.array(Signs.marked(text))))
-  end
-  same(read(""), "[]")
-  same(read("\n\n"), "[]")
-  same(read("one\n\n\n#3,#9 two\nlines\n\n# head"), '[{"text":"one"},{"from":3,"text":"two\\nlines","to":9},{"text":"# head"}]')
-end
-
 local function test_a_link_says_what_a_click_does()
   local function does(text: string, wanted: string)
-    for _, html in ipairs({ Shown.line(text), Shown.page(text).html }) do
+    for _, html in ipairs({ Shown.line(text), Shown.html(text) }) do
       local out: mut {string} = {}
       for name, value in html:gmatch(' data%-(%l+)="([^"]*)"') do
         out[#out + 1] = name .. " " .. value
@@ -60,13 +50,13 @@ local function test_a_link_says_what_a_click_does()
   does("[a](<!date +%H:%M>)", "press date +%H:%M")
   does("[a](!Load_speech)", "press Load_speech")
   -- An address in the text is a link in a page only.
-  assert(Shown.page("see a.md:3").html:find('data-open="a.md:3"', 1, true) ~= nil)
+  assert(Shown.html("see a.md:3"):find('data-open="a.md:3"', 1, true) ~= nil)
   same(Shown.pressed("Complete 2"), '<a href="!Complete 2" data-press="Complete 2">')
 end
 
 local function test_the_program_says_what_the_signs_show()
   Desk.run(function(desk)
-    desk:line("home.md", "win run --column 3 sh job.sh")
+    desk:starts("sh job.sh", 3)
     desk:text("+sh", "begins\n")
     local id = desk:window("+sh").id
     local function shows(state: string?, about: string)
@@ -94,7 +84,7 @@ local function test_the_program_says_what_the_signs_show()
     assert(desk:row("+sh").letter == "a")
     local words = desk:heard("words", function(one: Host.Message): boolean return one.id == id end)
     assert(words.prints == true)
-  end, { files = { ["job.sh"] = "echo begins\nwin state blocked 'Which one?'\nwhile [ ! -e go1 ]; do sleep 0.02; done\nwin state done\n" } })
+  end, { files = { ["job.sh"] = "echo begins\necho waits Which one? > /mnt/acme/$winid/status\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho done > /mnt/acme/$winid/status\n" } })
 end
 
 local function test_a_program_asks_for_a_key()

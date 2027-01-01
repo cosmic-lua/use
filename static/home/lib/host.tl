@@ -1,8 +1,8 @@
 --- The messages between the program that holds the windows (apps/windows/main.tl) and its host, which draws them: the page, a native app or a test.
 --- Each message is one line of JSON. [`Host.Message`] goes to the host, and [`Host.Call`] comes from it.
 ---
----     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
----     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
+---     {"kind":"show","id":"k3f9a2xq","from":120,"to":140,"jump":true}
+---     {"n":7,"path":"k3f9a2xq/ctl","data":"press Put"}
 ---
 --- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
 --- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
@@ -13,7 +13,8 @@
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
 --- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `key Run STATE` and so on, wherever the cursor is. STATE is
---- JSON: the selection in the tag, `from` and `to`, whether the cursor is there, `here`, and whether the person has typed there, `fresh`. The line
+--- JSON: the text of the tag as the host shows it, `tag`, the selection there, `from` and `to`, whether the cursor is there, `here`, and whether the person
+--- has typed there, `fresh`. The program can have changed the tag since then. The line
 --- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a
 --- console is `enter {"body":true}`.
 ---
@@ -81,11 +82,17 @@ local record Host
     "state"
     --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
+    --- The text in the field for messages of the window `id`, in `text`. A window whose state has `input` has this field, below its text. The host writes
+    --- each change of it to `ID/draft`. Enter breaks the line there. Cmd+Enter and the button `Send` are the call `say` to `ctl`, and with Shift too it is
+    --- `say now`, which interrupts the program. Letters that the person types in the text of the window go to this field.
+    "draft"
     --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
-    --- The rendered text of the window `id`, in `html`, and the `places` of its words in the text that the host has now ([`Host.Places`]).
+    --- The rendered text of the window `id`, or what changed in it: `blocks` take the place of `gone` blocks from the number `from` on. Without `gone`,
+    --- they take the place of all. The other blocks stay as they are, with their elements. `ahead` is the length of the source before the first block. The
+    --- places fit the text that the host has now ([`Host.Block`]).
     "html"
-    --- The marked texts in the window `id`, in `marked`.
+    --- The marked texts in the window `id`, in `marked`, for its text of `units` length. A host leaves out those for another text, as the next ones come.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
     --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
@@ -145,7 +152,8 @@ local record Host
     --- Scroll to the start of the window `id`.
     "top"
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
-    --- has the cursor already. With `body` too, that is a position of the text.
+    --- has the cursor already. With `body` too, that is a position of the text. On a touch screen, the tag of a new column does not take the cursor, because
+    --- the keyboard would cover the column.
     "cursor"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
@@ -176,7 +184,7 @@ local record Host
     "browse"
     --- Start the program again.
     "restart"
-    --- Lock the machine.
+    --- Lock the machine. With the `name` "new", only make a passkey for that, where the host has passkeys.
     "lock"
     --- Open the environment `name`, or the first one with an empty name, and make it if it is new. It has a disk, keys and a lock of its own. The machine of
     --- this one is saved before, if the host can do that. The name has only small letters, digits, `_`, `-` and `.`.
@@ -201,6 +209,8 @@ local record Host
   end
   record Column
     id: string
+    --- The name that a program gave it (lib/acme.tl).
+    name?: string
     --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
@@ -216,11 +226,11 @@ local record Host
     about: string
   end
 
-  --- A text that is marked in a window, and its place in the source, if that is known. If the text is not there, the nearest one counts.
+  --- A marked text in a window: its range in the source. After each change of the text, the program sends them again. Until then a host moves
+  --- them with the words.
   record Marked
-    from?: integer
-    to?: integer
-    text: string
+    from: integer
+    to: integer
   end
 
   --- A key that a program asks for. The host shows a field for it with the words `prompt`. A key is the text `begins`, which is a regular expression, and
@@ -241,7 +251,7 @@ local record Host
     running: boolean
     --- Whether its text has changes that are not in its file.
     changed: boolean
-    --- Whether its program takes typed lines.
+    --- Whether its program takes messages: the window has a field for them, and the lines that the person types in the tag are messages too.
     input: boolean
     --- Whether a person can write in it at once.
     free: boolean
@@ -300,14 +310,21 @@ local record Host
     --- Whether the words were deleted. The mark is then at a letter beside their place.
     pale?: boolean
   end
-  --- Where the words of one element of a rendered text come from. There is one list for each element at the top of the HTML, in its order. A list has
-  --- three numbers for each run of words that is the same in the source: the distance in the text of the element from the end of the last run, the same
-  --- distance in the source, and the length of the run in both. A new list counts from 0 again. The text of an element is all text between its tags, with
-  --- each line break, also that of a chart. A negative length is an image: it has no text, and that many units in the source. The runs rise in both
+  --- Where the words of one block of a rendered text come from: four numbers for each run of words that has a place in the source. These are the distance
+  --- in the text of the block from the end of the last run, the same distance in the source, the length of the run, and 0. If the last number is not 0, the
+  --- run stands as a whole for that many units of the source, such as `<` for `&lt;` in a summary. The first distances count from the start of the block.
+  --- The text of a block is all text between its tags, with each line break, also that of a chart, and one U+FFFC for each image. The runs rise in both
   --- texts. Words without a run are not from the source.
   ---
-  --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,1,3]`: `One ` is at 2, and `two` at 7.
+  --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,0,1,3,0]`: `One ` is at 2, and `two` at 7.
   type Places = {integer}
+  --- A block of a rendered text. Its HTML is one element. `size` is the length of its source to the start of the next block, so the sizes of the blocks before
+  --- it, and `ahead`, give its place.
+  record Block
+    html: string
+    places: Places
+    size: integer
+  end
   --- A text of a comment. Its HTML begins with who wrote it and with the time, which is a `time` as in a rendered text.
   record Said
     text: string
@@ -316,9 +333,9 @@ local record Host
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
   --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
-  --- (`words {"id":"c1"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
-  --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
-  --- `comment {"id":"c1","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"c1","draft":"ye"}` has its words, so that a
+  --- (`words {"id":"k3x9a7bq"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- comment on the selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
+  --- `comment {"id":"k3x9a7bq","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"k3x9a7bq","draft":"ye"}` has its words, so that a
   --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
   record Remark
     id: string
@@ -532,7 +549,9 @@ local record Host
     id?: string
     text?: string
     html?: string
-    places?: {Places}
+    blocks?: {Block}
+    gone?: integer
+    ahead?: integer
     name?: string
     ranges?: {{integer}}
     dim?: {{integer}}

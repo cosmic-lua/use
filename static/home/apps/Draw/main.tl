@@ -1,5 +1,5 @@
 --- Draws marks on the window: `Draw`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Draw")
+Win.word("Draw")

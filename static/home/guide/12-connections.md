@@ -12,29 +12,29 @@ After that, `cosmic git clone`, `cosmic git push` and `cosmic git pr` work as yo
 
 The browser stores each key outside the machine. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the browser replaces it with the key.
 
-You can add a key for any host. Click [Add a key for api.example.com](<!win write 12-connections.md/ctl "hidden api.example.com sk- Type a key of Example">) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!win write 12-connections.md/ctl hidden>). The line behind the first button is:
+You can add a key for any host. Click [Add a key for api.example.com](<!echo hidden api.example.com sk- Type a key of Example \> /mnt/acme/$FROMID/ctl>) to see how. A field for the key appears above this text. If you have no key, click [Remove the field](<!echo hidden \> /mnt/acme/$FROMID/ctl>). The line behind the first button is:
 
 ```sh
-win write 12-connections.md/ctl "hidden api.example.com sk- Type a key of Example"
+echo hidden api.example.com sk- Type a key of Example > /mnt/acme/$FROMID/ctl
 ```
 
-It has the name of a window, the host, the start of a key, and the words in the field. A program then sends the header `authorization: Bearer key:api.example.com`.
+It has the host, the start of a key, and the words in the field. `FROMID` is the id of the window where you clicked. A program then sends the header `authorization: Bearer key:api.example.com`.
 
 ## your own network
 
-[Tailnet](<!win run Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. `Tailnet join --help` explains how to join with a key or at another server.
+[Tailnet](<!Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Click `Join`, and approve the machine at the address that appears. The page joins again each time it loads, until you click `Leave`. `Tailnet join --help` explains how to join with a key or at another server.
 
 Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
 
 ## lock your files
 
-Type `Lock` in the tag at the top and press Enter. The page asks for a passkey, and then asks for it each time it loads.
+Type `Lock` in the tag at the top and press Enter. The first time, this only creates a passkey. Once your password manager has saved it, type `Lock` again: the page asks for the passkey, locks the files, and then asks for it each time it loads.
 
 - **Without the passkey, nobody can open your files. There is no recovery.**
-- The first lock asks for the passkey twice: to make it, and to check it. If this browser already uses a passkey for the page, `Lock` uses the same one.
+- If this browser already uses a passkey for the page, `Lock` uses the same one. If that passkey is gone and the files are not locked, `Lock new` creates another one.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
-- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code and Antigravity also keep their own copies of your conversations with them in the home folder of the Mac. Your keys stay in the keychain of the Mac.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey, so the first `Lock` locks the files at once. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code also keeps its own copies of your conversations with it in the home folder of the Mac. Your keys stay in the keychain of the Mac.
 
 ## speed
 
