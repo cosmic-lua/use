@@ -8,7 +8,7 @@
 ---     Bugs close ID [WORDS]    closes one, with a last text
 ---     Bugs open ID             opens it again
 ---
---- Put WORDS in double quotes if they have an apostrophe or another sign of the shell.
+--- Put WORDS in double quotes if they have an apostrophe, and write `\` before each `$`, `"` and backquote in them.
 ---
 --- `add` also attaches what `Info` prints, as `info.md`. Everything is in files at /mnt/bugs, whose `README` tells how to point at other files, and how
 --- another machine records there.
@@ -33,6 +33,8 @@ local sys = require("cosmic.sys")
 local Win = require("lib.win")
 
 local own <const> = Win.own
+--- Whether all programs of this page use the bugs of another machine. What has no name there is of the person at that machine.
+local AWAY <const> = Own.mounts(Bugs.AT)
 local BUG <const> = Shape.record_of("lib.bugs.Bug")
 
 local function fails(why: Failure | string): never
@@ -53,9 +55,9 @@ local function ready()
 end
 
 --- Returns the bugs in the file `name`, the newest first.
-local function read(name: string): {Bugs.Bug}
+local function read(name: string): ({Bugs.Bug}) | (nil, Failure)
   local text, why = Fs.read(Bugs.AT .. "/" .. name)
-  if text == nil then fails(why) end
+  if text == nil then return nil, why end
   local out: mut {Bugs.Bug} = {}
   for line in text:gmatch("[^\n]+") do
     table.insert(out, 1, assert(BUG:decode_into(line)))
@@ -195,10 +197,10 @@ local function page(open: {Bugs.Bug}, closed: {Bugs.Bug}, all: boolean): string
     for _, one in ipairs(bug.about) do
       local words = if one.on ~= nil then one.on!.quote else nil end
       -- A path of another machine can be another file here.
-      out[#out + 1] = (if one.from ~= nil then "`" .. address(one) .. "` of " .. one.from! else "[" .. address(one) .. "](<" .. address(one) .. ">)" end) .. "\n" .. (if words ~= nil then "\n" .. quote(words) else "" end)
+      out[#out + 1] = (if AWAY or one.from ~= nil then "`" .. address(one) .. "`" .. (if one.from ~= nil then " of " .. one.from! else "" end) else "[" .. address(one) .. "](<" .. address(one) .. ">)" end) .. "\n" .. (if words ~= nil then "\n" .. quote(words) else "" end)
     end
     for _, said in ipairs(bug.said) do
-      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
+      out[#out + 1] = "**" .. (said.by or (if AWAY then "the person there" else "you" end)) .. "** " .. said.at .. "\n\n" .. quote(said.text)
     end
     for _, one in ipairs(bug.files) do
       local path = Bugs.AT .. "/" .. id .. "/files/" .. one.name
@@ -213,7 +215,14 @@ end
 local function show()
   local all, written = false, ""
   local function draw()
-    local text = page(read("index"), read("archive/index"), all)
+    local open, unread = read("index")
+    local closed, unlisted = read("archive/index")
+    -- Another machine can go away. Its bugs are read again once its service answers.
+    if open == nil or closed == nil then
+      local _, _ = Win.add(own .. "/errors", "Bugs: " .. tostring(unread or unlisted) .. "\n")
+      return
+    end
+    local text = page(open, closed, all)
     if text == written then return end
     written = text
     assert(Win.write(own .. "/body", text))
@@ -223,7 +232,6 @@ local function show()
       -- `event` is open before the bugs are read, so no change is missed.
       local events, _ = Stream.open(Bugs.AT .. "/event")
       if events ~= nil then
-        ready()
         draw()
         for _ in Stream.lines(events):each() do
           draw()
@@ -259,9 +267,13 @@ ready()
 if verb == nil then
   Poll.run(show)
 elseif verb == "list" and (id == nil or id == "--all") and #arg <= 2 then
-  local all: mut {Bugs.Bug} = { table.unpack(read("index")) }
+  local open, unread = read("index")
+  if open == nil then fails(unread) end
+  local all: mut {Bugs.Bug} = { table.unpack(open) }
   if id ~= nil then
-    for _, one in ipairs(read("archive/index")) do
+    local closed, unlisted = read("archive/index")
+    if closed == nil then fails(unlisted) end
+    for _, one in ipairs(closed) do
       all[#all + 1] = one
     end
   end
