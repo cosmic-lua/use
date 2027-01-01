@@ -112,7 +112,7 @@ local function files_of(text: string): {File}
   --- The last file with a hunk, if only text came after it.
   local before: File? = nil
   local function begin(name: string?, from: integer)
-    before = if name == nil then its else nil end
+    before = if name == nil and its.hunks then its else nil end
     its = file_at(name, from)
     out[#out + 1] = its
     other, opened, binary = "", false, false
