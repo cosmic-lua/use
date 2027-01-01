@@ -116,7 +116,7 @@ local function show()
         -- A computer that is gone without a word never answers.
         local got, why: Talks.Place?, Failure? = nil, nil
         local asks = Poll.spawn(function()
-          local rows, count = Talks.list(if name == "" then Talks.AT else Talks.there(name) end, MOST)
+          local rows, count = Talks.list(Talks.there(name), MOST)
           if rows == nil then
             why = count
           else
@@ -129,7 +129,7 @@ local function show()
         local place = got
         if place ~= nil then
           places[name] = place
-        elseif not Talks.none(why) then
+        elseif (name == "" or Talks.is_mounted(name)) and not Talks.none(why) then
           away[name] = true
         end
         draw()
@@ -155,7 +155,7 @@ local function show()
       assert(Win.start("Agent", own))
     elseif Talks.is_id(text:match("^[%w._-]+ (%w+)$") or text) then
       local name, id = text:match("^(%S+) (%w+)$")
-      local talk = (if name ~= nil then Talks.there(name) else Talks.AT end) .. "/" .. (id or text)
+      local talk = Talks.there(name or "") .. "/" .. (id or text)
       local there: string? = nil
       for _, one in ipairs(assert(Win.all())) do
         -- The first line of its window names the conversation.

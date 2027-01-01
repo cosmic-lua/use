@@ -61,6 +61,9 @@ local function refuses(why: string): never
   Proc.exit(1)
 end
 
+--- What a refusal says of the computers that did not answer.
+local silent = ""
+
 --- The name of the computer that has the conversations, or "" for this machine, the folder where they are, and the word after the name.
 local function place_given(): string, string, string
   local first <const>, second <const> = arg[1] or "", arg[2] or ""
@@ -82,9 +85,7 @@ local function place_given(): string, string, string
       local asked = Talks.find(first)
       local other, away = asked.found[1], asked.away
       if other ~= nil then return other, Talks.there(other), first end
-      if #away > 0 then
-        refuses("Agent: this machine has no conversation " .. first .. ", and there is no answer from " .. table.concat(away, ", "))
-      end
+      if #away > 0 then silent = ". There is no answer from " .. table.concat(away, ", ") end
     end
   end
   return "", Talks.AT, second
@@ -129,7 +130,7 @@ local function given(): string, string, string, string
   end
   local model = Talks.model(first)
   if model == nil then
-    refuses("Agent: no such conversation, company, model or agent service: " .. first .. ". For the agents of another computer, run `cosmic agent serve agent --port 5641` there and `mount tcp://NAME:5641 /n/NAME/mnt/agent` here")
+    refuses("Agent: no such conversation, company, model or agent service: " .. first .. silent .. ". For the agents of another computer, run `cosmic agent serve agent --port 5641` there and `mount tcp://NAME:5641 /n/NAME/mnt/agent` here")
   end
   return "", "any", model, second
 end

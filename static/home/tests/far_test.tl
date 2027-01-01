@@ -67,6 +67,14 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
     local _mack <close> = assert(Directory.listen(Net.unix(dir .. "/mack.sock"), whole))
     local _here <close> = assert(Directory.mount("/n/mack", Net.unix(dir .. "/mack.sock")))
     local _later <close> = assert(Directory.mount("/n/neo", Net.unix(dir .. "/neo.sock")))
+    local mounts = ""
+    for _, path in ipairs({ "/n/neo", "/n/pi/mnt/agent", "/n/silent" }) do
+      mounts = mounts .. '{"from":"tcp://there:5641","path":"' .. path .. '"}\n'
+    end
+    local _names <close> = assert(Directory.listen(Net.unix(dir .. "/names.sock"), Service.folder({ ns = Service.file({ read = function(): string
+      return mounts
+    end }) })))
+    local _self <close> = assert(Directory.mount("/prog/self", Net.unix(dir .. "/names.sock")))
     Desk.within(function(desk)
       does(desk, function(): Directory.Served
         return assert(Directory.listen(Net.unix(dir .. "/neo.sock"), whole))
@@ -307,12 +315,7 @@ end
 local function test_a_mount_of_the_agents_alone()
   far(function(desk)
     local id = begun("hello")
-    local names = Service.folder({ ns = Service.file({ read = function(): string
-      return '{"from":"tcp://pi:5641","path":"/n/pi/mnt/agent"}\n'
-    end }) })
-    local socket = Net.unix(assert(sys.getcwd()) .. "/names.sock")
-    local _serves <close> = assert(Directory.listen(socket, names))
-    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; mount names.sock /prog/self; Agents list")
+    desk:line("home.md", "mount " .. address .. " /n/pi/mnt/agent; Agents list")
     desk:text("+mount", id .. "\tpi\tclaude/opus\tidle\thello")
   end)
 end
@@ -334,6 +337,7 @@ local function test_a_computer_that_falls_silent()
     desk:text("+mount", "no answer from silent")
     desk:text("+mount", "over")
     desk:line("home.md", "Agent k3x9a7bz")
-    desk:text("+Agent", "no answer from neo")
+    desk:text("+Agent", "no such conversation")
+    desk:text("+Agent", "no answer from neo.")
   end)
 end

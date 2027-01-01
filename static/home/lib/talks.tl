@@ -60,9 +60,9 @@ function Talks.is_id(word: string): boolean
 end
 
 --- Returns the folder of the conversations of the computer whose files are at /n/NAME: the same as here, below that one. The computer can serve all its files there
---- (`cosmic machine --serve`), or only these (`cosmic agent serve agent`, mounted at /n/NAME/mnt/agent).
+--- (`cosmic machine --serve`), or only these (`cosmic agent serve agent`, mounted at /n/NAME/mnt/agent). "" is this machine.
 function Talks.there(name: string): string
-  return "/n/" .. name .. Talks.AT
+  return if name == "" then Talks.AT else "/n/" .. name .. Talks.AT end
 end
 
 --- Returns [`Talks.there`] if it answers, or nil.
@@ -183,58 +183,75 @@ function Talks.names(): {string}
   return out
 end
 
---- Calls `asks` with each of [`Talks.names`] at once, and returns when all have answered, or after 3 seconds. Returns the names that did not answer. `asks`
---- returns nil and why if it has no answer.
-local function each_name(asks: function(name: string): (true) | (nil, Failure)): {string}
+--- Returns whether /n/NAME, or something in it, is mounted from an address of another computer. What else is there and does not answer can be any service.
+function Talks.is_mounted(name: string): boolean
+  local mounts, _ = Fs.read("/prog/self/ns")
+  for from, path in (mounts or ""):gmatch('"from":"([^"]*)","path":"/n/([^"]*)"') do
+    if path:match("^[^/]+") == name and from:find("^%l+://") ~= nil then return true end
+  end
+  return false
+end
+
+--- Calls `asks` with this machine ("") and each of [`Talks.names`] at once. Returns when all have answered, when `asks` has returned false, or after 3 seconds.
+--- Returns the computers that did not answer: `asks` returned nil and why, or nothing yet.
+local function each_name(asks: function(name: string): (boolean) | (nil, Failure)): {string}
   local away: mut {string} = {}
+  local enough = false
   Poll.within(function()
-    local tasks: mut {string: Poll.Task} = {}
-    local names = Talks.names()
-    for _, name in ipairs(names) do
-      away[#away + 1] = name
-      tasks[name] = Poll.spawn(function()
-        local answered, why = asks(name)
-        if answered == nil and not Talks.none(why) then return end
-        for i, one in ipairs(away) do
-          if one == name then table.remove(away, i) end
-        end
+    local tasks: mut {Poll.Task} = {}
+    local waits: mut {string: true} = {}
+    local names: {string} = { "", table.unpack(Talks.names()) }
+    for i, name in ipairs(names) do
+      waits[name] = true
+      tasks[i] = Poll.spawn(function()
+        local answered, _ = asks(name)
+        if answered == false then enough = true end
+        if answered ~= nil then waits[name] = nil end
       end)
     end
     local ends = Clock.monotonic_ns() + Clock.seconds(3)
-    for _, name in ipairs(names) do
-      local task = tasks[name]!
-      local _, _ = task:join(math.max(ends - Clock.monotonic_ns(), 0))
-      task:cancel()
+    for _, task in ipairs(tasks) do
+      while not enough and Clock.monotonic_ns() < ends do
+        local joined, _ = task:join(Clock.ms(20))
+        if joined ~= nil then break end
+      end
+    end
+    for i, name in ipairs(names) do
+      tasks[i]!:cancel()
+      if waits[name] ~= nil and (name == "" or Talks.is_mounted(name)) then
+        away[#away + 1] = if name ~= "" then name else Talks.AT end
+      end
     end
   end)
   return away
 end
 
---- Returns the names of the other computers that have the conversation `id`.
+--- Returns the name of the computer that has the conversation `id`, or nothing.
 function Talks.find(id: string): Talks.Everywhere<string>
   local found: mut {string} = {}
-  local away = each_name(function(name: string): (true) | (nil, Failure)
+  local away = each_name(function(name: string): (boolean) | (nil, Failure)
     local there, why = Fs.stat(Talks.there(name) .. "/" .. id .. "/ctl")
-    if there == nil then return nil, why end
+    if there == nil then
+      if Talks.none(why) then return true end
+      return nil, why
+    end
     found[#found + 1] = name
-    return true
+    return false
   end)
-  table.sort(found)
   return { found = found, away = away }
 end
 
 --- Returns the newest `most` conversations of this machine and of each other computer.
 function Talks.all(most: integer): Talks.Everywhere<Talks.Place>
   local out: mut {Talks.Place} = {}
-  local function add(name: string, at: string): (true) | (nil, Failure)
-    local rows, count = Talks.list(at, most)
-    if rows == nil then return nil, count end
+  local away = each_name(function(name: string): (boolean) | (nil, Failure)
+    local rows, count = Talks.list(Talks.there(name), most)
+    if rows == nil then
+      if name ~= "" and Talks.none(count) then return true end
+      return nil, count
+    end
     out[#out + 1] = { name = name, rows = rows, count = count }
     return true
-  end
-  local _, _ = add("", Talks.AT)
-  local away = each_name(function(name: string): (true) | (nil, Failure)
-    return add(name, Talks.there(name))
   end)
   return { found = out, away = away }
 end
