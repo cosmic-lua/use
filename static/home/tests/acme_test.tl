@@ -8,14 +8,19 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 --- The number of the last line that a test ran.
 local ran = 0
 
---- Runs lines of the shell in the folder /mnt/acme without a window, and returns what they printed.
+--- Runs lines of the shell in the folder /mnt/acme without a window, and returns what they printed, once the page shows what they did.
 local function sh(desk: Desk, lines: string): string
   ran = ran + 1
   local name = "ran" .. tostring(ran)
   desk:put(name .. ".sh", "cd /mnt/acme || exit\n" .. lines .. "\n")
   -- The first word names the window of this line. The line can still run when its output is there, and a test expects the name +sh to be free.
   desk:line("page", ("true && sh %s.sh > %s.part 2>&1; mv %s.part %s.out"):format(name, name, name, name))
-  return desk:wait("the end of: " .. lines, function(): string? return desk:file(name .. ".out") end)
+  local out = desk:wait("the end of: " .. lines, function(): string?
+    return desk:file(name .. ".out")
+  end)
+  -- The page hears of a change a moment after the program that made it goes on.
+  desk:settle()
+  return out
 end
 
 local function is(got: string, want: string)
@@ -291,7 +296,6 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     -- What was refused leaves no empty window.
     local before = #desk:ids()
     assert(sh(desk, "printf '\\377' > new/body || echo refused"):find("refused\n$") ~= nil, desk:picture())
-    desk:settle()
     assert(#desk:ids() == before, desk:picture())
     -- A message that the program cannot get any more fails at the end of the writer.
     assert(sh(desk, ("exec 3>> %s/body; echo x >&3; echo del > %s/ctl; exec 3>&-; echo $?"):format(id, id)):find("is closed\n1\n", 1, true) ~= nil)
