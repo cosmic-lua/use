@@ -519,10 +519,8 @@ local function edited(message: Plumb.Message)
   local wdir = Json.string_of(message["wdir"])
   if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)) and data:find("^[/~]") == nil then
     local path = Lines.path(wdir .. "/" .. data) .. (if String.ends_with(data, "/") then "/" else "" end)
-    -- The name of a window, such as +Errors, can be that of one in another folder.
-    if Fs.stat(path) ~= nil or Start.window_of(data, Model.name_of(from)) == nil then
-      data = path
-    end
+    -- The name of a window such as +Errors works from each folder.
+    if data:sub(1, 1) ~= "+" or Fs.stat(path) ~= nil then data = path end
   end
   local ok, unopened = Start.open(from, data)
   if ok == nil and line ~= nil then
