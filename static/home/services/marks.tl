@@ -15,7 +15,7 @@ if words ~= nil then
 end
 local marks: Marks.Open? = nil
 assert(Service.run("marks", function(): (Service.At) | (nil, Failure)
-  local opened, why = Marks.open(assert(Fs.state_dir("cosmic")) .. "/marks.db")
+  local opened, why = Marks.open(assert(Fs.state_dir("cosmic")) .. "/marks-3.db")
   if opened == nil then return nil, why end
   marks = opened
   return opened.at
