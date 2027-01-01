@@ -190,6 +190,12 @@ function Window.close(name: string)
   if ok == nil then error(tostring(why), 2) end
 end
 
+--- Saves the text of a window to its file, also the changes of the person.
+function Window.save(name: string)
+  local ok, why = Win.write(id_of(name) .. "/ctl", "put\n")
+  if ok == nil then error(tostring(why), 2) end
+end
+
 --- Makes the column `name`, if there is none with this name or number.
 local function column(name: string)
   local folder = Win.AT .. "/columns/" .. name
