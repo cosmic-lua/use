@@ -83,6 +83,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Cmd+P: `Go`, a list of the windows and files. Type a few letters, choose with Up and Down, and press Enter. Tab writes the chosen name, and Escape ends it.
 - Cmd+Shift+P: `Do`, the same list for commands and programs, with the key of each. The commands of the active window and of the page come first. In Firefox, this key opens a private window, so type `Do`.
 - Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
+- Cmd+S: `Put`.
 - Cmd+Z, Cmd+Shift+Z: `Undo` and `Redo`.
 - Cmd+A: `All`. In a tag, select one side of the bar, then the whole tag.
 - Option+Up, Option+Down: `More` and `Less`.
