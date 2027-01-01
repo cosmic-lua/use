@@ -639,6 +639,17 @@ local function test_an_agent_asks_for_a_model_and_a_key()
   end)
 end
 
+--- The computer names the service, and its program does not run.
+local function test_a_service_that_is_not_started()
+  Poll.run(function()
+    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(assert(Fs.mkdtemp("sockets-")) .. "/claude.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "Claude opus")
+      desk:text("+Claude", "no way to the agent service **claude**")
+    end)
+  end)
+end
+
 --- An agent service of the computer answers in the same window, and a second window shows the same conversation.
 local function test_a_service_of_the_computer()
   Poll.run(function()

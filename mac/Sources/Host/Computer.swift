@@ -11,6 +11,8 @@ public final class Computer: @unchecked Sendable {
   /// The names of the services of the machine itself, which keep their places in `/srv` (static/home/lib/served.tl).
   private let ours: Set<String>
   private let session: URLSession
+  /// Hears of a sign-in in another environment of the app.
+  private var hears: NSObjectProtocol?
   /// It comes from the file each time, because another environment can have signed in since.
   private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
@@ -22,7 +24,11 @@ public final class Computer: @unchecked Sendable {
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800
     session = URLSession(configuration: how)
+    hears = NotificationCenter.default.addObserver(forName: Notification.Name("computer.signs"), object: nil, queue: nil) { [weak self] _ in
+      guard let self else { return }; Task { await self.look() }
+    }
   }
+  deinit { if let hears { NotificationCenter.default.removeObserver(hears) } }
 
   private func request(_ path: String, scheme: String = "http", waits: Double = 20) -> URLRequest {
     var its = URLRequest(url: URL(string: address.replacingOccurrences(of: "http", with: scheme, options: .anchored) + path)!)
@@ -36,7 +42,7 @@ public final class Computer: @unchecked Sendable {
     if status == 403 { if code.isEmpty { return false }; throw Fault("this is not the code that it printed last") }
     guard status == 204, let came = its?.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first else { throw Fault("it answered \(status)") }
     try Data(came.utf8).write(to: file, options: .atomic); chmod(file.path, 0o600)
-    await look(); return true
+    await look(); NotificationCenter.default.post(name: Notification.Name("computer.signs"), object: nil); return true
   }
   /// Asks for the names of the services, and puts them into `/srv`. There are none before the sign-in.
   public func look() async {

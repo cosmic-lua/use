@@ -764,6 +764,10 @@ try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: 
 FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/srv/notes", gone.appendingPathComponent("a").path)
 expect("no sign-in, no service", other.connect("/srv/notes") == -ECONNREFUSED)
 until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == ["a"] }
+// A sign-in counts for all environments, which share the cookie.
+let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root, cookie: disk), offered = out.appendingPathComponent("third/root/srv/notes").path
+page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
+page.browse(signs); until("after a sign-in, another environment has the services too", page.says) { page.says == "Signed in to your computer" && FileManager.default.fileExists(atPath: offered) }; withExtendedLifetime(third) {}
 
 // The Claude Code of this computer.
 page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet answers here, with low effort") == true }
