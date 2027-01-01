@@ -21,18 +21,18 @@ export class Comments {
     element.addEventListener('wheel', event => { const {one} = this; if (!one.rendered) one.box.scrollBy(event.deltaX, event.deltaY); }, {passive: true});
   }
   /** Returns whether `node` is in a comment. */
-  holds(node) { return this.element.contains(node); }
+  holds(node) { return this.element.contains(node) && !this.drawing.layer.contains(node); }
   make(id) {
     const sign = made('button', 'remark'), it = {id, sign}; sign.type = 'button'; sign.dataset.id = id;
     sign.addEventListener('click', () => this.write(`talk ${id}`));
     this.shown.set(id, it); this.element.append(sign); return it;
   }
-  /** Draws `all`, the comments with their words at the present places. */
-  draw(all) {
+  /** Draws `all`, the comments with their words at the present places. `more` says that the drawing has marks, which are in this element too. */
+  draw(all, more) {
     const {one, element, shown} = this;
     for (const its of all) this.fill(shown.get(its.id) ?? this.make(its.id), its);
     for (const it of [...shown.values()]) if (!all.some(({id}) => id === it.id)) { it.sign.remove(); shown.delete(it.id); }
-    const within = shown.size ? one.rendered ? one.body : one.plain : null;
+    const within = shown.size || more ? one.rendered ? one.body : one.plain : null;
     if (element.parentNode !== within) { if (!within) element.remove(); else if (one.rendered) within.prepend(element); else within.append(element); }
     if (!shown.size) return;
     element.style.right = one.rendered ? '' : `${one.typed.offsetWidth - one.typed.clientWidth}px`;

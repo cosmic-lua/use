@@ -36,6 +36,9 @@ local record Drawing
     --- The lines of a pen, as in SVG.
     path?: string
     text?: string
+    --- The words that it was drawn around and through ([`Pins.Shape`]).
+    encloses?: {string}
+    crosses?: {string}
     --- The texts of a comment, and whether it is closed.
     says?: {Pins.Said}
     closed?: boolean
@@ -91,7 +94,7 @@ function Drawing.of(mark: Pins.Mark, body: string, numbers?: {integer}): {Drawin
     if closed then break end
     out[#out + 1] = {
       id = Drawing.named(mark.id, (numbers or {})[i] or i), kind = one.kind, on = place_of(one.on, body), to = if one.to ~= nil then place_of(one.to!, body) else nil end,
-      points = one.points, path = one.pen, text = one.text,
+      points = one.points, path = one.pen, text = one.text, encloses = one.encloses, crosses = one.crosses,
     }
   end
   return out
@@ -113,7 +116,7 @@ function Drawing.shape(mark: Drawing.Mark, body: string): Pins.Shape
     if its == nil then return Drawing.point(body, place.from, place.past, place.box) end
     return { offset = its.offset, line = its.line, quote = its.quote, before = its.before, after = its.after, box = place.box }
   end
-  return { kind = assert(KINDS[mark.kind]), on = point(mark.on), to = if mark.to ~= nil then point(mark.to!) else nil end, points = mark.points, pen = mark.path, text = mark.text }
+  return { kind = assert(KINDS[mark.kind]), on = point(mark.on), to = if mark.to ~= nil then point(mark.to!) else nil end, points = mark.points, pen = mark.path, text = mark.text, encloses = mark.encloses, crosses = mark.crosses }
 end
 
 --- Returns why `mark` cannot be drawn, or nil.
@@ -270,6 +273,92 @@ local function covered(near: Host.Near, body: string, x1: number, y1: number, x2
   return { from = 1, past = 1, text = "", box = { 0, 0, 0, 0 } }
 end
 
+--- Returns whether the point is inside the closed line through the points.
+local function inside(xs: {number}, ys: {number}, x: number, y: number): boolean
+  local within, k = false, #xs
+  for i = 1, #xs do
+    local x1, y1, x2, y2 = xs[i]!, ys[i]!, xs[k]!, ys[k]!
+    if (y1 > y) ~= (y2 > y) and x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1 then
+      within = not within
+    end
+    k = i
+  end
+  return within
+end
+
+--- Returns the words of `near` that have a number in `marked`. Those that follow each other in a line are one string.
+local function phrases(near: Host.Near, marked: {integer: boolean}): {string}?
+  local out: mut {string} = {}
+  local i = 1
+  while i <= #near.words do
+    if marked[i] ~= true then
+      i = i + 1
+      continue
+    end
+    local from = Lines.byte(near.text, near.words[i]!.from) + 1
+    local all = near.text:sub(from, Lines.byte(near.text, near.words[i]!.to))
+    i = i + 1
+    while i <= #near.words and marked[i] == true do
+      local more = near.text:sub(from, Lines.byte(near.text, near.words[i]!.to))
+      if more:find("\n", 1, true) ~= nil then break end
+      all = more
+      i = i + 1
+    end
+    table.insert(out, all)
+  end
+  return if #out > 0 then out else nil end
+end
+
+--- Returns the words that the lines of a shape are around, and those that they go through or underline.
+local function touched(near: Host.Near, path: string): ({string}?, {string}?)
+  local around: mut {integer: boolean} = {}
+  local through: mut {integer: boolean} = {}
+  for line in path:gmatch("[^M]+") do
+    local xs: mut {number} = {}
+    local ys: mut {number} = {}
+    each_point(line, function(x: number, y: number): (number, number)
+      xs[#xs + 1], ys[#ys + 1] = x, y
+      return x, y
+    end)
+    if #xs == 0 then continue end
+    local long = 0.0
+    for i = 2, #xs do
+      long = long + math.sqrt((xs[i]! - xs[i - 1]!) ^ 2 + (ys[i]! - ys[i - 1]!) ^ 2)
+    end
+    -- A hand leaves a circle a little open.
+    local closed = #xs > 2 and math.sqrt((xs[#xs]! - xs[1]!) ^ 2 + (ys[#ys]! - ys[1]!) ^ 2) < long / 4
+    local flat = Drawing.around(line)[4]! < 14
+    local holds = false
+    for i, one in ipairs(near.words) do
+      if closed and not flat and inside(xs, ys, one.x + one.w / 2, one.y + one.h / 2) then
+        around[i], holds = true, true
+      end
+    end
+    -- A circle around words also touches some beside them, and means only those inside.
+    if holds then continue end
+    for i, one in ipairs(near.words) do
+      -- A flat line that is a little below the words underlines them.
+      local low = one.y + one.h * 0.9 + (if flat then 8 else 0 end)
+      for k = 1, #xs do
+        local x1, y1 = xs[math.max(k - 1, 1)]!, ys[math.max(k - 1, 1)]!
+        local x2, y2 = xs[k]!, ys[k]!
+        local steps = math.max(1, math.ceil(math.max(math.abs(x2 - x1), math.abs(y2 - y1)) / 3))
+        for n = 0, steps do
+          local x, y = x1 + ((x2 - x1) * n) / steps, y1 + ((y2 - y1) * n) / steps
+          if x > one.x + 1 and x < one.x + one.w - 1 and y > one.y + one.h * 0.1 and y < low then
+            through[i] = true
+          end
+        end
+        if through[i] == true then break end
+      end
+    end
+  end
+  for i in pairs(around) do
+    through[i] = nil
+  end
+  return phrases(near, around), phrases(near, through)
+end
+
 --- Returns the mark for what the person drew. If it has the `id` of one of `marks`, it is that mark after a change. Another one has no id yet.
 function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (Drawing.Mark) | (nil, Failure)
   if its.kind == "comment" then
@@ -295,7 +384,7 @@ function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (
   if fault ~= nil then return nil, Failure.new("stroke: " .. fault) end
   local id = its.id or ""
   if near == nil then
-    return { id = id, kind = its.kind, on = was!.on, to = was!.to, points = at, path = path, text = text }
+    return { id = id, kind = its.kind, on = was!.on, to = was!.to, points = at, path = path, text = text, encloses = was!.encloses, crosses = was!.crosses }
   end
   --- Returns the place of the rectangle, or that of the end which the person did not move. The host sent the present rectangle of its words.
   local function place(stays?: Drawing.Place, box?: {number}, x1: number, y1: number, x2: number, y2: number): Drawing.Place
@@ -321,7 +410,14 @@ function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (
     -- A flat line is below its words or through them. A circle is a little larger than its words.
     on = if h < 14 then place(nil, nil, x, y - 6, x + w, y - 6) else place(nil, nil, x + w * 0.05, y + h * 0.1, x + w * 0.95, y + h * 0.9) end
   end
-  return { id = id, kind = its.kind, on = on, to = to, points = at, path = path, text = text }
+  local encloses: {string}? = nil
+  local crosses: {string}? = nil
+  if its.kind == "box" and at ~= nil then
+    encloses, crosses = touched(near, ("M%f %fL%f %fL%f %fL%f %fL%f %f"):format(at[1]!, at[2]!, at[3]!, at[2]!, at[3]!, at[4]!, at[1]!, at[4]!, at[1]!, at[2]!))
+  elseif path ~= nil then
+    encloses, crosses = touched(near, path)
+  end
+  return { id = id, kind = its.kind, on = on, to = to, points = at, path = path, text = text, encloses = encloses, crosses = crosses }
 end
 
 --- Returns the start of the letter at which a mark is without its words, and the byte after it: the next letter, or else the last one.
