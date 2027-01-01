@@ -785,7 +785,7 @@ local function test_a_conversation_without_a_window()
   end, function(desk, _)
     desk:line("+OpenRouter", "who")
     desk:text("+OpenRouter", "It is [" .. desk:window("+OpenRouter").id .. "]")
-    desk:put("ask.sh", "exec 3<> /mnt/agent/new/ctl\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r x id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
+    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r x id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
     desk:line("home.md", "sh ask.sh")
     desk:text("+sh", "It is []")
     -- The same conversation after its window is gone.

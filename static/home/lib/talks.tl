@@ -34,7 +34,7 @@ end
 
 --- Returns the settings of the conversation `id`, or nil if there is no such conversation.
 function Talks.settings(id: string): {string: string}?
-  -- Each id has a digit, and `new/ctl` begins a conversation.
+  -- Each id has a digit, and an open of `clone` begins a conversation.
   if id:find("^%w*%d%w*$") == nil then return nil end
   local ctl, _ = Fs.read(Talks.AT .. "/" .. id .. "/ctl")
   if ctl == nil then return nil end

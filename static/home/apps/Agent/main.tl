@@ -423,7 +423,7 @@ Poll.run(function()
   --- Begins the conversation. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both.
   local function begin(): (true) | (nil, Failure)
-    local ctl, why, errno = sys.open(Talks.AT .. "/new/ctl", sys.O_RDWR)
+    local ctl, why, errno = sys.open(Talks.AT .. "/clone", sys.O_RDWR)
     if ctl == nil then return nil, Failure.of_errno(errno, why, "/mnt/agent") end
     local its = assert(assert(sys.read(ctl, 4096)):match("^id (%w+)"))
     -- The folder of a service is one of its own computer.
