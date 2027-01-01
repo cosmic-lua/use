@@ -168,7 +168,7 @@ function Names.lines(path: string, depth: integer): (true) | (nil, Failure)
     if line == "" then continue end
     local ok, bad = runs(line, depth)
     if ok == nil then
-      assert(Fs.stderr:write(Fs.basename(path) .. ":" .. tostring(number) .. ": " .. tostring(bad) .. "\n"))
+      assert(Fs.stderr:write(path .. ":" .. tostring(number) .. ": " .. tostring(bad) .. "\n"))
     end
   end
   return true

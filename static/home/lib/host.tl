@@ -478,7 +478,7 @@ local record Host
     --- How far a list stands to the right.
     list?: number
   end
-  --- How everything looks: the file theme.tl of the person (lib/theme.tl). A file can leave out any value, and the message always has all of them
+  --- How everything looks: the file theme.tl of the person (lib/theme.tl). The message always has all of them
   --- except `night`.
   record Theme
     scheme?: Scheme

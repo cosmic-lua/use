@@ -22,6 +22,7 @@ local class Checked
   name: string
   --- What it holds. Without a table this is empty.
   values: {string: Json.Value}
+  --- The line of each value, and of the `...` of each table, such as `colors....`.
   lines: {string: integer}
   --- The errors, each with the name of the file and the line.
   faults: mut {string}
@@ -54,7 +55,13 @@ local class Checked
 
   --- Adds the error `why` of the value at `path`. Only the first error of a value counts.
   function fault(self, path: string, why: string)
-    local begins = self.name .. ":" .. tostring(self.lines[path] or 1) .. ": " .. (if path == "" then "" else path .. ": " end)
+    -- A value that the file took in has the line of the `...` that did it.
+    local line, above = self.lines[path], path
+    while line == nil and above ~= "" do
+      above = above:match("^(.*)%.[^.]*$") or ""
+      line = self.lines[(if above == "" then "" else above .. "." end) .. "..."] or self.lines[above]
+    end
+    local begins = self.name .. ":" .. tostring(line or 1) .. ": " .. (if path == "" then "" else path .. ": " end)
     for _, one in ipairs(self.faults) do
       if String.starts_with(one, begins) then return end
     end
@@ -87,7 +94,7 @@ local record Data
   --- What a file holds, or why it was refused.
   record Read
     value?: Json.Value
-    --- The line of each value, by its path, such as `colors.paper` or `sans.2`.
+    --- The line of each value, by its path, such as `colors.paper` or `sans.2`, and of the `...` of each table, such as `colors....`.
     lines: {string: integer}
     --- The error, with its line.
     fault?: string
@@ -107,8 +114,8 @@ end
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
 --- Reads `content`, the text of the file. With `names`, a value of a field of that name can be a name that `local NAME = require("MODULE")` gives, and is
---- the name of that module here. `depth` is the number of files that take in this one.
-function Data.read(content: string, names?: string, depth?: integer): Data.Read
+--- the name of that module here. `inside` has the paths of the files that take in this one.
+function Data.read(content: string, names?: string, inside?: {string}): Data.Read
   -- Teal takes each kind of line end for the same.
   local text = content:gsub("\r\n?", "\n")
   local at = 1
@@ -193,11 +200,15 @@ function Data.read(content: string, names?: string, depth?: integer): Data.Read
       refused(tostring(why))
       return nil
     end
-    if (depth or 0) > 8 then
-      refused(path .. " takes in itself")
-      return nil
+    local files: mut {string} = { path }
+    for _, one in ipairs(inside or {}) do
+      if one == path then
+        refused(path .. " takes in itself")
+        return nil
+      end
+      files[#files + 1] = one
     end
-    local read = Data.read(more, nil, (depth or 0) + 1)
+    local read = Data.read(more, nil, files)
     if read.fault ~= nil then refused(path .. ":" .. read.fault) end
     if read.value ~= nil then held[name] = read.value end
     return read.value
@@ -241,9 +252,13 @@ function Data.read(content: string, names?: string, depth?: integer): Data.Read
         end
         skip()
         local from = at
+        lines[(if path == "" then "" else path .. "." end) .. "..."] = line_of(at)
         local value = taken()
         came = Json.object_of(value)
-        if came == nil then
+        if came == nil and value ~= nil then
+          refused("`...` takes in only a table whose values have names. Write the whole list here. In plumbing.tl, write `{ rules = came },`")
+          return nil
+        elseif came == nil then
           refused("after `...`, write what `local came = require(\"original.NAME\")` gives, such as `came` or `came.colors!`")
           return nil
         end
@@ -427,13 +442,22 @@ function Data.set(name: string, text: string, steps: {string}, value: string | i
   for depth = #steps - 1, 0, -1 do
     local brace = read.froms[table.concat(steps, ".", 1, depth)]
     if brace ~= nil then
-      if read.text:sub(brace, brace) ~= "{" then break end
       local at_depth = table.concat(steps, ".", 1, depth)
       local takes, last_taken = read.takes[at_depth], read.took[at_depth]
+      local last_byte = read.lasts[at_depth]
+      -- A table that the file took in as it is, such as `came.agent!`. The new table takes it in, and adds the value.
+      local whole = read.text:sub(brace, brace) ~= "{"
+      if whole then
+        if Json.object_of(value_at(depth)) == nil or last_byte == nil then break end
+        takes = read.text:sub(brace, last_byte):gsub("!$", "") .. "!"
+      end
       for i = #steps, depth + 2, -1 do
         -- The table that this makes replaces one that the file took in, so it takes in that one.
         local taking = if takes ~= nil and Json.object_of(value_at(i - 1)) ~= nil then "..." .. takes .. "." .. table.concat(steps, "!.", depth + 1, i - 1) .. "!, " else "" end
         new = "{ " .. taking .. steps[i]! .. " = " .. new .. " }"
+      end
+      if whole and takes ~= nil and last_byte ~= nil then
+        return read.text:sub(1, brace - 1) .. "{ ..." .. takes .. ", " .. steps[depth + 1]! .. " = " .. new .. " }" .. read.text:sub(last_byte + 1)
       end
       if last_taken ~= nil then
         return read.text:sub(1, last_taken) .. ", " .. steps[depth + 1]! .. " = " .. new .. read.text:sub(last_taken + 1)

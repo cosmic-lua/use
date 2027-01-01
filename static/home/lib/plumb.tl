@@ -191,6 +191,10 @@ local function read_rules(name: string, text: string, others: {string}, texts: m
           file:fault(at .. field, "a rule with `rules` can have no other field")
         end
       end
+      if rules:find("^use%.") ~= nil then
+        file:fault(at .. "rules", "write `require(\"original." .. rules:sub(5) .. "\")` in place of `require(\"" .. rules .. "\")`")
+        continue
+      end
       -- `require("original.plumbing")` names /use/original/plumbing.tl, and another name is a file in the home folder.
       local came = rules:match("^original%.(.+)$")
       local its = (came or rules):gsub("%.", "/") .. ".tl"

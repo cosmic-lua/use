@@ -396,7 +396,7 @@ Poll.run(function()
   end
   Edits.presses = Channel.new({ capacity = 64, overflow = "close" })
   local kinds_text = Own.text("kinds.tl")
-  local first_kinds = Kinds.read(kinds_text)
+  local first_kinds = Kinds.read(kinds_text, Own.original("kinds.tl"))
   Model.kinds = if #first_kinds.faults == 0 then first_kinds.kinds else Kinds.read(Own.original("kinds.tl")).kinds end
   --- Returns the number of columns that `settings.tl` names.
   local function wanted(): integer
@@ -563,7 +563,7 @@ Poll.run(function()
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
       if keys ~= nil then
-        local found = Shortcuts.read(keys)
+        local found = Shortcuts.read(keys, Own.original("shortcuts.tl"))
         -- After an error, the last shortcuts stay.
         if #found.faults == 0 then
           going.shortcuts = found.does
@@ -611,7 +611,7 @@ Poll.run(function()
         going.shows()
       end
       if its ~= nil then
-        local found = Kinds.read(its)
+        local found = Kinds.read(its, Own.original("kinds.tl"))
         told_faults(found.faults)
         if #found.faults == 0 then
           Model.kinds, checked = found.kinds, false
@@ -627,7 +627,7 @@ Poll.run(function()
       if not checked and next(Model.views) ~= nil then
         checked = true
         for _, one in ipairs(Model.kinds) do
-          if one.how ~= "markdown" and one.how ~= "image" and Model.views[one.how] ~= true then
+          if one.how ~= "" and one.how ~= "markdown" and one.how ~= "image" and Model.views[one.how] ~= true then
             Start.trouble(Layout.in_view(#columns), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end

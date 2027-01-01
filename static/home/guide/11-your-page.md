@@ -32,7 +32,7 @@ return theme
 
 ## the other files
 
-Each of these has an original, which says what each value can be. Yours takes it in and adds to it, as a theme does. This is a [~/shortcuts.tl](<!~/shortcuts.tl>) with one more key and one key less:
+Each of these has an original, which says what each value can be. Your file takes it in and adds to it. Only `agent.md` cannot, so copy that one. `shortcuts.tl`, `kinds.tl` and `settings.tl` do it as a theme does. This is a [~/shortcuts.tl](<!~/shortcuts.tl>) with one more key and one key less:
 
 ```teal
 local came = require("original.shortcuts")
@@ -48,7 +48,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 
 - [settings.tl](/use/settings.tl) sets the number of columns, the commands in new tags, and the model for new agents.
 - [shortcuts.tl](/use/shortcuts.tl) sets the keys. Each line has a key and what it does. `F2 = "Put"` makes F2 save the text where you type. `["Cmd+K"] = ""` removes a key.
-- [kinds.tl](/use/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](/use/views/meter.tl).
+- [kinds.tl](/use/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](/use/views/meter.tl). `""` opens a file as its source.
 - [plumbing.tl](/use/plumbing.tl) sets what opens when you click a link or a word. The line `{ match = "BUG-([0-9]+)", to = "web", data = "https://bugs.example.com/%1" },` before `{ rules = came },` opens BUG-12 in the browser. Programs open things by the same rules ([/mnt/plumb](/mnt/plumb/README)).
 - [agent.md](/use/agent.md) has the first text for new agents.
 - [start.sh](/use/start.sh) runs when the machine starts.

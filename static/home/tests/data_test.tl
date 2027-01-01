@@ -38,6 +38,8 @@ local function test_a_value_that_is_not_there_goes_after_what_the_file_takes_in(
   assert(page["effort"] == "high" and page["model"] == "" and page["tag"] ~= nil)
   new = assert(Data.set("a.tl", new, { "agent", "model" }, "opus"))
   assert(new:find('agent = { ...came.agent!, model = "opus", effort = "high" }', 1, true) ~= nil, new)
+  new = assert(Data.set("a.tl", 'local came = require("original.settings") local a: T = { ...came, agent = came.agent! } return a', { "agent", "model" }, "opus"))
+  assert(new:find('agent = { ...came.agent!, model = "opus" } }', 1, true) ~= nil and Data.read(new).fault == nil, new)
   new = assert(Data.set("a.tl", text, { "other", "one" }, 1))
   assert(new:find("...came, other = { one = 1 },", 1, true) ~= nil, new)
 end
@@ -54,6 +56,12 @@ local function test_of_two_names_for_one_thing_the_last_one_counts()
   assert(does["alt+arrowup"] == "B" and does["x"] == "C")
   does = Shortcuts.read('local a: T = { ["Alt+Up"] = "A", ["Option+Up"] = "" }\nreturn a\n').does
   assert(next(does) == nil)
+end
+
+local function test_a_file_that_lacks_an_original_key_says_so()
+  local came = 'local a: T = { ["Cmd+K"] = "Bar", F1 = "Help" }\nreturn a\n'
+  assert(Shortcuts.read('local a: T = { F2 = "Put" }\nreturn a\n', came).faults[1]!:find("`Cmd+K` is missing", 1, true) ~= nil)
+  assert(#Shortcuts.read('local a: T = { ["Command+K"] = "", F1 = "Put" }\nreturn a\n', came).faults == 0)
 end
 
 local function test_a_file_with_an_error_is_not_changed()

@@ -27,8 +27,15 @@ local function refused(text: string, wanted: string)
 end
 
 --- Checks the errors of a theme.
-local function faults(text: string, wanted: {string})
+local function faults(text: string, wanted: {string}?, each?: string)
   local read = Theme.read(CAME, text)
+  if wanted == nil then
+    assert(#read.faults > 0)
+    for _, one in ipairs(read.faults) do
+      assert(one:sub(1, #each!) == each, one)
+    end
+    return
+  end
   local is, was = table.concat(read.faults, "\n"), table.concat(wanted, "\n")
   assert(is == was, is .. "\nand not\n" .. was)
   assert(read.theme == nil)
@@ -51,7 +58,7 @@ local function test_what_a_file_takes_in()
   refused(mine('{ ...came, ...came }'), "1: write `...` once, and first in its table")
   refused(mine('{ ...came, 3 }'), "1: this table has values with a name and values without one")
   refused(mine('{ ...other }'), "1: after `...`, write what")
-  refused(mine('{ ...came.mono! }'), "1: after `...`, write what")
+  refused(mine('{ mono = { ...came.mono! } }'), "1: `...` takes in only a table whose values have names")
   refused(mine('{ ...came.colour }'), "1: `original.theme` has no value `colour` there")
   refused(mine('{ ...came tags = "x" }'), "1: write a comma after `...came`")
   refused(mine('{ a = came() }'), "1: write a comma after the value of `a`")
@@ -62,6 +69,10 @@ end
 local function test_a_theme_that_lacks_a_value_says_how_to_keep_the_original()
   faults(file('{ scheme = "dark" }'), { "theme.tl:1: `colors` is missing. To keep the other original values, begin this table with `...came,` and the file with `local came = require(\"original.theme\")`" })
   faults(mine('{ ...came,\n colors = { paper = "#fff" } }'), { "theme.tl:2: colors: `c_added` is missing. To keep the other original values, begin this table with `...came.colors!,` and the file with `local came = require(\"original.theme\")`" })
+end
+
+local function test_an_error_in_what_was_taken_in_has_the_line_of_that()
+  faults(mine('{ ...came,\n  sizes = {\n    ...came.colors!, } }'):gsub("local a", "\nlocal a"), nil, "theme.tl:4: sizes.")
 end
 
 local function test_a_file_holds_values()

@@ -381,6 +381,8 @@ local function test_rules_by_window_and_folder()
     desk:text("+echo", "1.rules: plumbing.tl takes in itself")
     desk:text("+echo", "1.to: a rule with `rules` can have no other field")
     desk:text("+echo", "`work` is no original")
+    desk:line("b.md", "echo 'local w = require(\"use.plumbing\") local p: T = { { rules = w } } return p' > /mnt/plumb/rules")
+    desk:text("+echo", "write `require(\"original.plumbing\")`")
     -- A line that goes nowhere stops no other line.
     desk:line("home.md", "printf '{\"data\": \"#13\"}\\n{\"data\": \"no-file\"}\\n{\"data\": \"#14\"}' > /mnt/plumb/send")
     for _, n in ipairs({ "13", "14" }) do

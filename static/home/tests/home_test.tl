@@ -6,6 +6,7 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 local Fs = require("cosmic.fs")
+local Palette = require("lib.palette")
 local Plumb = require("lib.plumb")
 local Settings = require("lib.settings")
 local Shortcuts = require("lib.shortcuts")
@@ -129,11 +130,11 @@ end
 
 local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_shortcuts_stay()
   Desk.run(function(desk)
-    desk:line("home.md", "printf 'local a: T = { [\"Cmd+S\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
+    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
     desk:heard("shortcuts", function(said): boolean
       return said.shortcuts!["cmd+s"] == "Put"
     end)
-    desk:line("home.md", "printf 'local a: T = { [\"Cmd+S\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
+    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
     desk:text("+Errors", "shortcuts.tl:2:")
     desk:heard("shortcuts", function(said): boolean
       return said.shortcuts!["cmd+s"] == "Put"
@@ -167,6 +168,10 @@ local function test_the_files_to_begin_with_are_valid()
     assert(keys["f2"] == "Put" and keys["cmd+k"] == nil and keys["cmd+z"] == "Undo")
     assert(#Plumb.read(assert(Fs.read("/use/own/plumbing.tl"))).rules == #Plumb.read(assert(Fs.read("/use/plumbing.tl"))).rules)
     assert(#Settings.faults() == 0)
+    -- The list of files has each one once.
+    for _, name in ipairs(Palette.files("/use")) do
+      assert(name:find("^original/") == nil, name)
+    end
   end)
 end
 
