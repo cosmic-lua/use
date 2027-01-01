@@ -107,7 +107,7 @@ export class Tailnet {
     const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), sockets = Object.fromEntries([...Object.entries(SOCKETS).map(([path, port]) => [path, this.leads(port, () => null)]), ...Object.entries(more)].map(([path, its]) => [`unix:${path}`, its]));
     return {
       // The browser has the key of a host, and signs in to the services (worker.js).
-      tls: this.later(url => this.on && ![...this.own, ...this.keys.list.filter(({proto}) => proto !== 'oauth').map(({host}) => host)].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser),
+      tls: this.later(url => this.on && ![...this.own, ...this.keys.list.filter(({proto}) => proto === 'header').map(({host}) => host)].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser),
       tcp: this.later(url => {
         if (LOOPBACK.test(url.replace(/^tcp:|:\d+$/g, ''))) throw new Error('no program listens there');
         if (!this.on) throw new Error('a page reaches such an address only by a tailnet: run Tailnet');
