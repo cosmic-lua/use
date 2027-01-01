@@ -181,7 +181,10 @@ final class Test: XCTestCase {
     one.buttons["Text"].tap(); sleep(1); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); sleep(1); picture("38 text")
     one.buttons["Done"].tap(); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
     runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1)
-    let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"kind\":\"box\"") && marks.contains("\"buy\""), marks)
+    let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
+    // The drag moved the box, whose sides are still as long as they were.
+    let shapes = marks.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.flatMap { $0["shapes"] as? [[String: Any]] ?? [] }, boxes = shapes.filter { $0["kind"] as? String == "box" }.compactMap { $0["points"] as? [Double] }
+    XCTAssert(boxes.count == 1 && boxes[0].count == 4 && abs(boxes[0][2] - boxes[0][0] - 96) < 6 && abs(boxes[0][3] - boxes[0][1] - 34) < 6, marks)
   }
 
   func testWordsByTaps() {
