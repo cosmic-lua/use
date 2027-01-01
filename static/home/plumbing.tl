@@ -26,7 +26,7 @@ local plumbing: {Plumb.Rule} = {
   -- A pull request number, such as #7056.
   { match = "(?:^|[(\\[<\"'`*,])#([0-9]+)\\b", to = "web", data = "https://github.com/cosmic-lua/cosmic/pull/%1" },
   { is = "file", to = "edit" },
-  -- A file in code or in a link, such as a.md in [the plan](a.md).
+  -- A file in code or in a link, such as `a.md` in `(a.md)`.
   { match = "[^\\s\"'`<>()\\[\\]{}=,;|]*[^\\s\"'`<>()\\[\\]{}=,;|.][^\\s\"'`<>()\\[\\]{}=,;|]*", is = "file", to = "edit" },
   { match = "\\w+(?:\\.\\w+)*", is = "docs", to = "edit" },
   { is = "window", to = "edit" },
