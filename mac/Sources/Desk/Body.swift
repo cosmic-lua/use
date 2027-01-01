@@ -4,6 +4,17 @@ import Host
 /// The source of a text, with its syntax colors.
 final class Body: Reader {
   var colors = Colors() { didSet { needsDisplay = true } }
+  /// The distance of the tab stops, in letters. The program finds it, so that columns line up (`Lines.tab` in static/home/lib/lines.tl).
+  var tab = 8 {
+    didSet {
+      if tab == oldValue { return }
+      textStorage!.addAttribute(.paragraphStyle, value: stops, range: NSRange(location: 0, length: content.length)); typingAttributes = attributes
+    }
+  }
+  private var stops: NSParagraphStyle {
+    let one = NSMutableParagraphStyle(); one.tabStops = []; one.defaultTabInterval = CGFloat(tab) * ("0" as NSString).size(withAttributes: [.font: look.mono]).width; return one
+  }
+  override var attributes: [NSAttributedString.Key: Any] { super.attributes.merging([.paragraphStyle: stops]) { $1 } }
 
   /// The headings of the text and their sections, and those of them that are closed. All positions stay those of the whole text: a closed section only takes no space.
   private(set) var sections: [Section] = [], parts: [Section] = []
