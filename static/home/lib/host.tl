@@ -80,8 +80,8 @@ local record Host
     --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
     --- The text in the field for messages of the window `id`, in `text`. A window whose state has `input` has this field, below its text. The host writes
-    --- each change of it to `ID/draft`. Enter breaks the line there. Cmd+Enter and the button `Send` are the call `say` to `ctl`, and with Shift too it is
-    --- `say now`, which interrupts the program. Letters that the person types in the text of the window go to this field.
+    --- each change of it to `ID/draft`. Enter, Cmd+Enter and the button `Send` are the call `say` to `ctl`, and Cmd+Shift+Enter is
+    --- `say now`, which interrupts the program. Shift+Enter breaks the line, and so does Enter if the state has `lines`. Letters that the person types in the text of the window go to this field.
     "draft"
     --- The line above the field for messages of the window `id`, in `html`, or "" for none.
     "above"
@@ -255,6 +255,8 @@ local record Host
     changed: boolean
     --- Whether its program takes messages: the window has a field for them, and the lines that the person types in the tag are messages too.
     input: boolean
+    --- Whether Enter begins a new line in that field. Otherwise it sends the message, and Shift+Enter begins a line.
+    lines?: boolean
     --- Whether a person can write in it at once.
     free: boolean
     --- Whether it is only as high as its text.

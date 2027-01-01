@@ -1328,7 +1328,9 @@ class Window {
     Object.assign(field, {className: 'draft', rows: 1, ariaLabel: 'Message', placeholder: 'Message'}); Object.assign(send, {type: 'button', textContent: 'Send', title: `Send (${mac ? '⌘' : 'Ctrl+'}Enter)`});
     this.message.hidden = true;
     field.addEventListener('input', () => write(`${this.id}/draft`, field.value));
-    field.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); this.box.focus({preventScroll: true}); } });
+    field.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); this.box.focus({preventScroll: true}); }
+      // The keyboard of a phone has no Shift for a new line, so Enter begins one there, and the button sends.
+      else if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !this.lines && !finger) { event.preventDefault(); this.send(); } });
     // A press on the button leaves the cursor where it is, and the keyboard of a phone open.
     send.addEventListener('mousedown', event => event.preventDefault()); send.addEventListener('click', () => this.send());
     return this.message;
@@ -1914,7 +1916,8 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, asks, free, fits, console, markdown, input}) {
+  state({rendered, asks, free, fits, console, markdown, input, lines}) {
+    this.lines = Boolean(lines); this.draft.enterKeyHint = lines || finger ? 'enter' : 'send';
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
     // The cursor goes to the field of a program that has just started, unless the person types in the tag.

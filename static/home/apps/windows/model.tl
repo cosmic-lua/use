@@ -424,6 +424,8 @@ local record Model
   mut page_tag: string
   going: Going
   mut by_person: boolean
+  --- What Enter does in the field for a message (settings.tl): `send` or `line`.
+  mut enter: string
   WORDS: {string: boolean}
   mut views: mut {string: boolean}
   mut kinds: {Kinds.Kind}
@@ -549,6 +551,7 @@ end
 
 --- Whether the page requested the current action. The cursor moves to a new window only in that case.
 Model.by_person = false
+Model.enter = "send"
 
 function Model.focus(window: Part)
   if Model.by_person then Model.tell({ kind = "focus", id = window.id }) end
@@ -764,7 +767,7 @@ function Model.offer(window: Part)
 end
 
 function Model.state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, lines = if window.input == true and Model.enter == "line" then true else nil end, free = Model.is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil and not assert(window.cons).hold, asks = window.asks, markdown = Model.is_free(window) or Model.kind_of(Model.name_of(window)) == "markdown" }
 end
 
 --- Returns the headings of a Markdown window.
