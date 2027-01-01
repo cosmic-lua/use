@@ -725,7 +725,7 @@ local function serve()
     end
   end
   assert(Win.write(own .. "/consctl", "fieldon"))
-  assert(Win.write(own .. "/ctl", "stops\nview\nline"))
+  assert(Win.write(own .. "/ctl", "stops\nview"))
   words_in_tag()
   -- The program can have ended inside a `steps` block.
   local steps = if held then assert(Win.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end

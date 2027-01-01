@@ -105,8 +105,7 @@ local function test_an_agent_without_its_session()
     desk:text("+OpenRouter", "This conversation is not stored")
     desk:text("+OpenRouter", "I heard one")
     desk:status("+OpenRouter", "done")
-    -- The window empties its tag a little late, so words typed there at once can get lost.
-    desk:say("+OpenRouter", "two")
+    desk:line("+OpenRouter", "two")
     desk:text("+OpenRouter", "I heard two")
     desk:status("+OpenRouter", "done")
     assert(Fs.remove_tree(folder))
@@ -128,7 +127,7 @@ local function test_an_agent_without_its_session()
     last:text("+OpenRouter", "This conversation is not stored: ")
     last:text("+OpenRouter", "I heard five")
     last:status("+OpenRouter", "done")
-    last:say("+OpenRouter", "six")
+    last:line("+OpenRouter", "six")
     last:text("+OpenRouter", "I heard six")
     last:close()
   end)
@@ -631,13 +630,22 @@ end
 
 --- The program adds `Stop` while the person writes a line and presses Enter. The place of the cursor is then that of `Key`, which would remove the key.
 local function test_enter_is_for_the_tag_that_the_person_saw()
-  Model.run(function(said) return "Heard: " .. said end, function(desk, _)
+  local goes = false
+  Model.run(function(said)
+    -- While the model works, the tag has `Stop`.
+    while not goes do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    return "Heard: " .. said
+  end, function(desk, _)
+    desk:line("+OpenRouter", "first")
     desk:commands("+OpenRouter", "Del Stop Comments Model Effort Key")
     desk:bar("+OpenRouter", "go")
     local tag = desk:window("+OpenRouter").tag
     local seen, at = tag:gsub(" Stop", ""), tostring(#tag - #" Stop")
     assert(tag:sub(1, #seen):find("Key$") ~= nil, tag)
     desk:ctl("+OpenRouter", ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true}'):format(assert(Json.encode(seen)), at, at))
+    goes = true
     desk:text("+OpenRouter", "Heard: go")
     assert(desk:file("keys.json") == '{"openrouter":"key:openrouter.ai"}', desk:file("keys.json"))
   end)
