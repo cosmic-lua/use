@@ -1236,7 +1236,7 @@ class Window {
     this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.others.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
     this.signs.addEventListener('mousedown', event => event.preventDefault());
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
-    new ResizeObserver(() => this.sign()).observe(this.typed);
+    new ResizeObserver(() => { this.sign(); this.pitch = undefined; this.trims(); }).observe(this.typed);
     // A second finger can scroll from window to window (`pair`), so it chooses none.
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, ({isPrimary}) => { if (isPrimary !== false) this.choose(); });
     this.body.addEventListener('pointerdown', event => {
@@ -1854,7 +1854,12 @@ class Window {
     this.level();
   }
   /** Scrolls the colored text to where the field is. */
-  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; this.signs.style.transform = `translateY(${-this.typed.scrollTop}px)`; const {element} = this.drawing.comments; element.style.transform = this.rendered ? '' : this.signs.style.transform; }
+  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; this.signs.style.transform = `translateY(${-this.typed.scrollTop}px)`; const {element} = this.drawing.comments; element.style.transform = this.rendered ? '' : this.signs.style.transform; this.trims(); }
+  /** Cuts the strip above the letters of a next line off at the bottom. There, a selection would show its background without a letter. */
+  trims() {
+    const {typed} = this, high = this.pitch ??= parseFloat(getComputedStyle(typed).lineHeight), rest = (typed.scrollTop + typed.clientHeight - 14) % high;
+    this.plain.style.setProperty('--cut', typed.scrollTop + typed.clientHeight < typed.scrollHeight - 14 && rest < high * .3 ? `${rest}px` : '0px');
+  }
   /**
    * Colors the text. `at` contains the positions for each kind of word: the distance from the previous one and the length, in UTF-16 units. The
    * field then shows only its cursor, and the layer behind it shows the text.
