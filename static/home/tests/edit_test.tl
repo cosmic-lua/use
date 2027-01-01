@@ -142,7 +142,9 @@ local function test_execute_runs_the_word()
     execute("six")
     desk:text("+six", "six")
     execute("Del")
-    desk:wait("the end of c.md", function(): true? return if desk:has("c.md") == nil then true else nil end end)
+    desk:wait("the end of c.md", function(): true?
+      return if desk:has("c.md") == nil then true else nil end
+    end)
   end, { files = { ["c.md"] = "Run `uname`, then d.md, [five six](d.md), then Del.\n", ["d.md"] = "Another text.\n" } })
 end
 

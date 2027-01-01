@@ -1365,7 +1365,7 @@ class Window {
     const times = event.detail;
     if (looks(event)) { if (times > 1 || event.altKey) event.preventDefault(); return; }
     this.clicked = null;
-    if (event.altKey) { if (!this.pressed && !event.target.closest('input, button, select, summary')) this.runs(event); return; }
+    if (event.altKey) { if (!(this.rendered && this.pressed) && !event.target.closest('input, button, select, summary')) this.runs(event); return; }
     // A Shift-click after a whole unit, such as a sentence, extends the selection to the end of another unit of that kind. If the selection is not a
     // unit, the browser extends it by letters.
     const {before, whole} = this, reach = event.shiftKey && before && whole && before.start === whole.start && before.end === whole.end;

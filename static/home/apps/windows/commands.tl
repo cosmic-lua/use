@@ -888,7 +888,9 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       local words = assert(part.body:match("[^\n]*", first))
       for from, label, past in words:gmatch("%[()([^%[%]]*)()%]%([^%s()]*%)") do
         local here = place - first + 1
-        if here >= math.tointeger(from)! and here <= math.tointeger(past)! then name = Units.name(label, here - math.tointeger(from)! + 1) end
+        if here >= math.tointeger(from)! and here <= math.tointeger(past)! then
+          name = Units.name(label, here - math.tointeger(from)! + 1)
+        end
       end
     end
     if name == "" then return true end
