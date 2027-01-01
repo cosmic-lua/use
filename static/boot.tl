@@ -4,10 +4,9 @@
 --- All programs run from /use, and nothing is copied to the home folder, except the first text and the texts of the guide for practice, for a person who
 --- has none. With `PLAIN=1` the namespace has only the originals.
 ---
---- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
---- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
---- are the same in each host.
+--- The host gives the files that came with it in /use. It can set these variables. `DISK` is the folder with the disk of the machine, which another host than
+--- the page sets. `PLAIN` is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This
+--- program sets the others that are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Draw`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -15,10 +14,10 @@ local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
+local Service = require("cosmic.service")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -26,28 +25,10 @@ local Volume = require("cosmic.volume")
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The folder of the disk.
 local DISK <const> = Env.get("DISK") or "/disk"
+--- Whether the host is the page.
+local PAGE <const> = Env.get("DISK") == nil
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
-
---- Puts the files in the folder `from` at /use, as they are now.
-local function lay(from: string)
-  local volume = assert(Volume.open(DISK .. "/use.db"))
-  assert(volume:mount(CAME))
-  local names = assert(Fs.walk(from))
-  local wanted: mut {string: boolean} = {}
-  for _, name in ipairs(names) do
-    wanted[name] = true
-    local text = assert(Fs.read(from .. "/" .. name))
-    local path = CAME .. "/" .. name
-    if Fs.read(path) ~= text then
-      assert(Fs.mkdirs(Fs.dirname(path)))
-      assert(Fs.write(path, text))
-    end
-  end
-  for _, name in ipairs(assert(Fs.walk(CAME))) do
-    if wanted[name] ~= true then assert(Fs.remove(CAME .. "/" .. name)) end
-  end
-end
 
 --- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
 --- the copy is interrupted, the next start repeats it.
@@ -130,15 +111,27 @@ local function copies()
   assert(Fs.remove_tree(made_at))
 end
 
---- Runs one line of the file `namespace`.
-local function runs(line: string): (true) | (nil, Failure)
+local record Names
+  --- Runs the lines of the file at `path`. `depth` is the number of files that run it. An error in a line must not stop the start, because the person
+  --- corrects the file in the page.
+  lines: function(path: string, depth: integer): (true) | (nil, Failure)
+end
+
+--- Runs one line of a file such as `namespace`.
+local function runs(line: string, depth: integer): (true) | (nil, Failure)
   local words: mut {string} = {}
   for word in line:gmatch("%S+") do
     words[#words + 1] = (word:gsub("^%$HOME%f[/\0]", function(): string return HOME end))
   end
+  if words[1] == "mount" and #words == 3 then
+    local mounted, unmounted = Directory.mount(words[3]!, words[2]!)
+    if mounted == nil then return nil, unmounted end
+    return true
+  end
   local how = if #words == 4 then words[2]!:match("^%-([abc]+)$") elseif #words == 3 then "" else nil end
+  if words[1] == "." and #words == 2 then return Names.lines(words[2]!, depth + 1) end
   if words[1] ~= "bind" or how == nil then
-    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps")
+    return nil, Failure.new("write a line such as: bind -bc $HOME/apps /use/apps, mount tcp://mack:5642 /mnt/bugs, or: . /use/original/namespace")
   end
   local old, new = words[#words - 1]!, words[#words]!
   -- A new home folder has no folder for programs yet.
@@ -150,60 +143,47 @@ local function runs(line: string): (true) | (nil, Failure)
   return Directory.bind(old, new, { order = order, creates = how:find("c", 1, true) ~= nil })
 end
 
---- Makes the namespace. An error in a line must not stop the start, because the person corrects the file in the page.
-local function namespace()
-  if Env.get("PLAIN") == "1" then return end
+function Names.lines(path: string, depth: integer): (true) | (nil, Failure)
+  if depth > 8 then return nil, Failure.new(path .. " runs itself") end
+  local all, why = Fs.read(path)
+  if all == nil then return nil, why end
   local number = 0
-  for text in (Own.text("namespace") .. "\n"):gmatch("([^\n]*)\n") do
+  for text in (all .. "\n"):gmatch("([^\n]*)\n") do
     number = number + 1
     local line = String.trim((text:gsub("#.*", "")))
     if line == "" then continue end
-    local ok, why = runs(line)
-    if ok == nil then
-      assert(Fs.stderr:write("namespace:" .. tostring(number) .. ": " .. tostring(why) .. "\n"))
+    local wrong = ""
+    -- A wrong address raises an error.
+    local fine, raised = pcall(function()
+      local ok, bad = runs(line, depth)
+      if ok == nil then wrong = tostring(bad) end
+    end)
+    if not fine then wrong = tostring(raised) end
+    if wrong ~= "" then
+      assert(Fs.stderr:write(path .. ":" .. tostring(number) .. ": " .. wrong .. "\n"))
     end
   end
+  return true
 end
 
---- Gives the host the `key` for the server `host` (message `keep` in home/lib/host.tl).
-local function give(host: string, key: string)
-  local draw <const> = "/dev/draw/"
-  local new <close> = assert(Fs.open_read(draw .. "new"))
-  local id, none = new:read(64)
-  if id == nil or id == false then error("no screen: " .. tostring(none)) end
-  assert(Fs.write(draw .. String.trim(id) .. "/data", assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
+--- Makes the namespace.
+local function namespace()
+  if Env.get("PLAIN") == "1" then return end
+  local ok, why = Names.lines(Own.path("namespace"), 0)
+  if ok == nil then assert(Fs.stderr:write(tostring(why) .. "\n")) end
 end
 
---- Moves each key in keys.json to the host, and leaves the name of the key in its place. A host with the word `Keys` has /mnt/factotum for that.
-local function keys()
-  -- Older home folders hold the keys here.
-  local before = HOME .. "/.config/cosmic"
-  if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
-    assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
+-- Older versions of the apps kept /use and /docs in volumes on the disk.
+local volumes: {string} = if PAGE then {} else assert(Fs.list(DISK)) end
+for _, name in ipairs(volumes) do
+  if String.starts_with(name, "use.db") or String.starts_with(name, "docs.db") then
+    assert(Fs.remove(DISK .. "/" .. name))
   end
-  for company, key in pairs(assert(Own.keys())) do
-    local host = Own.HOSTS[company]
-    if host ~= nil and not String.starts_with(key, "key:") then
-      -- The browser refuses such a key, and this file is its only copy.
-      if key:find("^%s*[!-~]+%s*$") == nil then
-        error("the stored key of " .. company .. " contains a character that is not allowed in a key")
-      end
-      give(host, key)
-      assert(Own.keep(company, "key:" .. host))
-    end
-  end
-end
-
-local given = Env.get("USE_FILES")
-if given ~= nil then
-  lay(given)
-  -- The root folder of the page takes new folders, and that of another host does not. So the documentation gets a volume (lib/docs.tl).
-  assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
 end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.
-if given == nil then
+if PAGE then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end
@@ -212,14 +192,23 @@ local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
 -- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
--- files. `cosmic machine` serves those of the tailnet in another host.
-if given == nil and able("Tailnet") then
+-- files. In another host `cosmic machine` serves them.
+if PAGE and able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
-if able("Keys") then
+if PAGE and able("Keys") then
   assert(Fs.mkdirs("/mnt"))
   assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
+end
+-- A machine mounts no service by itself. Its own are at /dev/machine.
+if Fs.stat("/n") == nil then
+  assert(Directory.mount_services("/n", assert(Service.sockets())))
+end
+for name, at in pairs({ keys = "/mnt/factotum", dump = "/n/dump" }) do
+  if Fs.stat("/dev/machine/" .. name) ~= nil then
+    assert(Directory.mount(at, Net.unix("/dev/machine/" .. name)))
+  end
 end
 copies()
 for _, name in ipairs({ "home.md", "practice" }) do
@@ -231,13 +220,8 @@ for _, name in ipairs({ "home.md", "practice" }) do
   end
 end
 -- The files of /use without the person's folders. Programs are copied from there, because the first file of a copy already hides the whole app in /use.
-assert(Directory.bind(CAME, "/original"))
+assert(Directory.bind(CAME, CAME .. "/original"))
 namespace()
-if not able("Keys") then
-  -- The person can edit keys.json, so an error in it must not stop the start.
-  local fine, why = pcall(keys)
-  if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
-end
 assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"

@@ -26,6 +26,8 @@ local function lay()
   local to = "o/ios/parts"
   assert(Fs.remove_tree(to))
   assert(Fs.mkdirs(to .. "/boot/lib"))
+  assert(Fs.mkdirs(to .. "/lock"))
+  copy("mac/lock.tl", to .. "/lock/lock.tl")
   assert(Fs.copy_tree("static/home", to .. "/home"))
   -- The page has no tests either (site/files.tl).
   assert(Fs.remove_tree(to .. "/home/tests"))

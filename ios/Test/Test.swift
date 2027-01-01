@@ -130,6 +130,18 @@ final class Test: XCTestCase {
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
     app.terminate(); app.launch(); waits(work, 60)
     runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
+    // The person gives a key in a field. It is outside of the machine, whose programs see only its name, and it stays after a lock.
+    runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
+    XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); sleep(1); picture("20g key"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
+    // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
+    let open = app.descendants(matching: .any)["ready"]
+    runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); sleep(1); picture("20d locked")
+    app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1); picture("20e opened")
+    let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
+    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); sleep(1)
+    // Only the person deletes a key, by a button that names the host.
+    runs("Keys"); waits(keys); runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
+    delete.tap(); XCTAssert(delete.waitForNonExistence(timeout: 20), "the key was not deleted"); picture("20i deleted"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
     app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
@@ -148,8 +160,45 @@ final class Test: XCTestCase {
       let one = letters.element(boundBy: letters.count - 1), name = one.identifier; one.tap()
       XCTAssert(app.buttons[name].waitForNonExistence(timeout: 5), "the window did not come into view"); picture("27 letter")
       app.buttons.matching(identifier: "handle").allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); picture("28 most")
+      // A picture of a window that is not in view.
+      runs("cp /mnt/acme/$(grep time.md /mnt/acme/index | head -n 1 | cut -d '\"' -f 4)/window ~/away.png", "~/away.png"); sleep(2); picture("29 window out of view"); waits(app.otherElements["window away.png"])
     }
     print(app.debugDescription)
+  }
+
+  /// Comments and drawings on a text. It runs last, because it leaves windows.
+  func testWritesMarks() {
+    app.launch(); waits(page, 60); sleep(3)
+    // A comment is a group below its words, in the rendered text and in its source.
+    runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
+    let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md'")).firstMatch, sign = one.buttons["comment sign"], answer = one.textViews["answer"]
+    // Each paragraph of a rendered text is an element, with its words as the label. The label of the sign has them too.
+    func said(_ words: String) -> XCUIElement { one.descendants(matching: .any).matching(NSPredicate(format: "(value CONTAINS %@ OR label CONTAINS %@) AND identifier != 'answer' AND identifier != 'comment sign'", words, words)).firstMatch }
+    waits(one); waits(sign); waits(answer); waits(said("how many?")); picture("30 comment")
+    answer.tap(); waits(app.keyboards.firstMatch); sleep(1); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
+    one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
+    sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
+    one.buttons["Source"].firstMatch.tap(); sleep(2); waits(answer); picture("34 source")
+    let text = one.textViews.matching(NSPredicate(format: "value CONTAINS 'last line'")).firstMatch; XCTAssert(answer.frame.minY > text.frame.minY && answer.frame.maxY < text.frame.maxY, "the group is not in the text")
+    one.buttons["View"].firstMatch.tap(); sleep(2); waits(answer)
+    one.buttons["Close"].tap(); XCTAssert(sign.waitForNonExistence(timeout: 10), "the comment did not close")
+    // One finger draws a box around words, moves it, and writes a text.
+    app.buttons["Draw"].firstMatch.tap(); let paper = one.otherElements["drawing"]; waits(one.buttons["Box"]); waits(paper)
+    func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+    one.buttons["Box"].tap(); sleep(1); at(14, 10).press(forDuration: 0.1, thenDragTo: at(110, 44)); sleep(1); picture("35 box")
+    at(14, 27).tap(); sleep(1); picture("36 chosen"); at(110, 27).press(forDuration: 0.1, thenDragTo: at(150, 60)); sleep(1); picture("37 moved")
+    one.buttons["Text"].tap(); sleep(1); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); sleep(1); picture("38 text")
+    one.buttons["Done"].tap(); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
+    runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); sleep(1)
+    let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
+    // Programs take pictures of the page and of the window with the marks.
+    runs("cp /dev/screen ~/all.png; cp /mnt/acme/$(grep marks.md /mnt/acme/index | head -n 1 | cut -d '\"' -f 4)/window ~/one.png; echo took both"); let took = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cp'")).firstMatch; waits(took); sleep(2)
+    let told = took.textViews.element(boundBy: 1).value as? String ?? ""; picture("41 took"); XCTAssert(told.contains("took both") && !told.contains("cp:"), told)
+    runs("~/all.png"); sleep(2); picture("42 picture of the page"); runs("~/one.png"); sleep(2); picture("43 picture of the window")
+    // The drag moved the box, whose sides are still as long as they were.
+    let shapes = marks.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.flatMap { $0["shapes"] as? [[String: Any]] ?? [] }, boxes = shapes.filter { $0["kind"] as? String == "box" }.compactMap { $0["points"] as? [Double] }
+    let box = boxes.first ?? []; XCTAssert(boxes.count == 1 && box.count == 4, marks)
+    let wide: Double = box[2] - box[0], high: Double = box[3] - box[1]; XCTAssert(abs(wide - 96) < 6 && abs(high - 34) < 6, marks)
   }
 
   /// Taps on a text select a word, then larger parts of the text, and the menu follows.

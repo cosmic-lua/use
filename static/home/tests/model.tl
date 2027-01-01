@@ -32,6 +32,8 @@ local record Model
   mut tools: string
   --- The system prompt of the last request, as JSON.
   mut system: string
+  --- The URLs of the images in the last request.
+  mut images: {string}
   --- The requests that the model has not answered yet.
   mut open: integer
 end
@@ -48,6 +50,18 @@ local function text_of(message: {string: Json.Value}): string
     out = table.concat(all, "\n")
   end
   return String.trim((out:gsub("\n\n%(The time.*$", "")))
+end
+
+--- Returns the URLs of the images in `messages`.
+local function images_of(messages: {Json.Value}): {string}
+  local out: mut {string} = {}
+  for _, message in ipairs(messages) do
+    for _, part in ipairs(Json.array_of((Json.object_of(message) or {})["content"]) or {}) do
+      local image = Json.object_of((Json.object_of(part) or {})["image_url"])
+      if image ~= nil then out[#out + 1] = assert(Json.string_of(image["url"])) end
+    end
+  end
+  return out
 end
 
 --- Returns the events of the stream for `answer`.
@@ -88,7 +102,7 @@ end
 --- Runs `does` with the variables that make an agent of OpenRouter use the model of the test. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
 function Model.serves(answers: function(said: string, role: string): string | Model.Call, does: function(env: {string: string}, model: Model))
-  local model: Model = { told = {}, messages = 0, tools = "", system = "", open = 0 }
+  local model: Model = { told = {}, messages = 0, tools = "", system = "", images = {}, open = 0 }
   local troubles = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
     if request.method == "GET" then
       return { status = 200, headers = { ["content-type"] = "application/json" }, body = '{"data":{"endpoints":[{"context_length":200000}]}}' }
@@ -106,6 +120,7 @@ function Model.serves(answers: function(said: string, role: string): string | Mo
     model.told[#model.told + 1], model.messages = said, #messages
     model.tools = assert(Json.encode(asked["tools"]!))
     model.system = assert(Json.encode(messages[1]!))
+    model.images = images_of(messages)
     model.open = model.open + 1
     local answer = answers(said, role)
     model.open = model.open - 1
@@ -121,18 +136,12 @@ function Model.run(answers: function(said: string, role: string): string | Model
   Model.serves(answers, function(env, model)
     local none: Desk.Options = {}
     local its = options or none
-    local files: mut {string: string | false} = { ["keys.json"] = '{"openrouter":"key:openrouter.ai"}' }
-    if its.files ~= nil then
-      for name, text in pairs(its.files!) do
-        files[name] = text
-      end
-    end
     Desk.within(function(desk)
       desk:line("home.md", "OpenRouter " .. NAME)
       desk:text("+OpenRouter", "answers here")
       desk:select("home.md", "")
       does(desk, model)
-    end, { files = files, width = its.width, height = its.height, env = env })
+    end, { files = its.files, keys = { "openrouter.ai" }, width = its.width, height = its.height, env = env })
   end)
 end
 

@@ -7,9 +7,11 @@ extension Page {
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
   /// Forgets the key of the disk, as an app that starts.
-  public func forgets() { key = nil }
-  /// The person gives a key.
-  public func gives(_ key: String, for host: String) { keep(key, for: host) }
+  public func forgets() { session.forgets() }
+  /// What a window asks for above its text: the words of the field for a key, or those of the button that deletes one.
+  public func asked(_ name: String) -> String? { let one = named(name)?.secret; return (one as? NSButton)?.title ?? (one as? NSTextField)?.placeholderString }
+  /// The person types a key there and presses Enter, or presses the button.
+  public func gives(_ key: String? = nil, in name: String) { guard let one = named(name)?.secret else { return }; if let key { one.stringValue = key }; one.sendAction(one.action, to: one.target) }
   /// The rows of the tag of a window, or of the page, and whether its background holds them all.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
@@ -470,6 +472,25 @@ extension Page {
   public func key(_ code: UInt16) {
     if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) { window?.firstResponder?.keyDown(with: event) }
   }
+  /// A picture of a window, or of the page without a name, as a program gets it: its size in pixels, and whether the left side of the first mark has the color of
+  /// the pen there.
+  public func taken(_ name: String?) -> (size: [Int], marked: Bool)? {
+    let one = name.flatMap(named); if name != nil && one == nil { return nil }
+    guard let data = try? shot(of: one?.id), let rep = NSBitmapImageRep(data: data) else { return nil }
+    var marked = false
+    if let one, let mark = one.ink.all.first(where: { $0.id != nil }), let pen = look.pen.usingColorSpace(.sRGB) {
+      let at = one.convert(NSPoint(x: mark.points[0].x, y: (mark.points[0].y + (mark.points.last?.y ?? 0)) / 2), from: one.view)
+      marked = (-3...3).contains { by in rep.colorAt(x: Int(at.x) + by, y: Int(at.y))?.usingColorSpace(.sRGB).map { abs($0.redComponent - pen.redComponent) + abs($0.greenComponent - pen.greenComponent) + abs($0.blueComponent - pen.blueComponent) < 0.3 } == true }
+    }
+    return ([rep.pixelsWide, rep.pixelsHigh], marked)
+  }
+  /// The size of a window in points, rounded, and the height that one alone in its column would have.
+  public func size(_ name: String) -> [Int]? { named(name).map { [Int($0.bounds.width.rounded()), Int($0.bounds.height.rounded())] } }
+  public func room(_ name: String) -> Int? { named(name).flatMap { strip.column(of: $0.id) }.flatMap { columns[strip.columns[$0].id] }.map { Int($0.free.rounded()) } }
+  public func follows(_ name: String) -> Bool? { named(name)?.follows }
+  public var size: [Int] { [Int(bounds.width.rounded()), Int(bounds.height.rounded())] }
+  /// Whether a window is in view.
+  public func sees(_ name: String) -> Bool { named(name).map(visible) == true }
   /// Writes a picture of the page.
   public func picture(_ file: URL) {
     layoutSubtreeIfNeeded()

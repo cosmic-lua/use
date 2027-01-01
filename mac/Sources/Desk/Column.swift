@@ -92,18 +92,18 @@ class Signs: Plain, NSViewToolTipOwner {
   }
   /// Draws a sign. `here` is true if a drag is on it.
   func draw(_ n: Int, _ word: String, in box: NSRect, state: String?, color: NSColor, here: Bool = false) {
-    let round = { (box: NSRect) in NSBezierPath(roundedRect: box, xRadius: self.look.round, yRadius: self.look.round).fill() }, bright = here || over == n, waits = state == "blocked"
+    let round = { (box: NSRect) in NSBezierPath(roundedRect: box, xRadius: self.look.round, yRadius: self.look.round).fill() }, bright = here || over == n, waits = state == "waits"
     if bright { look.link.setFill(); round(box) }
     // A filled sign waits for the person.
     if waits { look.gone.setFill(); round(box.insetBy(dx: 4, dy: 3)) }
     let words = string(word, bright || waits ? look.paper : color, bold: waits), size = words.size()
     words.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
     // Below it, a dashed line means that a program works, a full line that it is done, and a wave that it failed.
-    let line = NSBezierPath(), left = box.midX - 6.5, low = box.maxY - 3; (state == "error" ? look.gone : bright ? look.paper : look.link).setStroke(); line.lineWidth = state == "error" ? 1.5 : 2
+    let line = NSBezierPath(), left = box.midX - 6.5, low = box.maxY - 3; (state == "failed" ? look.gone : bright ? look.paper : look.link).setStroke(); line.lineWidth = state == "failed" ? 1.5 : 2
     switch state {
-    case "working": line.setLineDash([3, 2], count: 2, phase: 0); line.move(to: NSPoint(x: left, y: low)); line.line(to: NSPoint(x: left + 13, y: low)); line.stroke()
+    case "works": line.setLineDash([3, 2], count: 2, phase: 0); line.move(to: NSPoint(x: left, y: low)); line.line(to: NSPoint(x: left + 13, y: low)); line.stroke()
     case "done": line.move(to: NSPoint(x: box.minX + 5, y: low)); line.line(to: NSPoint(x: box.maxX - 5, y: low)); line.stroke()
-    case "error": line.move(to: NSPoint(x: left, y: low)); for step in 1...4 { line.line(to: NSPoint(x: left + 3.25 * CGFloat(step), y: low + (step % 2 == 1 ? -2 : 0))) }; line.stroke()
+    case "failed": line.move(to: NSPoint(x: left, y: low)); for step in 1...4 { line.line(to: NSPoint(x: left + 3.25 * CGFloat(step), y: low + (step % 2 == 1 ? -2 : 0))) }; line.stroke()
     default: break
     }
   }

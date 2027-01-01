@@ -24,8 +24,8 @@ local function color(text: string): string?
   return if #digits == 6 or #digits == 8 then "#" .. digits else nil end
 end
 
---- Returns the values that `text` sets, and the errors in it.
-local function values(text: string): ({string: Json.Value}, {string})
+--- Returns the values in `text`, and the errors in it. It must have each value that `came` has.
+local function values(text: string, came: {string: Json.Value}): ({string: Json.Value}, {string})
   local file = Data.file("theme.tl", text, THEME.spec)
   local mine = Data.over(file.values, {})
   for _, name in ipairs({ "colors", "night" }) do
@@ -50,14 +50,15 @@ local function values(text: string): ({string: Json.Value}, {string})
     local fonts = Json.object_of(mine[name])
     if fonts ~= nil and next(fonts) == nil then file:fault(name, "write the name of a font") end
   end
+  if #file.faults == 0 then file:complete(came, "original.theme") end
   return mine, file:sorted()
 end
 
---- Reads the theme from `text`. `came` is the file that came with cosmic, and gives each value that `text` does not.
+--- Reads the theme from `text`. `came` is the original file. An error is that `text` lacks a value that `came` has.
 function Theme.read(came: string, text: string): Theme.Read
-  local mine, faults = values(text)
+  local mine, faults = values(text, Data.file("theme.tl", came, THEME.spec).values)
   if #faults > 0 then return { faults = faults } end
-  local all = Data.over((values(came)), mine)
+  local all = Data.over(mine, {})
   if all["scheme"] == "both" then
     all["night"] = Data.over(Json.object_of(all["colors"]) or {}, Json.object_of(all["night"]) or {})
   else

@@ -4,12 +4,12 @@ local Desk = require("tests.desk")
 local State = require("lib.state")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function test_a_line_is_a_report()
   for line, wanted in pairs({
-      ["works 40% Pushing image"] = "working 40%: Pushing image", ["works 100%"] = "working 100%", ["works 101% more"] = "working: 101% more",
-      ["works 40%of it"] = "working: 40%of it", ["waits 5% Which one?\n"] = "blocked 5%: Which one?", ["done 100% of the tests pass"] = "done: 100% of the tests pass", ["failed a\n\tb\27[1m"] = "error: a b [1m",
+      ["works 40% Pushing image"] = "works 40%: Pushing image", ["works 100%"] = "works 100%", ["works 101% more"] = "works: 101% more",
+      ["works 40%of it"] = "works: 40%of it", ["waits 5% Which one?\n"] = "waits 5%: Which one?", ["done 100% of the tests pass"] = "done: 100% of the tests pass", ["failed a\n\tb\27[1m"] = "failed: a b [1m",
       ["idle"] = "idle", ["workshop"] = "", ["*hi*"] = "", [""] = "", ["done \u{202e}abc\u{2066}"] = "done: abc", ["done \xff"] = "done: \u{fffd}",
   }) do
     local report = State.read(line)
@@ -39,9 +39,9 @@ echo ends
 local function test_a_window_shows_what_its_program_reports()
   Desk.run(function(desk)
     desk:starts("sh job.sh", 3)
-    desk:status("+sh", "working: 40% Pushing <b>image</b>")
+    desk:status("+sh", "works: 40% Pushing <b>image</b>")
     assert(desk:window("+sh").body == "begins\n", desk:picture())
-    for i, says in ipairs({ "blocked: Which one?", "error: No room", "idle", "done: Pushed" }) do
+    for i, says in ipairs({ "waits: Which one?", "failed: No room", "idle", "done: Pushed" }) do
       desk:put("go" .. tostring(i), "")
       desk:status("+sh", says)
     end
@@ -74,7 +74,7 @@ local function test_a_tag_shows_how_long_its_program_works()
     desk:starts("sh job.sh", 3)
     desk:status("+sh", "\u{a0}1s")
     desk:put("go1", "")
-    desk:status("+sh", "blocked: Which one?")
+    desk:status("+sh", "waits: Which one?")
     assert(desk:window("+sh").status == "", desk:picture())
   end, { files = { ["job.sh"] = JOB } })
 end
@@ -83,10 +83,10 @@ end
 local function test_a_program_in_teal_reports()
   Desk.run(function(desk)
     desk:starts("Job", 3)
-    desk:status("+Job", "working: 40% Pushing image")
+    desk:status("+Job", "works: 40% Pushing image")
     assert(desk:window("+Job").body == "begins\n", desk:picture())
     desk:put("go1", "")
-    desk:status("+Job", "error: No room")
+    desk:status("+Job", "failed: No room")
     desk:over("+Job")
     assert(desk:window("+Job").body == "begins\n", desk:picture())
   end, { files = { ["apps/Job/main.tl"] = [[
@@ -95,7 +95,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local State = require("lib.state")
 print("begins")
-State.working("Pushing\nimage", 40)
+State.works("Pushing\nimage", 40)
 while Fs.stat(Env.get("HOME")! .. "/go1") == nil do assert(Clock.sleep(Clock.ms(20))) end
 State.failed("No room")
 ]] } })
@@ -106,7 +106,7 @@ local function test_a_program_of_an_agent_does_not_report()
   Desk.run(function(desk)
     desk:starts("sh agent.sh", 3)
     desk:text("+sh", "ends")
-    assert(desk:window("+sh").says == "working: thinking", desk:picture())
+    assert(desk:window("+sh").says == "works: thinking", desk:picture())
   end, { files = {
     ["agent.sh"] = "echo works thinking > /mnt/acme/$winid/status\nexport agentid=k3f9a2xq\nPart\necho ends\nsleep 100\n",
     ["apps/Part/main.tl"] = 'require("lib.state").done("part")\n',

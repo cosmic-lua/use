@@ -117,12 +117,9 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if Line.words(line) ~= nil then going.seeks(window, "") end
     return true
   end,
-  -- `words WHAT` begins to take the words in the tag for the text. WHAT is JSON: `comment`, if they are a comment in any case, and the `id` of the comment
-  -- that they answer.
-  words = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, why = Json.decode_object(rest)
-    if what == nil then return nil, why end
-    going.asks(window, what["comment"] == true, Json.string_of(what["id"]))
+  -- `words` begins to take the words in the tag for the text.
+  words = function(window: Part, _: string): (true) | (nil, Failure)
+    going.asks(window, false)
     going.mode(window, false)
     return true
   end,
@@ -141,11 +138,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local at = Lines.byte(window.body, Start.numbers(rest)[1] or 0) + 1
     local line = if Model.prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      Edits.plumb(window, String.trim(text), dot.past - 1, nil, line)
+      Edits.plumb(window, String.trim(text), dot.past - 1, line)
       return true
     end
-    local name = Units.name(window.body, at)
-    if name ~= "" then Edits.plumb(window, name, at, Units.dotted(window.body, at), line) end
+    if Units.name(window.body, at) ~= "" then
+      local all = Units.between(window.body, at)
+      Edits.plumb(window, window.body:sub(all.from, all.past - 1), at, line, at - all.from)
+    end
     return true
   end,
   -- `next` and `previous` select another occurrence of the selection.
@@ -305,10 +304,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return Start.open(window, rest)
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
-    -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
-      Model.by_person = true
-    end
     Edits.plumb(from, rest)
     return true
   end,
@@ -595,8 +590,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
       going.mode(window, true)
       return true
     end
-    local id = if asking then going.typing(window).answers else nil end
-    local its: mut {string: Json.Value} = if id ~= nil then { words = line, id = id } else { words = line, text = text_held } end
+    local its: mut {string: Json.Value} = { words = line, text = text_held }
     for _, place_of in ipairs({ "start", "end" }) do
       local at = if held ~= nil then held[place_of] else nil end
       if at ~= nil then its[place_of] = at end
@@ -1758,7 +1752,7 @@ going.came = function(text: string): (true) | (nil, Failure)
   for name, value in pairs(files) do
     local path = Own.CAME .. "/" .. name
     -- In /use, the name can lead to the file of the person.
-    local ok, unwritten = Fs.write("/original/" .. name, Json.string_of(value) or "")
+    local ok, unwritten = Fs.write(Own.CAME .. "/original/" .. name, Json.string_of(value) or "")
     if ok == nil then return nil, unwritten end
     paths[path] = true
     local app = name:match("^apps/([^/]+)/")

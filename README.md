@@ -66,8 +66,8 @@ To test a change of cosmic in the app, make its machine from a checkout:
 ../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
 ```
 
-It keeps its files in its container, `~/Library/Containers/as.cosmic.app`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
-that only Touch ID or the password of this Mac gives. The tokens of its sign-ins (`home/services.json`) are in the keychain too.
+It keeps its files in its container, `~/Library/Containers/as.cosmic.app`. The keys and sign-ins of a person are in `keys.db` there, which is encrypted with a key in
+the keychain. `Lock` encrypts the disk with a key that only Touch ID or the password of this Mac gives.
 
 ## Check it
 

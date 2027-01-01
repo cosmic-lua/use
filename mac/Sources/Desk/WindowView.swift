@@ -27,13 +27,13 @@ final class WindowView: Plain, Owner {
   private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
   private let under = Plain()
-  private var secret: NSSecureTextField?
+  private(set) var secret: NSControl?
 
   private(set) var state = Message.State()
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { writes { sheet.working(work == "working") } } }
+  var work = "" { didSet { writes { sheet.working(work == "works") } } }
   /// The selection.
   private(set) var held: Held?
   var whole: NSRange?
@@ -117,6 +117,16 @@ final class WindowView: Plain, Owner {
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
+  /// Does `then` while the window has the size `size` and is not hidden, and puts it back after that. macOS draws nothing in between.
+  func posed<T>(_ size: NSSize, _ then: () throws -> T) rethrows -> T {
+    let was = (frame: frame, hidden: isHidden, top: top, follows: follows, last: last)
+    isHidden = false; setFrameSize(size); layout(); layoutSubtreeIfNeeded()
+    defer {
+      frame = was.frame; layout(); layoutSubtreeIfNeeded(); isHidden = was.hidden
+      placing = true; top = was.top; placing = false; (follows, last) = (was.follows, was.last)
+    }
+    return try then()
+  }
   /// Lays the parts out again if the tag has another height than before.
   func fit() { if bar.frame.height != barHeight { needsLayout = true } }
   override func layout() {
@@ -296,7 +306,7 @@ final class WindowView: Plain, Owner {
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
-  func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
+  func saw() { if work == "done" || work == "failed" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; pressing = false
     if !body.hasMarkedText() { missed = false }
@@ -372,7 +382,7 @@ final class WindowView: Plain, Owner {
     } else { begin(letters.split(whereSeparator: \.isNewline).joined(separator: " ")) }
   }
   /// Makes the tag ready for words, which begin with `text`. The program returns the previous line afterwards.
-  func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", "{}"); tag_.enters(text) }
+  func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", ""); tag_.enters(text) }
   /// The cursor has left the tag.
   func leftTag() {
     left_ = true; needsLayout = true
@@ -448,20 +458,21 @@ final class WindowView: Plain, Owner {
 
   // MARK: Keys, files
 
-  /// Asks for the key that a program needs. The app keeps the key, and no program receives it.
+  /// Asks for the key that a program needs, or whether to delete one (`Session.answers`).
   private func ask(_ asks: Message.Ask?) {
     secret?.removeFromSuperview(); secret = nil; needsLayout = true
     guard let asks, let look = page?.look else { return }
-    let field = NSSecureTextField(); field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field
-    field.placeholderString = asks.prompt; field.target = self; field.action = #selector(given)
-    addSubview(field); secret = field; window?.makeFirstResponder(field)
+    let field: NSControl
+    if asks.forget == true { field = NSButton(title: "Delete the key for \(asks.host)", target: self, action: #selector(given)) } else {
+      let secret = NSSecureTextField(); secret.textColor = look.text; secret.backgroundColor = look.field
+      secret.placeholderString = asks.prompt; secret.target = self; secret.action = #selector(given); field = secret
+    }
+    field.font = look.mono; addSubview(field); secret = field; if asks.forget != true { window?.makeFirstResponder(field) }
   }
   @objc private func given() {
-    guard let secret, let asks = state.asks else { return }
-    let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
-    secret.stringValue = ""
-    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = asks.wrong; return }
-    page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+    guard let asks = state.asks else { return }
+    let field = secret as? NSSecureTextField, words = page?.session.answers(asks, in: id, field?.stringValue)
+    field?.stringValue = ""; if let words { field?.placeholderString = words }
   }
 
   // The signs of open sections show only below the mouse.
@@ -527,17 +538,17 @@ final class Handle: NSView {
   required init?(coder: NSCoder) { fatalError() }
   private func words(_ color: NSColor) -> NSAttributedString { NSAttributedString(string: label, attributes: [.font: look.bold, .foregroundColor: color]) }
   override func draw(_ dirty: NSRect) {
-    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "blocked"
-    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "error" ? look.gone : look.frame).setStroke()
+    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "waits"
+    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "failed" ? look.gone : look.frame).setStroke()
     let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.stroke()
     let words = words(waits ? look.paper : look.ink), size = words.size()
     words.draw(at: NSPoint(x: (box.width - size.width) / 2, y: box.midY - size.height / 2))
     // The line lies on the lower edge, because there is no room below the letter: with gaps while the program works, full after its end, and as teeth after an error.
     let line = NSRect(x: 0, y: 0, width: box.width, height: 3)
     switch state {
-    case "working": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
+    case "works": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
     case "done": look.link.setFill(); line.fill()
-    case "error":
+    case "failed":
       look.tag.setFill(); line.fill(); look.gone.setFill(); let teeth = NSBezierPath()
       for x in stride(from: 0, to: box.width, by: 6) { teeth.move(to: NSPoint(x: x, y: 0)); teeth.line(to: NSPoint(x: x + 3, y: 3)); teeth.line(to: NSPoint(x: x + 6, y: 0)); teeth.close() }
       NSGraphicsContext.saveGraphicsState(); line.clip(); teeth.fill(); NSGraphicsContext.restoreGraphicsState()

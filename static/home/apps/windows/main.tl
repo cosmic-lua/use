@@ -53,11 +53,13 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Past = require("lib.past")
 local Pins = require("lib.pins")
+local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
+local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
@@ -395,7 +397,7 @@ Poll.run(function()
   end
   Edits.presses = Channel.new({ capacity = 64, overflow = "close" })
   local kinds_text = Own.text("kinds.tl")
-  local first_kinds = Kinds.read(kinds_text)
+  local first_kinds = Kinds.read(kinds_text, Own.original("kinds.tl"))
   Model.kinds = if #first_kinds.faults == 0 then first_kinds.kinds else Kinds.read(Own.original("kinds.tl")).kinds end
   --- Returns the number of columns that `settings.tl` names.
   local function wanted(): integer
@@ -411,6 +413,13 @@ Poll.run(function()
     Start.trouble(Layout.active_column(), text)
   end)
   going.snarf = snarfed
+  local pictured, unpictured = Pictures.serve(Model.tell, function(pid: integer): string?
+    for id, one in pairs(parts) do
+      if one.running ~= nil and one.running!.pid == pid then return id end
+    end
+    return nil
+  end)
+  going.pictures = pictured
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -435,6 +444,9 @@ Poll.run(function()
   if snarfed == nil then
     Start.trouble(Layout.in_view(#columns), Snarf.TEXT .. ": " .. tostring(unsnarfed))
   end
+  if pictured == nil then
+    Start.trouble(Layout.in_view(#columns), Pictures.SCREEN .. ": " .. tostring(unpictured))
+  end
   if served == nil then Start.trouble(Layout.in_view(#columns), tostring(unserved)) end
   Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
   Model.worded("page", Model.page_tag)
@@ -447,13 +459,15 @@ Poll.run(function()
   if String.trim(lines) ~= "" then
     Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
   end
-  local pipes = Poll.spawn(Edits.plumbing)
-  local serving: mut {Poll.Task} = {}
+  local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
+  for port, told in pairs(Edits.PORTS) do
+    serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
+  end
   for _, one in ipairs(Served.here()) do
     if served == nil then break end
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
-      if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
+      if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
       -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
       while one.at == Dumps.AT and not Shown.zoned do
         if Clock.sleep(Clock.ms(20)) == nil then return end
@@ -499,9 +513,13 @@ Poll.run(function()
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   -- Whether one of its files can have changed since it read them.
   local unread = true
+  local function changed()
+    unread = true
+    going.stir()
+  end
   local following = Poll.spawn(function()
     local files: mut {string} = {}
-    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl" }) do
+    for _, name in ipairs({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "plumbing.tl" }) do
       files[#files + 1] = name
       files[#files + 1] = Own.CAME .. "/" .. name
     end
@@ -509,11 +527,11 @@ Poll.run(function()
     for _, word in ipairs(Words.ALL) do
       files[#files + 1] = "apps/" .. word.name
     end
-    Own.follow(files, function()
-      unread = true
-      going.stir()
-    end)
+    Own.follow(files, changed)
   end)
+  -- The files of rules that plumbing.tl takes in.
+  local rules: Plumb.Read? = nil
+  local taken, taking = "", Poll.spawn(function() end)
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -556,7 +574,7 @@ Poll.run(function()
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
       if keys ~= nil then
-        local found = Shortcuts.read(keys)
+        local found = Shortcuts.read(keys, Own.original("shortcuts.tl"))
         -- After an error, the last shortcuts stay.
         if #found.faults == 0 then
           going.shortcuts = found.does
@@ -565,6 +583,23 @@ Poll.run(function()
         end
         going.keys()
         told_faults(found.faults)
+      end
+      local now = if reads then Plumb.again(rules) else rules end
+      if now ~= nil and now ~= rules then
+        rules = now
+        told_faults(now.faults)
+        local files: mut {string} = {}
+        for path in pairs(now.texts) do
+          files[#files + 1] = path
+        end
+        table.sort(files)
+        if table.concat(files, "\n") ~= taken then
+          taken = table.concat(files, "\n")
+          taking:cancel()
+          taking = Poll.spawn(function()
+            if #files > 0 then Own.follow(files, changed) end
+          end)
+        end
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
       if reads and wanted() ~= going.view.count then
@@ -587,7 +622,7 @@ Poll.run(function()
         going.shows()
       end
       if its ~= nil then
-        local found = Kinds.read(its)
+        local found = Kinds.read(its, Own.original("kinds.tl"))
         told_faults(found.faults)
         if #found.faults == 0 then
           Model.kinds, checked = found.kinds, false
@@ -603,7 +638,7 @@ Poll.run(function()
       if not checked and next(Model.views) ~= nil then
         checked = true
         for _, one in ipairs(Model.kinds) do
-          if one.how ~= "markdown" and one.how ~= "image" and Model.views[one.how] ~= true then
+          if one.how ~= "" and one.how ~= "markdown" and one.how ~= "image" and Model.views[one.how] ~= true then
             Start.trouble(Layout.in_view(#columns), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
@@ -636,7 +671,7 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored.
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
-  pipes:cancel()
+  if going.pictures ~= nil then going.pictures!.close() end
   for _, task in ipairs(serving) do
     task:cancel()
   end
@@ -645,6 +680,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  taking:cancel()
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.
