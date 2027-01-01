@@ -6,7 +6,7 @@
 --- `read` takes the reports out of the output, and `apply` changes the records of the window.
 ---
 --- A program in Teal reports with the functions at the end of this file, and a script writes to the file `status` of its
---- window (guide/acme.md), such as `echo works 40% Pushing image > /mnt/acme/$winid/status`:
+--- window (/mnt/acme/README), such as `echo works 40% Pushing image > /mnt/acme/$winid/status`:
 ---
 ---     State.working("Pushing image", 40)
 ---     State.done("Image pushed")

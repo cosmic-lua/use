@@ -1,6 +1,6 @@
 --- Holds the state of the page: its columns, their windows, and the tag and body of each. The page only draws this state. Everyone changes it by the
 --- same functions. The page sends the actions of the person as lines of JSON on the standard streams (lib/host.tl). A program uses the files below
---- /mnt/acme (lib/acme.tl, guide/acme.md).
+--- /mnt/acme (lib/acme.tl).
 ---
 --- The host names what it writes by a path: `page` or the id of a column or a window, such as `k3f9a2xq`, and then:
 --- - `tag` is the tag, `body` the text of a window, and `draft` the message that the person writes in the field below it.
@@ -19,7 +19,7 @@
 ---   is restarted for it if it has ended. When the shell runs another line in the window, it replaces that program.
 ---
 --- A program that reads the file `cons` of its window takes the lines that the person types in the text itself, as a shell does (lib/shell.tl,
---- guide/acme.md). The output of the program goes in before the text that the person types at the end.
+--- /mnt/acme/README). The output of the program goes in before the text that the person types at the end.
 ---
 --- The program has these modules, and each one uses only those before it:
 --- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them

@@ -9,6 +9,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
+local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 
@@ -20,6 +21,13 @@ local record Docs
     name: string
     address: string
     about: string
+  end
+  --- A folder of files that explains itself: the path of its `README`, the first line of it, and all of it.
+  record Service
+    folder: string
+    address: string
+    about: string
+    text: string
   end
 end
 Docs.ROOT = Env.get("DOCS") or "/docs"
@@ -222,6 +230,48 @@ function Docs.names(): {Docs.Name}?
       out[#out + 1] = { name = name, address = address, about = about }
     end
   end
+  return out
+end
+
+--- The folders with a folder for each service, and how long a service can take to give its `README`: one on another computer can be out of reach.
+local SERVICES <const>, PATIENCE <const> = { "/mnt", "/n" }, Clock.seconds(3)
+
+--- Returns the services with a `README`, those of this machine first. A service that two folders have counts once.
+function Docs.services(): {Docs.Service}
+  local out: mut {Docs.Service} = {}
+  local seen: mut {string: boolean} = {}
+  Poll.within(function()
+    for _, root in ipairs(SERVICES) do
+      local names, _ = Fs.list(root)
+      local sorted: mut {string} = {}
+      for _, name in ipairs(names or {}) do
+        sorted[#sorted + 1] = name
+      end
+      table.sort(sorted)
+      local texts: mut {string: string} = {}
+      local reads: mut {Poll.Task} = {}
+      for _, name in ipairs(sorted) do
+        reads[#reads + 1] = Poll.spawn(function()
+          local text, _ = Fs.read(root .. "/" .. name .. "/README")
+          if text ~= nil then texts[name] = text end
+        end)
+      end
+      local ends = Clock.monotonic_ns() + PATIENCE
+      for _, read in ipairs(reads) do
+        local _, _ = read:join(math.max(ends - Clock.monotonic_ns(), 0))
+        read:cancel()
+      end
+      for _, name in ipairs(sorted) do
+        local text = texts[name]
+        if text ~= nil and seen[text] == nil then
+          seen[text] = true
+          local folder = root .. "/" .. name
+          local one: Docs.Service = { folder = folder, address = folder .. "/README", about = String.trim(text:match("^[^\n]*") or ""), text = text }
+          out[#out + 1] = one
+        end
+      end
+    end
+  end)
   return out
 end
 

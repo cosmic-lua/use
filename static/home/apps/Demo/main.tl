@@ -1,7 +1,7 @@
 --- Shows the work with an agent, one step for each press on `Next`. It is also an example: a program can do with the windows all that a person does.
 --- Change it, click `Put`, and run `Demo` again.
 ---
---- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. ~/guide/acme.md describes them, and ~/lib/win.tl reads and writes
+--- Each window has files, such as `ID/body` for its text and `ID/ctl` for commands. /mnt/acme/README describes them, and ~/lib/win.tl reads and writes
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
