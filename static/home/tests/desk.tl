@@ -1,5 +1,5 @@
 --- Runs the program of the windows (apps/windows/main.tl) for a test, without a browser. The test is the page: it sends what a person does in the
---- lines of JSON that app.js sends, and reads those that the page would draw.
+--- lines of JSON that app.js sends, and reads those that the page would draw, by /dev/draw as `cosmic machine` has it.
 ---
 ---     Desk.run(function(desk)
 ---       desk:line("home.md", "echo hi")
@@ -18,15 +18,14 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
 local Directory = require("cosmic.directory")
+local Draw = require("cosmic.draw.srv")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
 local Shape = require("cosmic.shape")
-local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
-local sys = require("cosmic.sys")
 local Test = require("cosmic.test")
 local Volume = require("cosmic.volume")
 
@@ -139,9 +138,10 @@ local class Desk
   --- The size of the page.
   mut width: integer
   height: integer
-  --- The descriptor that the program reads.
-  input: integer
-  writer: Stream.Writer
+  --- The screen on which the program draws, and the id with which it does.
+  screen: Draw.Screen
+  mut id: string
+  files: Directory.Served
   mut ready: boolean
   mut ended: boolean
   mut sent: integer
@@ -167,7 +167,7 @@ local class Desk
     if kind == "info" then
       self.sent = self.sent + 1
       local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
-      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
+      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/info", data = facts })))
       return
     end
     if kind == "snarf" then
@@ -183,13 +183,13 @@ local class Desk
       table.sort(types)
       self.sent = self.sent + 1
       local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
-      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })) .. "\n"))
+      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })))
       return
     end
     if kind == "sel" then
       self.sent = self.sent + 1
       local part = part_of(self.parts, id)
-      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })) .. "\n"))
+      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })))
       return
     end
     if id == "page" then
@@ -355,7 +355,7 @@ local class Desk
     self.sent = self.sent + 1
     local n = self.sent
     self.asked = n
-    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null, at = at or Json.null })) .. "\n"))
+    self.screen:act(self.id, assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null, at = at or Json.null })))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
     end)
@@ -616,7 +616,7 @@ local class Desk
 
   --- Presses Enter behind the last word of a tag. `more` is the rest of the state, such as `"back":true` for Shift.
   function enter(self, name: string, more?: string)
-    local tag = part_of(self.parts, self:id_of(name)).tag
+    local tag = if name == "page" then self.page_tag else part_of(self.parts, self:id_of(name)).tag end
     local at = tostring(length(tag))
     self:ctl(name, ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(assert(Json.encode(tag)), at, at, if more ~= nil then "," .. more else "" end))
   end
@@ -686,13 +686,16 @@ local class Desk
       rows[#rows + 1] = { id = id, tag = 24, text = 20 * (lines + 1) }
     end
     self.sent = self.sent + 1
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
+    self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })))
   end
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
   function close(self)
-    local _, _ = sys.close(self.input)
-    assert(self.child:wait(Clock.seconds(10)))
+    self.screen:leave(self.id)
+    self:wait("the end of the program", function(): true?
+      return if self.ended then true else nil end
+    end)
+    self.files:close()
   end
 end
 
@@ -711,9 +714,8 @@ end
 
 --- Starts the program of the windows in the home folder `home`, and waits until it is ready.
 local function start(home: string, options: Desk.Options): Desk
-  local pipe = assert(sys.pipe())
-  -- The program waits for its input beside its other tasks only if the pipe does not block.
-  assert(sys.set_nonblocking(pipe.reader, true))
+  local screen = Draw.screen()
+  local files = assert(Directory.serve("/dev/draw", screen:files()))
   local root = Fs.dirname(home)
   local env: mut {string: string} = { HOME = home, DOCS = root .. "/docs", XDG_CACHE_HOME = Desk.cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
   -- A socket cannot be on a disk of cosmic.
@@ -721,16 +723,19 @@ local function start(home: string, options: Desk.Options): Desk
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
-  local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
+  local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = "null", stdout = "inherit", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
-  assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
-  Poll.spawn(function()
-    for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  screen.draws = function(id: string, lines: {string})
+    desk.id = id
+    for _, line in ipairs(lines) do
       local said = assert(MESSAGE:decode_into(line))
       desk:take(said)
       if said.kind == "layout" then desk:room() end
     end
+  end
+  Poll.spawn(function()
+    local _, _ = child:wait()
     desk.ended = true
   end)
   desk:wait("the start of the program", function(): true?
@@ -786,6 +791,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local desk = start(root .. "/home", its)
   does(desk)
   local _, _ = desk.child:close()
+  desk.files:close()
   if disk ~= nil then assert(disk:close()) end
 end
 

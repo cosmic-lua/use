@@ -28,6 +28,7 @@ local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
 local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
+local Screen = require("lib.screen")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
@@ -206,6 +207,8 @@ end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
 local record Going
+  --- Where the program draws, from its start on.
+  mut screen?: Screen.Screen
   --- Set when the state has changed since the last time it was stored.
   mut unkept: boolean
   --- Whether the last try to store the state failed.
@@ -512,7 +515,7 @@ function Model.tell(what: Host.Message)
     local part = parts[what.id!]
     if what.kind ~= "came" and part ~= nil then going.chooses(part) end
   end
-  assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
+  assert(going.screen):tell(assert(Json.encode_any(what)))
   going.stir()
   if what.kind == "came" then going.meets(what.id) end
   if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end
@@ -542,7 +545,7 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
+local WORDS <const>: {string: boolean} = { Edit = true, Source = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
@@ -565,7 +568,7 @@ function Model.index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
+local OFFERED <const>: {string} = { "Source", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -672,7 +675,7 @@ function Model.offer(window: Part)
   local out: mut {string} = {}
   local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
   if Model.is_free(window) or (not Model.prints(window) and Model.kind_of(Model.name_of(window)) ~= "" and not going.lists(Model.name_of(window)) and not Model.is_picture(window)) then
-    out[#out + 1] = if window.rendered then "Edit" else "View" end
+    out[#out + 1] = if window.rendered then "Source" else "View" end
   end
   if not Model.prints(window) then
     out[#out + 1] = "Get"
