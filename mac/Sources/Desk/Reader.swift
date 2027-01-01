@@ -72,7 +72,7 @@ class Reader: Text {
     }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.inText = true; owner?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.choose() }; return did }
 
   // The program decides what a word, a sentence or a paragraph is (lib/units.tl). So the second and later clicks at one position ask it for a selection,
   // and a drag extends that by whole units. With Option the first click selects what three clicks select, and with Cmd too, what four clicks select.

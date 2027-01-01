@@ -190,7 +190,7 @@ final class Tag: Text {
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.choose(); shows() }; return did }
   /// A press on a command leaves the cursor where it is, so that the person goes on in the text. A window asks for this before it gives a press to a view.
   override var acceptsFirstResponder: Bool {
     if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, pressed(by: event) != nil { return false }

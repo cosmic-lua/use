@@ -36,7 +36,6 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     needsDisplay = true
   }
 
-
   /// The text. A position in it is a number of UTF-16 units, as in the messages.
   var content: NSString { storage.mutableString }
 

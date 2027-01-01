@@ -1138,7 +1138,6 @@ class Window {
     new ResizeObserver(() => this.sign()).observe(this.typed);
     // A second finger can scroll from window to window (`pair`), so it chooses none.
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, ({isPrimary}) => { if (isPrimary !== false) this.choose(); });
-    // Whether the last cursor in this window was in its text, and not in its tag.
     this.body.addEventListener('pointerdown', event => {
       // A Shift-click extends the selection, even after the cursor has left it.
       const from = event.shiftKey && this.held && this.find(this.held);

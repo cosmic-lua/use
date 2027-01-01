@@ -34,9 +34,7 @@ final class WindowView: Plain, Owner {
   /// Whether it shows the output of a line, and not a file.
   var prints = false
   var work = "" { didSet { writes { sheet.working(work == "working") } } }
-  /// The selection, and the last one that the program made after a press.
-  /// Whether the last cursor in this window was in its text, and not in its tag.
-  var inText = false
+  /// The selection.
   private(set) var held: Held?
   var whole: NSRange?
   /// Whether the tag has words that the person types for the text.
