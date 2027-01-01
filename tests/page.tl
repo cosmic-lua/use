@@ -69,7 +69,9 @@ local ITS <const> = [=[
     /** The middle of the word `word` of a tag. */
     word(name, word) { const node = its.tag(name).firstChild, at = node.data.indexOf(word), range = new Range(); range.setStart(node, at); range.setEnd(node, at + word.length); return middle(range); },
     /** The place of the tag that has the first command `word`. At rest, a tag shows only its name. */
-    tag_with(word) { const line = commands().find(it => it.toString() === word)?.startContainer.parentElement.parentElement; return line ? middle(line.querySelector('.tag')) : null; },
+    tag_with(word) { const line = commands().find(it => it.toString() === word)?.startContainer.parentElement.parentElement; return line ? its.opener(line) : null; },
+    /** The place where the mouse opens the commands of the line of a tag. */
+    opener: line => middle(line.querySelector(line.matches('.rests') ? '.short > i' : '.tag')),
     /** The middle of the first command `word`. */
     command(word) { const range = commands().find(it => it.toString() === word); return range ? middle(range) : null; },
   };
@@ -224,7 +226,7 @@ local class Page
   --- Moves the mouse to `at` in a tag. The commands of a tag show once the mouse is on it, and take no press for the first moment.
   function over_tag(self, at: Point)
     assert(self.page:move(at.x, at.y))
-    assert(Clock.sleep(Clock.ms(300)))
+    assert(Clock.sleep(Clock.ms(600)))
     self:still()
   end
 

@@ -198,20 +198,34 @@ class Tag {
     // The line exists once its parts do. The commands stay closed while the mouse is on the right end, and during a drag.
     const {element, short} = this; queueMicrotask(() => {
       const line = element.parentElement;
-      line.addEventListener('pointerover', ({target, pointerType, buttons}) => { if (pointerType !== 'touch' && !buttons) this.hover(target === element || short.contains(target)); });
-      line.addEventListener('pointerleave', ({pointerType}) => { if (pointerType !== 'touch') this.hover(false); });
+      line.addEventListener('pointerover', ({target, pointerType, buttons}) => { if (pointerType !== 'touch' && !buttons) this.nears(target === element || this.short_name.contains(target) || this.short_more.contains(target)); });
+      line.addEventListener('pointerleave', ({pointerType}) => { if (pointerType !== 'touch') this.nears(false); });
       // A finger opens the commands with a first tap, which does nothing else. They close at the next one outside.
       short.addEventListener('click', () => { if (finger) this.hover(true); });
+      // A press with the mouse on a tag at rest is for the line: the commands that come then were not there for it.
+      short.addEventListener('mousedown', event => {
+        if (finger || event.button !== 0) return; event.preventDefault();
+        const words = this.short_line.contains(event.target), {clientX: x, clientY: y} = event, node = element.firstChild, text = element.textContent, bar = text.indexOf('|');
+        if (event.metaKey || event.ctrlKey || (event.altKey && !words)) { this.hover(true); return; }
+        const at = words && (document.caretPositionFromPoint?.(x, y) ?? caret(x, y)), to = at?.offsetNode?.parentElement === this.short_line ? Math.min(Math.max(bar + at.offset, this.start ?? 0), text.length) : text.length;
+        this.opened = performance.now(); element.focus({preventScroll: true}); getSelection().collapse(node, to);
+        if (event.altKey && this.line) { getSelection().collapse(node, text.length); this.enter(undefined, true, undefined, true); }
+      });
       addEventListener('pointerdown', ({target, pointerType}) => { if (pointerType === 'touch' && this.hovers && !line.contains(target)) this.hover(false); }, true);
       this.folds();
     });
     return [short, element, this.go];
   }
-  hover(hovers) { if (hovers === Boolean(this.hovers)) return; this.hovers = hovers; if (hovers) this.opened = performance.now(); Tag.mark(); this.grows(); }
+  /** Opens the commands once the mouse has rested on the name or on `…`, and closes them a moment after it left. So a mouse on its way changes nothing. */
+  nears(near) {
+    if (near === this.near) return; this.near = near; clearTimeout(this.waits);
+    if (near !== Boolean(this.hovers)) this.waits = setTimeout(() => this.hover(near), near ? 250 : 200);
+  }
+  hover(hovers) { clearTimeout(this.waits); this.near = Boolean(hovers); if (hovers === Boolean(this.hovers)) return; this.hovers = hovers; if (hovers) this.opened = performance.now(); Tag.mark(); this.grows(); }
   /** Whether the commands just came under the mouse, so that a press was not for the one that is there now. */
   get fresh_open() { return !finger && performance.now() - (this.opened ?? -1000) < 250; }
   /**
-   * At rest, a tag shows its name and the words after the bar. The commands between them show while the mouse or the cursor is in the tag. Then `…` stands for
+   * At rest, a tag shows its name and the words after the bar. The commands between them show while the mouse is on them, or the cursor is in the tag. Then `…` stands for
    * them, in the color of a command if the text is not saved. A text without a bar is what the page itself says, such as `Locked`, and stays.
    */
   folds() {
@@ -1886,8 +1900,8 @@ class Window {
     this.breaks = Boolean(lines); this.draft.enterKeyHint = lines || finger ? 'enter' : 'send';
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
-    // The cursor goes to the field of a program that has just started, unless the person types in the tag.
-    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && (document.activeElement === this.tag.element ? !this.tag.line : this.element.contains(document.activeElement))) this.draft.focus({preventScroll: true}); }
+    // The cursor goes to the field of a program that has just started, unless the person types in the tag. It was in the text, which can be hidden by now: then nothing has it.
+    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && (document.activeElement === this.tag.element ? !this.tag.line : this.element.contains(document.activeElement) || (this === current && document.activeElement === document.body))) this.draft.focus({preventScroll: true}); }
     this.markdown = markdown; this.input = input;
     this.fits = fits;
     this.free = free;
@@ -2418,7 +2432,11 @@ const heard = {
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
   // A window that is active already is no step in the history.
-  focus(_, one) { if (one && map.on) map.came(one); else if (one === current) one?.again(); else if (one) jump(one, () => {}); },
+  focus(_, one) {
+    if (one && map.on) { map.came(one); return; } if (one === current) one?.again(); else if (one) jump(one, () => {});
+    // In the window of an agent, the person writes a message next.
+    if (one?.input && !finger) one.draft.focus({preventScroll: true});
+  },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {
