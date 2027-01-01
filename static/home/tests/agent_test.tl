@@ -7,7 +7,6 @@ local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Loops = require("lib.loops")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
@@ -847,19 +846,22 @@ local function test_an_agent_in_the_window_of_a_command()
   end)
 end
 
---- The line that an agent of a service is told for its first call prints the instructions, also in another folder than the home folder.
-local function test_the_first_call_of_an_agent_elsewhere()
+--- An agent of a service gets agent.md and its own names as the instructions of MCP, and all of it fits in what Claude Code reads. It works in the folder of its window.
+local function test_the_first_text_of_an_agent_elsewhere()
   Poll.run(function()
     local sockets <const> = assert(Fs.mkdtemp("sockets-"))
     local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
-      local listed = assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "tools/list" }))))
+      local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
+      local begun = assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params }))
+      local first = assert(Json.string_of(assert(Json.object_of(begun["result"]))["instructions"]))
       local function runs(code: string): string
-        local input: {string: Json.Value} = { code = code, title = "a test", output_bytes = 65536 }
+        local input: {string: Json.Value} = { code = code, title = "a test" }
         return assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "run", arguments = input } }))))
       end
-      local read = runs(Loops.READS)
-      if read:find("You work with a person", 1, true) == nil then return turn:reply(read) end
-      return turn:reply(tostring(listed:find("output_bytes 65536", 1, true) ~= nil) .. runs('print(require("lib.window").sh("echo [$winid $agentid]; pwd"))'))
+      if #first > 4096 or first:find("You work with a person", 1, true) == nil then
+        return turn:reply(tostring(#first) .. first)
+      end
+      return turn:reply(first:match("Your conversation is [^\n]*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
     end, tools = { "machine" } }, sockets .. "/kept.db"))
     local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
     local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
@@ -869,7 +871,7 @@ local function test_the_first_call_of_an_agent_elsewhere()
       desk:line("practice/+Claude", "one")
       desk:text("practice/+Claude", "practice\\n")
       desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
-      desk:text("practice/+Claude", "true{")
+      desk:text("practice/+Claude", "Your conversation is /mnt/agent/" .. talk_of(desk, "practice/+Claude") .. ". Your folder is ")
     end)
   end)
 end
