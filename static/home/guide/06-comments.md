@@ -20,7 +20,7 @@ If you click in the tag and type there, the line runs, also while something is s
 
 A comment shows how long ago it was written. Point at that time, or click it, to see the time in full.
 
-The app for the iPhone does not show the groups yet. It marks the words, and Cmd+Option+M waits for an answer in the tag.
+In the app for the iPhone and the iPad, hold a word to select it, and tap `Comment` in the menu that appears. In the field for an answer, Enter breaks the line, and `Answer` sends it. A long press on `▾2` folds all comments.
 
 A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, the sign becomes pale, and it is back if the words are back. A pale comment has the link `old text`, which opens the saved text as it was when you made the comment ([Files](03-files.md)). A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
 
@@ -48,7 +48,7 @@ You can also draw on a text or on a picture, as with a pen on paper.
 3. Click `Text`, click beside the words, type and press Enter.
 4. Click `Done`, or press Escape.
 
-To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. While you draw, `Undo` and `Redo` are about the marks.
+To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. While you draw, `Undo` and `Redo` are about the marks. In the app for the iPhone and the iPad, one finger draws and two fingers scroll.
 
 A mark is on words. It moves with them if you change the text around them or the width of the window. If you change or delete the words, the mark becomes pale and stays there. It is back if the words are back.
 
