@@ -75,30 +75,56 @@ class Reader: Text {
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.inText = true; owner?.choose() }; return did }
 
   // The program decides what a word, a sentence or a paragraph is (lib/units.tl). So the second and later clicks at one position ask it for a selection,
-  // and a drag extends that by whole units. With Option the first click selects what three clicks select, and with Cmd too, what four clicks select.
+  // and a drag extends that by whole units. Keys stand for the other buttons of a mouse in Acme: Option runs the word, and Cmd, or Option and Shift,
+  // follows it. While the button is down, Option cuts and Cmd pastes (see Chord).
   override func mouseDown(with event: NSEvent) {
     guard let owner else { return }
     window?.makeFirstResponder(self); owner.choose()
     if aside { super.mouseDown(with: event); if selectedRange().length == 0 { _ = follows(letter(at: convert(event.locationInWindow, from: nil)), event) }; return }
-    let flags = event.modifierFlags, option = flags.contains(.option), command = flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
-    let times = event.clickCount + (option ? command ? 3 : 2 : 0), was = owner.held
-    if command && !option { if owner.page?.hand.isFirst(event) == true {
+    let flags = event.modifierFlags, option = flags.contains(.option), command = option ? flags.contains(.shift) : flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
+    let times = event.clickCount, was = owner.held
+    if command { if owner.page?.hand.isFirst(event) == true {
       // As in a browser, the click ends when the button goes up.
       while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) { if next.type == .leftMouseUp { owner.page?.speed.hears(next); break } }
       if !follows(here, event) { owner.look(at, event) }
     }; return }
+    if option { runs(event, here, at); return }
     // A Shift-click after a whole unit extends the selection to the end of another unit of that kind.
     let reach = flags.contains(.shift) && was != nil && was?.range == owner.whole
     if times < 2 && !reach {
       owner.whole = nil
+      let chord = Chord(self); self.chord = chord
       super.mouseDown(with: event)
-      // The call above returns when the button is up.
+      // The call above returns when the button is up, or when a key of the chord has ended it.
+      if chord.ended() { return }
       if selectedRange().length == 0 && !flags.contains(.shift) { _ = follows(here, event) }
       return
     }
-    let only = option && event.clickCount == 1 ? " only" : ""
-    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)\(only)" : "select \(at) \(times) \(to)\(only)" }
+    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)" : "select \(at) \(times) \(to)" }
     press = (at, command_of); owner.pressed(command_of(at))
+    chord = Chord(self, loops: false)
+  }
+  private var chord: Chord?
+  /// Runs the word under the mouse, or the selection if the mouse is on it. After a drag, runs the words that it selected.
+  private func runs(_ event: NSEvent, _ here: Int, _ at: Int) {
+    guard let owner, owner.page?.hand.isFirst(event) == true else { return }
+    let start = event.locationInWindow, held = owner.held; var drags = false
+    while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+      if next.type == .leftMouseUp { owner.page?.speed.hears(next); break }
+      drags = drags || hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) >= 4
+      if !drags { continue }
+      autoscroll(with: next); let to = letter(at: convert(next.locationInWindow, from: nil))
+      setSelectedRange(NSRange(location: min(here, to), length: abs(to - here)))
+    }
+    if drags ? selectedRange().length > 0 : held.map { $0.range.contains(at) } == true { _ = owner.tag_.key("Run", here: false) } else if !drags { owner.execute(at) }
+  }
+  /// Cuts or pastes for a key of a chord. A rendered text cannot change, so there Option copies and Cmd does nothing.
+  fileprivate func does(_ key: NSEvent.ModifierFlags) {
+    press = nil
+    if key == .option { isEditable ? cut(nil) : copy(nil); return }
+    guard isEditable else { return }
+    let from = selectedRange().location; paste(nil)
+    let past = NSMaxRange(selectedRange()); if past > from { setSelectedRange(NSRange(location: from, length: past - from)) }
   }
   override func mouseDragged(with event: NSEvent) {
     guard let press else { return super.mouseDragged(with: event) }
@@ -106,7 +132,7 @@ class Reader: Text {
     let to = source(letter(at: convert(event.locationInWindow, from: nil)))
     if to != press.at { self.press?.at = to; owner?.pressed(press.command(to)) }
   }
-  override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil }
+  override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil; chord = nil }
 
   // The pointer keeps its look over a text on which the person draws.
   override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
@@ -168,4 +194,34 @@ final class Press: NSView {
   override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { does(event) } }
   override func accessibilityPerformPress() -> Bool { does(nil); return true }
   override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+/// Keys in place of the other buttons of a mouse, as in Plan 9: while the button that selects is down, Option cuts the selection and Cmd pastes over it.
+/// AppKit gives no key to a view while it follows a drag, so this asks for the keys.
+@MainActor private final class Chord {
+  private weak var reader: Reader?
+  private var timer: Timer?, were: NSEvent.ModifierFlags
+  /// Whether AppKit still follows the drag. It then ends before the text changes, because AppKit knows the start of the drag only as a position.
+  private var loops: Bool
+  private var waits: NSEvent.ModifierFlags?
+  init(_ reader: Reader, loops: Bool = true) {
+    self.reader = reader; self.loops = loops; were = reader.owner?.page?.buttons.keys() ?? []
+    let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] timer in MainActor.assumeIsolated { if let self { self.looks() } else { timer.invalidate() } } }
+    RunLoop.main.add(timer, forMode: .common); self.timer = timer
+  }
+  deinit { timer?.invalidate() }
+  private func looks() {
+    guard let reader, let held = reader.owner?.page?.buttons, held.button() else { timer?.invalidate(); return }
+    let keys = held.keys(), new = keys.subtracting(were).intersection([.option, .command]); were = keys
+    guard !new.isEmpty, waits == nil else { return }
+    let key: NSEvent.ModifierFlags = new.contains(.option) ? .option : .command
+    if !loops { reader.does(key); return }
+    waits = key
+    if let window = reader.window, let at = reader.owner?.page?.hand.pointer.at, let up = NSEvent.mouseEvent(with: .leftMouseUp, location: window.convertPoint(fromScreen: at), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) { window.postEvent(up, atStart: true) }
+  }
+  /// AppKit follows the drag no longer. Returns whether a key ended it.
+  func ended() -> Bool {
+    loops = false; guard let key = waits else { timer?.invalidate(); return false }
+    waits = nil; reader?.does(key); return true
+  }
 }

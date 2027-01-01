@@ -430,8 +430,8 @@ function Start.reach(window: Part, rest: string): (true) | (nil, Failure)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
---- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in
+--- UTF-16 units.
 function Start.click(window: Part, rest: string): (true) | (nil, Failure)
   local all = Start.numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -439,7 +439,7 @@ function Start.click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then

@@ -310,17 +310,28 @@ extension Page {
       if let up = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true) { view.mouseUp(with: up) }
     }
   }
-  /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
-  private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
+  /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` after `lasts` seconds.
+  private func hold(_ view: NSView, from: NSPoint, to: NSPoint, lasts: Double = 0.5, during: @escaping () -> Void) {
     puts(from); clicked()
     let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-    var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { self.puts(to); NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
+    var all: [(Double, () -> Void)] = [(0.1, during), (lasts, { self.puts(to); NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
     if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
     for (time, does) in all { RunLoop.main.add(Timer(timeInterval: time, repeats: false) { _ in does() }, forMode: .common) }
     view.mouseDown(with: mouse(.leftMouseDown, from))
     // A drag that ended early leaves its last events.
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: lasts + 0.1))
     while NSApp.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: nil, inMode: .eventTracking, dequeue: true) != nil {}
+  }
+  /// Selects `words` by a drag, and presses `keys` one after the other before the button goes up.
+  public func chord(_ keys: [NSEvent.ModifierFlags], on words: String, in name: String) {
+    guard let view = named(name)?.view else { return }
+    let at = view.content.range(of: words); if at.location == NSNotFound { return }
+    view.sight(at); layoutSubtreeIfNeeded(); guard let box = view.boxes(at).first else { return }
+    let from = view.convert(NSPoint(x: box.minX + 1, y: box.midY), to: nil), to = view.convert(NSPoint(x: box.maxX - 1, y: box.midY), to: nil), was = buttons
+    var down: NSEvent.ModifierFlags = [], pressed = true; buttons = ({ down }, { pressed })
+    for (n, key) in keys.enumerated() { RunLoop.main.add(Timer(timeInterval: 0.55 + 0.1 * Double(n), repeats: false) { _ in self.puts(to); down = key }, forMode: .common) }
+    hold(view, from: from, to: to, lasts: 0.9) {}
+    pressed = false; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)); buttons = was
   }
   /// Clicks on the box of a window.
   public func box(_ name: String, during: @escaping () -> Void = {}) {

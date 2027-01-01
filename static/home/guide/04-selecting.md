@@ -13,7 +13,6 @@ Each extra click selects more:
 
 These keys help too:
 
-- Option and a click select a sentence. Cmd, Option and a click select a paragraph.
 - Keep the button down after two or more clicks and move the mouse, to select more words, sentences or paragraphs.
 - Shift and a click extend the selection to the word, sentence or paragraph that you click.
 - Option+Up selects the next larger part, and Option+Down goes back.
@@ -33,10 +32,21 @@ Type `Look` and the words after the bar of a tag, or press Cmd+F, which writes `
 - A capital letter makes the search exact. Without one, the search ignores case.
 - In the tag of an agent, a line that you type is a message. Press Cmd+F there to search.
 
+## cut and paste with the mouse
+
+Keys do the work of the other buttons of a mouse, as in Acme. Select words and keep the button down. Then press a key:
+
+- Option cuts the words.
+- Cmd pastes over them. The browser can ask you first if the page may read the clipboard.
+- Option and then Cmd puts the words back, so this copies them.
+
+A rendered text does not change. There, Option copies the words.
+
 ## jump and return
 
 - Click a link to go to its file. Click `Back` at the top of the page, or the Back button of the browser, to return.
-- Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on. In the Mac app, the pointer goes to that place.
+- Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on. In the Mac app, the pointer goes to that place. Option, Shift and a click do the same.
+- Hold Option and click any word to run it, such as `pwd`. If you click a selection, all of it runs. Option and a drag run the words of the drag.
 - An address such as `~/practice/plan.md:5` is a link to line 5 of a file. You can write one in any text. In the output of a program, a line that starts with one, such as a line of `grep -n`, leads there from each of its words.
 
 ## change text with commands

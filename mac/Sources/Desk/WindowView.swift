@@ -334,6 +334,8 @@ final class WindowView: Plain, Owner {
     let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
+  /// Runs the word at a position.
+  func execute(_ at: Int) { page?.hand.asks(); page?.write("\(id)/ctl", "execute \(at)") }
   /// Follows a link: presses a command, or opens an address.
   func follow(press: String?, open: String?) {
     if let press { page?.hand.asks((id, press)); return tag_.press(press) }

@@ -127,6 +127,22 @@ local function test_a_typed_line_about_a_selection_is_a_command_or_a_comment()
   end, { files = { ["c.md"] = CATS } })
 end
 
+--- `execute` runs the word at a position, without the signs around it: a command of the shell, a file, or a word of the tags.
+local function test_execute_runs_the_word()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb c.md")
+    local function execute(word: string)
+      desk:ctl("c.md", "execute " .. tostring(desk:place("c.md", word)))
+    end
+    execute("uname")
+    desk:text("+uname", "Linux")
+    execute("d.md")
+    desk:text("d.md", "Another")
+    execute("Del")
+    desk:wait("the end of c.md", function(): true? return if desk:has("c.md") == nil then true else nil end end)
+  end, { files = { ["c.md"] = "Run `uname`, then d.md, then Del.\n", ["d.md"] = "Another text.\n" } })
+end
+
 local function test_look_goes_from_match_to_match()
   Desk.run(function(desk)
     desk:line("home.md", "plumb c.md")

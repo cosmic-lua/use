@@ -874,6 +874,16 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     if part == nil then return true end
     return going.does(part, key or "", what, Commands.control)
   end
+  -- `execute AT` runs the word at a position, as the middle button does in Acme. The page does `Run` if its selection contains the position.
+  if word == "execute" and part ~= nil and part.windows == nil then
+    local at = Start.numbers(rest)[1]
+    if at == nil then
+      return nil, Failure.new("execute: the position is missing. Write a line such as `execute 120`")
+    end
+    local name = Units.name(part.body, Lines.byte(part.body, at) + 1)
+    if name == "" then return true end
+    return Commands.control(part, "run " .. name)
+  end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
   if word == "leaves" then

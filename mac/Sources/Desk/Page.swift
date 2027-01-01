@@ -110,6 +110,8 @@ public final class Page: NSView, Owner {
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// The keys and the button of the mouse that are down now. The test puts others here.
+  var buttons: (keys: () -> NSEvent.ModifierFlags, button: () -> Bool) = ({ NSEvent.modifierFlags }, { NSEvent.pressedMouseButtons & 1 == 1 })
   /// A press begins, anywhere.
   func clicked() { full.pressed(); hand.clicked() }
   /// The list below `Go` and `Do`.
