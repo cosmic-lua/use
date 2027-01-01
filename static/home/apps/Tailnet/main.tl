@@ -1,75 +1,63 @@
 --- Makes this page a machine of your tailnet, so that all programs here reach the machines there: run `Tailnet` in any tag. Its window has buttons
---- for all of this. An agent or a script can use the words:
+--- for all of this. The state is in files, for you, an agent or a script. `status`, `peers/NAME` and each line of `event` are JSON:
 ---
----     Tailnet join [--name NAME] [--auth-key KEY] [--login-server URL --control-key KEY]
----     Tailnet exit NAME      reaches the public internet through that machine. Without NAME, no longer.
----     Tailnet leave          leaves the tailnet. The next `join` is the same machine again.
----     Tailnet forget         leaves, and deletes the keys of this machine
----     Tailnet status         prints the state
+---     cat /net/tailnet/status                  the state, and why the page has not joined
+---     ls /net/tailnet/peers                    the other machines
+---     echo up > /net/tailnet/ctl               joins. `up name=NAME authkey=KEY` has a name, and a key that joins without your approval.
+---     cat /net/tailnet/login                   the address where you approve this page, if that is necessary
+---     echo 'exit NAME' > /net/tailnet/ctl      reaches the public internet through that machine. `exit` alone no longer does.
+---     echo down > /net/tailnet/ctl             leaves the tailnet. The next `up` is the same machine again.
+---     echo logout > /net/tailnet/ctl           leaves, and deletes the keys of this machine
+---     cat /net/tailnet/event                   what changes from now on
 ---
---- `join` prints an address where you approve this page, unless you give a key. `--login-server` names a control server such as Headscale, and
---- `--control-key` is its public key, `mkey:` and 64 digits. The node itself, with its keys, runs outside of the machine of this page.
+--- `Tailnet WORDS` writes WORDS to `ctl` and then prints the login address or the state, such as `Tailnet up name=desk`. `Tailnet status` only prints.
+--- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself, with
+--- its keys, runs outside of the machine of this page.
 
 local Clock = require("cosmic.clock")
+local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
-local Flags = require("cosmic.flags")
 local Fs = require("cosmic.fs")
-local Http = require("cosmic.http")
 local Json = require("cosmic.json")
-local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
-local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 local Table = require("lib.table")
 local Win = require("lib.win")
 
+local NET <const> = "/net/tailnet"
 local own = Win.own
 
---- A machine or a Service of the tailnet.
-local record Machine
-  name: string
-  address: string
-  os?: string
-  online?: boolean
-  --- Whether it offers to be the exit node.
-  exit?: boolean
-  user?: string
-end
+local type Object = {string: Json.Value}
 
---- The state of the node.
-local record State
-  --- Whether the page is on a tailnet, and whether the node has joined it since the page started.
-  on: boolean
-  joined: boolean
-  --- Where the person approves this page, or "".
-  login: string
-  --- Why the last try to join failed, or "".
-  trouble: string
-  name: string
-  address: string
-  control: string
-  --- The exit node, or "".
-  exit: string
-  health: {string}
-  machines: {Machine}
-  services: {Machine}
-end
-
-local STATE <const> = Shape.record_of("State")
-
---- Sends `body` to the node, and returns its state as text.
-local function call(what: string, body: string): (string) | (nil, Failure)
-  local reply, why = Http.request("POST", "http://tailnet/page/" .. what, { via = Net.unix("/var/run/tailscale/tailscaled.sock"), body = body, timeout_ns = Clock.seconds(60) })
-  if reply == nil then return nil, why end
-  if reply.status ~= 200 then return nil, Failure.new(reply.body) end
-  return reply.body
-end
-
-local function does(what: string, ask: {string: Json.Value}): (State) | (nil, Failure)
-  local text, why = call(what, assert(Json.encode(ask)))
+--- Returns the object in the file `path`.
+local function read(path: string): (Object) | (nil, Failure)
+  local text, why = Fs.read(NET .. "/" .. path)
   if text == nil then return nil, why end
-  return Shape.decode_into(text, STATE.spec)
+  return Json.decode_object(text)
+end
+
+--- Returns the text `name` of `object`, or "".
+local function text_in(object: Object, name: string): string
+  return Json.string_of(object[name]) or ""
+end
+
+--- Returns the first address of a machine.
+local function address_of(object: Object): string
+  return Json.string_of((Json.array_of(object["addresses"]) or {})[1]) or ""
+end
+
+--- Returns the names of the files in the directory `name`, and the object of each. A machine that leaves meanwhile is left out.
+local function all_in(name: string): ({string}, {string: Object}) | (nil, Failure)
+  local listed, why = Fs.list(NET .. "/" .. name)
+  if listed == nil then return nil, why end
+  local names: mut {string} = {}
+  local out: mut {string: Object} = {}
+  for _, one in ipairs(listed) do
+    local object, _ = read(name .. "/" .. one)
+    if object ~= nil then names[#names + 1], out[one] = one, object end
+  end
+  return names, out
 end
 
 --- Returns a name from the tailnet as code in Markdown, where it can be nothing else.
@@ -77,85 +65,141 @@ local function code(name: string): string
   return "`" .. name:gsub("[%c`]", "") .. "`"
 end
 
---- Returns the table of `machines`. `exit` is the name of the exit node, or "".
-local function machines(list: {Machine}, exit: string): string
+--- Returns the table of the machines.
+local function machines(names: {string}, all: {string: Object}): string
   local rows: mut {{string}} = {}
-  for i, one in ipairs(list) do
+  for i, name in ipairs(names) do
+    local one = all[name] or {}
+    local system, exit = text_in(one, "system"), text_in(one, "exit")
     rows[i] = {
-      code(one.name),
-      code(one.address),
-      if one.os ~= nil and one.os ~= "" then code(one.os!) else "" end,
-      if one.online == false then "offline" else "" end,
-      if one.exit ~= true then "" elseif one.name == exit then "the exit node" else "[Use as exit node](<!exit " .. one.address .. ">)" end,
+      code(name),
+      code(address_of(one)),
+      if system ~= "" then code(system) else "" end,
+      if Json.boolean_of(one["online"]) == false then "offline" else "" end,
+      if exit == "used" then "the exit node" elseif exit == "offered" then "[Use as exit node](<!exit " .. address_of(one) .. ">)" else "" end,
     }
   end
   return Table.text({ "name", "address", "system", "status", "" }, rows)
 end
 
 --- Returns the table of the Services, which have only a name and an address.
-local function services(list: {Machine}): string
+local function services(names: {string}, all: {string: Object}): string
   local rows: mut {{string}} = {}
-  for i, one in ipairs(list) do
-    rows[i] = { code(one.name), code(one.address) }
+  for i, name in ipairs(names) do
+    rows[i] = { code(name), code(text_in(all[name] or {}, "address")) }
   end
   return Table.text({ "name", "address" }, rows)
 end
 
---- Returns the text of the window for `state`. `said` is the last error of a button.
-local function drawn(state: State, said: string): string
+--- Returns the text of the window. `said` is the last error of a button.
+local function drawn(said: string): (string) | (nil, Failure)
+  local status, why = read("status")
+  if status == nil then return nil, why end
+  local address, unread = Fs.read(NET .. "/login")
+  if address == nil then return nil, unread end
+  local login = String.trim(address)
+  local state, name = text_in(status, "state"), text_in(status, "name")
   local out: mut {string} = { "# Tailnet\n\n" }
-  local function add(text: string) out[#out + 1] = text .. "\n\n" end
+  local function add(more: string) out[#out + 1] = more .. "\n\n" end
   if said ~= "" then add("**" .. code(said) .. "**") end
-  if not state.on then
+  if state == "Stopped" then
     add("This page is not on a tailnet. As a machine of your tailnet, it reaches your other machines, for all programs and agents here.")
-    add("```form\nname: " .. (if state.name ~= "" then state.name else "cosmic" end) .. "\n```")
-    add("[Join](<!join>)" .. (if state.name ~= "" then " [Forget this machine](<!forget>)" else "" end))
-    add("Tailscale then asks you to approve this machine. `Tailnet join --help` tells how to use a key or another control server.")
+    add("```form\nname: " .. (if name ~= "" then name else "cosmic" end) .. "\n```")
+    add("[Join](<!join>)" .. (if name ~= "" then " [Forget this machine](<!logout>)" else "" end))
+    add("Tailscale then asks you to approve this machine. `Tailnet --help` tells how to use a key or another control server.")
     return table.concat(out)
   end
-  if state.login ~= "" then
-    add("**[Approve this machine](<" .. state.login:gsub("[<>%s]", "") .. ">)** in your browser. This window then shows your machines.")
+  if login ~= "" then
+    add("**[Approve this machine](<" .. login:gsub("[<>%s]", "") .. ">)** in your browser. This window then shows your machines.")
   end
-  if not state.joined then
+  if state ~= "Running" then
     -- The button is above the text that changes, so it stays at its place under the mouse.
-    add((if state.login == "" then "Joining… " else "" end) .. "[Leave](<!leave>)")
-    if state.trouble ~= "" then add("The last try failed: " .. code(state.trouble)) end
-    return table.concat(out)
+    add((if login == "" then "Joining… " else "" end) .. "[Leave](<!down>) [Forget this machine](<!logout>)")
+  else
+    add("This page is " .. code(name) .. ", " .. code(address_of(status)) .. ". [Leave](<!down>) [Forget this machine](<!logout>)")
   end
-  add("This page is " .. code(state.name) .. ", " .. code(state.address) .. ". [Leave](<!leave>) [Forget this machine](<!forget>)")
-  for _, one in ipairs(state.health) do
-    add("- " .. code(one))
+  for _, one in ipairs(Json.array_of(status["health"]) or {}) do
+    add("- " .. code(Json.string_of(one) or ""))
   end
-  if state.exit ~= "" then
-    add("Programs reach the internet through " .. code(state.exit) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
+  if text_in(status, "exit") ~= "" then
+    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
   end
+  local names, peers = all_in("peers")
+  if names == nil then return nil, peers end
+  if state ~= "Running" and #names == 0 then return table.concat(out) end
   add("## machines")
-  add(if #state.machines > 0 then machines(state.machines, state.exit) else "There are no others." end)
-  if #state.services > 0 then
+  add(if #names > 0 then machines(names, peers) else "There are no others." end)
+  local offered, its = all_in("services")
+  if offered ~= nil and #offered > 0 then
     add("## services")
-    add(services(state.services))
+    add(services(offered, its))
   end
   add("Any program here can use these names. `cosmic fetch http://NAME` gets a page, and `cosmic tailscale ping NAME` shows the way to a machine.")
   return table.concat(out)
 end
 
---- Prints the state for a script or an agent.
-local function print_state(state: State)
-  if not state.on then
-    print("not on a tailnet")
-  elseif state.login ~= "" then
-    print("approve this machine at " .. state.login)
-  elseif not state.joined then
-    print("joining" .. (if state.trouble ~= "" then ". The last try failed: " .. state.trouble else "" end))
-  else
-    print(state.name .. "\t" .. state.address)
-    if state.exit ~= "" then print("exit node\t" .. state.exit) end
-    for _, list in ipairs({ state.machines, state.services }) do
-      for _, one in ipairs(list) do
-        print(one.name .. "\t" .. one.address .. "\t" .. (if one.online == false then "offline" else "" end))
+--- Follows the state and the buttons in this window.
+local function window()
+  local presses = Win.events()
+  Poll.run(function()
+    assert(Win.write(own .. "/ctl", "view"))
+    local shown, said, pressed = "", "", 0
+    -- One at a time, or an older state could come last.
+    local turn = Poll.lock("the window is drawn already")
+    local function draw()
+      if turn:acquire() == nil then return end
+      local _ <close> = Defer.new(function() turn:release() end)
+      local text, why = drawn(said)
+      if text == nil then text = "# Tailnet\n\n" .. code(why.message) .. "\n" end
+      if text ~= shown then
+        shown = text
+        assert(Win.write(own .. "/body", text))
       end
     end
-  end
+    Poll.spawn(function()
+      while true do
+        local events, _ = Fs.open_read(NET .. "/event")
+        -- They have what changes from here on.
+        draw()
+        if events ~= nil then
+          local file <close> = events
+          while true do
+            local more, _ = file:read(65536)
+            if more == nil or more == false then break end
+            draw()
+          end
+        end
+        -- The node ends with the page, and the next page starts it again.
+        if Clock.sleep(Clock.seconds(1)) == nil then return end
+      end
+    end)
+    for event in presses do
+      if event["kind"] == "press" then
+        local line = Json.string_of(event["text"]) or ""
+        if line == "join" then
+          local values = Json.object_of(event["values"]) or {}
+          local name = String.trim(Json.string_of(values["name"]) or ""):gsub("%s+", "-")
+          line = "up" .. (if name ~= "" then " name=" .. name else "" end)
+        end
+        pressed = pressed + 1
+        local mine = pressed
+        -- A join waits for the control server, and the person can press Leave meanwhile.
+        Poll.spawn(function()
+          local ok, why = Fs.write(NET .. "/ctl", line)
+          -- A later press ends a join, which then fails.
+          if mine == pressed then
+            said = if ok == nil then why.message else "" end
+            -- While the page tries to join, the state tells the trouble.
+            local now, _ = read("status")
+            if line:find("^up") ~= nil and now ~= nil and text_in(now, "state") == "Starting" then
+              said = ""
+            end
+          end
+          draw()
+        end)
+      end
+    end
+  end)
 end
 
 --- Prints `why` as an error, and ends the program.
@@ -164,93 +208,28 @@ local function fails(why: Failure): never
   Proc.exit(1)
 end
 
---- Follows the state and the buttons in this window.
-local function window()
-  local presses = Win.events()
-  Poll.run(function()
-    assert(Win.write(own .. "/ctl", "view"))
-    local text, said = "", ""
-    local function draw()
-      if text ~= "" then
-        assert(Win.write(own .. "/body", drawn(assert(Shape.decode_into(text, STATE.spec)), said)))
-      end
-    end
-    Poll.spawn(function()
-      while true do
-        -- The node answers when the state differs from `text`. It ends with the page, and the next page starts it again.
-        local now, why = call("look", text)
-        if now == nil then
-          if text == "" then
-            assert(Win.write(own .. "/body", "# Tailnet\n\n" .. code(why.message) .. "\n"))
-          end
-          if Clock.sleep(Clock.seconds(1)) == nil then return end
-        elseif now ~= text then
-          text = now
-          draw()
-        end
-      end
-    end)
-    for event in presses do
-      if event["kind"] == "press" then
-        local what, name = (Json.string_of(event["text"]) or ""):match("^(%l+) ?(.*)$")
-        local values = Json.object_of(event["values"]) or {}
-        if what == "join" then name = Json.string_of(values["name"]) or "" end
-        if what == nil or name == nil then continue end
-        local ok, why = does(what, if name ~= "" or what == "exit" then { name = String.trim(name) } else {} end)
-        said = if ok == nil then why.message else "" end
-        draw()
-      end
-    end
-  end)
-end
-
---- Returns a command that asks the node for `what` and prints the state.
-local function command(what: string, about: string, usage: string): Flags.Command
-  return { about = about, usage = usage, run = function(line: Flags.Parsed): integer
-    local state, why = does(what, { name = line.words[1] or "" })
-    if state == nil then fails(why) end
-    print_state(state)
-    return 0
-  end }
-end
-
-local COMMANDS <const>: {string: Flags.Command} = {
-  join = {
-    about = "join a tailnet, as another machine of it",
-    spec = {
-      ["--name"] = { value = "name", about = "the name of this machine (default the last one, or cosmic)" },
-      ["--auth-key"] = { value = "key", about = "join with this key, and without your approval" },
-      ["--login-server"] = { value = "url", about = "the control server (default the last one, or that of Tailscale)" },
-      ["--control-key"] = { value = "key", about = "the public key of that server, mkey: and 64 digits" },
-    },
-    run = function(line: Flags.Parsed): integer
-      local ask: mut {string: Json.Value} = {}
-      for option, name in pairs({ ["--name"] = "name", ["--auth-key"] = "auth_key", ["--login-server"] = "control", ["--control-key"] = "control_key" }) do
-        local value = line.values[option]
-        if value ~= nil then ask[name] = value end
-      end
-      local state, why = does("join", ask)
-      if state == nil then fails(why) end
-      while state.on and not state.joined and state.login == "" and state.trouble == "" do
-        assert(Clock.sleep(Clock.ms(200)))
-        state = assert(does("look", {}))
-      end
-      print_state(state)
-      return if state.trouble ~= "" or not state.on then 1 else 0 end
-    end,
-  },
-  exit = command("exit", "reach the internet through a machine of the tailnet, or without a name no longer", "[name]"),
-  leave = command("leave", "leave the tailnet, and keep the keys of this machine", ""),
-  forget = command("forget", "leave the tailnet, and delete the keys of this machine", ""),
-  status = command("look", "print the state", ""),
-}
-
-if #arg == 0 then
+local line = table.concat(arg, " ")
+if line == "" then
   if own == "" then fails(Failure.new("there is no window here: run `Tailnet status`")) end
   window()
+elseif line == "--help" or line == "help" then
+  local source = assert(Fs.read(arg[0]!))
+  for text in source:gmatch("[^\n]+") do
+    local help = text:match("^%-%-%- ?(.*)$")
+    if help == nil then break end
+    print(help)
+  end
 else
-  local ran, why = Flags.dispatch(arg, 1, COMMANDS, "Tailnet")
-  if ran == nil then fails(why) end
-  if ran.help ~= "" then print(ran.help) end
-  Proc.exit(ran.code)
+  if line ~= "status" then
+    local ok, why = Fs.write(NET .. "/ctl", line)
+    if ok == nil then fails(why) end
+  end
+  local login, _ = Fs.read(NET .. "/login")
+  if login ~= nil and login ~= "" then
+    print("approve this machine at " .. String.trim(login))
+  else
+    local status, why = Fs.read(NET .. "/status")
+    if status == nil then fails(why) end
+    assert(Fs.stdout:write(status))
+  end
 end

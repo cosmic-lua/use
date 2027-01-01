@@ -5,8 +5,8 @@ import {Host} from './host.mjs';
 
 /** The name of the node's state in the file of the keys, as JSON. It has a space, so it is not the name of a host with a key. */
 const KEPT = 'tailnet node';
-/** The socket at which a program finds tailscaled, and the ports of the node (tailnet.tl). */
-const SOCKET = '/var/run/tailscale/tailscaled.sock', WAYS = 1, ASKS = 2;
+/** The port of the node for connections, and those for each socket: that of tailscaled, and that of the files at /net/tailnet (tailnet.tl, boot.tl). */
+const WAYS = 1, SOCKETS = {'/var/run/tailscale/tailscaled.sock': 2, '/srv/tailnet': 3};
 /** The number of bytes that wait for the node before the machine makes a program wait (`UNSENT_MOST` in host.mjs). */
 const ROOM = 2 ** 20;
 const LOOPBACK = /^(127\.[\d.]+|\[::1\]|localhost)$/;
@@ -91,7 +91,7 @@ export class Tailnet {
   /** Returns the schemes of the page's machine. `browser` takes the connections with TLS that the tailnet does not take. */
   schemes(browser) {
     const goal = scheme => (url, named) => { const [, host, port] = /^\w+:(.*):(\d+)$/.exec(url); return `${scheme} ${host} ${port}${named ? '' : ' any'}\n`; };
-    const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), asks = this.leads(ASKS, () => null);
+    const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), sockets = Object.fromEntries(Object.entries(SOCKETS).map(([path, port]) => [`unix:${path}`, this.leads(port, () => null)]));
     return {
       // The browser has the key of a host, and signs in to the services (worker.js).
       tls: Object.assign((url, ...rest) => (this.on && ![...this.own, ...this.keys.hosts()].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser)(url, ...rest), {direct: true}),
@@ -100,7 +100,7 @@ export class Tailnet {
         if (!this.on) throw new Error('a page reaches such an address only by a tailnet: run Tailnet');
         return tcp(url, ...rest);
       }, {direct: true}),
-      unix: (url, ...rest) => { if (url !== `unix:${SOCKET}`) throw new Error('there is no such socket'); return asks(url, ...rest); },
+      unix: (url, ...rest) => { if (!Object.hasOwn(sockets, url)) throw new Error('there is no such socket'); return sockets[url](url, ...rest); },
     };
   }
 }
