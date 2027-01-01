@@ -144,6 +144,10 @@ local class Desk
   writer: Stream.Writer
   mut ready: boolean
   mut ended: boolean
+  --- Whether the page was closed.
+  mut closed: boolean
+  --- The desk that [`Desk.again`] opened after this one, or nil.
+  mut later?: Desk
   mut sent: integer
   mut did: integer
   --- The number of the last [`Desk.write`]. The harness also sends the sizes of the parts.
@@ -689,10 +693,22 @@ local class Desk
     assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
   end
 
-  --- Ends the program as a person who closes the page, which keeps the state of the windows.
+  --- Ends the program as a person who closes the page, which keeps the state of the windows. The program ends all programs of its windows.
   function close(self)
+    self.closed = true
     local _, _ = sys.close(self.input)
     assert(self.child:wait(Clock.seconds(10)))
+  end
+
+  --- Ends what still runs of this desk and of those that [`Desk.again`] opened after it, whatever the test did to them.
+  function finish(self)
+    if not self.closed then
+      self.closed = true
+      local _, _ = sys.close(self.input)
+      local _, _ = self.child:wait(Clock.seconds(10))
+    end
+    local _, _ = self.child:close()
+    if self.later ~= nil then self.later!:finish() end
   end
 end
 
@@ -724,9 +740,11 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
+      -- No page answers any more.
+      if desk.closed then continue end
       local said = assert(MESSAGE:decode_into(line))
       desk:take(said)
       if said.kind == "layout" then desk:room() end
@@ -742,7 +760,9 @@ end
 --- Closes the page and opens it again with a new machine: what is stored stays, and the programs have ended.
 function Desk.again(desk: Desk): Desk
   desk:close()
-  return start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
+  local later = start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
+  desk.later = later
+  return later
 end
 
 --- Runs `does` with a desk that has just started, within the [`Poll.run`] of the caller.
@@ -785,7 +805,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
   local desk = start(root .. "/home", its)
   does(desk)
-  local _, _ = desk.child:close()
+  desk:finish()
   if disk ~= nil then assert(disk:close()) end
 end
 
