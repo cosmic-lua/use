@@ -100,7 +100,7 @@ local function test_a_mark_knows_its_old_text(tmp: string)
     local id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
     local file = at .. "/" .. id .. "/mark"
     assert(first(file)["dump"] == "/n/dump/2026/1231" .. plan, tostring(first(file)["dump"]))
-    -- An answer is about the same text, and a new drawing is on the text of now. A program can write back what it read.
+    -- An answer is about the same text, and so is a new drawing at the same point. At another point, the text of now counts.
     assert(Fs.append(at .. "/" .. id .. "/said", "the blue ones"))
     assert(first(file)["dump"] == "/n/dump/2026/1231" .. plan)
     local again: mut {string: Json.Value} = {}
@@ -108,6 +108,8 @@ local function test_a_mark_knows_its_old_text(tmp: string)
       again[name] = value
     end
     assert(Fs.append(file, assert(Json.encode(again))))
+    assert(first(file)["dump"] == "/n/dump/2026/1231" .. plan and count == 1, tostring(first(file)["dump"]))
+    assert(Fs.append(file, '{"on": {"quote": "Bring"}, "shapes": []}'))
     assert(first(file)["dump"] == "/n/dump/2026/12311" .. plan, tostring(first(file)["dump"]))
     files:close()
     assert(marks.close())

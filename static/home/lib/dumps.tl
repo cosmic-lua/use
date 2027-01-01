@@ -20,10 +20,15 @@ Dumps.AT = "/n/dump"
 --- snapshot would keep it.
 function Dumps.without(): {string}
   local out: mut {string} = {}
-  local folder, _ = Fs.data_dir("cosmic")
-  if folder ~= nil and String.starts_with(folder, Own.HOME .. "/") then
+  local named, _ = Fs.data_dir("cosmic")
+  -- A snapshot knows files by their paths without links.
+  local real, _, _ = sys.realpath(named or "")
+  local folder = real or named
+  local top, _, _ = sys.realpath(Own.HOME)
+  local home = if real ~= nil then top or Own.HOME else Own.HOME end
+  if folder ~= nil and String.starts_with(folder, home .. "/") then
     for _, ending in ipairs({ "", "-journal", "-wal", "-shm" }) do
-      out[#out + 1] = folder:sub(#Own.HOME + 1) .. "/snarf.db" .. ending
+      out[#out + 1] = folder:sub(#home + 1) .. "/snarf.db" .. ending
     end
   end
   return out
@@ -57,7 +62,7 @@ function Dumps.keep(path: string): (string) | (nil, Failure)
   local _, _ = sys.close(fd)
   if sent == nil then return nil, Failure.of_errno(code, unsent) end
   if answer == nil then return nil, Failure.of_errno(reason, unread) end
-  return Dumps.AT .. "/" .. String.trim(answer)
+  return Dumps.AT .. "/" .. (answer:gsub("\n$", ""))
 end
 
 return Dumps

@@ -27,6 +27,6 @@ Then, your own programs and settings:
 11. [Your page](guide/11-your-page.md): change the colors, the keys and the apps.
 12. [Connections](guide/12-connections.md): use GitHub, your own network and a passkey.
 
-For reference, one page has [all commands and keys](guide/commands.md). Programs use the machine as files, and each folder explains itself in its `README`: [windows](/mnt/acme/README), [marks](/mnt/marks/README), [the clipboard](/mnt/snarf/README), [agents](/mnt/agent/README) and [your files on earlier days](/n/dump/README). `head -n 1 /mnt/*/README` lists them.
+For reference, one page has [all commands and keys](guide/commands.md). Programs use the machine as files, and each folder explains itself in its `README`: [windows](/mnt/acme/README), [marks](/mnt/marks/README), [the clipboard](/mnt/snarf/README), [agents](/mnt/agent/README) and [your files on earlier days](/n/dump/README). `head -n 1 /mnt/*/README /n/*/README` lists them.
 
 [Docs](!Docs) has the documentation of cosmic, the language and the tools behind this page. [Info](!Info) has the versions and the state of your system.

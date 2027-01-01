@@ -39,6 +39,7 @@ local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
 local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
+local Dumps = require("lib.dumps")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Files = require("apps.windows.files")
@@ -416,6 +417,10 @@ Poll.run(function()
     serving[#serving + 1] = Poll.spawn(function()
       -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
       if not was and Clock.sleep(Clock.seconds(2)) == nil then return end
+      -- The days of the earlier texts are those of the person, and the page sends their time zone a moment after its start.
+      while one.at == Dumps.AT and not Shown.zoned do
+        if Clock.sleep(Clock.ms(20)) == nil then return end
+      end
       Served.keep(one, Shown.zone.name, function(why: string, rest: integer)
         Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
       end)

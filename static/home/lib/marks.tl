@@ -382,11 +382,12 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
   end
 
   --- Returns the point and the drawing that `draft` means for a mark on `its_path`, with the text as it is now.
-  local function placed(draft: Marks.Draft, its_path: string): (Drawn) | (nil, Failure)
+  --- `was` is the mark so far: at the same point, it is still about the text that it was about.
+  local function placed(draft: Marks.Draft, its_path: string, was?: Pins.Mark): (Drawn) | (nil, Failure)
     local its, why = drawn(draft, its_path)
     if its == nil then return nil, why end
-    local dump: string? = nil
-    if keep ~= nil then
+    local dump = if was ~= nil and was.on.offset == its.on.offset and was.on.quote == its.on.quote then was.dump else nil end
+    if dump == nil and keep ~= nil then
       local kept, _ = keep(its_path)
       dump = kept
     end
@@ -435,7 +436,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     if #mark.said == 0 and #(draft.shapes or {}) == 0 then
       return nil, Failure.new("shapes: the mark has no conversation, so draw something, or write `delete` to its ctl")
     end
-    local its, why = placed(draft, mark.path)
+    local its, why = placed(draft, mark.path, mark)
     if its == nil then return nil, why end
     local set, unset = db:run("UPDATE marks SET drawn = ?2, made = ?3 WHERE id = ?1 AND path = ?4", { id, assert(Json.encode_any(its)), Clock.now_ns(), mark.path })
     if set == nil then return nil, unset end
