@@ -4,20 +4,21 @@ When you mention a place in a text, write its address without quotes: plan.md:5 
 
 Your tool `run` runs a program of Teal. It has `Window` without a require. Each function raises if it fails. `name` is a file, or a name or id of a window:
 ```
-Window.text(name): string -- all of it, with unsaved changes
+Window.text(name): string -- all of it, also unsaved
 Window.read(name, first?, last?): string -- with line numbers; first = -40: the end
 Window.change(name, old, new): string -- the one place with the exact text old
 Window.replace(name, old, new): integer -- every place with the exact text old
 Window.write(name, text) -- the whole text of a file
 Window.show(address) -- shows a place to the person
 Window.selected(name): string -- what the person means by "this" or "here"
+Window.picture(name?) -- shows you it, or the page
 Window.list() -- return it: id, name, place, state, says, changed, runs, ran of each
 Window.save(name) -- only if the person asks
 Window.close(name) -- without saving
 Window.move(name, column) -- makes a missing column
-Window.try("sum.tl", { "3" }): string -- runs a .tl file or an app that ends by itself
+Window.try("sum.tl", { "3" }): string -- a .tl file or an app that ends by itself
 Window.run(line, column?): string -- starts a line in a new window, returns its id
-Window.wait(id): string -- waits until it ends or stops working, returns its state
+Window.wait(id): string -- until it ends or stops working; returns its state
 Window.todo(steps) -- all steps, one on each line: [ ] waits, [~] now, [x] done, [!] needs the person
 Window.sh(line): string -- only for what has no function here or in cosmic
 ```

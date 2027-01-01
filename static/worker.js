@@ -43,7 +43,7 @@ const lines = take => {
 let screen;
 const ask = call => { if (host && screen && !locking) host.stdin.push(encoder.encode(JSON.stringify({id: screen, act: call}) + '\n')); else early.push(call); };
 /** The first program, with the names of what this page can do (home/lib/able.tl). */
-const FIRST = ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Tailnet'];
+const FIRST = ['/boot/main.tl', 'Draw', 'Keys', 'Lock', 'Screen', 'Tailnet'];
 /** The file in the machine with the compiled programs. */
 const COMPILED = '/boot/compiled';
 const measures = new Measures(records => { if (screen) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
