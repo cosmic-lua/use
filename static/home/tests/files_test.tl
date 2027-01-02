@@ -238,6 +238,19 @@ end
 
 local SVG <const> = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="40"></svg>\n'
 
+--- The page asks for a picture by a line of `ctl`, so one with a line break in its name shows as a link.
+local function test_a_picture_has_a_name_of_one_line()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb r.md")
+    desk:drawn("r.md", "a b.png\"")
+    local html = desk:window("r.md").html
+    assert(html:find("data-file", 1, true) ~= nil and html:find("c%0A", 1, true) ~= nil, html)
+    for file in html:gmatch('data%-file="([^"]*)"') do
+      assert(file:find("[\r\n]") == nil, file)
+    end
+  end, { files = { ["r.md"] = "![x](a%20b.png)\n\n![y](c%0Ad.png)\n", ["a b.png"] = "x", ["c\nd.png"] = "x" } })
+end
+
 local function test_the_file_kinds_says_how_a_file_shows()
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.svg")
