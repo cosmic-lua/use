@@ -15,7 +15,7 @@ const encoder = new TextEncoder(), decoder = new TextDecoder();
 export class Tailnet {
   /** `own` has the hosts that only the browser reaches, beside those with a key. `cosmic` is the program with which the node runs. `fault` hears the lines that the node logs. */
   constructor({keys, own, module, cosmic, fault}) {
-    Object.assign(this, {keys, own, module, cosmic, fault, kept: '{}', on: false, running: null, last: 0, whole: new Set()});
+    Object.assign(this, {keys, own, module, cosmic, fault, kept: null, on: false, running: null, last: 0, whole: new Set()});
     // Ends when `on` is known, which says whether the page is on a tailnet, also while the node starts. A fault in the state must not stop the page.
     this.loaded = (async () => {
       try { const kept = await keys.state(KEPT); if (kept) { this.on = JSON.parse(kept)['page.on'] === 'yes'; this.kept = kept; } } catch (error) { fault(`tailnet: ${error.message}`); }
@@ -45,15 +45,16 @@ export class Tailnet {
         .then(said => host.stdin.push(encoder.encode(`${JSON.stringify({id: what.id, ...said})}\n`)));
     }), logged = lines(this.fault);
     const host = new Host({args: ['cosmic', '--database', '/cosmic.db', '/node/main.tl'], workers: true, env: {PATH: '/bin', TERM: 'dumb', HOME: '/node'}, out: (fd, bytes) => (fd === 1 ? said : logged)(bytes),
-      files: {'/cosmic.db': this.cosmic, '/node/main.tl': new Uint8Array(await got.arrayBuffer()), '/kept.json': encoder.encode(this.kept)}});
+      files: {'/cosmic.db': this.cosmic, '/node/main.tl': new Uint8Array(await got.arrayBuffer())}});
     host.stdin.opened();
     throw new Error(`the node of the tailnet ended with status ${await host.run(this.module)}`);
   }
-  /** Does what the node asks of the service of the keys: gives the auth key for a control server, or keeps the state of the node. */
-  async does({auth_key: server, keep, on}) {
+  /** Does what the node asks of the service of the keys: gives the auth key for a control server or the state of an earlier node, or keeps the state of the node. */
+  async does({auth_key: server, state, keep, on}) {
     if (server !== undefined) return this.keys.authKey(server);
-    this.on = on; this.kept = JSON.stringify(keep);
-    await this.keys.keep(KEPT, Object.keys(keep).length ? this.kept : null);
+    if (state) return this.kept;
+    this.on = on; this.kept = Object.keys(keep).length ? JSON.stringify(keep) : null;
+    await this.keys.keep(KEPT, this.kept);
   }
   /**
    * Returns the handler of the scheme `scheme` (host.mjs), whose connections go to the port `port` of the node. `first` returns the line that names the

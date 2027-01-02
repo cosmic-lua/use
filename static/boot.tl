@@ -169,9 +169,9 @@ if disk == nil then assert(Directory.bind(HOME, "/home")) end
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
--- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
--- files. In another host `cosmic machine` serves them.
-if disk == nil and able("Tailnet") then
+-- The node of the tailnet gives its files outside of this machine (tailnet.js, mac/Sources/Host/Tailnet.swift). It starts when a program uses them. So does
+-- the service of the keys of a page (keys.mjs). In another host `cosmic machine` serves the keys.
+if able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
   -- `Net.dial` needs only this folder. At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet.

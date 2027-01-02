@@ -104,34 +104,9 @@ local function test_a_store_has_all_windows()
   end, { files = { ["lib/kept.tl"] = slow } })
 end
 
---- What a version before the folder `.windows` stored: a window of output in a column.
-local BEFORE <const> = [[{"began":"with Draw","tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]",
-"parts":[{"id":"aaaaa","column":true,"tag":"New | ","size":1,"body":""},{"id":"bbbbb","tag":"+echo Del | ","size":1,"ran":"echo stays","body":"stays\n"}]}]]
-
-local function test_a_state_in_one_file_comes_back()
-  Desk.run(function(desk)
-    assert(desk:text("+echo", "stays\n").id == "bbbbb")
-    desk:line("+echo", "echo more")
-    stored(desk, desk:text("+echo", "more\n").id, "more\n")
-    desk:wait("the end of the old file", function(): true?
-      return if Fs.stat(desk.home .. "/.windows.json") == nil then true else nil end
-    end)
-  end, { files = { [".windows.json"] = BEFORE } })
-end
-
---- `Talk` was a word of the tag, or one that the host lacked. It is neither any more.
-local function test_an_older_tag_loses_talk()
-  for _, before in ipairs({ [["tag":"Back Newcol Tidy List Map Talk Draw | "]], [["lacking":["Talk"],"tag":"Back Newcol Tidy List Map Draw | "]] }) do
-    Desk.run(function(desk)
-      assert(desk.page_tag == "Back Newcol Tidy List Map Draw | ", desk.page_tag)
-    end, { files = { [".windows/page.json"] = [[{"began":"with Draw",]] .. before .. [[,"layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[]}]","parts":["aaaaa"]}]],
-      [".windows/aaaaa.json"] = [[{"id":"aaaaa","column":true,"tag":"New | ","size":1}]] } })
-  end
-end
-
 local function test_what_counts_in_a_text_must_fit_it()
   -- The program was stopped after it had stored a longer text and before the record.
-  local page = [[{"began":"with Draw","tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]","parts":["aaaaa","bbbbb"]}]]
+  local page = [[{"tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]","parts":["aaaaa","bbbbb"]}]]
   Desk.run(function(desk)
     local window = desk:text("a.txt", "one two three\n")
     desk:press("a.txt", "Undo")

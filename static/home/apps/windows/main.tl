@@ -137,7 +137,7 @@ local function store()
     all[#all + 1] = id
     snapshots[#snapshots + 1] = { id = id, record = record, body = body }
   end
-  local page = assert(Json.encode({ began = "without Talk", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops, rows = going.view.own }))
+  local page = assert(Json.encode({ lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim(Model.left_of(Model.page_tag)) .. " | " .. going.bar.kept else Model.page_tag end, past = Json.array(going.past.lines), first = going.view.first, active = going.recently, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops, rows = going.view.own }))
   local files: mut {string: boolean} = { ["page.json"] = true }
   local ok, why: true?, Failure? = true, nil
   for _, one in ipairs(snapshots) do
@@ -237,20 +237,6 @@ local function back(): boolean
     return Past.new(all)
   end
   going.past = lines_in(kept["past"])
-  -- The commands in the tag of older stored pages.
-  Model.page_tag = Model.page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
-  local began = Json.string_of(kept["began"])
-  if began ~= "without Talk" then
-    if began ~= "with Map" and began ~= "with Talk" and began ~= "with Draw" then
-      Model.page_tag = Model.page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
-    end
-    Model.page_tag = Model.page_tag:gsub("^[^|]*", function(left: string): string
-      return (left:gsub("%f[%S]Talk%s+", ""))
-    end)
-    if began ~= "with Draw" then
-      Model.page_tag = Model.page_tag:gsub("^(Back Newcol Tidy List Map) ", "%1 Draw ")
-    end
-  end
   local gone: mut {string} = {}
   for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
     gone[i] = Json.string_of(one) or ""
@@ -263,14 +249,14 @@ local function back(): boolean
     resumes[id] = true
   end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
-    -- An older version stored the windows themselves in this list.
-    local id = Json.string_of(row)
-    local one = Json.object_of(if id ~= nil then Json.decode_object(Kept.read(id .. ".json") or "") else row end) or {}
+    local id = Json.string_of(row) or ""
+    local one, _ = Json.decode_object(Kept.read(id .. ".json") or "")
+    if one == nil or one["id"] == nil then continue end
     local column = one["column"] == true
-    if one["id"] == nil then continue end
-    local body = if Json.string_of(one["text"]) ~= nil then Kept.text(id or "", Json.string_of(one["text"])!) else Json.string_of(one["body"]) end
+    local file = Json.string_of(one["text"])
+    local body = if file ~= nil then Kept.text(id, file) else nil end
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
+      windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true, where = some(one["where"]), order = some(one["order"]), ran = some(one["ran"]), past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
     part.name, part.draft = Json.string_of(one["name"]), Json.string_of(one["draft"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
@@ -283,13 +269,6 @@ local function back(): boolean
     if not column and body == nil then
       local named = Model.name_of(part)
       local data, why = Start.got(named, part.order)
-      if data == nil and named:find("^[/~]") == nil then
-        -- Older versions had the guide and the programs in the home folder.
-        local moved, _ = Start.got(Own.CAME .. "/" .. named, part.order)
-        if moved ~= nil then
-          data, part.tag = moved, Own.CAME .. "/" .. String.trim(part.tag) .. " "
-        end
-      end
       -- The pages of the documentation are not written yet.
       part.holds = if data ~= nil or Docs.holds(Model.name_of(part)) then Model.name_of(part) else nil end
       part.body = data or if Docs.holds(Model.name_of(part)) then "" else tostring(why) end

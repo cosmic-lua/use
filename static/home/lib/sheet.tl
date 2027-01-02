@@ -16,7 +16,7 @@ local Updates = require("lib.updates")
 --- The number of changes that `Undo` can take back.
 local STEPS_MOST <const> = 200
 --- The tools, and all commands in the tag while the person draws, in their order.
-local TOOLS <const>: {string} = { "Pen", "Arrow", "Box", "Text" }
+local TOOLS <const>: {string} = { "Pen", "Arrow", "Box", "Text", "Erase" }
 local COMMANDS <const>: {string} = { "Pen", "Arrow", "Box", "Text", "Erase", "Done" }
 
 --- The time and the distance in which a line of the pen belongs to the shape of the one before it, as in a written word.
@@ -57,6 +57,18 @@ local function has(words: {string}, word: string): boolean
     if one == word then return true end
   end
   return false
+end
+
+--- Returns the words of the lines so far and those of the next line, each once.
+local function both(was: {string}?, now: {string}?): {string}?
+  local out: mut {string} = {}
+  for _, one in ipairs(was or {}) do
+    out[#out + 1] = one
+  end
+  for _, one in ipairs(now or {}) do
+    if not has(out, one) then out[#out + 1] = one end
+  end
+  return if #out > 0 then out else nil end
 end
 
 --- Returns whether two rectangles touch, or almost.
@@ -286,7 +298,7 @@ local class Sheet
     if mark == nil then return nil, why end
     local whole, near = mark, its.near
     if joins ~= nil and near ~= nil then
-      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, near, body), path = mark.path }
+      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, near, body), path = mark.path, encloses = both(joins.encloses, mark.encloses), crosses = both(joins.crosses, mark.crosses) }
     end
     local shape = Drawing.shape(whole, body)
     local part = Drawing.part_of(mark.id)
@@ -376,7 +388,7 @@ local class Sheet
     elseif has(TOOLS, rest:sub(1, 1):upper() .. rest:sub(2)) then
       self.tool = rest
     else
-      return nil, Failure.new("draw: write pen, arrow, box, text or done")
+      return nil, Failure.new("draw: write pen, arrow, box, text, erase or done")
     end
     self:tell(true)
     return true
@@ -384,10 +396,8 @@ local class Sheet
 
   --- Does a press on a word that `takes` accepts. `selected` is the id of the mark that the person selected.
   function press(self, word: string, body: string, selected?: string): (true) | (nil, Failure)
-    if word == "Erase" then
-      if selected == nil then return nil, Failure.new("Erase: click a mark first") end
-      return self:control("erase", selected, body)
-    end
+    -- Without a selected mark, it is a tool: a drag removes the marks that it crosses.
+    if word == "Erase" and selected ~= nil then return self:control("erase", selected, body) end
     if word ~= "Undo" and word ~= "Redo" then return self:control("draw", word:lower(), body) end
     local from, to = self.past, self.undone
     if word == "Redo" then from, to = to, from end

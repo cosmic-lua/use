@@ -24,8 +24,9 @@ local function free(): string
   return tostring(listener.address.port)
 end
 
---- Runs the node, and `body` with the path of its files. `answer` gets each state to keep, and returns what the page says of it.
-local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string, net: string))
+--- Runs the node, and `body` with the path of its files. `answer` gets each state to keep, and returns what the page says of it. `earlier` is the state that an
+--- earlier page kept.
+local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string, net: string), earlier?: string)
   local port, net = free(), free()
   local source = assert(Fs.read("static/tailnet.tl"))
   local function replaces(from: string, to: string)
@@ -34,12 +35,11 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
     source = source:sub(1, at - 1) .. to .. source:sub(last + 1)
   end
   replaces("= 1, 2, 3, 4\n", "= " .. free() .. ", " .. free() .. ", " .. port .. ", " .. net .. "\n")
-  replaces('Fs.read("/kept.json")', "Fs.read(" .. Json.quote(tmp .. "/kept.json") .. ")")
   -- The tests wait less for a node that cannot join.
   replaces("WAIT <const> = Clock.seconds(20)", "WAIT <const> = Clock.seconds(2)")
   -- No read blocks in a page. Here a pipe does, unless it is told not to.
   replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
-  assert(Fs.write(tmp .. "/node.tl", source) and Fs.write(tmp .. "/kept.json", "{}"))
+  assert(Fs.write(tmp .. "/node.tl", source))
   Poll.run(function()
     local started = Test.cosmic({ tmp .. "/node.tl" }, { stdin = "stream", stdout = "stream", stderr = "null",
       ends_with_parent = true, timeout_ns = Child.FOREVER,
@@ -50,6 +50,9 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
       for line in Stream.lines(assert(node.stdout_stream), 1 << 20):each() do
         local said = assert(Json.decode_object(line))
         if said["ready"] == true then ready = true end
+        if said["state"] == true then
+          assert(node.stdin_stream!:write(assert(Json.encode({ id = said["id"]!, value = earlier or Json.null })) .. "\n"))
+        end
         local keep = Json.object_of(said["keep"])
         if keep ~= nil then
           Poll.spawn(function()
@@ -164,4 +167,14 @@ local function test_a_dial_by_the_files_of_net(tmp: string)
     end
     assert(Fs.write(at .. "/ctl", "logout"))
   end)
+end
+
+--- The node goes on with the state of an earlier page: it tries to join again, by the name that the person chose.
+local function test_a_later_page_joins_again(tmp: string)
+  local earlier = assert(Json.encode({ ["page.on"] = "yes", ["page.name"] = "desk", ["page.control"] = "http://127.0.0.1:9", ["page.control_key"] = "mkey:" .. ("9"):rep(64) }))
+  with_node(tmp, function(_: Object): string? return nil end, function(at: string)
+    assert(state(at) == "Starting", state(at))
+    local status = assert(Json.decode_object(assert(Fs.read(at .. "/status"))))
+    assert(status["name"] == "desk", assert(Json.encode(status)))
+  end, earlier)
 end

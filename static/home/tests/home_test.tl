@@ -130,14 +130,15 @@ end
 
 local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_shortcuts_stay()
   Desk.run(function(desk)
-    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
+    -- The original shortcuts do not have this key. Else the first wait ends at once, and the two commands can write in any order.
+    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+Shift+Y\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
     desk:heard("shortcuts", function(said): boolean
-      return said.shortcuts!["cmd+s"] == "Put"
+      return said.shortcuts!["cmd+shift+y"] == "Put"
     end)
-    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
+    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+Shift+Y\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
     desk:text("+Errors", "shortcuts.tl:2:")
     desk:heard("shortcuts", function(said): boolean
-      return said.shortcuts!["cmd+s"] == "Put"
+      return said.shortcuts!["cmd+shift+y"] == "Put"
     end)
   end)
 end
@@ -195,18 +196,6 @@ function Quote.at(body: string, offset: integer, past?: integer): Quote.Point?
 end
 return Quote
 ]] } })
-end
-
---- Older versions had the guide in the home folder. A window that is left from there shows the text in /use.
-local function test_a_window_of_an_older_version()
-  Desk.run(function(desk)
-    desk:line("home.md", "plumb guide/commands.md")
-    desk:text("guide/commands.md", "old")
-    assert(Fs.remove(desk.home .. "/guide/commands.md"))
-    local again = Desk.again(desk)
-    again:text("/use/guide/commands.md", "# ")
-    again:close()
-  end, { files = { ["guide/commands.md"] = "old\n" } })
 end
 
 local function test_an_error_in_the_original_settings_ends_nothing()

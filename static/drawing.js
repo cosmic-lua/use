@@ -28,10 +28,10 @@ export class Drawing {
   waits = undefined; asked = [];
   constructor(one, write) {
     Object.assign(this, {one, write});
-    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.append(this.ink); this.comments = new Comments(this, write);
+    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.className = 'layer'; this.layer.append(this.ink); this.comments = new Comments(this, write);
     this.element = document.createElement('div'); this.element.className = 'drawing'; this.element.tabIndex = -1; this.element.append(this.layer);
     const {body, typed, element} = one, later = () => this.later();
-    new MutationObserver(all => { if (all.some(({target, addedNodes, removedNodes}) => { const {comments} = this, nodes = [...addedNodes, ...removedNodes]; return !comments.holds(target) && !(nodes.length && nodes.every(one => one === comments.element)); })) later(); }).observe(body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden']});
+    new MutationObserver(all => { if (all.some(({target, addedNodes, removedNodes}) => { const {comments} = this, nodes = [...addedNodes, ...removedNodes]; return !comments.element.contains(target) && !(nodes.length && nodes.every(one => one === comments.element)); })) later(); }).observe(body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden']});
     for (const box of [body, typed]) { box.addEventListener('scroll', () => this.scroll()); new ResizeObserver(later).observe(box); }
     body.addEventListener('load', later, true); for (const type of ['input', 'compositionend']) typed.addEventListener(type, later); document.fonts?.ready.then(later);
     element.addEventListener('pointerdown', event => this.down(event), true);
@@ -74,7 +74,8 @@ export class Drawing {
   }
   /** Draws the marks again before the next frame. */
   later() { if (this.sent.marks.length || this.sent.comments.length || this.tool) this.soon ??= requestAnimationFrame(() => { this.soon = undefined; this.draw(); }); }
-  scroll() { const {box} = this.one; this.layer.style.transform = `translate(${-box.scrollLeft}px, ${-box.scrollTop}px)`; }
+  /** Moves the marks with the source, which cannot contain them. In a rendered text they are in the text, so the browser scrolls both in one step. */
+  scroll() { const {box, rendered} = this.one; this.layer.style.transform = rendered ? '' : `translate(${-box.scrollLeft}px, ${-box.scrollTop}px)`; }
 
   /** Returns the position of the event in the text. The map shows the windows smaller. */
   at({clientX, clientY}) { const {left, top, size} = this.origin(); return {x: (clientX - left) / size, y: (clientY - top) / size}; }
@@ -126,7 +127,8 @@ export class Drawing {
     const {one, ink, element} = this, {box} = one;
     Object.assign(element.style, {left: `${box.offsetLeft + (box === one.typed ? one.plain.offsetLeft : 0)}px`, top: `${box.offsetTop + (box === one.typed ? one.plain.offsetTop : 0)}px`, width: `${box.clientWidth}px`, height: `${box.clientHeight}px`});
     // The comments first, because their groups move the text.
-    this.comments.draw(this.fitted.comments); this.scroll();
+    this.comments.draw(this.fitted.comments, one.rendered && Boolean(this.marks.length || this.tool || this.asked.length || this.waits)); this.scroll();
+    const place = one.rendered && this.comments.element.isConnected ? this.comments.element : element; if (this.layer.parentNode !== place) place.append(this.layer);
     const late = [...this.asked.map(({mark}) => mark), ...this.waits ? [this.waits] : []], all = [...this.marks.filter(({id}) => !late.some(one => one.id === id)), ...late.filter((one, n) => !one.id || !late.slice(n + 1).some(({id}) => id === one.id))];
     ink.replaceChildren(...all.flatMap(mark => {
       const its = late.includes(mark) ? mark : this.place(mark);
@@ -142,7 +144,7 @@ export class Drawing {
   }
 
   /** Returns whether the event is on the text of the window while the person draws. */
-  inside(event) { const {one, tool, element, field} = this, {target} = event; return Boolean(tool) && target !== field && !this.comments.holds(target) && (one.box.contains(target) || element.contains(target)) && !(target === one.box && event.offsetX > one.box.clientWidth); }
+  inside(event) { const {one, tool, element, field} = this, {target} = event; return Boolean(tool) && target !== field && !this.comments.holds(target) && (one.box.contains(target) || this.layer.contains(target) || element.contains(target)) && !(target === one.box && event.offsetX > one.box.clientWidth); }
   /** Returns the id of the mark at the event. */
   under({clientX, clientY}) { return document.elementsFromPoint(clientX, clientY).find(one => this.ink.contains(one) && one.closest('.mark'))?.closest('.mark').dataset.id || undefined; }
   /** Returns the position in the source that is nearest to a point of the text. */
@@ -150,8 +152,8 @@ export class Drawing {
     const {one, element} = this, {left, top, size} = this.origin(), {left: l, right, top: t, bottom} = one.box.getBoundingClientRect(), into = (n, least, most) => Math.max(least + 2, Math.min(most - 2, n)), {box} = one, was = box.scrollTop;
     // The browser finds only text that is in view. The marks lie over it.
     const down = top + y * size, more = down < t || down > bottom ? (down - (t + bottom) / 2) / size : 0;
-    element.style.visibility = 'hidden'; if (more) box.scrollTop = was + more;
-    try { return one.under_mouse({clientX: into(left + x * size, l, right), clientY: into(down - (box.scrollTop - was) * size, t, bottom)}); } finally { element.style.visibility = ''; if (more) box.scrollTop = was; }
+    const {layer} = this; layer.style.visibility = element.style.visibility = 'hidden'; if (more) box.scrollTop = was + more;
+    try { return one.under_mouse({clientX: into(left + x * size, l, right), clientY: into(down - (box.scrollTop - was) * size, t, bottom)}); } finally { layer.style.visibility = element.style.visibility = ''; if (more) box.scrollTop = was; }
   }
   /** Returns the words near the part of the text from `top` to `bottom`, as `Host.Near`. */
   near(top, bottom) {
@@ -178,6 +180,7 @@ export class Drawing {
     if (!this.inside(event) || event.button !== 0) return;
     event.preventDefault(); event.stopPropagation(); this.keep(); this.one.choose(); this.focus();
     const {tool, one} = this, start = this.at(event), id = this.under(event), end = event.target.dataset?.x !== undefined ? event.target.dataset : undefined, mark = id && id === this.chosen ? this.marks.find(its => its.id === id) : undefined, from = mark && this.place(mark);
+    if (tool === 'erase' && !from) { this.rub(event); return; }
     const drag = new AbortController(), {signal} = drag, trail = [start]; let moves = false;
     /** Returns the mark for the pointer at `to`. */
     const drawn = to => {
@@ -214,10 +217,28 @@ export class Drawing {
     addEventListener('pointercancel', () => { off(); this.draw(); }, {signal});
     signal.addEventListener('abort', () => { if (!one.element.isConnected) this.waits = undefined; });
   }
+  /** Follows the pointer as an eraser: the marks that it crosses become pale, and go when it is released. */
+  rub(event) {
+    const drag = new AbortController(), {signal} = drag, {pointerId} = event, gone = new Set(); let last = event;
+    const at = ({clientX, clientY}) => {
+      // Escape can end the drawing during the drag.
+      if (this.tool !== 'erase') return;
+      // A fast pointer jumps, so the points between are crossed too.
+      const steps = Math.ceil(Math.hypot(clientX - last.clientX, clientY - last.clientY) / 4) || 1, {clientX: x, clientY: y} = last;
+      for (let n = 0; n <= steps; n++) { const id = this.under({clientX: x + (clientX - x) * n / steps, clientY: y + (clientY - y) * n / steps}); if (id) gone.add(id); }
+      last = {clientX, clientY}; for (const one of this.ink.children) one.classList.toggle('rubbed', gone.has(one.dataset.id));
+    };
+    this.chosen = undefined; at(event);
+    addEventListener('pointermove', move => { if (move.pointerId === pointerId) for (const its of move.getCoalescedEvents?.().length ? move.getCoalescedEvents() : [move]) at(its); }, {signal});
+    addEventListener('pointerup', up => { if (up.pointerId !== pointerId) return; drag.abort(); at(up); if (gone.size && this.tool === 'erase') this.write(`erase ${[...gone].join(' ')}`); }, {signal});
+    addEventListener('pointercancel', () => { drag.abort(); this.draw(); }, {signal});
+  }
   /** Opens a field for a text at a point, or for the text of `mark`. */
   ask([x, y], mark) {
     const field = document.createElement('input'); Object.assign(field, {className: 'label', value: mark?.text ?? '', ariaLabel: 'Text on the window'});
-    Object.assign(field.style, {left: `${x - 5}px`, top: `${y - 20}px`}); this.field = field; this.layer.append(field); field.focus({preventScroll: true});
+    Object.assign(field.style, {left: `${x - 5}px`, top: `${y - 20}px`}); this.field = field; this.layer.append(field);
+    // At the right edge, the field moves to the left, so that the text does not scroll to it.
+    const {box} = this.one; field.style.left = `${Math.max(Math.min(x - 5, box.scrollLeft + box.clientWidth - field.offsetWidth), 0)}px`; field.focus({preventScroll: true});
     this.keeps = () => {
       const text = field.value.trim(); this.keeps = this.field = undefined; field.remove();
       if (text && !mark) this.send({kind: 'text', points: [x, y], text}); else if (text && text !== mark.text) this.ask_for({...mark, points: [x, y], text, lines: undefined}, {id: mark.id, kind: 'text', text}); else if (mark && !text) this.write(`erase ${mark.id}`);

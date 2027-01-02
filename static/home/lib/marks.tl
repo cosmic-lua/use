@@ -76,6 +76,7 @@ A shape has these fields:
 - `text` has the words that a `text` draws.
 - `points` has the two corners of a box, the two ends of an arrow, or the place of a text.
 - `pen` has the lines of a pen, such as `M10 200L14 204`.
+- `encloses` has the words inside a box or a circle that the person drew, and `crosses` those that a line goes through or underlines. Words that follow each other are one string, such as `["two cups of", "beans"]`. Read these to know what a drawing is about: `on` is only one place for all of it.
 - `points`, `pen` and the `box` of a point are the numbers of a drawing on the screen. Without them, a box or an arrow goes to its words.
 
 ```sh
@@ -95,6 +96,8 @@ local record Marks
     points?: {number}
     pen?: string
     text?: string
+    encloses?: {string}
+    crosses?: {string}
   end
   --- What a program writes for a mark. Without `on`, it is at the point of its first shape. `text` is the first text of the conversation. `state`, `at`, `dump`
   --- and `said` of a mark that was read are allowed here, so that a program can write it back, and they change nothing. `by` is only for a new mark.
@@ -214,7 +217,7 @@ local function shape(sketch: Marks.Sketch, path: string, beside: Quote.Spot?): (
   end
   return {
     kind = kind, on = on, to = to, points = if kind ~= "pen" then points else nil end, pen = if kind == "pen" then pen else nil end,
-    text = if kind == "text" then sketch.text else nil end,
+    text = if kind == "text" then sketch.text else nil end, encloses = sketch.encloses, crosses = sketch.crosses,
   }
 end
 

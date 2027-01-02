@@ -19,6 +19,7 @@
 
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -30,6 +31,8 @@ local Table = require("lib.table")
 local Win = require("lib.win")
 
 local NET <const> = "/net/tailnet"
+--- Whether the host is the page, whose browser signs in to the sites for which the person gave a key.
+local PAGE <const> = Env.get("DISK") == nil
 local own = Win.own
 
 local type Object = {string: Json.Value}
@@ -126,7 +129,7 @@ local function drawn(said: string): (string) | (nil, Failure)
     add("- " .. code(Json.string_of(one) or ""))
   end
   if text_in(status, "exit") ~= "" then
-    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
+    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. (if PAGE then ", except the sites for which you gave a key" else "" end) .. ". [Stop that](<!exit>)")
   end
   local names, peers = all_in("peers")
   if names == nil then return nil, peers end
