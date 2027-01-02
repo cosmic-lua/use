@@ -79,6 +79,8 @@ class Reader: Text, UITextViewDelegate {
     // The sign of a heading that folds its section stands there too.
     return CGPoint(x: words.maxX + (signs.first { $0.after == last - 1 || $0.after == last }.map { $0.closed ? 46 : 26 } ?? 0), y: words.midY)
   }
+  // A swipe that begins on the line of a comment or on a sign scrolls too.
+  override func touchesShouldCancel(in view: UIView) -> Bool { view is UIControl || super.touchesShouldCancel(in: view) }
   /// The time of the last tap that selects. No other touch, no key and no edit by the person has come since.
   fileprivate var grew: Double?
   override func insertText(_ text: String) { grew = nil; super.insertText(text) }

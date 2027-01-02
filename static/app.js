@@ -1066,7 +1066,7 @@ function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
 addEventListener('keydown', event => {
   if (event.isComposing) return;
   const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
-  if (!does || at.matches('.secret, .label, .answer') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
+  if (!does || at.matches('.secret, .label') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
   if (at.matches('.draft') && (does === 'Run' || does === 'Now')) { event.preventDefault(); current.send(does === 'Now'); return; }
   const owner = tag?.owner ?? (parts.has(current?.id) ? current : page);
   if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();
@@ -2458,7 +2458,6 @@ const heard = {
     if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  // Another host has a field for the answer to a comment on the text. Here, a window of its own has it.
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   map() { map.open(); },

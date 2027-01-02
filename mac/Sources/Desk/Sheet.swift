@@ -3,7 +3,7 @@ import Host
 
 /// The rendered text of a window. Each element of the text is a part of it, and only the elements that changed are made again. A position in it is not one in
 /// the source: `letters` knows both.
-class Sheet: Reader {
+final class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper }
   private var parts: [Part] = [], rendered = Rendered()

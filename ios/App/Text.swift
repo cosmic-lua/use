@@ -48,8 +48,7 @@ class Text: UITextView, NSLayoutManagerDelegate {
     typingAttributes = attributes; setNeedsDisplay()
   }
   /// Is called before `length` units replace the part `range` of the text.
-  func changes(_ range: NSRange, _ length: Int) {
-  }
+  func changes(_ range: NSRange, _ length: Int) {}
 
   /// Returns the line with the letter `at`, as wide as the text and without the space above and below it.
   func line(of at: Int) -> CGRect {

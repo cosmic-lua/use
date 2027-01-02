@@ -82,8 +82,7 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     needsDisplay = true
   }
   /// Is called before `length` units replace the part `range` of the text.
-  func changes(_ range: NSRange, _ length: Int) {
-  }
+  func changes(_ range: NSRange, _ length: Int) {}
   override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
     let may = super.shouldChangeText(in: range, replacementString: replacementString)
     if may, let replacementString { changes(range, (replacementString as NSString).length) }

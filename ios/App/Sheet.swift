@@ -3,7 +3,7 @@ import UIKit
 
 /// The rendered text of a window. Each element of the text is a part of it, and only the elements that changed are made again. A position in it is not one in
 /// the source: `letters` knows both.
-class Sheet: Reader, UIGestureRecognizerDelegate {
+final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
   private var parts: [Part] = [], rendered = Rendered(), shape = Outline()
