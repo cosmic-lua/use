@@ -215,7 +215,7 @@ final class WindowView: Plain, Owner {
     mark(marking); found(matches); page?.room()
   }
   func take(_ state: Message.State) {
-    let was = self.state; self.state = state
+    let was = self.state; self.state = state; body.tab = state.tab
     if was.asks != state.asks { ask(state.asks) }
     if state.input { writer.field.breaks = state.lines == true }
     if was.input != state.input {

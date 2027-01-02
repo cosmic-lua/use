@@ -198,6 +198,22 @@ final class Turn: UIButton {
 final class Body: Reader {
   var colors = Colors() { didSet { if !coloring { paint() } } }
   private var coloring = false
+  /// The distance of the tab stops, in letters. The program finds it, so that columns line up (`Lines.tab` in static/home/lib/lines.tl).
+  var tab = 8 {
+    didSet {
+      if tab != oldValue { align() }
+    }
+  }
+  private var aligned = 8
+  /// Gives the text its tab stops. A word that is not finished yet, such as in Japanese, must keep its look, so the end of the word does it.
+  func align() {
+    if tab == aligned || markedTextRange != nil { return }
+    aligned = tab; textStorage.addAttribute(.paragraphStyle, value: stops, range: NSRange(location: 0, length: content.length)); typingAttributes = attributes
+  }
+  private var stops: NSParagraphStyle {
+    let one = NSMutableParagraphStyle(); one.tabStops = []; one.defaultTabInterval = CGFloat(tab) * ("0" as NSString).size(withAttributes: [.font: look.mono]).width; return one
+  }
+  override var attributes: [NSAttributedString.Key: Any] { super.attributes.merging([.paragraphStyle: stops]) { $1 } }
   /// The headings of the text and their sections. All positions stay those of the whole text: a closed section only takes no space.
   private(set) var sections: [Section] = [], parts: [Section] = []
   /// Takes the sections, and shows the open ones.
@@ -245,7 +261,7 @@ final class Body: Reader {
   private func paint() {
     // A word that is not finished yet, such as in Japanese, must keep its look.
     guard markedTextRange == nil else { return }
-    let all = NSRange(location: 0, length: content.length)
+    align(); let all = NSRange(location: 0, length: content.length)
     textStorage.beginEditing(); textStorage.addAttribute(.foregroundColor, value: look.text, range: all)
     if colors.kind.count <= Self.most { for (n, kind) in colors.kind.enumerated() where colors.to[n] <= all.length { textStorage.addAttribute(.foregroundColor, value: look.color(of: kind), range: NSRange(location: colors.from[n], length: colors.to[n] - colors.from[n])) } }
     textStorage.endEditing(); typingAttributes = attributes
@@ -270,7 +286,7 @@ final class Body: Reader {
     }
     editing = true; return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
-  func textViewDidChange(_: UITextView) { editing = false; owner?.typed() }
+  func textViewDidChange(_: UITextView) { editing = false; align(); owner?.typed() }
   private var cursor = 0, editing = false
   // The cursor jumps over a closed section, but not in the middle of an edit: the program opens a section that the edit reaches.
   override func textViewDidChangeSelection(_ view: UITextView) {

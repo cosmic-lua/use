@@ -19,11 +19,13 @@ end
 local count = math.tointeger(tonumber(arg[1] or "")) or 0
 local events = Win.events()
 assert(Win.write(own .. "/ctl", "view"))
-draw(count, arg[2] or "1")
+local step = arg[2] or "1"
+draw(count, step)
 for event in events do
   if event["kind"] == "press" then
     local values = Json.object_of(event["values"])
-    local step = if values ~= nil then Json.string_of(values["step"]) or "1" else "1" end
+    -- Until the page has drawn the form, a press has no values.
+    if values ~= nil then step = Json.string_of(values["step"]) or step end
     local by = math.tointeger(tonumber(step)) or 1
     if event["text"] == "more" then
       count = count + by

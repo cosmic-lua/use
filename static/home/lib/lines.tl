@@ -8,6 +8,31 @@ local record Lines
     --- The number of the window in its column.
     at?: integer
   end
+  --- The distance of the tab stops in a text without columns.
+  TAB: integer
+end
+Lines.TAB = 8
+
+--- Returns the distance of the tab stops, in letters, at which the columns of `text` line up: a little more than the widest cell before a tab. It looks only
+--- at the start of a long text. If half of the lines with a tab begin with one, the text is code, and keeps 8. Stops that are too far apart would break the
+--- lines, so the distance is at most 40, and less for a text with many columns. It is a multiple of 4, so that few letters that a person types move the
+--- columns. A letter of double width, as in Chinese, counts as one.
+function Lines.tab(text: string): integer
+  local head = text:sub(1, 16384)
+  if head:find("\t", 1, true) == nil then return Lines.TAB end
+  local widest, most, lines, code = 0, 1, 0, 0
+  for line in head:gmatch("[^\n]*\t[^\n]*") do
+    lines = lines + 1
+    if line:sub(1, 1) == "\t" then code = code + 1 end
+    local count = 0
+    for cell in line:gmatch("([^\t]*)\t") do
+      count = count + 1
+      widest = math.max(widest, utf8.len(cell) or #cell)
+    end
+    most = math.max(most, count)
+  end
+  if widest < Lines.TAB or code * 2 >= lines then return Lines.TAB end
+  return math.max(Lines.TAB, math.min(((widest + 5) // 4) * 4, 40, ((96 // most) // 4) * 4))
 end
 
 --- Returns the number of UTF-16 code units in the first `bytes` bytes of `text`. The page counts UTF-16 units, and a program counts bytes.
