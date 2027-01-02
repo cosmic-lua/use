@@ -213,7 +213,8 @@ final class Test: XCTestCase {
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
     presses("Box", one); stands(); at(14, 10).press(forDuration: 0.1, thenDragTo: at(110, 44)); stands(); picture("35 box")
     at(14, 27).tap(); stands(); picture("36 chosen"); at(110, 27).press(forDuration: 0.1, thenDragTo: at(150, 60)); stands(); picture("37 moved")
-    presses("Text", one); stands(); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
+    // The window can be small on an iPad.
+    presses("Text", one); stands(); at(200, min(160, paper.frame.height - 24)).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
     presses("Done", one); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
     runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands()
     says(listed.textViews.element(boundBy: 1), "\"buy\""); let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
