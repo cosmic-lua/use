@@ -359,16 +359,16 @@ expect("the node tries to join", node(joins) == "Starting" && joins.contains("th
 page.close(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
 let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again)
 if weekly {
-  // The node waits 20 s for the join before it refuses such a name.
+  // The node waits 20 s for the join before it says so.
   let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
-  expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+  expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("has not joined its tailnet yet") && !outside.contains("tailnet") && outside.contains("no.such.invalid"), (inside, outside))
   // Only the node itself gives this answer, so the connection went by its files.
-  let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
+  let byFiles = prints("(bind /net.alt/tcp /net/tcp; https_proxy= http_proxy= cosmic fetch http://nosuch/ 2>&1)")
   expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
 }
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
 // A person can make programs connect by the files of the node, also while the machine is on no tailnet.
-let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
+let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; https_proxy= http_proxy= cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
 expect("the files of the node lead to the network of this computer", boundNet.hasPrefix("clone\n") && !boundNet.contains("refused") && !boundNet.contains("tailnet") && boundNet.contains("no.such.invalid") && boundNet.contains("then\nover"), boundNet)
 
 // The lock.
