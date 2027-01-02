@@ -75,9 +75,9 @@ expect("a rendered place has its place in the source", letters.from(13) == 20 &&
 struct Shown: Laid { var node: Node, place: Paper.Place, paper: Paper }
 func lay_(_ outline: Outline, _ html: String, over old: [Shown] = []) -> Outline.Change<Shown> { outline.lay(Rendered(html), over: old, again: { _ in false }) { node, place, _ in Shown(node: node, place: place, paper: Paper(node, place, style)) } }
 var outline_ = Outline(); outline_.sections = [Section(at: 0, closed: true, from: 5, to: 9), Section(at: 9, closed: false, from: 14, to: 20)]
-let heads_ = "<h1>A</h1><p>a</p><h1>B</h1>", closed_ = lay_(outline_, heads_ + "<p>b</p>"), more_ = lay_(outline_, heads_ + "<p>c</p><p>b</p>", over: closed_.parts)
-expect("a closed section hides its elements and has a sign", closed_.parts.map(\.place.hidden) == [false, true, false, false] && closed_.signs.map(\.closed) == [true, false], closed_.signs)
-expect("only a new element is made, between those that stay", closed_.fresh == 0..<4 && more_.fresh == 3..<4 && more_.range.length == 0 && lay_(outline_, heads_ + "<p>b</p>", over: closed_.parts).fresh == nil, (more_.fresh as Any, more_.range))
+let heads_ = "<h1>A</h1><p>a</p><h1>B</h1>", closed_ = lay_(outline_, heads_ + "<p>b</p><p>c</p>"), more_ = lay_(outline_, heads_ + "<p>b</p><p>d</p><p>c</p>", over: closed_.parts)
+expect("a closed section hides its elements and has a sign", closed_.parts.map(\.place.hidden) == [false, true, false, false, false] && closed_.signs.map(\.closed) == [true, false], closed_.signs)
+expect("only a new element is made, between those that stay", closed_.fresh == 0..<5 && more_.fresh == 4..<5 && more_.range.length == 0 && lay_(outline_, heads_ + "<p>b</p><p>c</p>", over: closed_.parts).fresh == nil, (more_.fresh as Any, more_.range))
 var plan_ = Overview(bar: 20)
 plan_.columns = [0, 1].map { Overview.Part(id: "c\($0)", column: $0, box: CGRect(x: 100 * $0, y: 20, width: 100, height: 200), name: "") }
 plan_.windows = [0, 1].map { Overview.Part(id: "w\($0)", column: 0, box: CGRect(x: 0, y: 20 + 100 * $0, width: 100, height: 100), name: "") }
