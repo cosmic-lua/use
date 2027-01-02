@@ -5,7 +5,7 @@ import {Host} from './host.mjs';
 
 /** The name of the node's state, as JSON, beside the keys. */
 const KEPT = 'tailnet';
-/** The port of the node for connections, and those for each socket: that of tailscaled, that of the files at /net/tailnet, and that of those at /net (tailnet.tl, boot.tl). */
+/** The port of the node for connections, and those for each socket: that of tailscaled, that of the files at /net/tailnet, and that of those at /net/tcp (tailnet.tl, boot.tl). */
 const WAYS = 1, SOCKETS = {'/var/run/tailscale/tailscaled.sock': 2, '/srv/tailnet': 3, '/srv/net': 4};
 /** The number of bytes that wait for the node before the machine makes a program wait (`UNSENT_MOST` in host.mjs). */
 const ROOM = 2 ** 20;

@@ -172,9 +172,10 @@ end
 -- The node of the tailnet and the service of the keys give these files outside of this machine (tailnet.js, keys.mjs). Each starts when a program uses its
 -- files. In another host `cosmic machine` serves them.
 if disk == nil and able("Tailnet") then
-  -- This order does not ask the node, which starts only when a program uses a file of these.
+  assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
-  assert(Directory.mount("/net", Net.unix("/srv/net")))
+  -- `Net.dial` needs only this folder. At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet.
+  assert(Directory.mount("/net/tcp", Net.unix("/srv/net"), { part = "tcp" }))
 end
 if disk == nil and able("Keys") then
   assert(Fs.mkdirs("/mnt"))

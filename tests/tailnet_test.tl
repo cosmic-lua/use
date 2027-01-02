@@ -139,7 +139,7 @@ local function test_the_choice_of_no_key_is_kept(tmp: string)
   end)
 end
 
---- `Net.dial` goes to the node by /net, and hears why there is no connection.
+--- [`Net.dial`] goes to the node by /net, and hears why there is no connection.
 local function test_a_dial_by_the_files_of_net(tmp: string)
   with_node(tmp, function(_: Object): string? return nil end, function(at: string, net: string)
     local _ <close> = assert(Directory.mount("/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(net))))))
