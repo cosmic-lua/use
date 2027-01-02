@@ -66,10 +66,10 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
+--- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`.
 function Talks.offers(name: string): boolean
   -- /n/NAME with an `index` has conversations of all agents, as /mnt/agent, and answers none itself.
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
+  return Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
 end
 
 --- Returns the newest `most` conversations, the newest first, and how many there are.

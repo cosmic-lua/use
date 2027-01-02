@@ -1,24 +1,23 @@
 import Foundation
 
 /// The `cosmic machine --page` that the person starts in a terminal of this computer. It gives the programs of the machine the services that the person names
-/// there over WebSockets, as /guides/page of the documentation describes: `/srv/NAME` is the service NAME, whose files are then at `/n/NAME`. This is the native form of
+/// there over WebSockets, as /guides/page of the documentation describes: `/dev/machine/host/NAME` is the service NAME, whose files are then at `/n/NAME`. This is the native form of
 /// services.mjs in cosmic. Any thread can call its functions.
 public final class Computer: @unchecked Sendable {
   /// Its address, such as `http://localhost:8100`.
   public let address: String
   /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder with the files of the machine.
   private let file: URL, root: URL
-  /// The names of the services of the machine itself, which keep their places in `/srv` (static/home/lib/served.tl).
-  private let ours: Set<String>
+  /// The folder of the machine with the names of the services.
+  private static let services = "/dev/machine/host/"
   private let session: URLSession
   /// Hears of a sign-in in another environment of the app.
   private var hears: NSObjectProtocol?
   /// It comes from the file each time, because another environment can have signed in since.
   private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
-  /// `parts` is the folder that `cmd/mac/main.tl` lays out. `cookie` is the folder of the file with the cookie. Without it, that is the folder of the disk.
-  public init(_ places: Places, parts: URL, cookie its: URL? = nil) {
-    ours = Set(["tailnet"] + ((try? FileManager.default.contentsOfDirectory(atPath: parts.appendingPathComponent("home/services").path)) ?? []).filter { $0.hasSuffix(".tl") }.map { String($0.dropLast(3)) })
+  /// `cookie` is the folder of the file with the cookie. Without it, that is the folder of the disk.
+  public init(_ places: Places, cookie its: URL? = nil) {
     address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); root = places.root
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
@@ -44,27 +43,26 @@ public final class Computer: @unchecked Sendable {
     try Data(came.utf8).write(to: file, options: .atomic); chmod(file.path, 0o600)
     await look(); NotificationCenter.default.post(name: Notification.Name("computer.signs"), object: nil); return true
   }
-  /// Asks for the names of the services, and puts them into `/srv`. There are none before the sign-in.
+  /// Asks for the names of the services, and puts them into `/dev/machine/host`. There are none before the sign-in.
   public func look() async {
     var asks = request("/services", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
     let came: (Data, URLResponse)?
     // A computer that only answers late keeps its names.
     do { came = try await session.data(for: asks) } catch URLError.timedOut { return } catch { came = nil }
-    let names = came.flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0.0)["services"] } ?? [], folder = root.appendingPathComponent("srv")
+    let names = came.flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0.0)["services"] } ?? [], folder = root.appendingPathComponent(Self.services)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made, and a program of the machine that listens there writes its file.
-    let files = Set(names).subtracting(ours), all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-    for name in Set(all.filter { offers(folder.appendingPathComponent($0)) }).subtracting(files).subtracting(ours) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+    let files = Set(names), all = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in Set(all.filter { offers(folder.appendingPathComponent($0)) }).subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     for name in files.subtracting(all) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
   }
   /// Returns whether `file` is a name that `look` put there.
   private func offers(_ file: URL) -> Bool {
     let its = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0
   }
-  /// Connects a program to the service at `path`, such as `/srv/notes`. Returns a descriptor for the program, or a number of errno below 0. This waits for the connection.
+  /// Connects a program to the service at `path`, such as `/dev/machine/host/notes`. Returns a descriptor for the program, or a number of errno below 0. This waits for the connection.
   public func connect(_ path: String) -> Int32 {
-    // A service of the machine itself is not one of the computer.
-    let name = String(path.dropFirst(5)); if !path.hasPrefix("/srv/") || ours.contains(name) || !offers(root.appendingPathComponent(path)) { return -ENOENT }
+    let name = String(path.dropFirst(Self.services.count)); if !path.hasPrefix(Self.services) || !offers(root.appendingPathComponent(path)) { return -ENOENT }
     var ends: [Int32] = [0, 0]
     if socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) != 0 { return -errno }
     let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", asks = request("/services/\(safe)", scheme: "ws", waits: 604800), task = session.webSocketTask(with: asks)
