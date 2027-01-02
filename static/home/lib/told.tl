@@ -44,7 +44,7 @@ local record Item
   actions?: mut {Action}
 end
 
---- The list of steps of an answer, and what the agent did and said at each step, by the text of the step.
+--- The list of steps of an answer, and what the agent did and said at each step, by the key of the step ([`keys_of`]).
 local record List
   mut text: string
   did: mut {string: mut {Item}}
@@ -162,6 +162,17 @@ local function block(lines: {string}): string
   return "```steps\n" .. table.concat(lines, "\n") .. "\n```"
 end
 
+--- Returns the key of each step in the list of what was done: its text, with a number if an earlier step has the same text.
+local function keys_of(steps: {Todo.Step}): mut {string}
+  local out, count: mut {string}, mut {string: integer} = {}, {}
+  for i, one in ipairs(steps) do
+    local n = (count[one.text] or 0) + 1
+    count[one.text] = n
+    out[i] = if n == 1 then one.text else one.text .. "\n" .. tostring(n) end
+  end
+  return out
+end
+
 local class Told
   --- The parts of the transcript, with an empty line between two of them.
   parts: mut {string}
@@ -239,27 +250,33 @@ local class Told
       self.above = #self.items
     end
     local list: List = old or { text = "", did = {}, at = "" }
-    local before, now = Todo.steps(list.text), Todo.steps(text)
+    local steps = Todo.steps(text)
+    local before, now = keys_of(Todo.steps(list.text)), keys_of(steps)
     local there: mut {string: boolean} = {}
     for _, one in ipairs(now) do
-      there[one.text] = true
+      there[one] = true
     end
     -- What was done at a step with other words now stays at its place.
     for i, one in ipairs(before) do
-      local its = list.did[one.text]
-      if its == nil or there[one.text] == true then continue end
+      local its = list.did[one]
+      if its == nil or there[one] == true then continue end
       local to = now[math.min(i, #now)]
       if to == nil then continue end
       local joined: mut {Item} = { table.unpack(its) }
-      for _, item in ipairs(list.did[to.text] or {}) do
+      for _, item in ipairs(list.did[to] or {}) do
         joined[#joined + 1] = item
       end
-      list.did[to.text], list.did[one.text] = joined, nil
-      if list.at == one.text then list.at = to.text end
+      list.did[to], list.did[one] = joined, nil
+      if list.at == one then list.at = to end
     end
     list.text = text
-    local first = now[1]
-    list.at = Todo.current(text) or (if there[list.at] == true then list.at elseif first ~= nil then first.text else "" end)
+    if there[list.at] ~= true then list.at = now[1] or "" end
+    for i, one in ipairs(steps) do
+      if one.state == "working" then
+        list.at = now[i]!
+        break
+      end
+    end
     self.list = list
   end
 
@@ -323,7 +340,7 @@ local class Told
         if one["is_error"] == true then
           -- What the program printed comes before its error.
           local why = ("\n" .. text):match(".*\nError: ([^\n]*)") or text:match("^[^\n]*") or ""
-          action.why = String.trim(String.as_utf8(why:sub(1, 200)))
+          action.why = code(why)
           if action.why == "" then action.why = "it failed" end
         end
       end)
@@ -372,10 +389,11 @@ local class Told
     else
       out[1] = "▸ " .. (if done == #steps then tostring(done) .. (if done == 1 then " step" else " steps" end) .. " done" else "stopped at " .. share end)
     end
-    for _, step in ipairs(steps) do
+    local keys = keys_of(steps)
+    for n, step in ipairs(steps) do
       local state = if step.state == "working" and not self.works then "waiting" else step.state end
       table.insert(out, "  " .. (if state == "done" then "✓" elseif state == "working" then "●" elseif state == "blocked" then "?" else "○" end) .. " " .. step.text)
-      local items = list.did[step.text] or {}
+      local items = list.did[keys[n]!] or {}
       for i, item in ipairs(items) do
         if item.words ~= nil then
           for line in String.lines(item.words!) do
@@ -387,7 +405,7 @@ local class Told
           continue
         end
         local actions = item.actions!
-        if self.works and step.text == list.at and i == #items then
+        if self.works and keys[n] == list.at and i == #items then
           local from = math.max(#actions - LAST + 1, 1)
           if from > 1 then table.insert(out, "      · " .. tostring(from - 1) .. " before") end
           each(out, actions, from, "      ", now)

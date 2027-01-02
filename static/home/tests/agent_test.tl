@@ -275,6 +275,11 @@ local function test_the_context_of_an_agent()
     desk:status("+OpenRouter", "done")
     desk:press("+OpenRouter", "Context")
     desk:text("+Context", "This is the list price")
+    -- The word can be typed too, and the agent gets nothing of it.
+    desk:press("+Context", "Del")
+    desk:line("+OpenRouter", "Context")
+    desk:text("+Context", "This is the list price")
+    assert(desk:window("+OpenRouter").body:find("> Context", 1, true) == nil, desk:picture())
     desk:text("+Context", "```chart\n")
   end)
 end

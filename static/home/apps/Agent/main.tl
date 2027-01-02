@@ -676,6 +676,15 @@ Poll.run(function()
   local function hears(text: string)
     if text == "" then return end
     if Win.sender(text) == nil then
+      if text == "Context" then
+        if id == "" then
+          note = "There is no conversation yet."
+          return
+        end
+        local shown, why = Win.run("Context " .. id)
+        if shown == nil then note = "**" .. tostring(why) .. "**" end
+        return
+      end
       local where = text:match("^Work%s+(%S+)$") or if text == "Work" then "" else nil end
       if (where ~= nil and comments(where)) or sets(text) then return end
     end
@@ -740,13 +749,6 @@ Poll.run(function()
     if verdict == "output" and call ~= nil then
       local shown, why = output(call)
       if shown == nil then note = "**" .. tostring(why) .. "**" end
-      return
-    end
-    if text == "Context" then
-      if id ~= "" then
-        local shown, why = Win.run("Context " .. id)
-        if shown == nil then note = "**" .. tostring(why) .. "**" end
-      end
       return
     end
     local what, value = text:match("^(%a+)%s*(%S*)$")

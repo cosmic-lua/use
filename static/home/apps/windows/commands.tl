@@ -650,11 +650,12 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   end
   if chosen == "" and (from < bar or line == "") then return true end
   -- The line is for the list that it has opened, and not for the program of the window.
-  if chosen == "" and part ~= nil and going.picking ~= nil and going.picking!.id == part.id then
+  local lists = part ~= nil and going.picking ~= nil and going.picking!.id == part.id
+  if chosen == "" and lists and line:find("%s%-%-help$") == nil then
     return going.pick(part, line)
   end
   -- A program that takes lines gets all of them, also one that is a command here. Option executes it.
-  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil)
+  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil) and not lists
   if chosen == "" and part ~= nil and is_window and (runs or part.input ~= true or text_held ~= "") then
     -- A command for the text is not a comment on it. `Edit` can also be the first word of a comment.
     local words = Edits.text_command(line)

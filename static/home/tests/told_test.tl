@@ -36,7 +36,7 @@ local function test_actions_are_one_line_that_opens()
   shows(told, top .. "▸ Survey the parts · 2s\n  [✓](<!output c1>) `two`\n```")
   -- Words that are only space do not part two actions.
   takes(told, { { 3, "reply", { text = "\n" } }, { 3, "call", call("c2", "Read the settings") }, { 4, "result", result("c2", "out\nError: there is no field `exists`\nmore", true) } })
-  shows(told, top .. "▸ 2 actions, 1 failed · Read the settings\n  [✓](<!output c1>) Survey the parts · 2s\n  [✗](<!output c2>) Read the settings · 1s\n    there is no field `exists`\n```")
+  shows(told, top .. "▸ 2 actions, 1 failed · Read the settings\n  [✓](<!output c1>) Survey the parts · 2s\n  [✗](<!output c2>) Read the settings · 1s\n    `there is no field 'exists'`\n```")
   takes(told, { { 4, "call", call("c3", "Read it") } })
   assert(told:text():find("▸ 3 actions, 1 failed · Read it\n", 1, true) ~= nil, told:text())
   takes(told, { { 4, "result", result("c3", "") }, { 5, "reply", { text = "Done." } }, { 39, "end" } })
@@ -85,6 +85,16 @@ local function test_a_list_of_steps()
   told:lists("[x] Three")
   takes(told, { { 12, "end" } })
   assert(told:text():find("\n▸ 1 step done\n", 1, true) ~= nil, told:text())
+end
+
+local function test_two_steps_with_one_text()
+  local told = Told.new()
+  takes(told, { { 0, "ask", { text = "Go" } } })
+  told:lists("[~] Run the tests\n[ ] Run the tests")
+  takes(told, { { 0, "call", call("a", "A") }, { 0, "result", result("a", "") } })
+  told:lists("[x] Run the tests\n[~] Run the tests")
+  takes(told, { { 0, "call", call("b", "B") }, { 0, "result", result("b", "") } })
+  shows(told, "> Go\n\n```steps\n▾ 1/2\n  ✓ Run the tests\n      ▸ A\n        [✓](<!output a>) no output\n  ● Run the tests\n      [✓](<!output b>) B\n```")
 end
 
 --- A list that is known by the number of a line comes at the same place when the log is read again.
