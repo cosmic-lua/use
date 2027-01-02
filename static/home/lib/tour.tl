@@ -204,7 +204,7 @@ end
 function Tour.close(names: {string})
   for _, name in ipairs(names) do
     for _, id in ipairs(if name:sub(1, 1) == "+" then outputs(name) else { at(name) } end) do
-      write(id .. "/ctl", "delete")
+      write(id .. "/ctl", "del")
     end
   end
 end
@@ -287,7 +287,7 @@ local function show(text: string) write(own .. "/body", text .. "\n") end
 --- waits for that.
 local function restore(all: Left)
   local function closes(id: string)
-    local _, _ = Win.write(id .. "/ctl", "delete")
+    local _, _ = Win.write(id .. "/ctl", "del")
   end
   for _, id in ipairs(all.windows) do
     local name = read(id .. "/tag"):match("^%s*([^%s|]*)") or ""
@@ -310,7 +310,7 @@ end
 --- Ends the tour before this one, because two would show their steps at the same time.
 local function alone()
   for _, id in ipairs(windows("%+Guide%d*$")) do
-    write(id .. "/ctl", "delete")
+    write(id .. "/ctl", "del")
   end
   local text, _ = Fs.read(RECORD)
   local old, _ = Json.decode_object(text or "")
@@ -374,7 +374,7 @@ local function steps(parts: {Tour.Part}, first: integer, press: function(timeout
       if pressed == "next" then
         number, step = number + 1, 1
         for _, id in ipairs(windows("^" .. folder .. "/%+")) do
-          write(id .. "/ctl", "delete")
+          write(id .. "/ctl", "del")
         end
       else
         step = #part.steps
@@ -431,7 +431,7 @@ function Tour.run(parts: {Tour.Part}, first: integer)
       -- If the program of the windows has ended, the next tour restores the page.
       if left ~= nil and Win.read("index") ~= nil then restore(left!) end
       if by_button then
-        local _, _ = Win.write(own .. "/ctl", "delete")
+        local _, _ = Win.write(own .. "/ctl", "del")
       else
         local _, _ = Win.write(own .. "/body", "The guide has ended.\n")
       end

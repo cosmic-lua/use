@@ -71,7 +71,7 @@ local function test_a_broken_program_of_the_windows()
     it:line("home.md", "sed -i '$d' apps/windows/commands.tl; echo mended")
     it:text("+sed", "mended")
     it:go()
-    local said = it:sh("echo move > " .. it:files("home.md") .. "/ctl")
+    local said = it:sh("echo move nowhere > " .. it:files("home.md") .. "/ctl")
     assert(said:find("Mine: write a place", 1, true) ~= nil, "the program of the person: " .. said)
   end)
 end

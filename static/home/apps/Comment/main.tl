@@ -228,5 +228,5 @@ elseif arg[1] == "on" and arg[2] ~= nil then
   if new == nil then fails(why) end
   Poll.run(function() show("", new) end)
 else
-  Win.word("Comment")
+  Win.acts(Win.from(), "Comment")
 end

@@ -286,7 +286,7 @@ final class Tag: Text {
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back, "runs": runs]
     let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && mode == nil && own
-    does(key.map { "key \($0)" } ?? "enter", json(what))
+    does(key.map { "do \($0)" } ?? "enter", json(what))
     // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
     if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
   }
