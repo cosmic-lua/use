@@ -669,11 +669,11 @@ page.remark(in: "plan.md"); until("a press opens the comment", page.names) { pag
 page.press("Close", in: talk__()); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; if talk__() != "none" { page.press("Del", in: talk__()) }; page.press("Del", in: "plan.md"); settle()
 
 // Where the lines of comments stand, for both apps.
-final class Stand: RemarkSign { var at = [CGFloat](); var place: CGRect? { at.isEmpty ? nil : CGRect(x: at[0], y: at[1], width: 1, height: 1) }; func shows(_: Remark, left: CGFloat, middle: CGFloat, tall: CGFloat, wide: CGFloat?) { at = [left, middle, tall, wide ?? -1] }; func leaves() { at = [] } }
+final class Spot_: RemarkSign { var at = [CGFloat](); var place: CGRect? { at.isEmpty ? nil : CGRect(x: at[0], y: at[1], width: 1, height: 1) }; func shows(_: Remark, left: CGFloat, middle: CGFloat, tall: CGFloat, wide: CGFloat?) { at = [left, middle, tall, wide ?? -1] }; func leaves() { at = [] } }
 func remarks(_ all: [Int], _ edge: CGFloat) -> [[CGFloat]] {
-  let its = Remarks<Stand>({}), list = all.enumerated().map { "{\"id\":\"\($0)\",\"line\":\"you: a\",\"on\":{\"from\":\($1),\"to\":\($1 + 1)}}" }.joined(separator: ",")
+  let its = Remarks<Spot_>({}), list = all.enumerated().map { "{\"id\":\"\($0)\",\"line\":\"you: a\",\"on\":{\"from\":\($1),\"to\":\($1 + 1)}}" }.joined(separator: ",")
   its.set(try! JSONDecoder().decode([Remark].self, from: Data("[\(list)]".utf8)))
-  its.place(edge: edge, step: 18, tall: 32, seat: { $0.on.from < 0 ? nil : $0.on.from / 10 }, end: { CGPoint(x: 100, y: 20 * CGFloat($0)) }) { Stand() }; return its.visible.map(\.sign.at)
+  its.place(edge: edge, step: 18, tall: 32, seat: { $0.on.from < 0 ? nil : $0.on.from / 10 }, end: { CGPoint(x: 100, y: 20 * CGFloat($0)) }) { Spot_() }; return its.visible.map(\.sign.at)
 }
 expect("a comment has the room to the edge", remarks([3], 400) == [[110, 0, 32, 280]], remarks([3], 400)); expect("two on a line share it", remarks([3, 5], 400) == [[110, 0, 32, 135], [255, 0, 32, 135]], remarks([3, 5], 400))
 expect("without room, only the signs stand there", remarks([3, 5], 240) == [[110, 0, 32, -1], [128, 0, 32, -1]], remarks([3, 5], 240)); expect("and at the edge at least", remarks([3], 105) == [[87, 0, 32, -1]], remarks([3], 105))
