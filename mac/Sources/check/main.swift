@@ -115,11 +115,11 @@ let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 /// The address that `cosmic machine --page` printed, with its code. Its Claude Code is a stand-in (cmd/mac/main.tl).
-let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places, parts: root), folders = Folders(first: disk)
+let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places), folders = Folders(first: disk)
 /// The keys and the safe of the environment `work`.
 let work = (keys: Held(), safe: Kept())
 let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathComponent("fonts")) { name in
-  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, parts: root, cookie: disk)
+  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, cookie: disk)
   return Environment(name: name, places: its, computer: there, keys: first ? keys : work.keys, carry: Inside.carry(its, parts: root, computer: there), nap: Nap(its, build: "1", safe: first ? safe : work.safe))
 }, page = desk.page
 
@@ -826,23 +826,18 @@ page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the st
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
 // The services of the computer.
-// A name that a program of the machine has in /srv is not one of the computer.
-let srv = disk.appendingPathComponent("root/srv")
 page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
 page.ask("home.md", "cp /n/notes/big big.txt; cp big.txt /n/notes/back; cat /n/notes/same"); until("a service carries 3 MB in each direction", page.text("+cp") ?? "") { page.text("+cp")?.contains("all the same") == true }
-expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
-expect("a service of the machine itself is not one of the computer", computer.connect("/srv/agent") == -ENOENT)
-try! Data("1".utf8).write(to: srv.appendingPathComponent("mine")); let looked = DispatchSemaphore(value: 0); Task.detached { await computer.look(); looked.signal() }; looked.wait()
-expect("and so for any other program that listens there", computer.connect("/srv/mine") == -ENOENT && FileManager.default.fileExists(atPath: srv.appendingPathComponent("mine").path) && FileManager.default.fileExists(atPath: srv.appendingPathComponent("notes").path))
-try! FileManager.default.removeItem(at: srv.appendingPathComponent("mine"))
+expect("a service that is not there is refused", computer.connect("/dev/machine/host/nobody") == -ENOENT)
+expect("a service of the machine itself is not one of the computer", computer.connect("/srv/notes") == -ENOENT)
 // As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
-let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer), parts: root), gone = out.appendingPathComponent("other/root/srv")
+let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer)), gone = out.appendingPathComponent("other/root/dev/machine/host")
 try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
-FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/srv/notes", gone.appendingPathComponent("a").path)
-expect("no sign-in, no service", other.connect("/srv/notes") == -ECONNREFUSED)
+FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/dev/machine/host/notes", gone.appendingPathComponent("a").path)
+expect("no sign-in, no service", other.connect("/dev/machine/host/notes") == -ECONNREFUSED)
 until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == ["a"] }
 // A sign-in counts for all environments, which share the cookie.
-let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root, cookie: disk), offered = out.appendingPathComponent("third/root/srv/notes").path
+let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), cookie: disk), offered = out.appendingPathComponent("third/root/dev/machine/host/notes").path
 page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
 page.browse(signs); until("after a sign-in, another environment has the services too", page.says) { page.says == "Signed in to your computer" && FileManager.default.fileExists(atPath: offered) }; withExtendedLifetime(third) {}
 

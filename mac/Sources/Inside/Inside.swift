@@ -30,6 +30,11 @@ public final class Inside: Carrier {
       // A program sends the name of a token, and the machine puts the token in its place.
       let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
+      // A name of a socket is an empty file, as in `Computer`. What is there already stays: a program can have made a link there.
+      for path in Tailnet.files.keys {
+        let file = places.root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try? Data().write(to: file, options: .withoutOverwriting)
+      }
       return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + first, at: places, parts: parts,
         variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer, tailnet: tailnet))
     }, keys: {

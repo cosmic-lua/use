@@ -17,7 +17,6 @@ local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
-local Service = require("cosmic.service")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 
@@ -88,36 +87,26 @@ local function namespace()
 end
 
 assert(Fs.mkdirs(CACHE))
-local disk = Env.get("DISK")
 --- Returns whether the host can do `word`.
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
--- The node of the tailnet gives its files outside of this machine (tailnet.js, mac/Sources/Host/Tailnet.swift). It starts when a program uses them. So does
--- the service of the keys of a page (keys.mjs). In another host `cosmic machine` serves the keys.
-if able("Tailnet") then
-  assert(Fs.mkdirs("/net/tcp"))
-  assert(Fs.mkdirs("/net.alt"))
-  assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
-  -- The network of the node. It is not at /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection
-  -- (`mount tcp://HOST:PORT`). A person can bind it there.
-  assert(Directory.mount("/net.alt/tcp", Net.unix("/srv/net"), { part = "tcp" }))
-end
-if disk == nil and able("Keys") then
-  assert(Fs.mkdirs("/mnt"))
-  assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
-end
--- A machine mounts no service by itself. Those that it has are at /dev/machine.
-if Fs.stat("/n") == nil then
-  assert(Directory.mount_services("/n", assert(Service.sockets())))
-end
+-- A machine mounts no service by itself. Those of its host are at /dev/machine: of `cosmic machine`, and of the page (worker.js) or the app. That of the keys in a
+-- page (keys.mjs) and the node of the tailnet (tailnet.js, mac/Sources/Host/Tailnet.swift) start when a program uses them. The network of the node is not at
+-- /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection (`mount tcp://HOST:PORT`). A person can bind it there.
 local PLACES <const>: {string: string} = {
-  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet",
+  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
 }
 for name, at in pairs(PLACES) do
   if Fs.stat("/dev/machine/" .. name) ~= nil then
-    assert(Directory.mount(at, Net.unix("/dev/machine/" .. name)))
+    assert(Directory.mount(at, Net.unix("/dev/machine/" .. name), { part = if name == "net" then "tcp" else nil end }))
   end
+end
+-- The services of the person's computer. In `cosmic machine` on a computer, this folder has all files of the computer.
+if able("Tailnet") then
+  assert(Fs.mkdirs("/net/tcp"))
+  assert(Fs.mkdirs("/net.alt"))
+  assert(Directory.mount_services("/n", "/dev/machine/host"))
 end
 for _, name in ipairs({ "home.md", "practice" }) do
   if Fs.lstat(HOME .. "/" .. name) == nil then

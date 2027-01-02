@@ -97,7 +97,7 @@ local function test_the_page_of_a_computer()
     it:reload()
     it:line("home.md", "cat /n/notes/today")
     it:text("+cat", "rain")
-    -- A program of the page keeps its name when the computer has one that is the same.
+    -- A program of the page has a service with the name of one of the computer. Each has its own place.
     it:put("mine.tl", [[
 local Service = require("cosmic.service")
 assert(Service.run("mine", function(): Service.At
@@ -105,20 +105,25 @@ assert(Service.run("mine", function(): Service.At
 end))
 ]])
     it:line("home.md", "cosmic mine.tl")
-    it:line("home.md", "until cat /n/mine/today 2> /dev/null; do sleep 0.1; done")
-    it:text("+until", "from the page")
+    it:line("home.md", "until test -e /srv/mine; do sleep 0.1; done; mount /srv/mine /mnt/mine; cat /mnt/mine/today; ls /n/mine || echo none of the computer")
+    it:text("+until", "from the page\nls: /n/mine")
+    it:text("+until", "none of the computer")
     -- The person signs in again with the same passkey.
     computer:stop()
+    local mine = assert(Directory.listen(Net.unix(home .. "/mine.sock"), Service.folder({ today = Service.file({ read = function(): string
+      return "from the computer\n"
+    end }) })))
     computer.services = { home .. "/still.sock", home .. "/notes.sock", home .. "/mine.sock" }
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)
     it:is("the service with that name", "await (await fetch('/services')).json()", { services = { "mine", "notes", "still" } })
-    -- The program ended with the page before. It gets its name again.
+    -- The program ended with the page before.
     it:line("home.md", "cosmic mine.tl")
-    it:line("home.md", "until tail -n 1 /n/mine/today 2> /dev/null; do sleep 0.1; done")
-    it:text("+until", "from the page")
+    it:line("home.md", "until test -e /srv/mine; do sleep 0.1; done; mount /srv/mine /mnt/mine; cat /mnt/mine/today /n/mine/today")
+    it:text("+until", "from the page\nfrom the computer")
     computer:stop()
+    mine:close()
     notes:close()
     assert(still:close())
   end, true)

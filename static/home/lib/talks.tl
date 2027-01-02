@@ -48,12 +48,19 @@ function Talks.answers(): boolean
   return Fs.stat(Talks.AT .. "/clone") ~= nil
 end
 
---- Returns whether what answers at /mnt/agent is one agent service, as after `bind /n/claude /mnt/agent`. It has no list of all conversations, no other agents,
+--- Returns whether the files at `at` are those of one agent service ([`cosmic.agent.service`]), and not the conversations of all agents, as /mnt/agent has them.
+--- Both have the same files in their folder, and the `README` tells which one it is.
+local function is_one(at: string): boolean
+  local text, _ = Fs.read(at .. "/README")
+  return String.starts_with(text or "", "An agent that answers texts")
+end
+
+--- Returns whether what answers at /mnt/agent is one agent service, as after `bind /n/claude /mnt/agent`. It has no other agents,
 --- and no file `loop` for the tools of this machine. Its models are its own. The answer is no for an address such as `tcp://mack:564`, because that
 --- machine can be silent, and this would wait for it.
 function Talks.alone(): boolean
   local there = Own.mounted(Talks.AT)
-  return there ~= nil and there:find("://", 1, true) == nil and Talks.answers() and Fs.stat(Talks.AT .. "/index") == nil
+  return there ~= nil and there:find("://", 1, true) == nil and Talks.answers() and is_one(Talks.AT)
 end
 
 --- Returns whether `word` can be the id of a conversation. Each id has a digit, and an open of `clone` begins a conversation.
@@ -79,10 +86,9 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
+--- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`.
 function Talks.offers(name: string): boolean
-  -- /n/NAME with an `index` has conversations of all agents, as /mnt/agent, and answers none itself.
-  return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
+  return Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and is_one("/n/" .. name)
 end
 
 --- Returns the newest `most` conversations, the newest first, and how many there are.
