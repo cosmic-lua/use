@@ -6,13 +6,9 @@ import Host
 class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper }
-  private var parts: [Part] = [], rendered = Rendered(), sections: [Section] = []
-  /// The free space for comments: below the paragraphs of an element, by their numbers.
-  private var spaces: [Int: [Int: Double]] = [:]
-  /// The folds that are open, by their number, and the present short forms of times.
-  private(set) var open: Set<Int> = []
-  /// Whether each fold is open at first, as its view said last.
-  private var begins: [Bool] = []
+  private var parts: [Part] = [], rendered = Rendered()
+  private(set) var shape = Outline()
+  /// The present short forms of times.
   private var short: [String: String] = [:]
   private var controls: [Control] = []
   private var mapped: Letters?
@@ -35,19 +31,18 @@ class Sheet: Reader {
   // MARK: The program
 
   /// Shows `new`, with its sections.
-  func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; self.sections = sections; short = [:]; mapped = nil; make() }
+  func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; shape.sections = sections; short = [:]; mapped = nil; make() }
   /// Shows what the message `it` changes in the rendered text.
   func draw(_ it: Message, _ sections: [Section]) { var new = rendered; new.take(it.blocks ?? [], from: it.from ?? 1, gone: it.gone, ahead: it.ahead ?? 0); draw(new, sections) }
   /// Opens or closes a fold, by its number.
-  func turn(_ fold: Int) { open.formSymmetricDifference([fold]); make() }
+  func turn(_ fold: Int) { shape.turn(fold); make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
-  func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
-  private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
+  func outline(_ new: [Section]) { if Outline.fits(new, rendered) { shape.sections = new; make() } }
   /// Returns the place of a comment on the letter `at`, and that of one on the whole text.
   func paragraph(_ at: Int) -> Seat? { parts.paragraph(at) }
   var head: Seat? { parts.head }
   /// Makes free space below paragraphs, by their element and their number.
-  func space(_ new: [Int: [Int: Double]]) { if spaces != new { spaces = new; make() } }
+  func space(_ new: [Int: [Int: Double]]) { if shape.spaces != new { shape.spaces = new; make() } }
   /// Returns the last letter of a paragraph, and that of the free space below it.
   func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? { parts.ends(n, k) }
   /// Shows other short forms of times.
@@ -69,45 +64,15 @@ class Sheet: Reader {
   }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = rendered.nodes, first = all.flatMap(\.folds)
-    // A fold keeps what the person opened or closed, until its view says something else.
-    for (n, its) in first.enumerated() where n < begins.count ? its != begins[n] : its { if its { open.insert(n) } else { open.remove(n) } }
-    begins = first
-    // Without one element for each heading, it is not clear which section belongs to an element.
-    let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
-    if known {
-      for (n, node) in rendered.nodes.enumerated() {
-        if Self.isHeading(node) {
-          let its = sections[section]; section += 1
-          // A sign needs something between this heading and the next.
-          if its.at >= past { past = 0; if n + 1 < rendered.nodes.count, !(Self.isHeading(rendered.nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
-        }
-        if past > 0 { hidden.insert(n) }
-      }
+    shape.take(rendered)
+    let new = shape.lay(rendered, over: parts, again: again) { node, place, n in
+      let paper = Paper(node, place, look.style, short: short); return Part(node: node, place: place, paper: paper)
     }
-    /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
-    func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
-      one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
-    }
-    var new: [Part] = [], folds = 0, above = 0.0, same = 0, ends = 0
-    for (n, node) in all.enumerated() {
-      let its = spot(n, folds, above), old = n < parts.count ? parts[n] : nil, late = parts.count - (all.count - n)
-      // An element from the end keeps its look if the ones before it became more or fewer.
-      let reused = old.flatMap { $0.node == node && $0.place == its && !again($0) ? $0 : nil }, moved = late >= same && late < parts.count && late >= 0 && parts[late].node == node && parts[late].place == its && !again(parts[late]) ? parts[late] : nil
-      if reused != nil && same == n { same += 1; ends = 0 } else if moved != nil { ends += 1 } else { ends = 0 }
-      let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, look.style, short: short))
-      new.append(part); folds += its.open.count; above = part.paper.below
-    }
-    ends = min(ends, parts.count - same, new.count - same)
-    var at = 0; let ats = new.map { one in defer { at += one.paper.text.length }; return at }
-    signs = heads.compactMap { n, its in new[n].paper.lines.first.flatMap { $0.range.length > 1 ? Sign(at: its.at, after: ats[n] + NSMaxRange($0.range) - 2, closed: its.closed) : nil } }
-    let length = { (all: ArraySlice<Part>) in all.reduce(0) { $0 + $1.paper.text.length } }
-    let from = length(parts[..<same]), was = length(parts[same..<(parts.count - ends)]), fresh = new[same..<(new.count - ends)]
-    if same == new.count && new.count == parts.count { parts = new; return }
-    let words = NSMutableAttributedString(); fresh.forEach { words.append(string($0.paper)) }
-    parts = new; mapped = nil
-    light(nil); let range = NSRange(location: from, length: was); if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
+    parts = new.parts; signs = new.signs
+    guard let fresh = new.fresh else { return }
+    let range = new.range, words = NSMutableAttributedString(); parts[fresh].forEach { words.append(string($0.paper)) }
+    mapped = nil
+    light(nil); if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
     place(); needsLayout = true; if !aside { owner?.drawn() }
   }
 
@@ -415,16 +380,8 @@ class Sheet: Reader {
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {
     if let found = letters.shows(part) { return found }
-    // This looks at the text with all folds open, without drawing it.
-    var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
-    for node in rendered.nodes {
-      var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
-      folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
-    }
-    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, rendered).shows(part) else { return nil }
-    open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
-    return letters.shows(part)
+    guard shape.reveal(part, rendered, look.style) else { return nil }
+    make(); return letters.shows(part)
   }
 
   // MARK: Pictures and fields

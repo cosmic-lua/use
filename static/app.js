@@ -492,8 +492,6 @@ class Parts {
   get at() { return Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - this.fits)); }
   get fits() { return this.whole ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows); }
   get whole() { return small.matches || document.documentElement.classList.contains('map'); }
-  /** Returns the place of the view that has the window `one`. The view moves as little as possible. */
-  to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
   /** Returns the start of the parts and their total space, in pixels. */
   get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
   /** Places the parts in the order of `all`. The `size` of each part is its share. */
@@ -538,21 +536,17 @@ class Parts {
     });
     framed(bar, bar.querySelector('.seen'), [...bar.querySelectorAll('.seen')].at(-1));
   }
-  /** Sets each size to the current size in pixels. The sizes of the windows out of view keep their relation to the others. */
+  /** Sets the size of each window to its current height in pixels. The sizes of the windows out of view keep their relation to the others. */
   measure() {
     const {seen, all} = this, sum = parts => parts.reduce((sum, one) => sum + one.size, 0), was = sum(seen);
-    for (const part of this.across ? all : seen) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; }
-    if (!this.across && was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
+    for (const part of seen) part.size = part.element.getBoundingClientRect().height;
+    if (was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
   }
-  /**
-   * Returns a way of the windows from their present sizes to those with which `part` has two thirds of the space. The page goes only a part of it, while
-   * a scroll meets resistance, and then the program says the new sizes (`next`).
-   */
-  toward(part) {
+  /** Returns a way of the windows from their present heights to those of `rows`, which the program has sent. The page goes only a part of it, while a scroll meets resistance. */
+  toward(rows) {
     this.measure();
-    const {all, seen} = this, at = this.to(part), next = all.slice(at, at + this.fits), {room} = this.box, most = Math.min(room * 2 / 3, parseFloat(part.element.style.maxHeight) || Infinity);
-    const total = next.reduce((sum, one) => sum + (one === part ? 0 : one.size), 0) || 1, now = seen.includes(part) ? part.size : 0, goal = Math.max(now, most);
-    return {seen, next, from: all.map(one => seen.includes(one) ? one.size : 0), to: all.map(one => one === part ? goal : next.includes(one) ? one.size * (room - goal) / total : 0), was: all.map(({size}) => size)};
+    const {all, seen} = this, its = new Map(rows.map(row => [parts.get(row.id), row])), next = all.filter(one => its.get(one)?.seen), sum = next.reduce((sum, one) => sum + its.get(one).size, 0), {room} = this.box;
+    return {seen, next, from: all.map(one => seen.includes(one) ? one.size : 0), to: all.map(one => next.includes(one) ? its.get(one).size * room / sum : 0), was: all.map(({size}) => size)};
   }
   /** Shows the sizes at `part` of the `way`. At its start and at its end, only the windows in view have a size. */
   blend({seen, next, from, to, was}, part) {
@@ -716,8 +710,6 @@ const view = {
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${columns.all[n - 1].id}`); },
-  /** Returns the window of `column` where the person was last. A scroll shows it before the program does. */
-  last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
   /** After a scroll by the person, the column at the left side of the page is the first one. */
   settle() {
     const {all} = columns, wide = this.widths(), strip = columns.element;
@@ -752,6 +744,8 @@ const view = {
   },
   /** A scroll up or down with Cmd, as `pull` is for one to a side. `rises` is the one that waits for the sizes of the program. */
   climb: undefined, rises: undefined,
+  /** The numbers of the calls that ask what a scroll would do. The program has not answered them yet, and only the last one counts. */
+  tried: new Set(),
   /** The id of the first column in view after a move with a finger, until the program answers it. The layouts that come before have an older view. */
   mine: undefined,
   /**
@@ -762,27 +756,37 @@ const view = {
   step(column, y, touch = false) {
     const now = performance.now(), {windows} = column, {all} = windows;
     if (!touch && spent(this.climb, y, now)) return true;
-    if (!this.climb || this.climb.done || this.climb.all !== all || (!touch && now - this.climb.at > 120)) { this.climb?.end?.(); this.climb = {all, touch, off: 0, most: 0}; }
-    const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(touch ? y : its.off + y, ENOUGH)); its.way = Math.sign(its.off);
+    if (!this.climb || this.climb.done || this.climb.all !== all || (!touch && now - this.climb.at > 120)) { this.climb?.end?.(); this.climb = {windows, all, touch, off: 0, most: 0, way: 0}; }
+    const its = this.climb, {way} = its; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(touch ? y : its.off + y, ENOUGH)); its.way = Math.sign(its.off);
     clearTimeout(its.timer);
-    // The first scroll over a column that is not active goes to the window where the person was last.
-    const {rises} = this, active = rises?.windows === windows && rises.from === current && all.includes(rises.its.one) ? rises.its.one : current, here = active?.within === windows, last = here ? active : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
-    if (one !== its.one) { its.end?.(); its.done = false; its.one = one; its.sizes = one && !small.matches ? windows.toward(one) : undefined; its.part = 0; }
-    if (!one) return false;
+    const act = its.way > 0 ? 'next' : 'previous';
     if (Math.abs(its.off) < ENOUGH) {
-      if (its.sizes && !still.matches) { its.part = Math.abs(its.off) / ENOUGH * RESIST; windows.blend(its.sizes, its.part); }
+      if (its.way !== way) { its.end?.(); its.done = false; its.sizes = its.none = undefined; its.part = 0; if (its.way && !small.matches && !still.matches) { its.goes = its.way; this.tried.add(its.waits = write(`${column.id}/ctl`, `try ${act}`)); } }
+      this.follows(its);
       if (!touch) its.timer = setTimeout(() => this.falls(column), 120);
       // Something else that changes the windows ends the scroll at once.
       its.end = () => { clearTimeout(its.timer); its.end = undefined; its.done = true; if (its.part && windows.all === all) windows.blend(its.sizes, its.part = 0); };
       return false;
     }
+    // There is no window on that side. A finger can still go the other way.
+    if (its.none === its.way) { if (!touch) { its.end?.(); its.turned = true; } return false; }
     its.done = its.turned = true; its.end = undefined;
-    if (small.matches) { sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where())); return true; }
-    this.rises = {its, windows, from: current}; write(`${column.id}/ctl`, its.way > 0 ? 'next' : 'previous');
+    if (small.matches) {
+      const one = all[all.indexOf(current?.within === windows ? current : shown()) + its.way]; if (!one) return false;
+      sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where())); return true;
+    }
+    this.rises = {its, windows}; write(`${column.id}/ctl`, act);
     return true;
   },
+  /** Moves the windows a part of the way to the heights that the program has answered, by the distance of the scroll. */
+  follows(its) { if (its.sizes && its.off) { its.part = Math.abs(its.off) / ENOUGH * RESIST; its.windows.blend(its.sizes, its.part); } },
+  /** The program has answered what the scroll would do: the columns `rows`, and the id of the window to which it goes, or that of the column if there is none. */
+  aims(rows, id) {
+    const its = this.climb; its.waits = undefined; if (its.done || its.windows.all !== its.all) return;
+    const row = rows.find(({windows}) => windows.some(one => one.id === id)); if (row) { its.sizes = its.windows.toward(row.windows); this.follows(its); } else its.none = its.goes;
+  },
   /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
-  falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; its.done = true; if (its.sizes) this.glide(its, windows, 0); },
+  falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; if (its.sizes) { its.done = true; this.glide(its, windows, 0); } else its.end?.(); },
   /** Moves the sizes of a scroll to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
   glide(its, windows, part) {
     const {sizes, part: from} = its, {all} = windows, began = performance.now(); let over = false;
@@ -1352,7 +1356,7 @@ class Window {
   /** Makes this window active. Only the active window has a selection. With `named`, the program has named it. */
   choose(named = false) {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other) current?.saw(); current = this; const column = column_of(this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
+    const other = current !== this; if (other) current?.saw(); current = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     // A command in the tag of the page is for the window where the person is, also after only a click there.
     if (other) { const n = write(`${this.id}/ctl`, `${named ? 'dot' : 'held'} ${JSON.stringify(this.dot)}`); if (!named) chose = n; }
     this.saw();
@@ -2300,7 +2304,7 @@ function restart() {
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); if (map.on) { map.on = false; map.turn(false); }
   view.mine = view.rises = undefined;
-  lay([]); writing.clear(); sent.clear(); seen = settled = 0; page.status.textContent = ''; tell('Loading cosmic', true);
+  lay([]); writing.clear(); sent.clear(); seen = settled = 0; view.tried.clear(); page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {kind, id, name}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(name === 'new'); }
 machine.addEventListener('message', locks);
@@ -2362,6 +2366,8 @@ async function answer({n}, does) {
   let its; try { its = await does(); } catch (error) { its = {error: error.message}; }
   write('page/answer', JSON.stringify({...its, n}));
 }
+/** The last layout with `tries`, until its `did`. */
+let offer;
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   sel(its, one) { answer(its, () => { if (!one) throw new Error(AWAY); return {dot: one.dot, on: one.on}; }); },
@@ -2377,9 +2383,14 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; dragged?.did(n); if (settled && n >= settled) { settled = 0; room(); } if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+  did({n, error}) {
+    const its = offer, climbs = view.tried.delete(n); seen = n; offer = undefined;
+    if (its && !climbs) lay(its.columns, its.id, true); else if (its && n === view.climb?.waits) view.aims(its.columns, its.id);
+    dragged?.did(n); if (settled && n >= settled) { settled = 0; room(); } if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error);
+  },
 
-  layout({columns, id, tries}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id, tries); },
+  // The `did` after a layout with `tries` says whether that is for a drag or a scroll.
+  layout(its) { if (its.tries) { offer = its; return; } document.querySelector('.page').classList.remove('loads'); lay(its.columns, its.id); },
   strip({rows}) { if (rows) view.rows = rows; },
   signs({signs}) { view.signs = signs; view.draw(); for (const one of parts.values()) if (one.kind === 'window') view.signed(one.knob, one, '', HANDLE); },
   // A line that a program wrote is not one that the person typed.

@@ -467,6 +467,35 @@ local function divide(part: Part, size: number): (true) | (nil, Failure)
   return nil, Failure.new("divide: nothing is in view before that part")
 end
 
+--- Brings a window into view and gives it most of the space of its column.
+local function raise(window: Part)
+  -- On a phone, each window fills the page.
+  if going.view.single or window.waits ~= nil then return end
+  local column = Layout.column_of(window)
+  local was = going.heights(column)
+  local came = going.view:reveal(column.id, window.id)
+  local now, n: mut {number}, integer = {}, 1
+  for i, one in ipairs(seen_in(column)) do
+    now[i] = was[one.id] or one.size
+    if one == window then n = i end
+  end
+  local its = sizes.windows[window.id]
+  local new = View.raised(now, n, came, if its ~= nil and its.most ~= nil then its.most! else math.huge end, sizes.columns[column.id] or 800)
+  for i, one in ipairs(seen_in(column)) do
+    one.size = new[i]!
+  end
+  going.view.given[column.id] = nil
+end
+
+--- Returns the window below (`by` is 1) or above (-1) the active one, if that is in `column`, or else the window there where the person was last.
+local function next_in(column: Part, by: integer): Part?
+  local last = parts[going.recently]
+  for i, one in ipairs(column.windows or {}) do
+    if one == last then return column.windows![i + by] end
+  end
+  return going.last_in(column)
+end
+
 --- Changes the layout as the line `act` of a drag says: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
 local function dragged(part: Part, act: string): (true) | (nil, Failure)
   local size = tonumber(act:match("^divide (%S+)$"))
@@ -519,8 +548,17 @@ going.tries = function(part: Part, act: string): (true) | (nil, Failure)
     was[i] = { column = column, windows = table.move(all, 1, #all, 1, {}), sizes = heights, own = own }
   end
   local ok, why: true?, Failure? = true, nil
-  if act ~= "" then ok, why = dragged(part, act) end
-  Model.tell({ kind = "layout", id = part.id, tries = true, columns = going.layout() })
+  local id = part.id
+  if part.windows ~= nil and (act == "next" or act == "previous") then
+    local to = next_in(part, if act == "next" then 1 else -1 end)
+    if to ~= nil then
+      raise(to)
+      id = to.id
+    end
+  elseif act ~= "" then
+    ok, why = dragged(part, act)
+  end
+  Model.tell({ kind = "layout", id = id, tries = true, columns = going.layout() })
   refill(columns, order)
   for _, its in ipairs(was) do
     refill(its.column.windows!, its.windows)
@@ -542,30 +580,6 @@ going.sized = function(window: Part, how?: string)
   for _, one in ipairs(seen_in(column)) do
     one.size = now[one.id] or one.size
   end
-  going.shows(window.id)
-end
-
---- Brings a window forward, after a scroll to it.
-going.raised = function(window: Part)
-  if going.view.single or window.waits ~= nil then
-    -- The page waits for a layout.
-    going.shows(window.id)
-    return
-  end
-  local column = Layout.column_of(window)
-  local was = going.heights(column)
-  local came = going.view:reveal(column.id, window.id)
-  local now, n: mut {number}, integer = {}, 1
-  for i, one in ipairs(seen_in(column)) do
-    now[i] = was[one.id] or one.size
-    if one == window then n = i end
-  end
-  local its = sizes.windows[window.id]
-  local new = View.raised(now, n, came, if its ~= nil and its.most ~= nil then its.most! else math.huge end, sizes.columns[column.id] or 800)
-  for i, one in ipairs(seen_in(column)) do
-    one.size = new[i]!
-  end
-  going.view.given[column.id] = nil
   going.shows(window.id)
 end
 
@@ -676,19 +690,15 @@ going.meets = function(id?: string)
 end
 
 going.scrolls = function(column: Part, by: integer)
-  local last = parts[going.recently]
-  local n = 0
-  for i, one in ipairs(column.windows or {}) do
-    if one == last then n = i end
-  end
-  local to = if n > 0 then column.windows![n + by] else going.last_in(column) end
+  local to = next_in(column, by)
   if to == nil then
     -- The page waits for a layout.
     going.shows(column.id)
     return
   end
   going.chooses(to)
-  going.raised(to)
+  raise(to)
+  going.shows(to.id)
   going.named = to.id
   Model.tell({ kind = "active", id = to.id })
 end

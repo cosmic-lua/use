@@ -21,7 +21,6 @@ local Kinds = require("lib.kinds")
 local Line = require("lib.line")
 local Lines = require("lib.lines")
 local Marked = require("lib.marked")
-local Own = require("lib.own")
 local Palette = require("lib.palette")
 local Past = require("lib.past")
 local Poll = require("cosmic.poll")
@@ -286,8 +285,6 @@ local record Going
   mut entry: function(part: Part, text: string, after: integer)
   --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
   mut ran: function(part: Part?, line: string)
-  --- The source when this program started.
-  source: string
   --- The Markdown at the right of the page's tag.
   mut status: string
   --- Shows words of the host there for a moment, such as why a command does nothing in an app. Then the status returns.
@@ -318,9 +315,8 @@ local record Going
   mut follow: function()
   mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
-  --- `size` of `ctl`, and what `next` and `previous` do with the window.
+  --- `size` of `ctl`.
   mut sized: function(window: Part, how?: string)
-  mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
   mut rank: function(all: mut {Part}, one: Part, at: integer)
@@ -328,7 +324,7 @@ local record Going
   mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
   --- Does the line `act` of a drag: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
   mut drags: function(part: Part, act: string): (true) | (nil, Failure)
-  --- Sends the page the layout that it has after such an act, or without an act the present one, and changes nothing.
+  --- Sends the page the layout that it has after such an act, after `next` or `previous` for a column, or without an act the present one, and changes nothing.
   mut tries: function(part: Part, act: string): (true) | (nil, Failure)
   mut swaps: function(column: Part, name: string): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
@@ -477,7 +473,7 @@ local going: Going = {
   returns = false, notes = function(_: Part, _: {string: Json.Value})
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
-  unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
+  unkept = false, full = false, stir = function() end, status = "", notice = function(_: string)
   end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
@@ -486,7 +482,6 @@ local going: Going = {
   end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}
     return {}
   end, sized = function(_: Part, _?: string)
-  end, raised = function(_: Part)
   end, put_at = function(_: Part, _: Part, _: integer)
   end,
   puts = function(_: mut {Part}, _: integer, _: Part)
@@ -997,7 +992,8 @@ function Model.drawn(window: Part, reach?: integer)
     local path = Model.place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), Model.name_of(window))
-    if Model.kind_of(path) ~= "image" then return nil end
+    -- A host asks for the file by a line of `ctl`, which has no place for a line break.
+    if Model.kind_of(path) ~= "image" or path:find("\n", 1, true) ~= nil then return nil end
     local there = Fs.stat(path)
     if there == nil then return nil end
     return { path = path, stamp = tostring(there.mtime_ns) }

@@ -6,13 +6,9 @@ import UIKit
 class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], rendered = Rendered(), sections: [Section] = []
-  /// Whether each fold is open at first, as its view said last.
-  private var begins: [Bool] = []
-  /// The folds that are open, by their number, and the present short forms of times.
-  private var open: Set<Int> = [], short: [String: String] = [:]
-  /// The free space below the paragraphs, for the comments.
-  private var spaces: [Int: [Int: Double]] = [:]
+  private var parts: [Part] = [], rendered = Rendered(), shape = Outline()
+  /// The present short forms of times.
+  private var short: [String: String] = [:]
   private let tap = UITapGestureRecognizer()
   private var fields: [Field] = [], mapped: Letters?, wide = 0.0
 
@@ -32,17 +28,16 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
   // MARK: The program
 
   /// Shows `new`, with its sections.
-  func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; self.sections = sections; short = [:]; mapped = nil; make() }
+  func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; shape.sections = sections; short = [:]; mapped = nil; make() }
   /// Shows what the message `it` changes in the rendered text.
   func draw(_ it: Message, _ sections: [Section]) { var new = rendered; new.take(it.blocks ?? [], from: it.from ?? 1, gone: it.gone, ahead: it.ahead ?? 0); draw(new, sections) }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
-  func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
-  private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
+  func outline(_ new: [Section]) { if Outline.fits(new, rendered) { shape.sections = new; make() } }
   /// Returns the place of a comment on the letter `at`, and that of one on the whole text.
   func paragraph(_ at: Int) -> Seat? { parts.paragraph(at) }
   var head: Seat? { parts.head }
   /// Makes free space below paragraphs, by their element and their number.
-  func space(_ new: [Int: [Int: Double]]) { if spaces != new { spaces = new; make() } }
+  func space(_ new: [Int: [Int: Double]]) { if shape.spaces != new { shape.spaces = new; make() } }
   /// Returns the last letter of a paragraph, and that of the free space below it.
   func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? { parts.ends(n, k) }
   /// Shows other short forms of times.
@@ -51,7 +46,7 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
   /// Opens or closes a fold, by its number.
-  func turn(_ fold: Int) { open.formSymmetricDifference([fold]); make() }
+  func turn(_ fold: Int) { shape.turn(fold); make() }
   /// Draws the parts with pictures again, because one came.
   func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
   override func dressed() { super.dressed(); inset(); make(again: { _ in true }) }
@@ -62,45 +57,14 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
   override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = rendered.nodes, first = all.flatMap(\.folds)
-    // A fold keeps what the person opened or closed, until its view says something else.
-    for (n, its) in first.enumerated() where n < begins.count ? its != begins[n] : its { if its { open.insert(n) } else { open.remove(n) } }
-    begins = first
-    // Without one element for each heading, it is not clear which section belongs to an element.
-    let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
-    if known {
-      for (n, node) in rendered.nodes.enumerated() {
-        if Self.isHeading(node) {
-          let its = sections[section]; section += 1
-          // A sign needs something between this heading and the next.
-          if its.at >= past { past = 0; if n + 1 < rendered.nodes.count, !(Self.isHeading(rendered.nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
-        }
-        if past > 0 { hidden.insert(n) }
-      }
+    shape.take(rendered)
+    let new = shape.lay(rendered, over: parts, again: again) { node, place, n in
+      let paper = Paper(node, place, look.style, short: short); return Part(node: node, place: place, paper: paper, words: string(paper, n))
     }
-    /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
-    func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
-      one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
-    }
-    var new: [Part] = [], folds = 0, above = 0.0, same = 0
-    for (n, node) in all.enumerated() {
-      let its = spot(n, folds, above)
-      if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
-      else if case let late = parts.count - (all.count - n), late >= same, parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
-      else { let paper = Paper(node, its, look.style, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
-      folds += its.open.count; above = new[n].paper.below
-    }
-    var ats: [Int] = [], at = 0; for one in new { ats.append(at); at += one.words.length }
-    signs = heads.compactMap { n, its in new[n].paper.lines.first.flatMap { $0.range.length > 1 ? Sign(at: its.at, after: ats[n] + NSMaxRange($0.range) - 2, closed: its.closed) : nil } }
-    // The elements from the end that did not change stay too, so that a long transcript does not jump.
-    var ends = 0
-    while ends < min(parts.count, new.count) - same, case let a = parts[parts.count - 1 - ends], case let b = new[new.count - 1 - ends], a.node == b.node && a.place == b.place && !again(a) { ends += 1 }
-    if same == new.count && new.count == parts.count { return }
-    let length = { (all: ArraySlice<Part>) in all.reduce(0) { $0 + $1.words.length } }
-    let range = NSRange(location: length(parts[..<same]), length: length(parts[same..<(parts.count - ends)])), words = NSMutableAttributedString()
-    new[same..<(new.count - ends)].forEach { words.append($0.words) }
-    parts = new; mapped = nil
+    parts = new.parts; signs = new.signs
+    guard let fresh = new.fresh else { return }
+    let range = new.range, words = NSMutableAttributedString(); parts[fresh].forEach { words.append($0.words) }
+    mapped = nil
     if !aside, let full = owner?.page?.full, full.superview === owner, NSMaxRange(range) <= full.time { full.time += words.length - range.length }
     let top = contentOffset
     if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
@@ -382,16 +346,8 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {
     if let found = letters.shows(part) { return found }
-    // This looks at the text with all folds open, without drawing it.
-    var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
-    for node in rendered.nodes {
-      var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
-      folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
-    }
-    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, rendered).shows(part) else { return nil }
-    open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
-    return letters.shows(part)
+    guard shape.reveal(part, rendered, look.style) else { return nil }
+    make(); return letters.shows(part)
   }
 
   // MARK: Fields

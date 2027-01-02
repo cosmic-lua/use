@@ -68,7 +68,7 @@ local record Host
     --- After one of a line, `ID/ctl` has `divide SIZE`, the new size of the window above `ID` or of the column at its left, in points. A layout is always
     --- the answer to such an act.
     ---
-    --- During the drag, `try` and the same act, such as `try divide 300`, gets the layout that the act would give. It has `tries`, and nothing else changes.
+    --- During the drag, or a scroll before it is far enough for `next`, `try` and the same act, such as `try divide 300`, gets the layout that the act would give. It has `tries`, and nothing else changes.
     --- `try` alone gets the present layout in this way. A host sends the next one only after it has drawn the answer to the last one, and then only the
     --- newest. A layout without `tries` that comes meanwhile is a change by something else, so the host sends the heights in `page/room` and then its act
     --- again, or ends the drag. What a host reports in `page/room` must be from a layout without `tries`. After a drag in the map, a host shows what the person dragged

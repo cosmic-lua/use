@@ -222,8 +222,7 @@ local function test_a_search_in_a_window()
     desk:bar("c.txt", "")
     desk:ctl("c.txt", "leaves")
     now("", "cat", "ls", "")
-    -- The words of a paste wait for the place too. The line returns also if a new page has the tag.
-    desk:write("page/again", "")
+    -- The words of a paste wait for the place too.
     desk:bar("c.txt", "Look cat")
     now("", "cat", "Look cat", "look")
     desk:ctl("c.txt", "find 3")

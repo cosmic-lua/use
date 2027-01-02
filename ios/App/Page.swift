@@ -91,8 +91,8 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     }
   }
 
-  /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. The machine is saved after 25 seconds of it, or
-  /// when iOS says that the time ends. A test in a simulator has no such end.
+  /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on, and then stops it. They store their state again after
+  /// 25 seconds, or when iOS says that the time ends. A test in a simulator has no such end.
   func goes_away() {
     guard session.machine != nil, works == .invalid else { return }
     write("page/ctl", "store")
@@ -100,10 +100,10 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     if works == .invalid { return sleeps() }
     let one = works; DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in if let self, self.works == one { self.sleeps() } }
   }
-  /// Saves the machine until the person comes back.
+  /// iOS can stop the app now.
   func sleeps() { session.sleeps(); ends_work() }
-  /// The person is back. The windows still show what they did, and the program sends all of it again.
-  func wakes() { ends_work(); session.wakes() }
+  /// The person is back, and the programs go on.
+  func wakes() { ends_work() }
   private func ends_work() { if works != .invalid { UIApplication.shared.endBackgroundTask(works); works = .invalid } }
 
   /// Tells the program what the person copied or pasted now, for the history of the clipboard.
