@@ -98,7 +98,7 @@ because cosmic does not see that the site or a file of the page has changed. `bi
 does the same when a page asks for them.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
-request also runs the browser tests. https://use.cosmic.as/commit.txt
+request also runs the browser tests, and the workflow `weekly` runs all tests, also those of the apps. https://use.cosmic.as/commit.txt
 names the commit that is published. After that, a page that is open can need a new load.
 The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
 

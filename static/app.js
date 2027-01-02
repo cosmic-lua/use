@@ -2313,7 +2313,7 @@ async function lock_up(anew) {
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
 function restart() {
-  const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
+  const next = begin(); woke = false; next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); if (map.on) { map.on = false; map.turn(false); }
@@ -2348,10 +2348,13 @@ async function facts() {
     memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
 }
 let ready = 0;
+/** Whether the worker of now has shown its windows. */
+let woke = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
   // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
   if (fresh && kind !== 'failed') return;
+  if (kind === 'ready') woke = true;
   if (kind === 'ready' && !ready) { ready = start; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
     if (query.has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
@@ -2475,13 +2478,13 @@ const heard = {
 };
 /** Whether the machine ends by itself when the page closes, and not at once. */
 let ends_first = crossOriginIsolated && !NEW;
-/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that does
- * not begin with it in 3 s did not load, or hangs. */
+/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that showed
+ * the page can be busy for a while. Another one that does not begin with it in 3 s did not load. */
 addEventListener('pagehide', () => {
   if (ends_first) {
     const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
     machine.postMessage({leaves: flag});
-    while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
+    while (!Atomics.load(flag, 0) && performance.now() - since < (woke || Atomics.load(flag, 1) ? 10000 : 3000));
   }
   // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
   ends_first = false; machine.terminate();

@@ -1,0 +1,19 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "weekly",
+
+  # Each Sunday morning, and by hand, tests everything on one commit: the checks, the desktop, the browser, the Mac app with its long
+  # tests, and the iPhone app in a simulator. The other runs leave out what a change seldom breaks. It publishes nothing and sends nothing to TestFlight.
+  "on": {
+    schedule: [{cron: "23 11 * * 0"}],
+    workflow_dispatch: {},
+  },
+
+  permissions: {contents: "read"},
+
+  jobs: {
+    site: {uses: "./.github/workflows/site.yml", with: {full: true}},
+    mac: {uses: "./.github/workflows/mac.yml", with: {full: true}},
+    ios: {uses: "./.github/workflows/ios.yml", with: {what: "test"}},
+  },
+}
