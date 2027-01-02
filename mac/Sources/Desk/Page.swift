@@ -108,8 +108,8 @@ public final class Page: NSView, Owner, Stage {
   public func stop() { session.stop() }
   public func close() { session.close() }
   public func blank(_ words: String) {
-    failure?.removeFromSuperview(); failure = nil; map?.removeFromSuperview(); map = nil; lay([]); dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
-    (chose, climbs) = (0, nil); status.pieces = []; tag_.put(words); tag_.words = []
+    (chose, settles) = (0, 0); failure?.removeFromSuperview(); failure = nil; map?.removeFromSuperview(); map = nil; lay([]); climbs = nil; dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
+    status.pieces = []; tag_.put(words); tag_.words = []
   }
   public func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
     blank(why); needsLayout = true
@@ -273,7 +273,7 @@ public final class Page: NSView, Owner, Stage {
     if same, was.at != strip.at { slides(from: slide + (was.at < strip.at ? -1 : 1) * (min(was.at, strip.at)..<max(was.at, strip.at)).reduce(0) { $0 + strip.width(of: $1) }) } else if !same { glide.stop(); slide = 0 }
     if let up, map == nil { grows = (up.0, up.1, 0); climb.run(in: self) { [weak self] part in if part < 1 { self?.grows?.part = part } else { self?.grows = nil; self?.room() }; self?.needsLayout = true } }
     // Something else has changed the layout. The drag of a line then ends, and that of a handle goes on from there.
-    if !tries { layouts += 1; if edges.contains(where: { $0.held }) { dragging = nil }; edges.forEach { $0.cancel() } }
+    if !tries { layouts += 1; if edges.contains(where: { $0.held }), let id = dragging?.id { dragging = nil; if strip.column(of: id) != nil { write("\(id)/ctl", "try"); settles = calls } }; edges.forEach { $0.cancel() } }
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; addSubview(one) }
