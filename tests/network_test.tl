@@ -38,7 +38,7 @@ local function same(came: string, wanted: string)
   if came ~= wanted then error("it is: " .. came .. "\nwanted: " .. wanted, 2) end
 end
 
---- The sign-in to GitHub: the person sees a code, the token stays outside the machine, goes only to GitHub, and is renewed.
+--- The sign-in to GitHub: the person sees a code, no program sees the token, which goes only to GitHub, and is renewed.
 local function test_the_sign_in_to_github()
   Page.run({}, function(it: Page)
     local polls, made, lasts = 0, 0, 200
