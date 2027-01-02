@@ -33,7 +33,7 @@ final class WindowView: Plain, Owner {
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { writes { sheet.working(work == "works") } } }
+  var work = ""
   /// The selection.
   private(set) var held: Held?
   var whole: NSRange?
@@ -351,8 +351,8 @@ final class WindowView: Plain, Owner {
   // MARK: A console
 
   /// Reports Enter in the text of a console, or a command that can mean it. The cursor then goes to the end, unless the person has pressed a key since.
-  func enters(_ key: String? = nil, here: Bool = false) {
-    if let key { placed = true; tag_.enter(key, here: here); return }
+  func enters(_ key: String? = nil, here: Bool = false, runs: Bool = false) {
+    if let key { placed = true; tag_.enter(key, here: here, runs: runs); return }
     tag_.does("enter", json(["body": true])); body.setSelectedRange(NSRange(location: body.content.length, length: 0))
   }
   /// Whether the last line of a console has the text from `at`.

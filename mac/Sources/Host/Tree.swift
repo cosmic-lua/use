@@ -13,6 +13,8 @@ public struct Node: Equatable, Sendable {
   public var words: String { name.isEmpty ? text : kids.map(\.words).joined() }
   /// The kids without the space between them.
   var elements: [Node] { kids.filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) } }
+  /// Whether each fold in this element, in the order of their numbers, is open at first.
+  public var folds: [Bool] { (name == "details" ? [self["data-at"] == "open"] : []) + kids.flatMap(\.folds) }
   /// The number of elements with the name `name` in this one, with itself.
   public func count(_ name: String) -> Int { kids.reduce(self.name == name ? 1 : 0) { $0 + $1.count(name) } }
 

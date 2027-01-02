@@ -31,7 +31,7 @@ final class WindowView: UIView, Owner {
   var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { sheet.working(work == "works") } }
+  var work = ""
   /// The selection.
   private(set) var held: Held?
   /// Whether the tag has words that the person types for the text.

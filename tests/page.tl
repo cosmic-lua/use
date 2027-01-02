@@ -24,6 +24,8 @@ local ITS <const> = [=[
   const middle = range => { const {left, top, width, height} = range.getBoundingClientRect(); return {x: left + width / 2, y: top + height / 2}; };
   const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
   const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+  // The keys are the same on each machine: on a Mac, the page takes Cmd where the tests press Control.
+  Object.defineProperty(navigator, 'platform', {get: () => 'Linux x86_64', configurable: true});
   // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
   globalThis.Worker = class extends Worker { constructor(...given) { super(...given); its.machine = this; this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; its.told(data ?? {}); }); } };
   const names = new Map(), states = new Map(); let shown = [];
@@ -72,6 +74,10 @@ local ITS <const> = [=[
     box: range => { const {left, right, top, bottom} = range.getBoundingClientRect(); return {left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2}; },
     /** The middle of the word `word` of a tag. */
     word(name, word) { const node = its.tag(name).firstChild, at = node.data.indexOf(word), range = new Range(); range.setStart(node, at); range.setEnd(node, at + word.length); return middle(range); },
+    /** The place of the tag that has the first command `word`. At rest, a tag shows only its name. */
+    tag_with(word) { const line = commands().find(it => it.toString() === word)?.startContainer.parentElement.parentElement; return line ? its.opener(line) : null; },
+    /** The place where the mouse opens the commands of the line of a tag. */
+    opener: line => middle(line.querySelector(line.matches('.rests') ? '.short > i' : '.tag')),
     /** The middle of the first command `word`. */
     command(word) { const range = commands().find(it => it.toString() === word); return range ? middle(range) : null; },
   };
@@ -246,10 +252,18 @@ local class Page
     } }))
   end
 
+  --- Moves the mouse to `at` in a tag. The commands of a tag show once the mouse is on it, and take no press for the first moment.
+  function over_tag(self, at: Point)
+    assert(self.page:move(at.x, at.y))
+    assert(Clock.sleep(Clock.ms(600)))
+    self:still()
+  end
+
   --- Presses the first command `word` with the mouse.
   function hit(self, word: string)
     self:still()
-    assert(self.page:wait("word => its.command(word)", word))
+    assert(self.page:wait("word => its.tag_with(word)", word))
+    self:over_tag(point(self:get("word => its.tag_with(word)", word)))
     assert(self.page:click(point(self:get("word => its.command(word)", word))))
   end
 

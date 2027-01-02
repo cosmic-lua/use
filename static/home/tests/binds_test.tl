@@ -23,8 +23,10 @@ local function show(words: string)
 end
 assert(Win.write(Win.own .. "/ctl", "view"))
 Win.resumes({ "again" })
+-- A press that comes before the events are open is a command.
+local events = Win.events()
 show((arg[1] or "first") .. " ")
-for event in Win.events() do
+for event in events do
   if event["kind"] == "press" then
     if event["text"] == "other" then assert(Win.run("cat " .. Own.HOME .. "/one/who.txt")) end
     show("pressed ")

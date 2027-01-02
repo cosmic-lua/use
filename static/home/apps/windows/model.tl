@@ -98,6 +98,8 @@ local record Part
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
+  --- The line above that field, as Markdown.
+  mut above?: string
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
@@ -205,6 +207,8 @@ local record Part
   mut stops?: boolean
   --- Whether the window closes as soon as its program has no more work ([`Start.del`]).
   mut leaving?: boolean
+  --- Whether the person opened the list of `Go` or `Do` in its tag with a key.
+  mut lists?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
   mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.
