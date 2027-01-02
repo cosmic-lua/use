@@ -10,15 +10,15 @@ A comment is what you say about some words in a text. You write comments for you
 4. Type `which ones?` and press Enter. The word is marked in the text, and one gray line after it has your comment: `◂ you: which ones?`.
 5. Type an answer in the same field and press Enter. The gray line shows the last text, and how many there are.
 6. Run `Del` in the tag of the comment. Only the window goes away. Cmd+click the marked word, or click the gray line, to open it again.
-7. Run `Close` in its tag if nothing is left to say.
+7. Run `Close` in its tag if nothing is left to say. What you have typed and not sent goes to the comment first.
 
 A closed comment is not on the text any more, but it is not deleted: the list below can show it and open it again.
 
 This works in the source of a text too. If nothing is selected, Cmd+Option+M opens the comment at the cursor, or the next one. The address in the tag of a comment goes back to its words: Cmd+click it.
 
-To ask an agent, name it: `+Claude is this still true?` sends the comment to the agent in the window `+Claude`, and its answer comes to the window of the comment. Without such a name, a comment is only a note.
+To ask an agent, name it in the window of the comment: `+Claude is this still true?` sends the comment to the agent in the window `+Claude`, and its answer comes to the window of the comment. Without such a name, a comment is only a note.
 
-A comment can suggest an edit, for example one from an agent. Its window shows the words that should stand there instead. `Apply` in its tag changes the text and closes the comment, and `Undo` in the window of the text takes the change back. If you have changed the words since, `Apply` does nothing and says so.
+A comment can suggest an edit, for example one from an agent. Its window shows the words that should stand there instead. `Apply` in its tag changes the text and closes the comment, and `Undo` in the window of the text takes the change back. If you have changed the words or the text beside them since, `Apply` does nothing and says so.
 
 A comment shows how long ago its last text was written. Point at that time, or click it, to see the time in full.
 

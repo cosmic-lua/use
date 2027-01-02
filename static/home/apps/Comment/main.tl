@@ -52,7 +52,9 @@ local function page(words: string, item?: Comments.Found, note: string): string
     if not item.deleted and item.link ~= "" then
       last[#last + 1] = "[in the text](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)"
     end
-    if item.deleted then last[#last + 1] = "the words are deleted" end
+    if item.deleted then
+      last[#last + 1] = if item.name == "" then "the text is not there any more" else "the words are deleted" end
+    end
     if item.deleted and item.old ~= nil then
       last[#last + 1] = "[old text](<" .. item.old! .. ">)"
     end
@@ -67,7 +69,7 @@ end
 local function asks(item: Comments.Found, text: string): string
   local sent: mut {string} = {}
   local seen: mut {string: boolean} = {}
-  for before, name in (" " .. text):gmatch("([^%w_+/])(%+[%w_-]+)") do
+  for before, name in (" " .. text):gmatch("([^%w_+/])(%+%a[%w_-]*)") do
     if seen[name] == true or before == "" then continue end
     seen[name] = true
     local to = Win.find(name)
@@ -89,12 +91,12 @@ local function show(known: string, new?: Pins.New)
     if id == "" then return nil end
     local mark, why = Pins.one(id)
     if mark == nil then fails(why) end
-    local all, unread = Comments.find(mark.path, "/", true)
-    if all == nil then fails(unread) end
-    for _, one in ipairs(all) do
+    local all, _ = Comments.find(mark.path, "/", true)
+    for _, one in ipairs(all or {}) do
       if one.id == id then return one end
     end
-    return nil
+    -- The text was moved or deleted.
+    return { id = id, name = "", link = "", closed = mark.state == "closed", words = mark.on.quote, deleted = true, lines = tostring(mark.on.line), fragment = "", old = Pins.old(mark), edit = mark.edit, says = mark.said }
   end
   local function draw()
     local its = item()
@@ -103,7 +105,7 @@ local function show(known: string, new?: Pins.New)
       -- The address in the tag stays that of the words.
       local tag = assert(Win.read(own .. "/tag"))
       local name = tag:match("^%S+") or ""
-      local now = name:gsub(":%d[%d,]*%+Comment$", ":" .. (its.lines:match("^%d+") or "1") .. "+Comment")
+      local now = name:gsub(":%d[%d,]*(%+Comment%d*)$", ":" .. (its.lines:match("^%d+") or "1") .. "%1")
       if now ~= name then assert(Win.write(own .. "/ctl", "name " .. now)) end
     end
     local text = page(words, its, note)
@@ -125,13 +127,13 @@ local function show(known: string, new?: Pins.New)
       draw()
     end)
   end
-  --- Adds a text to the conversation. The first one makes the comment.
-  local function says(text: string, by?: string)
+  --- Adds a text to the conversation. The first one makes the comment. Returns false if this failed.
+  local function says(text: string, by?: string): boolean
     if id == "" then
       local made, why = Pins.make({ path = new!.path, on = new!.on, by = by, text = text })
       if made == nil then
         note = tostring(why)
-        return
+        return false
       end
       id = made
       Win.resumes({ "show", id })
@@ -140,11 +142,12 @@ local function show(known: string, new?: Pins.New)
       local ok, why = Pins.say(id, text, by)
       if ok == nil then
         note = tostring(why)
-        return
+        return false
       end
     end
     local its = item()
     note = if by == nil and its ~= nil then asks(its, text) else "" end
+    return true
   end
 
   assert(Win.write(own .. "/consctl", "fieldon"))
@@ -169,6 +172,8 @@ local function show(known: string, new?: Pins.New)
     for event in events do
       if event["kind"] ~= "press" then continue end
       local word = String.trim(Json.string_of(event["text"]) or "")
+      -- What the person has typed and not sent belongs to the comment too.
+      local draft = String.trim(Json.string_of(event["draft"]) or "")
       if word == "Apply" and id ~= "" then
         local ok, why = Win.act("page", "apply " .. id)
         if ok == nil then
@@ -179,6 +184,10 @@ local function show(known: string, new?: Pins.New)
         word = "Close"
       end
       if word == "Close" then
+        if draft ~= "" and not says(draft) then
+          draw()
+          continue
+        end
         if id ~= "" then
           local ok, why = Pins.set(id, "closed")
           if ok == nil then
@@ -197,7 +206,7 @@ local function show(known: string, new?: Pins.New)
   for given in Win.texts() do
     local name_of, _, message = Win.sender(given)
     local text = String.trim(message or given)
-    if text ~= "" then says(text, name_of) end
+    if text ~= "" then local _ = says(text, name_of) end
     draw()
   end
 end

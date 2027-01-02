@@ -127,7 +127,7 @@ local function test_a_change_leaves_the_words_of_a_new_comment()
       -- The browser itself colors the selection in a field.
       it:is("the word", if source then "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('s.md'))" else "its.held('s.md')" end, "Cook")
       it:press("Control+Alt+m")
-      it:is("the comment", "document.activeElement.className + its.current().endsWith('+Comment')", "drafttrue")
+      it:is("the comment", "document.activeElement.className + its.current().includes('+Comment')", "drafttrue")
       it:type("how ")
       it:text("s.md", if source then "Now Cook" else "More" end)
       it:type("long?")

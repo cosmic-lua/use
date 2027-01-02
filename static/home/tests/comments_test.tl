@@ -317,7 +317,11 @@ local function test_the_commands_know_whether_words_are_a_comment()
     local shown = #desk.said
     desk:ctl("s.md", "key Comment" .. away)
     local first = id_of(desk, "s.md", 1, "you: number 1\nyou: number 2\nyou: number 3\nyou: Edit this")
-    desk:heard("answer", function(said): boolean return said.how == first end, shown)
+    desk:heard("focus", function(said): boolean
+      return (desk.parts[said.id or ""] or desk:window("s.md")).tag:find("+Comment", 1, true) ~= nil
+    end, shown)
+    desk:text("s.md:3+Comment", "number 1")
+    assert(first ~= "")
     desk:ctl("home.md", "key Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
@@ -383,6 +387,68 @@ local function test_a_comment_that_names_an_agent_goes_to_it()
   end, { files = { ["s.md"] = TEXT, ["apps/Sayer/main.tl"] = ECHO } })
 end
 
+--- A program that reads its texts late. What the person types before that is not lost.
+local LATE <const> = [[
+local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Win = require("lib.win")
+while Fs.stat(Env.get("HOME")! .. "/go") == nil do assert(Clock.sleep(Clock.ms(20))) end
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
+for text in Win.texts() do print("heard " .. text) end
+]]
+
+local function test_the_first_letters_of_a_comment_are_not_lost()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'key Comment {"here":false}')
+    desk:say("s.md:3+Comment", "enough?")
+    desk:put("go", "")
+    desk:text("s.md:3+Comment", "heard enough?")
+  end, { files = { ["s.md"] = TEXT, ["apps/Comment/main.tl"] = LATE } })
+end
+
+local function test_close_sends_the_words_in_the_field_first()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'key Comment {"here":false}')
+    desk:text("s.md:3+Comment", "> two cups")
+    desk:say("s.md:3+Comment", "a +1 for this")
+    -- `+1` is no name of an agent.
+    local body = desk:text("s.md:3+Comment", "a +1 for this").body
+    assert(body:find("no window", 1, true) == nil, body)
+    desk:draft("s.md:3+Comment", "done, for eight")
+    desk:press("s.md:3+Comment", "Close")
+    talks(desk, "s.md", "")
+    desk:line("home.md", "Comments")
+    desk:follow("+Comments", "1 closed")
+    desk:text("+Comments", "done, for eight (2) · closed")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+--- Two comments on one line have two windows with two names. The window of a comment stays when its text goes away.
+local function test_a_comment_whose_text_goes_away()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'key Comment {"here":false}')
+    desk:say("s.md:3+Comment", "enough?")
+    desk:text("s.md:3+Comment", "enough?")
+    desk:select("s.md", "two")
+    desk:ctl("s.md", 'key Comment {"here":false}')
+    desk:text("s.md:3+Comment2", "> two\n")
+    desk:press("s.md:3+Comment2", "Close")
+    desk:press("s.md", "Del")
+    desk:line("home.md", "mv s.md t.md; echo moved")
+    desk:text("+mv", "moved")
+    desk:say("s.md:3+Comment", "still here")
+    desk:text("s.md:3+Comment", "still here")
+    desk:text("s.md:3+Comment", "the text is not there any more")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
 local function test_a_click_on_the_words_of_a_comment_opens_it()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")
@@ -436,6 +502,23 @@ local function test_a_suggested_edit_is_applied_in_one_step()
     desk:press("s.md:3+Comment", "Apply")
     desk:text("s.md:3+Comment", "the words have changed")
     assert(desk:window("s.md").body == changed)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+--- The edit is for its own place, and not for other ones with the same words.
+local function test_an_edit_does_not_go_to_another_place()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:press("s.md", "Edit")
+    desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'we are six'; echo made]])
+    desk:text("+Comments", "made")
+    talks(desk, "s.md", "you: we are six")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "we are six")
+    desk:type("s.md", "# Other\n\nWash two cups, please.\n")
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md:3+Comment", "the edit does not fit")
+    assert(desk:window("s.md").body:find("Wash two cups", 1, true) ~= nil)
   end, { files = { ["s.md"] = TEXT } })
 end
 

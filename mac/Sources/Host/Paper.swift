@@ -60,6 +60,8 @@ public struct Paper {
   private var place: Place, style: Style, short: [String: String], left = 0.0, boxes: [Box] = [], sign: (text: String, face: Face)?, fold: Int, block = 0
   /// Whether a link that runs a command looks like words, as in an outline, and not like a button.
   private var plain = false
+  /// Whether the words are in a line that stands back, where a link has the color of links.
+  private var quiet = false
 
   /// `short` has the present short form of times.
   public init(_ node: Node, _ place: Place, _ style: Style, short: [String: String] = [:]) {
@@ -102,6 +104,7 @@ public struct Paper {
     case "": return words(node, face, from: start)
     case "a":
       face.link = node["href"]; face.open = node["data-open"]; face.press = node["data-press"]; face.button = face.press != nil && !plain
+      if quiet { face.color = "link" }
       if plain && face.press != nil { for kid in node.kids { inline(kid, face, from: start) }; return }
       if face.button { make("\u{a0}\u{a0}", face); face.color = "ink" } else if face.color != "soft" { face.color = "link" }
       for kid in node.kids { inline(kid, face, from: start) }
@@ -244,7 +247,7 @@ public struct Paper {
     case "details": details(node, face)
     case "div" where node.has("fold"): outline(&face); var line = Line(high: style.rendered("fold_line")); line.cut = true; paragraph(node.kids, face, line); plain = false
     case "div" where node.has("act"): act(node, face)
-    case "div" where node.has("quiet"): face.color = "soft"; face.size = style.rendered("time"); plain = true; paragraph(node.kids, face); plain = false
+    case "div" where node.has("quiet"): if !node.has("plain") { face.color = "soft"; face.size = style.rendered("time") }; plain = true; quiet = true; paragraph(node.kids, face); plain = false; quiet = false
     case "div" where node.has("in"): left += 1.6; stack(node, face, gap: 0.125, high: nil); left -= 1.6
     case "div" where node.has("stack"):
       let steps = node.elements.contains { $0.has("step") }, acts = node.elements.contains { $0.has("act") || $0.has("fold") }

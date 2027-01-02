@@ -1005,6 +1005,9 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       if not executes and (part.console == nil or #part.followers > (part.deaf or 0)) and going.returns ~= true and (not ours or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
+        if pressed and input and String.trim(part.draft or "") ~= "" then
+          event["draft"] = part.draft!
+        end
         local heard = false
         if input and not pressed then
           Edits.console_gives(part, rest, nil, false)
@@ -1213,7 +1216,17 @@ local function talk(window: Part, from: integer, past: integer, id?: string)
     end
   end
   local name = Model.name_of(window)
-  local its = Layout.new_window(Layout.column_of(window), (if name == "" then window.id else name end) .. ":" .. tostring(Lines.at(window.body, from)) .. "+Comment | ", window)
+  local called = (if name == "" then window.id else name end) .. ":" .. tostring(Lines.at(window.body, from)) .. "+Comment"
+  local taken: mut {string: boolean} = {}
+  for _, one in pairs(parts) do
+    taken[Model.name_of(one)] = true
+  end
+  local free, count = called, 1
+  while taken[free] == true do
+    count = count + 1
+    free = called .. tostring(count)
+  end
+  local its = Layout.new_window(Layout.column_of(window), free .. " | ", window)
   its.talks = id
   local line = "Comment show " .. (id or "")
   if id == nil then
@@ -1221,6 +1234,10 @@ local function talk(window: Part, from: integer, past: integer, id?: string)
     line = "Comment on '" .. assert(Json.encode_any({ path = sheet.path, on = Drawing.point(sheet.of, from, past) })):gsub("'", "'\\''") .. "'"
   end
   Start.shell(its, line)
+  -- The person can type at once. The program gets what came before it has started.
+  local _ = Model.console_field(its)
+  its.input = true
+  Model.stated(its)
   Model.tell({ kind = "focus", id = its.id })
 end
 
@@ -1233,7 +1250,6 @@ local function show(window: Part, id: string): (true) | (nil, Failure)
     going.sheet(window):fold(id, false, false)
     Model.outline_open(window, one.on.from - 1)
     Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, one.on.from - 1), to = Lines.units(window.body, one.on.past - 1) })
-    Model.tell({ kind = "answer", id = window.id, how = id })
     talk(window, one.on.from, one.on.past, id)
     return true
   end
@@ -1272,6 +1288,15 @@ going.comments = function(id: string): (true) | (nil, Failure)
   return show(window, id)
 end
 
+--- Returns the last word of `text`, or "".
+local function last_word(text: string): string
+  return text:match("([%w\128-\255]+)[^%w\128-\255]*$") or ""
+end
+--- Returns the first word of `text`, or "".
+local function first_word(text: string): string
+  return text:match("^[^%w\128-\255]*([%w\128-\255]+)") or ""
+end
+
 --- Makes the edit that the comment `id` suggests in the text that it is on, in one step for `Undo`.
 going.applies = function(id: string): (true) | (nil, Failure)
   local window, why = window_of(id)
@@ -1282,6 +1307,13 @@ going.applies = function(id: string): (true) | (nil, Failure)
   local found = Quote.find(body, mark.on)
   if found == nil or body:sub(found.from, found.past - 1) ~= quote then
     return nil, Failure.new("the words have changed, so the edit does not fit any more")
+  end
+  -- The same words can also be at another place. There, the words on both sides are others.
+  local left, right = last_word(mark.on.before), first_word(mark.on.after)
+  local beside = (last_word(body:sub(math.max(1, found.from - 200), found.from - 1)) == left and left ~= "") or
+    (first_word(body:sub(found.past, found.past + 200)) == right and right ~= "")
+  if not beside and (left ~= "" or right ~= "") then
+    return nil, Failure.new("the text around the words has changed, so the edit does not fit any more")
   end
   return going.writes(window.id .. "/body", body:sub(1, found.from - 1) .. mark.edit! .. body:sub(found.past))
 end
