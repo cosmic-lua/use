@@ -428,7 +428,9 @@ function Edits.viewing()
       late:cancel()
       ended()
       local said = table.concat(printed, "\n")
-      if slow then return nil, "views/" .. name .. ".tl: the view was stopped after " .. tostring(most) .. " seconds" end
+      if slow then
+        return nil, "views/" .. name .. ".tl: the view was stopped after " .. tostring(most) .. " seconds"
+      end
       -- Leave out the view that does not compile, so that the others can draw.
       local found = false
       for bad in said:gmatch("views/([%w_]+)%.tl:%d") do
