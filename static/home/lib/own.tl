@@ -145,11 +145,6 @@ function Own.modules(text: string): mut {string}
   return all
 end
 
---- Returns the source of the app `name`, with that of each module in lib/ and in an app that it requires.
-function Own.source(name: string): string
-  return table.concat(Own.modules(Own.text("apps/" .. name .. "/main.tl")), "\0")
-end
-
 --- Returns the path of the program of the app `name`. It starts in [`Own.CAME`], because cosmic finds the modules of a program, such as [`lib.win`], from
 --- the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect another.
 function Own.app(name: string): string

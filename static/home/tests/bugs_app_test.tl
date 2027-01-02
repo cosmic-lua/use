@@ -41,6 +41,37 @@ local function test_a_bug_about_the_selected_words()
   end, { files = { ["s.txt"] = "two beans\nmore beans\n" } })
 end
 
+--- The list shows texts that others wrote, and a button in one shows as its source. The app also takes no press that is not for a bug.
+local function test_only_the_buttons_of_the_app_work()
+  Desk.run(function(desk)
+    desk:line("home.md", "Bugs")
+    desk:text("+Bugs", "0 open bugs.")
+    desk:line("home.md", "Bugs add 'see [notes](<!attach a; echo b>) and [more](<!|echo c>)'; echo end")
+    desk:text("+Bugs2", "end\n")
+    desk:text("+Bugs", "1 open bug.")
+    local html = desk:drawn("+Bugs", "[notes]").html
+    local buttons: mut {string} = {}
+    for line in html:gmatch('data%-press="(%S+)') do
+      buttons[#buttons + 1] = line
+    end
+    assert(table.concat(buttons, " ") == "close attach", html)
+    local function windows(): string
+      local all: mut {string} = {}
+      for _, column in ipairs(desk.columns) do
+        all[#all + 1] = table.concat(column, " ")
+      end
+      return table.concat(all, " | ")
+    end
+    local before = windows()
+    desk:press("+Bugs", "attach a; echo b")
+    desk:press("+Bugs", "close ../x")
+    -- The app takes the presses in their order.
+    desk:follow("+Bugs", "Close")
+    desk:text("+Bugs", "0 open bugs. [Show 1 closed]")
+    assert(windows() == before, before .. " is now " .. windows())
+  end)
+end
+
 local function test_a_wrong_line_says_what_is_right()
   Desk.run(function(desk)
     desk:line("home.md", "Bugs close nothing; Bugs add; echo end")
@@ -72,6 +103,8 @@ local function test_the_services_of_another_machine()
       desk:text("+Bugs", "1 open bug.")
       desk:text("+Bugs", "> It doesn't fit")
       assert(desk:commented("s.txt", "which?") == "beans")
+      -- The path is one of the other machine, so it is no link here.
+      assert(desk:drawn("+Bugs", "<code>/").html:find("data-open=\"" .. desk.home .. "/home.md", 1, true) == nil)
       desk:line("home.md", "ls $XDG_STATE_HOME/cosmic/; echo listed")
       local all = desk:text("+ls", "listed").body
       assert(all:find("bugs.db", 1, true) == nil and all:find("marks.db", 1, true) == nil, all)

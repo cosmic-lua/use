@@ -1,7 +1,6 @@
 --- The conversations of another computer at /mnt/agent, as the script `namespace` mounts them. That computer is this test: it has its own database and
 --- its own agent service, and serves the conversations as `cosmic serve agent --hostname mack` does.
 
-local AgentService = require("cosmic.agent.service")
 local Choice = require("cosmic.agent.choice")
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
@@ -15,6 +14,7 @@ local type Agent = require("cosmic.agent")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
+local type Runner = require("cosmic.agent.runner")
 local Sessions = require("cosmic.agent.sessions")
 local sys = require("cosmic.sys")
 local Test = require("cosmic.test")
@@ -22,7 +22,7 @@ local Test = require("cosmic.test")
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- What the service of the other computer answers. `look` uses the tools of the machine that has the conversation, and `slow` takes a second.
-local function answers(turn: AgentService.Turn): (true) | (nil, Failure)
+local function answers(turn: Runner.Turn): (true) | (nil, Failure)
   if turn.text:find("look", 1, true) ~= nil then
     local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
     local begun, why = turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params })
@@ -54,13 +54,8 @@ local function far(does: function(desk: Desk, wakes: function(): Directory.Serve
   local run = runs or Poll.run
   run(function()
     local dir <const> = assert(Fs.mkdtemp("far-"))
-    local talks = assert(AgentService.new({ answers = answers, tools = { "own", "machine" } }, dir .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(dir .. "/claude.sock"), talks.at))
-    local _there <close> = assert(Directory.mount(dir .. "/claude", Net.unix(dir .. "/claude.sock")))
     local db = assert(Sessions.open(dir .. "/sessions.db"))
-    local agents <close> = assert(Files.open({ db = db, cwd = dir, service = function(_: string): string
-      return dir .. "/claude"
-    end,
+    local agents <close> = assert(Files.open({ db = db, cwd = dir, runners = { claude = { answers = answers, tools = { "own", "machine" } } },
       api = function(_: string, model: string, _: string): (Agent.Options) | (nil, Failure)
         if played == "" then return nil, Failure.new("mack has no key for " .. model) end
         local on = assert(Choice.backend(function(variable: string): string?
@@ -222,7 +217,7 @@ end
 local function test_words_that_name_nothing()
   far(function(desk)
     desk:line("home.md", "Agent acme")
-    desk:text("+Agent", "no such conversation, company, model or agent service: acme")
+    desk:text("+Agent", "no such conversation, company or model: acme")
     desk:line("+Agent", "Agent k3f9a2xq")
     desk:text("+Agent", "/mnt/agent has this conversation no more")
     -- The window says after 3 seconds that the computer does not answer.
@@ -281,26 +276,6 @@ local function test_a_window_takes_the_tools_once_they_are_free()
     assert(Clock.sleep(Clock.seconds(3)))
     assert(Fs.write("/n/mack/" .. id .. "/cons", "look"))
     desk:text("+Agent", "window [" .. desk:window("+Agent").id .. "]")
-  end)
-end
-
---- /mnt/agent keeps the conversation of a service that is away.
-local function test_a_local_conversation_whose_service_is_away()
-  Poll.run(function()
-    local dir <const> = assert(Fs.mkdtemp("echo-"))
-    local talks = assert(AgentService.new({ answers = answers, tools = { "own", "machine" } }, dir .. "/kept.db"))
-    local service = assert(Directory.listen(Net.unix(dir .. "/echo.sock"), talks.at))
-    local _here <close> = assert(Directory.mount("/n/echo", Net.unix(dir .. "/echo.sock")))
-    Desk.within(function(desk)
-      desk:line("home.md", "Agent echo")
-      desk:text("+Agent", "echo answers here")
-      desk:say("+Agent", "hello")
-      local id = assert(desk:text("+Agent", "heard HELLO").body:match("/mnt/agent/(%w+)"))
-      service:close()
-      desk:press("+Agent", "Del")
-      desk:line("home.md", "Agent echo " .. id)
-      desk:text("+Agent", "The conversation is /mnt/agent/" .. id)
-    end)
   end)
 end
 

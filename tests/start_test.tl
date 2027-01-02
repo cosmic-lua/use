@@ -103,8 +103,8 @@ local function test_a_first_visit_waits_for_few_parts()
     it:go()
     it.asked = nil
     it:js("new BroadcastChannel('drawn').postMessage('')")
-    -- Two of the seven hold the names of the modules of cosmic. A start looks up `apps.windows.main` in one and `lib.win` in the other.
-    assert(first > 1 and late <= 7, "a start loads " .. tostring(first) .. " parts, and waits for " .. tostring(late) .. " more")
+    -- Two of the eight hold the names of the modules of cosmic. A start looks up `apps.windows.main` in one and `lib.win` in the other.
+    assert(first > 1 and late <= 8, "a start loads " .. tostring(first) .. " parts, and waits for " .. tostring(late) .. " more")
     assert(#it.page.console == 0, it.page.console[1])
   end, true, true)
 end
