@@ -269,7 +269,9 @@ end
 
 function Win.open(address: string): (string) | (nil, Failure)
   -- Each line of `ctl` is a command, and another name would be another file.
-  if address:find("\n", 1, true) ~= nil then return nil, Failure.new("no window can have a name with a line break", address) end
+  if address:find("\n", 1, true) ~= nil then
+    return nil, Failure.new("no window can have a name with a line break", address)
+  end
   local ok, why = Win.write(Win.opener() .. "/ctl", "open " .. address .. "\n")
   if ok == nil then return nil, why end
   -- The name itself can contain colons.

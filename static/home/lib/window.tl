@@ -120,7 +120,9 @@ end
 --- Replaces the whole text of a file or a window, and shows it to the person. Makes a file that is not there.
 function Window.write(name: string, text: string)
   if name == "" then error("the name is empty. Give the name of the file", 2) end
-  if name:find("\n", 1, true) ~= nil then error("no window can have a name with a line break", 2) end
+  if name:find("\n", 1, true) ~= nil then
+    error("no window can have a name with a line break", 2)
+  end
   local was, shown = text_of(name, true)
   local ok, why = set_text(name, text, was ~= nil and shown == true)
   if ok == nil then error(tostring(why), 2) end
