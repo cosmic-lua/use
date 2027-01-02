@@ -237,7 +237,7 @@ end
 --- one on another computer can be out of reach. `/net/tailnet` is not here, because to read it starts the node of the tailnet.
 local SERVICES <const>, OWN <const>, PATIENCE <const> = { "/mnt", "/n" }, { "/prog", "/cmd" }, Clock.seconds(3)
 
---- Returns the services with a `README`, sorted by folder. `/n/NAME` is left out if it is the service `/mnt/NAME`.
+--- Returns the services with a `README`, sorted by folder.
 function Docs.services(): {Docs.Service}
   local texts: mut {string: string} = {}
   Poll.within(function()
@@ -271,9 +271,6 @@ function Docs.services(): {Docs.Service}
   end)
   local out: mut {Docs.Service} = {}
   for folder, text in pairs(texts) do
-    if texts["/mnt/" .. Fs.basename(folder)] == text and not String.starts_with(folder, "/mnt/") then
-      continue
-    end
     local about = String.trim(text:match("^[^\n]*") or "")
     out[#out + 1] = { folder = folder, address = folder .. "/README", about = about, text = text }
   end
