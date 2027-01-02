@@ -196,7 +196,7 @@ public final class Session {
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
     // The text in which the person made this change or this selection. The program keeps what others have added since.
-    if path.hasSuffix("/body") || path.hasSuffix("/ctl") || path.hasSuffix("/sel"), let on { more["on"] = on }
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// Says something to the person in the tag of the page.
@@ -218,9 +218,21 @@ public final class Session {
       }
     }
   }
-  /// Answers the message `info`. `app` is the name of the app, and `size` that of its page in points.
-  public func tells(_ app: String, size: CGSize, scale: Double?) {
-    write("page/info", Facts.text(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, tailnet: tailnet?.on, name: opened.name, folders: folders))
+  /// Answers the question `it` of the program (static/home/lib/asks.tl) with what `does` returns, or with the error that it throws.
+  public func answer(_ it: Message, _ does: () throws -> [String: Any]) {
+    var its: [String: Any]
+    do { its = try does() } catch { its = ["error": error.localizedDescription] }
+    its["n"] = it.n ?? 0; write("page/answer", json(its))
+  }
+  /// What a question about a window gets that the page does not have.
+  public static let away = Fault("this window is not on the page: a window opens with its first output")
+  /// Answers the question `sel`. `dot` is the selection in the window, or nil if the page does not have it, and `on` the number of the last update of its text.
+  public func tells(_ it: Message, dot: [String: Any]?, on: Int?) {
+    answer(it) { guard let dot else { throw Self.away }; var its: [String: Any] = ["dot": dot]; its["on"] = on; return its }
+  }
+  /// Answers the question `info`. `app` is the name of the app, and `size` that of its page in points.
+  public func tells(_ it: Message, _ app: String, size: CGSize, scale: Double?) {
+    answer(it) { ["facts": Facts.all(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, tailnet: tailnet?.on, name: opened.name, folders: folders)] }
   }
   /// Does what belongs to the machine, and gives the rest to the app.
   private func heard(_ it: Message) {
@@ -240,7 +252,7 @@ public final class Session {
     case .switch: return opens(it.name ?? "")
     // The key of this app is in the Secure Enclave, so there is no passkey to make.
     case .lock: if it.name == "new" { say("This app locks with this \(Self.device) and uses no passkey. Type Lock") } else { lock() }; return
-    case .snarf: return write("page/snarf", Snarf.answer(it))
+    case .snarf: return answer(it) { try Snarf.answer(it) }
     default: break
     }
     stage?.hear(it)

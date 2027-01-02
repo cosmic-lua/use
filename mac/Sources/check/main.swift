@@ -32,8 +32,8 @@ expect("a color grows with its word, and the next ones move", colors.from == [0,
 // The clipboard as files, in a clipboard that no other program uses.
 let board = NSPasteboard.withUniqueName()
 func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
-  let asks = json(["kind": "snarf", "n": 7, "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
-  return try! JSONSerialization.jsonObject(with: Data(Snarf.answer(it, board).utf8)) as! [String: Any]
+  let asks = json(["kind": "snarf", "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
+  return try! Snarf.answer(it, board)
 }
 func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
 func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }

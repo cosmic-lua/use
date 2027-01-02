@@ -171,15 +171,19 @@ local class Desk
   --- The pictures that the host gives, by the id of a window, and "" for the page. The host refuses another window.
   mut pictures: mut {string: string}
 
+  --- Answers the question `said` of the program.
+  function answer(self, said: Host.Message, its: {string: Json.Value})
+    self.sent = self.sent + 1
+    self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/answer", data = assert(Json.encode({ ...its, n = assert(said.n) })) })))
+  end
+
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
     self.said[#self.said + 1] = said
     local kind, id = said.kind, said.id or ""
     local text, html = said.text or "", said.html or ""
     if kind == "info" then
-      self.sent = self.sent + 1
-      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/info", data = facts })))
+      self:answer(said, { facts = { app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false } })
       return
     end
     if kind == "snarf" then
@@ -193,22 +197,17 @@ local class Desk
         end
       end
       table.sort(types)
-      self.sent = self.sent + 1
-      local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })))
+      self:answer(said, if self.no_board ~= nil then { error = self.no_board! } else { types = Json.array(types), forms = forms } end)
       return
     end
     if kind == "screen" then
-      self.sent = self.sent + 1
       local data = self.pictures[id]
-      local answer = assert(Json.encode({ n = assert(said.n), data = if data ~= nil then Codec.base64(data) else Json.null end, error = if data == nil then "this window is not on the page" else Json.null end }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/screen", data = answer })))
+      self:answer(said, if data ~= nil then { data = Codec.base64(data) } else { error = "this window is not on the page" } end)
       return
     end
     if kind == "sel" then
-      self.sent = self.sent + 1
-      local part = part_of(self.parts, id)
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })))
+      local part = self.parts[id]
+      self:answer(said, if part ~= nil then { dot = part.held or {}, on = part.on or Json.null } else { error = "this window is not on the page" } end)
       return
     end
     if id == "page" then

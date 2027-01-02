@@ -1,5 +1,6 @@
 --- The pictures of the page and of windows as files (lib/pictures.tl). The desk is the host, and its pictures are texts.
 
+local Asks = require("lib.asks")
 local Codec = require("cosmic.codec")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
@@ -51,7 +52,9 @@ end
 --- A service, for example, has no window.
 local function test_a_program_without_a_window()
   Poll.run(function()
-    local served = assert(Pictures.serve(function(_: Host.Message) error("the host is asked") end, function(_: integer): string?
+    local served = assert(Pictures.serve(Asks.new(function(_: Host.Message)
+      error("the host is asked")
+    end), function(_: integer): string?
       return nil
     end))
     local data, why = Fs.read("/dev/window")

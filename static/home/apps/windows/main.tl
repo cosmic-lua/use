@@ -375,6 +375,7 @@ end)
 
 Poll.run(function()
   going.screen = assert(Screen.open())
+  Model.asks.takes = coroutine.running()
   -- Whether something has happened since the last look at the windows.
   local stirs, stirred = Poll.notifier(), true
   going.stir = function()
@@ -396,17 +397,15 @@ Poll.run(function()
   local theme_faults = going.dress(themed)
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
-  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+  local snarfed, unsnarfed = Snarf.serve(Model.asks, function(text: string)
     Start.trouble(Layout.active_column(), text)
   end)
-  going.snarf = snarfed
-  local pictured, unpictured = Pictures.serve(Model.tell, function(pid: integer): string?
+  local pictured, unpictured = Pictures.serve(Model.asks, function(pid: integer): string?
     for id, one in pairs(parts) do
       if one.running ~= nil and one.running!.pid == pid then return id end
     end
     return nil
   end)
-  going.pictures = pictured
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -672,8 +671,8 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored. Some end as soon as their files close, and the record of how they go on must stay.
   going.over = true
   if going.files ~= nil then going.files!.close() end
-  if going.snarf ~= nil then going.snarf!.close() end
-  if going.pictures ~= nil then going.pictures!.close() end
+  if snarfed ~= nil then snarfed.close() end
+  if pictured ~= nil then pictured.close() end
   for _, task in ipairs(serving) do
     task:cancel()
   end

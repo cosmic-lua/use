@@ -171,9 +171,9 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       }
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
-    case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    case .screen: answers(it)
-    case .info: session.tells("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale))
+    case .sel: session.tells(it, dot: one?.dot, on: one?.on)
+    case .screen: session.answer(it) { ["data": try shot(of: it.id).base64EncodedString()] }
+    case .info: session.tells(it, "app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
@@ -211,18 +211,13 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
 
   // MARK: Pictures of the page and of a window
 
-  /// Answers the message `screen`, for the files of static/home/lib/pictures.tl. This is the native form of static/screen.js.
-  private func answers(_ it: Message) {
-    var its: [String: Any] = ["n": it.n ?? 0]
-    do { its["data"] = try shot(of: it.id).base64EncodedString() } catch { its["error"] = error.localizedDescription }
-    write("page/screen", json(its))
-  }
-  /// Returns a picture of the window `id`, or of the page without an id, as PNG. A window that is not in view gets the height of its column. On a phone, each
+  /// Returns a picture of the window `id`, or of the page without an id, as PNG, for the files of static/home/lib/pictures.tl. This is the native form of
+  /// static/screen.js. A window that is not in view gets the height of its column. On a phone, each
   /// window has the size of the page.
   private func shot(of id: String?) throws -> Data {
     layoutIfNeeded()
     guard let id else { return try shot(self) }
-    guard let one = windows[id], let n = strip.column(of: id), let column = columns[strip.columns[n].id] else { throw Fault("this window is not on the page: a window opens with its first output") }
+    guard let one = windows[id], let n = strip.column(of: id), let column = columns[strip.columns[n].id] else { throw Session.away }
     if small || map != nil || visible(one) { return try shot(one) }
     let wide = strip.seen.contains(n) ? one.bounds.width : strip.width(of: n).rounded()
     return try one.posed(CGSize(width: wide, height: column.free(across.bounds.height, in: wide))) { try shot(one) }
