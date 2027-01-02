@@ -669,7 +669,8 @@ Poll.run(function()
       Model.sent_body(typed)
     end
   end
-  -- What a program does as it ends changes nothing that is stored.
+  -- What a program does as it ends changes nothing that is stored. Some end as soon as their files close, and the record of how they go on must stay.
+  going.over = true
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
   if going.pictures ~= nil then going.pictures!.close() end
@@ -684,7 +685,6 @@ Poll.run(function()
   others:cancel()
   taking:cancel()
   keep()
-  going.over = true
   -- The programs end with this one. Each has a moment to end by itself.
   --- Sends `signal` to all programs of the shell and what they started. Returns whether there were any.
   local function told_all(signal: integer): boolean
