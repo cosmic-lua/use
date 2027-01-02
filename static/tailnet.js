@@ -111,6 +111,9 @@ export class Tailnet {
   schemes(browser, more) {
     const goal = scheme => (url, named) => { const [, host, port] = /^\w+:(.*):(\d+)$/.exec(url); return `${scheme} ${host} ${port}${named ? '' : ' any'}\n`; };
     const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), sockets = Object.fromEntries([...Object.entries(SOCKETS).map(([path, port]) => [path, this.leads(port, () => null)]), ...Object.entries(more)].map(([path, its]) => [`unix:${path}`, its]));
+    // The page need not start the node to learn that it is on no tailnet.
+    const net = sockets['unix:/srv/net'];
+    sockets['unix:/srv/net'] = this.later(() => { if (!this.on) throw new Error('this page is not on a tailnet: run Tailnet'); return net; });
     return {
       // The browser has the key of a host, and signs in to the services (worker.js).
       tls: this.later(url => this.on && ![...this.own, ...this.keys.list.filter(({proto}) => proto === 'header').map(({host}) => host)].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser),

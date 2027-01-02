@@ -35,6 +35,8 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
   end
   replaces("= 1, 2, 3, 4\n", "= " .. free() .. ", " .. free() .. ", " .. port .. ", " .. net .. "\n")
   replaces('Fs.read("/kept.json")', "Fs.read(" .. Json.quote(tmp .. "/kept.json") .. ")")
+  -- The tests wait less for a node that cannot join.
+  replaces("WAIT <const> = Clock.seconds(20)", "WAIT <const> = Clock.seconds(2)")
   -- No read blocks in a page. Here a pipe does, unless it is told not to.
   replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
   assert(Fs.write(tmp .. "/node.tl", source) and Fs.write(tmp .. "/kept.json", "{}"))
@@ -141,20 +143,25 @@ end
 local function test_a_dial_by_the_files_of_net(tmp: string)
   with_node(tmp, function(_: Object): string? return nil end, function(at: string, net: string)
     local _ <close> = assert(Directory.mount("/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(net))))))
-    local function why(host: string): string
-      local conn, lost = Net.dial(host, 80, { timeout_ns = Clock.seconds(5) })
+    --- Returns the failure of a dial, and its time in seconds.
+    local function why(host: string): string, number
+      local began = Clock.monotonic_ns()
+      local conn, lost = Net.dial(host, 80)
       assert(conn == nil, host)
-      return lost.message
+      return lost.message, (Clock.monotonic_ns() - began) / 1e9
     end
     for _, host in ipairs({ "mack", "mack.example.ts.net", "10.1.2.3", "example.com" }) do
-      assert(why(host) == host .. ":80: a page reaches such an address only by a tailnet: run Tailnet", why(host))
+      local said = why(host)
+      assert(said == host .. ":80: a page reaches such an address only by a tailnet: run Tailnet", said)
     end
     assert(assert(Fs.read("/net/iproute")) == "0.0.0.0/0 the tailnet\n")
     local _, _ = Fs.write(at .. "/ctl", UP)
-    -- The node cannot join, and a dial does not wait for it longer than it was told to.
-    local began = Clock.monotonic_ns()
-    assert(why("mack"):find("^mack:80: ") ~= nil, why("mack"))
-    assert(Clock.monotonic_ns() - began < Clock.seconds(15))
+    -- The node cannot join. Only what can be in the tailnet waits for it, and only once.
+    for host, wait in pairs({ ["mack"] = 2, ["100.64.0.9"] = 2, ["10.1.2.3"] = 0, ["example.com"] = 0 }) do
+      local said, took = why(host)
+      assert(took > wait - 0.5 and took < wait + 1.8, host .. ": " .. tostring(took) .. " s")
+      assert(said:find(if wait > 0 then "has not joined its tailnet yet" else "public internet only by https" end, 1, true) ~= nil, said)
+    end
     assert(Fs.write(at .. "/ctl", "logout"))
   end)
 end

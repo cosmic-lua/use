@@ -252,8 +252,9 @@ local function router(): Router
   return Router.new({ Router.tailnet{ node = if joined then node else nil end, suffix = kept:chosen("suffix"), away = away, exit = kept:chosen("exit") ~= "" } })
 end
 
---- Waits while the node joins, for a moment. The node knows the names of its tailnet only after that.
-local function joins()
+--- Waits while the node joins, for a moment, if `host` can be in the tailnet. The node knows the names of its tailnet only after that.
+local function joins(host: string)
+  if router():way(host).network == nil then return end
   local deadline = Clock.monotonic_ns() + WAIT
   while node ~= nil and not joined and login == "" and Clock.monotonic_ns() < deadline do
     if Clock.sleep(Clock.ms(50)) == nil then break end
@@ -267,7 +268,7 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
     return way.network ~= nil, way.own
   end
   local taken, own = led()
-  if taken then joins() end
+  joins(host)
   taken, own = led()
   if not taken then
     -- Such a name is meant for the tailnet, and nobody else should hear it.
@@ -312,7 +313,7 @@ local class Present is Router.Network
   end
 
   function lookup(self, host: string): string?
-    joins()
+    joins(host)
     local network = self:now()
     return if network ~= nil then network:lookup(host) else nil end
   end
@@ -330,8 +331,8 @@ local class Present is Router.Network
     if self:now() == nil then
       return nil, Failure.new("a page reaches such an address only by a tailnet: run Tailnet")
     end
-    -- The lookup of a name has waited for that, but an address has none.
-    joins()
+    -- The lookup of a name has waited for that, but an address has no lookup.
+    if host:find("^[%d.]+$") ~= nil or host:find(":", 1, true) ~= nil then joins(host) end
     if router():way(host).network == nil then
       return nil, Failure.new(if host:find("[.:]") == nil then "no machine of the tailnet is named " .. host
         else "a page reaches the public internet only by https, unless its tailnet has an exit node" end)
