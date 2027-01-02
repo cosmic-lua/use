@@ -86,6 +86,39 @@ local function test_the_program_says_what_the_signs_show()
   end, { files = { ["job.sh"] = "echo begins\necho waits Which one? > /mnt/acme/$winid/status\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho done > /mnt/acme/$winid/status\n" } })
 end
 
+--- The commands are between the name and the bar. A tool of a drawing must stay in sight.
+local function test_the_program_says_what_a_tag_hides_at_rest()
+  Desk.run(function(desk)
+    --- Waits until the tag of `id` shows `wanted` at rest, with `[…]` if a command there stands out.
+    local function shows(id: string, wanted: string)
+      desk:wait("the tag " .. wanted, function(): true?
+        local tag, words: string?, Host.Message? = nil, nil
+        for _, one in ipairs(desk.said) do
+          if one.id == id and one.kind == "tag" then
+            tag = one.text
+          elseif one.id == id and one.kind == "words" then
+            words = one
+          end
+        end
+        if tag == nil or words == nil then return nil end
+        local rest = words.rest
+        local now = if rest == nil then tag else tag:sub(1, rest[1]!) .. (if #(words.lit or {}) > 0 then "[…]" else "…" end) .. tag:sub(rest[2]! + 1) end
+        return if now == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "plumb a.txt")
+    local id = desk:window("a.txt").id
+    shows(id, "a.txt … | ")
+    shows("page", "… | ")
+    desk:type("a.txt", "one more")
+    shows(id, "a.txt […] | ")
+    desk:press("a.txt", "Put")
+    shows(id, "a.txt … | ")
+    desk:ctl("a.txt", "tag Get Del | ls")
+    shows(id, "… | ls")
+  end, { files = { ["a.txt"] = "one" } })
+end
+
 --- A sign for short work would flash.
 local function test_only_longer_work_shows()
   Desk.run(function(desk)

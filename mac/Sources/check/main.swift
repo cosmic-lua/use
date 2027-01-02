@@ -164,6 +164,18 @@ for name in ["home.md", nil] {
   page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
   if name != nil { expect("and the text is where it was", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any) }
 }
+// A tag at rest hides its commands.
+page.leaves("home.md"); settle(); let quiet = page.seen("home.md"); picture("rests")
+expect("at rest, a tag shows its name, a sign and the bar", quiet.words.hasPrefix("home.md … |") && quiet.close, quiet)
+expect("and that of the page its sign", page.seen(nil).words.hasPrefix("… |") && page.seen(nil).close, page.seen(nil))
+page.nears("home.md", true); settle(0.1); expect("a mouse on its way opens nothing", page.seen("home.md").words == quiet.words, page.seen("home.md"))
+settle(0.4); expect("a mouse that rests on the name opens the commands", page.seen("home.md").words == page.tag("home.md") && page.seen("home.md").close, page.seen("home.md"))
+expect("and the text below does not move", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any)
+page.nears("home.md", false); settle(0.4); expect("they close after the mouse has left", page.seen("home.md").words == quiet.words, page.seen("home.md"))
+let many = page.names; page.clicks("|", in: "home.md", rests: true); settle(); expect("a press on a tag at rest puts the cursor in the line and runs nothing", page.cursor("home.md") == page.tag("home.md")?.utf16.count && page.names == many, [page.cursor("home.md") as Any, page.names])
+page.line("home.md", "echo one two"); page.leaves("home.md"); settle(); page.clicks("two", in: "home.md", rests: true); settle()
+expect("a press on a word of the line goes there", page.cursor("home.md").map { (page.tag("home.md")! as NSString).range(of: "two").contains($0) } == true, page.cursor("home.md") as Any); page.clear("home.md"); page.leaves("home.md"); settle()
+
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }

@@ -13,9 +13,32 @@ protocol Owner: AnyObject {
 final class Tag: Text, UITextViewDelegate {
   weak var owner: Owner?
   /// The parts of the text that are commands, according to the program.
-  var words: [NSRange] = [] { didSet { if words != oldValue { color(); setNeedsLayout() } } }
-  /// The commands that have nothing to do now, which are not in `words`.
-  var dim: [NSRange] = [] { didSet { if dim != oldValue { color() } } }
+  private var words: [NSRange] = []
+  /// The commands that have nothing to do now, which are not in `words`, and those that stand out in each window.
+  private var dim: [NSRange] = [], lit: [NSRange] = []
+  /// The part that is not in sight while nobody uses the tag.
+  private var rest: NSRange?
+  func takes(words: [NSRange], dim: [NSRange], lit: [NSRange], rest: NSRange?) {
+    if (self.words, self.dim, self.lit) == (words, dim, lit) && self.rest == rest { return }
+    (self.words, self.dim, self.lit, self.rest) = (words, dim, lit, rest); shows(); color(); setNeedsLayout()
+  }
+  /// The letters that are not in sight.
+  private var hidden = Hidden()
+  /// Whether a tap has opened the commands. The next tap outside closes them (`Page.hitTest`).
+  private(set) var opened = false
+  /// Shows the commands, or hides them.
+  func opens(_ now: Bool) { if now == opened { return }; opened = now; if now { owner?.page?.opened = self }; shows() }
+  /// Hides the commands while nobody uses the tag.
+  private func shows() {
+    let now = opened || isFirstResponder ? Hidden() : Hidden(rest, of: content); if now == hidden { return }
+    hidden = now; let all = NSRange(location: 0, length: content.length)
+    layoutManager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil); layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+    color(); setNeedsDisplay(); setNeedsLayout()
+    var above = superview; while let one = above, one !== owner?.page { one.setNeedsLayout(); above = one.superview }; owner?.page?.setNeedsLayout()
+  }
+  @objc(layoutManager:shouldGenerateGlyphs:properties:characterIndexes:font:forGlyphRange:) func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: UIFont, forGlyphRange range: NSRange) -> Int {
+    hidden.glyphs(manager, glyphs, properties, characterIndexes, font as CTFont, range)
+  }
   /// The lines of the list that the program has for `Go` and `Do`, and the number of the chosen one, from 1.
   var choices: [Message.Choice] = [], chosen = 0
   /// What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or nil for a line to
@@ -35,18 +58,26 @@ final class Tag: Text, UITextViewDelegate {
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   private var presses: [Press] = []
+  /// The buttons over a tag at rest: one opens the commands, and one puts the cursor in the line. A text that gets the cursor shows all of the tag, so its own
+  /// place for a tap would be a wrong one.
+  private let dots = Press(), after = Press()
   override var lineHeight: CGFloat { look.tall }
   var window_: WindowView? { owner as? WindowView }
 
   init(look: Look, owner: Owner) {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
+    dots.accessibilityLabel = "Commands"; dots.accessibilityIdentifier = "commands \(owner.id)"; after.accessibilityLabel = "Line"; after.accessibilityIdentifier = "line \(owner.id)"
+    dots.addAction(UIAction { [weak self] _ in self?.window_?.choose(); self?.opens(true) }, for: .touchUpInside)
+    after.addAction(UIAction { [weak self] _ in self?.lines() }, for: .touchUpInside); for one in [dots, after] { one.isHidden = true; addSubview(one) }
     inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("tab", { [weak self] in self?.complete("next") }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") }), ("\u{25b8}", { [weak self] in self?.enter(runs: true) })])
   }
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: owner is Page ? look.pad : 0, bottom: 7, right: 8); color() }
+  /// The height that other parts leave free for a tag that is `high`. The commands that a tap opened lie over what is below it.
+  func rested(_ high: CGFloat) -> CGFloat { rest != nil && (opened || isFirstResponder) ? min(high, look.tall + 14) : high }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if bounds.width != width { bounds.size.width = width }
@@ -55,17 +86,18 @@ final class Tag: Text, UITextViewDelegate {
     return textHeight + 14
   }
   /// The width of the text as one row.
-  var row: CGFloat { textStorage.size().width.rounded(.up) + textContainerInset.left + textContainerInset.right + 2 }
+  var row: CGFloat { NSAttributedString(string: hidden.seen(content), attributes: attributes).size().width.rounded(.up) + textContainerInset.left + textContainerInset.right + 2 }
   /// Keeps the cursor in view in a row that moves to the side.
   func textViewDidChangeSelection(_: UITextView) {
     guard isFirstResponder, superview is Slide else { return }
     DispatchQueue.main.async { self.owner?.page?.layoutIfNeeded(); if self.isFirstResponder, let end = self.selectedTextRange?.end, let slide = self.superview as? Slide { slide.scrollRectToVisible(self.caretRect(for: end).insetBy(dx: -30, dy: 0), animated: false) } }
   }
-  /// Gives the commands their color. `Put` says that a text is not saved, so it stands out in each window.
+  /// Gives the commands their color.
   func color() {
     textStorage.addAttribute(.foregroundColor, value: look.ink, range: NSRange(location: 0, length: content.length))
-    for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true || (window_ != nil && content.substring(with: word) == "Put") ? look.link : look.soft, range: word) }
+    for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true || lit.contains(word) ? look.link : look.soft, range: word) }
     for word in dim where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: look.soft.withAlphaComponent(0.45), range: word) }
+    if hidden.sign { textStorage.addAttribute(.foregroundColor, value: lit.isEmpty ? look.soft : look.link, range: hidden.range) }
     typingAttributes = attributes
   }
 
@@ -87,9 +119,18 @@ final class Tag: Text, UITextViewDelegate {
       let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length)
       return to - from == one.length ? NSRange(location: from, length: one.length) : nil
     }
-    words = words.compactMap(moves); dim = dim.compactMap(moves)
+    words = words.compactMap(moves); dim = dim.compactMap(moves); lit = lit.compactMap(moves)
+    rest = rest.map { let (from, to) = moved(($0.location, NSMaxRange($0)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
     setNeedsLayout(); superview?.setNeedsLayout()
   }
+  override func replace(_ range: NSRange, with text: NSAttributedString) { super.replace(range, with: text); shows() }
+  /// Puts the cursor where the last tap on a tag at rest was.
+  private func lines() {
+    let at = after.at.map { nearest(convert($0, from: after)) } ?? content.length, past = after.at.map { point in (boxes(NSRange(location: content.length - 1, length: 1)).last?.maxX ?? 0) <= convert(point, from: after).x } ?? true
+    becomeFirstResponder(); selectedRange = NSRange(location: past ? content.length : min(max(at, bar + 2), content.length), length: 0)
+  }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { shows() }; return did }
+  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { opened = false; shows() }; return did }
   /// Reports the text.
   private func wrote() {
     guard let owner else { return }
@@ -100,7 +141,9 @@ final class Tag: Text, UITextViewDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     var all: [(String, CGRect)] = []
-    for word in words where NSMaxRange(word) <= content.length { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
+    let rests = hidden.sign, head = rests ? boxes(hidden.head).first ?? .zero : .zero, edge = head.maxX + 6; dots.isHidden = !rests; after.isHidden = !rests
+    if rests { dots.tint = look.link; after.tint = .clear; dots.frame = CGRect(x: 0, y: 0, width: edge, height: bounds.height); after.frame = CGRect(x: edge, y: 0, width: max(bounds.width - edge, 0), height: bounds.height) }
+    for word in words where NSMaxRange(word) <= content.length && hidden.shows(word) { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
     while presses.count > all.count { presses.removeLast().removeFromSuperview() }
     while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
     for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }
@@ -214,6 +257,9 @@ private final class Press: UIControl {
   var lit: UIColor? { didSet { if lit != oldValue { backgroundColor = lit } } }
   override init(frame: CGRect) { super.init(frame: frame); layer.cornerRadius = 4; isAccessibilityElement = true; accessibilityTraits = .button }
   required init?(coder: NSCoder) { fatalError() }
+  /// The place of the last tap.
+  private(set) var at: CGPoint?
+  override func endTracking(_ touch: UITouch?, with event: UIEvent?) { at = touch?.location(in: self); super.endTracking(touch, with: event) }
   override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? tint.withAlphaComponent(0.3) : lit } }
 }
 

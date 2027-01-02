@@ -15,9 +15,12 @@ protocol Owner: AnyObject {
 final class Tag: Text {
   weak var owner: Owner?
   /// The parts of the text that are commands, according to the program.
-  var words: [NSRange] = [] { didSet { needsDisplay = true } }
-  /// The commands that have nothing to do now, which are not in `words`.
-  var dim: [NSRange] = [] { didSet { needsDisplay = true } }
+  private(set) var words: [NSRange] = []
+  /// The commands that have nothing to do now, which are not in `words`, and those that stand out in each window.
+  private var dim: [NSRange] = [], lit: [NSRange] = []
+  /// The part that is not in sight while nobody uses the tag.
+  private var rest: NSRange?
+  func takes(words: [NSRange], dim: [NSRange], lit: [NSRange], rest: NSRange?) { (self.words, self.dim, self.lit, self.rest) = (words, dim, lit, rest); needsDisplay = true; shows() }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   private var under: NSRange?, down = false
@@ -33,8 +36,10 @@ final class Tag: Text {
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
   override func dressed() { super.dressed(); textContainerInset = NSSize(width: 8, height: 6) }
-  /// The width of the tag with all of its words in one line, and room for the cursor.
-  var wide: CGFloat { (textStorage!.size().width + 20).rounded(.up) }
+  /// The width of the tag with its words in one line, and room for the cursor.
+  var wide: CGFloat { (NSAttributedString(string: hidden.seen(content), attributes: attributes).size().width + 20).rounded(.up) }
+  /// The height that other parts leave free for a tag that is `high`. The further rows of a tag in use lie over what is below it.
+  func rested(_ high: CGFloat) -> CGFloat { has || opened ? min(high, look.tall + 12) : high }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)) }
@@ -48,8 +53,9 @@ final class Tag: Text {
 
   /// The list of the program for the line, and the number of the chosen one.
   private var choices: [Message.Choice] = [], chosen = 0
-  /// The number of letters at the start that are not in sight: while the line has a list, only the line is.
-  private(set) var hides = 0
+  /// The letters that are not in sight, and the number of them at the start: while the line has a list, only the line is.
+  private var hidden = Hidden()
+  var hides: Int { hidden.sign ? 0 : hidden.range.length }
   /// What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or nil for a line to
   /// run. The program says it.
   var mode: String?
@@ -60,28 +66,52 @@ final class Tag: Text {
   /// Whether the line has a list of the program. The list itself can come a little later.
   private var lists: Bool { mode == "list" }
   func choose(_ all: [Message.Choice], _ at: Int) { choices = all; chosen = at; shows() }
-  /// Shows the line alone and the list, while the cursor is in the tag.
+  /// Shows the line alone and the list, while the cursor is in the tag, and hides the commands while nobody uses the tag.
   private func shows() {
-    let now = has && lists ? start : 0
-    if now != hides {
-      hides = now; let all = NSRange(location: 0, length: content.length), manager = layoutManager!
+    let now = has && lists ? Hidden(before: start) : has || opened ? Hidden() : Hidden(rest, of: content)
+    if now != hidden {
+      hidden = now; let all = NSRange(location: 0, length: content.length), manager = layoutManager!
       manager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil); manager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
       if hides > 0 { setSelectedRanges(selectedRanges, affinity: .downstream, stillSelecting: false) }
-      needsDisplay = true; owner?.page?.needsLayout = true
+      under = nil; needsDisplay = true; owner?.page?.needsLayout = true
     }
     owner?.page?.list.show(self, hides > 0 ? choices : [], chosen)
   }
   @objc(layoutManager:shouldGenerateGlyphs:properties:characterIndexes:font:forGlyphRange:) func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange) -> Int {
-    guard range.length > 0, characterIndexes[0] < hides else { return 0 }
-    let all = (0..<range.length).map { characterIndexes[$0] < hides ? .null : properties[$0] }
-    manager.setGlyphs(glyphs, properties: all, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
-    return range.length
+    hidden.glyphs(manager, glyphs, properties, characterIndexes, font as CTFont, range)
   }
   /// The cursor stays in the letters in sight.
   override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
     let first = min(hides, content.length)
     super.setSelectedRanges(first == 0 ? ranges : ranges.map { let one = $0.rangeValue, from = max(one.location, first); return NSValue(range: NSRange(location: from, length: max(NSMaxRange(one), from) - from)) }, affinity: affinity, stillSelecting: stillSelecting)
   }
+
+  // MARK: The commands at rest
+
+  /// Whether the mouse has opened the commands, since when, whether it is on the tag now, and the timer until that counts.
+  private(set) var opened = false
+  private var since = 0.0, near = false, waits: Timer?
+  /// The text as it is in sight.
+  var seen: String { hidden.seen(content) }
+  /// Whether the cursor is here or the mouse has opened the commands.
+  var used: Bool { has || opened }
+  /// Opens the commands once the mouse has rested on the name or on `…`, and closes them a moment after it left. So a mouse on its way changes nothing.
+  private func nears(_ now: Bool) {
+    if now == near { return }; near = now; waits?.invalidate(); waits = nil
+    if now != opened { waits = .scheduledTimer(withTimeInterval: now ? 0.25 : 0.2, repeats: false) { [weak self] _ in
+      guard let self else { return }
+      self.opens(now); self.since = ProcessInfo.processInfo.systemUptime
+      if now, let window = self.window { self.point(self.command(on: self.convert(window.mouseLocationOutsideOfEventStream, from: nil))) }
+    } }
+  }
+  /// Shows the commands, or hides them.
+  func opens(_ now: Bool) { waits?.invalidate(); waits = nil; near = now; since = 0; if now != opened { opened = now; shows() } }
+  /// Whether a point is on the name or on `…`.
+  private func heads(_ point: NSPoint) -> Bool { boxes(hidden.head).contains { $0.insetBy(dx: -8, dy: -6).contains(point) } }
+  /// Puts the cursor at `at`. AppKit asks `acceptsFirstResponder` here too.
+  private func goes(to at: Int) { sure = true; window?.makeFirstResponder(self); sure = false; setSelectedRange(NSRange(location: min(at, content.length), length: 0)) }
+  private var sure = false
+
   /// Reports a key of the list, or the number of a line. The program answers.
   func picks(_ how: String) { does("pick", how) }
   /// The program says what the words are for. With `jump`, the cursor comes here, or goes back to the text.
@@ -116,7 +146,8 @@ final class Tag: Text {
       let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length)
       return to - from == one.length ? NSRange(location: from, length: one.length) : nil
     }
-    words = words.compactMap(moves); dim = dim.compactMap(moves)
+    words = words.compactMap(moves); dim = dim.compactMap(moves); lit = lit.compactMap(moves)
+    rest = rest.map { let (from, to) = moved(($0.location, NSMaxRange($0)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
     under = nil
   }
   override func didChangeText() {
@@ -136,11 +167,10 @@ final class Tag: Text {
   }
 
   override func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any], forDrawingToScreen: Bool, atCharacterIndex at: Int, effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
-    let all = words + dim, one = all.first { NSLocationInRange(at, $0) }, end = one.map(NSMaxRange) ?? all.map(\.location).filter { $0 > at }.min() ?? .max
+    let dots = hidden.sign ? [hidden.range] : [], all = dots + (words + dim).filter(hidden.shows), one = all.first { NSLocationInRange(at, $0) }, end = one.map(NSMaxRange) ?? all.map(\.location).filter { $0 > at }.min() ?? .max
     if let effectiveRange { effectiveRange.pointee = NSRange(location: at, length: max(min(NSMaxRange(effectiveRange.pointee), end) - at, 1)) }
     guard let one else { return attributes }
-    // `Put` says that a text is not saved, so it stands out in each window.
-    let color = dim.contains(one) ? look.soft.withAlphaComponent(0.45) : owner?.active == true || hovers || has || (window_ != nil && content.substring(with: one) == "Put") ? look.link : look.soft
+    let color = dots.contains(one) ? lit.isEmpty ? look.soft : look.link : dim.contains(one) ? look.soft.withAlphaComponent(0.45) : owner?.active == true || hovers || has || lit.contains(one) ? look.link : look.soft
     return attributes.merging([.foregroundColor: color]) { $1 }
   }
   override func drawBackground(in rect: NSRect) {
@@ -154,7 +184,8 @@ final class Tag: Text {
   }
 
   /// Returns the command at `event`, if the mouse is on it.
-  private func command(at event: NSEvent) -> NSRange? { let point = convert(event.locationInWindow, from: nil); return words.first { $0.location >= hides && boxes($0).contains { $0.insetBy(dx: -2, dy: -2).contains(point) } } }
+  private func command(at event: NSEvent) -> NSRange? { command(on: convert(event.locationInWindow, from: nil)) }
+  private func command(on point: NSPoint) -> NSRange? { words.first { hidden.shows($0) && boxes($0).contains { $0.insetBy(dx: -2, dy: -2).contains(point) } } }
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     for area in trackingAreas where area.owner === self && area.userInfo?["tag"] != nil { removeTrackingArea(area) }
@@ -164,17 +195,23 @@ final class Tag: Text {
   private var hovers = false { didSet { if hovers != oldValue { needsDisplay = true } } }
   override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); hovers = true }
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
-  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
-  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false }
+  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); nears(owner?.page?.map == nil && (!hidden.sign || heads(convert(event.locationInWindow, from: nil)))); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
+  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false; nears(false) }
   /// Returns the command that a press runs.
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
+    // A press on a tag at rest is for the line. The commands that come then were not there for it.
+    let flags = event.modifierFlags.intersection([.shift, .option, .command, .control]), place = convert(event.locationInWindow, from: nil)
+    if hidden.sign {
+      let words = !heads(place); if !flags.isDisjoint(with: [.command, .control]) || flags.contains(.option) && !words { return opens(true) }
+      if flags != .option || line.isEmpty { return goes(to: words ? max(characterIndexForInsertion(at: place), start) : content.length) }
+    }
+    if opened, ProcessInfo.processInfo.systemUptime - since < 0.25 { return goes(to: content.length) }
     // Option and a click after the bar executes the whole line, or the part of it that is selected.
-    let flags = event.modifierFlags.intersection([.shift, .option, .command, .control])
-    if flags == .option, start > 0, !line.isEmpty, characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)) >= start {
+    if flags == .option, start > 0, !line.isEmpty, characterIndexForInsertion(at: place) >= start {
       guard owner?.page?.hand.isFirst(event) == true else { return }
-      if !isFocused || selectedRange().length == 0 { window?.makeFirstResponder(self); setSelectedRange(NSRange(location: content.length, length: 0)) }
+      if !isFocused || selectedRange().length == 0 { goes(to: content.length) }
       enter(runs: true); return
     }
     guard let word = pressed(by: event) else { _ = drags(event, owner?.page); return }
@@ -199,8 +236,9 @@ final class Tag: Text {
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.choose(); shows() }; return did }
   /// A press on a command leaves the cursor where it is, so that the person goes on in the text. A window asks for this before it gives a press to a view.
+  /// The same is true for a press on a tag at rest, whose place must be known before all of the tag shows.
   override var acceptsFirstResponder: Bool {
-    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, pressed(by: event) != nil { return false }
+    if !sure, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, hidden.sign || pressed(by: event) != nil { return false }
     return super.acceptsFirstResponder
   }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { left() }; return did }

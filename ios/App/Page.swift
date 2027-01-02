@@ -54,7 +54,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
     style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look); choices = Choices(look: look)
     super.init(frame: UIScreen.main.bounds)
     session.stage = self
-    for one in [bar, slide, numbers, status, under, across, choices] { addSubview(one) }
+    for one in [across, bar, slide, numbers, status, under, choices] { addSubview(one) }
     slide.addSubview(tag_)
     across.delegate = self
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched)); pinch.delegate = self; addGestureRecognizer(pinch); self.pinch = pinch
@@ -73,7 +73,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
 
   func blank(_ words: String) {
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
-    (chose, mine) = (0, nil); status.pieces = []; tag_.put(words); tag_.words = []
+    (chose, mine) = (0, nil); status.pieces = []; tag_.put(words); tag_.takes(words: [], dim: [], lit: [], rest: nil)
   }
   func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
     blank(why)
@@ -143,7 +143,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       if let its { let line = its.line; its.put(it.text ?? ""); if its.line != line { its.fresh = false } }
     case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
-      if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
+      if let its { let dim = ranges(it.dim); its.takes(words: ranges(it.ranges).filter { !dim.contains($0) }, dim: dim, lit: ranges(it.lit), rest: ranges(it.rest.map { [$0] }).first) }
       one?.name = it.name ?? ""; one?.prints = it.prints == true
     case .choices: its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
     case .status:
@@ -259,8 +259,8 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   override func layoutSubviews() {
     super.layoutSubviews()
     let safe = safeAreaInsets, left = safe.left, wide = max(bounds.width - safe.left - safe.right, 1), right = min(status.wide, wide * 0.5), middle = min(numbers.wide, wide * (small ? 0.36 : 0.5))
-    let free = max(wide - right - middle, 60), row = small ? max(tag_.row, free) : free, high = tag_.height(in: row) + 1, top = safe.top + high
-    cover.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
+    let free = max(wide - right - middle, 60), row = small ? max(tag_.row, free) : free, high = tag_.height(in: row) + 1, top = safe.top + tag_.rested(high - 1) + 1, low = safe.top + high
+    cover.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: low); under.frame = CGRect(x: 0, y: low - 1, width: bounds.width, height: 1)
     slide.frame = CGRect(x: left, y: safe.top, width: free, height: high - 1); tag_.frame = CGRect(x: 0, y: 0, width: row, height: high - 1); slide.contentSize = tag_.frame.size
     if slide.contentOffset.x > row - free { slide.contentOffset.x = row - free }
     numbers.frame = CGRect(x: left + wide - right - middle, y: safe.top, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: left + wide - right, y: safe.top, width: max(right - 8, 0), height: high - 1)
@@ -330,7 +330,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
         return ["id": one.id, "height": self.small ? self.across.bounds.height : view.free(self.across.bounds.height, in: wide)] as [String: Any]
       }
       let all = self.windows.values.map { one in
-        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.textHeight]
+        var its: [String: Any] = ["id": one.id, "tag": one.restHeight, "text": one.textHeight]
         if !self.small && self.map == nil && self.visible(one) { its["high"] = one.bounds.height }
         if !self.small && one.most.isFinite { its["most"] = one.most }
         return its
@@ -485,6 +485,14 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       if ends { rows.leave(-y, 60) { [weak self] in self?.stopped(rows) } } else { rows.follow(-y) }
     } else if !its.done && abs(y) > 60, strip.column(of: its.column) != nil { scroll?.done = true; write("\(its.column)/ctl", y < 0 ? "next" : "previous") }
     if ends { scroll = nil }
+  }
+
+  /// The tag whose commands a tap has opened. The next tap outside closes them.
+  weak var opened: Tag?
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let hit = super.hitTest(point, with: event)
+    if let opened, event?.type == .touches, hit?.isDescendant(of: opened) != true { self.opened = nil; DispatchQueue.main.async { opened.opens(false) } }
+    return hit
   }
 
   // MARK: Keys

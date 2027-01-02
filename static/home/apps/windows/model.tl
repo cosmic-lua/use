@@ -643,18 +643,34 @@ going.none = function(window: Part): string
   return table.concat(out, " ")
 end
 
---- Tells the page which words of a tag are commands, which of them have nothing to do now, and the name of the window.
+--- Returns the part of `tag` that is not in sight while nobody uses the tag: the words between the name of a window and the bar. Returns nil if all of it
+--- stays: there are no such words, the tag has no bar, or the person draws on the window and needs the tools.
+local function at_rest(tag: string, window?: Part): {integer}?
+  if tag:find("|", 1, true) == nil or (window ~= nil and window.sheet ~= nil and window.sheet!.tool ~= nil) then
+    return nil
+  end
+  local left = Model.left_of(tag)
+  local named = if window ~= nil and Model.name_of(window) ~= "" then left:match("^%s*%S+()") or 1 else 1 end
+  local from, past = left:match("()%S.-()%s*$", named)
+  return if from ~= nil and past ~= nil then Json.array({ Lines.units(tag, math.tointeger(from)! - 1), Lines.units(tag, math.tointeger(past)! - 1) }) else nil end
+end
+
+--- Tells the page which words of a tag are commands, which of them have nothing to do now, which are not in sight at rest, and the name of the window.
 function Model.worded(id: string, tag: string, window?: Part)
-  local all, dim: mut {{integer}}, mut {{integer}} = {}, {}
+  local all, dim, lit: mut {{integer}}, mut {{integer}}, mut {{integer}} = {}, {}, {}
   if window ~= nil then window.dim = going.none(window) end
   local none = String.split(if window ~= nil then window.dim or "" else "" end, " ")
   for _, one in ipairs(Model.commands(tag, window ~= nil)) do
     local range = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
     all[#all + 1] = range
-    if Model.index_of(none, one.word) ~= nil then dim[#dim + 1] = range end
+    if Model.index_of(none, one.word) ~= nil then
+      dim[#dim + 1] = range
+    elseif window ~= nil and one.word == "Put" then
+      lit[#lit + 1] = range
+    end
   end
   local first = tag:match("^%s*([^%s|]+)") or ""
-  Model.tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim), prints = window ~= nil and Model.prints(window) })
+  Model.tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim), lit = Json.array(lit), rest = at_rest(tag, window), prints = window ~= nil and Model.prints(window) })
 end
 
 function Model.tagged(part: Part)
