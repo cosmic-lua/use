@@ -48,7 +48,7 @@ final class WindowView: Plain, Owner {
   /// The letters that wait until the text can be edited.
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
-  var sized = false, how: String?, follows = true, before: Where?
+  var how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, writing = false
   /// The marks and the matches, as the program sent them.
   private var marking: [Message.Marked] = [], matches: [[Int]] = []
@@ -113,7 +113,7 @@ final class WindowView: Plain, Owner {
   /// than that.
   var most: CGFloat {
     let high = tag_.isFocused ? oneRow : barHeight
-    return how == "tag" ? high : state.fits && !sized && how != "all" ? high + max(takes, 76) + 1 : .infinity
+    return how == "tag" ? high : state.fits && how == nil ? high + max(takes, 76) + 1 : .infinity
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
