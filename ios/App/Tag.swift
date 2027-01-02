@@ -77,7 +77,9 @@ final class Tag: Text, UITextViewDelegate {
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: owner is Page ? look.pad : 0, bottom: 7, right: 8); color() }
   /// The height that other parts leave free for a tag that is `high`. The commands that a tap opened lie over what is below it.
-  func rested(_ high: CGFloat) -> CGFloat { rest != nil && (opened || isFirstResponder) ? min(high, look.tall + 14) : high }
+  func rested(_ high: CGFloat) -> CGFloat { if rest != nil && (opened || isFirstResponder) { return min(high, max(still, look.tall + 14)) }; still = high; return high }
+  /// The height of the tag when it was last at rest.
+  private var still: CGFloat = 0
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if bounds.width != width { bounds.size.width = width }

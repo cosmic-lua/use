@@ -289,8 +289,11 @@ extension Page {
   /// Moves the mouse to the name in a tag, or away from the tag.
   public func nears(_ name: String, _ on: Bool) {
     guard let tag = named(name)?.tag_, let box = tag.boxes(NSRange(location: 0, length: 1)).first else { return }
-    let event = mouse(.mouseMoved, tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil)); on ? tag.mouseMoved(with: event) : tag.mouseExited(with: event)
+    let event = mouse(.mouseMoved, tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil)); if on { return tag.mouseMoved(with: event) }
+    tag.mouseExited(with: NSEvent.enterExitEvent(with: .mouseExited, location: event.locationInWindow, modifierFlags: [], timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
   }
+  /// The height that the tag of a window leaves free, and the top of its column.
+  public func stays(_ name: String) -> [Double] { layoutSubtreeIfNeeded(); return named(name).map { [Double($0.restHeight), Double($0.convert($0.bounds, to: self).minY)] } ?? [] }
   /// The place of the cursor in the tag of a window, if it is there.
   public func cursor(_ name: String) -> Int? { named(name).flatMap { $0.tag_.isFocused ? $0.tag_.selectedRange().location : nil } }
   /// Clicks on `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that. The commands are open, or the tag `rests`.

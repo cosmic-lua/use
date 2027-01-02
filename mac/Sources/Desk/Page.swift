@@ -310,9 +310,14 @@ public final class Page: NSView, Owner, Stage {
   private func next(_ column: String, _ n: Int) {
     guard map == nil, let row = strip.seen.map({ strip.columns[$0] }).first(where: { $0.id == column }), n < row.windows.count, let tag = windows[row.windows[n].id]?.tag_ else { return }
     // All of the tag shows at once there, for that click.
-    guard hand.goes else { return }; tag.opens(true); layoutSubtreeIfNeeded()
-    if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
+    guard hand.goes, let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }) else { return }; tag.opens(true); layoutSubtreeIfNeeded()
+    if let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
   }
+  /// The tag whose commands the mouse has opened.
+  weak var openTag: Tag?
+  /// Closes it when the mouse is on `another` tag or on a text, or nowhere. It may not hear itself that the mouse has left, for example after a program moved the mouse.
+  func leaves(for another: Tag?) { if let openTag, openTag !== another { openTag.nears(false); if !openTag.opened { self.openTag = nil } } }
+  @objc private func resigned(_: Notification) { leaves(for: nil) }
   /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
   private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
   private func dress() {
@@ -324,7 +329,10 @@ public final class Page: NSView, Owner, Stage {
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
   public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }
-  public override func viewDidMoveToWindow() { dress() }
+  public override func viewDidMoveToWindow() {
+    dress(); NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+    if let window { NotificationCenter.default.addObserver(self, selector: #selector(resigned), name: NSWindow.didResignKeyNotification, object: window) }
+  }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; needsLayout = true; if session.machine != nil { write("page/room", json(space)) }; room() }
 
   /// Shows the sign of work, if the first window does not come soon.
@@ -374,9 +382,10 @@ public final class Page: NSView, Owner, Stage {
         for row in column.windows { let one = windows[row.id]!, from = grows.from[row.id], next = to[row.id]; if from == nil && next == nil { continue }
           let high = (from ?? 0) + (Double(next ?? 0) - (from ?? 0)) * grows.part; one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + high).rounded() - y.rounded()); y += high }
       } else { for (k, one) in all.enumerated() {
-        one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
+        one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded()); let high = one.frame.height
         // While the person uses it, a tag with several rows lies over the next window if its own one is too small.
         if one.tag_.used, one.barHeight > one.frame.height { one.frame.size.height = min(one.barHeight, area.frame.height - one.frame.minY); if one.frame.height > sizes[k] + 0.5 { covers = one } }
+        one.more = one.frame.height - high
         // A tag that needs another number of rows changes the parts of a window whose frame is the same.
         one.fit()
         if k > 0 { lines.append((NSRect(x: x, y: rest + y.rounded() - 3, width: width, height: 6), { [weak self] in
@@ -487,7 +496,7 @@ public final class Page: NSView, Owner, Stage {
     }
     let all = columns.values.map { ["id": $0.id, "height": $0.free] as [String: Any] } + windows.values.map { one in
       var its: [String: Any] = ["id": one.id, "tag": one.restHeight, "text": one.takes]
-      if map == nil && visible(one) { its["high"] = one.frame.height }
+      if map == nil && visible(one) { its["high"] = one.frame.height - one.more }
       if one.most.isFinite { its["most"] = one.most }
       return its
     }

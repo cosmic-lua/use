@@ -82,7 +82,9 @@ final class WindowView: UIView, Owner {
   private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - free - Handle.wide, 60)) + 1 + foot }
-  /// The height that the text leaves free for the tag: that of one row while the commands are open.
+  /// The height that the window has for now over what the layout gives it, for a tag in use.
+  var more: CGFloat = 0
+  /// The height that the text leaves free for the tag: that of the tag at rest.
   var restHeight: CGFloat { tag_.rested(barHeight - 1 - foot) + 1 + foot }
   private var told: CGFloat = 0
   /// The space at the end of the screen, and the part of it that a tag below the text takes.
