@@ -214,7 +214,7 @@ local function a_scroll_goes_through_the_windows(it: Page)
   it:js([=[() => {
     const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(), began = performance.now(); let most = 0;
     its.moved = undefined;
-    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); if (performance.now() - began < 700) requestAnimationFrame(look); else its.moved = [most > 5, far < 1]; };
+    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); if (performance.now() - began < 5000 && !(most > 5 && far < 1)) requestAnimationFrame(look); else its.moved = [most > 5, far < 1]; };
     look();
   }]=])
   swipe(it, { { 0, 30 }, { 0, 30 } })

@@ -99,7 +99,7 @@ final class Tag: Text {
   var used: Bool { has || opened }
   /// Opens the commands once the mouse has rested on the name or on `…`, and closes them a moment after it left. So a mouse on its way changes nothing.
   func nears(_ now: Bool) {
-    let now = now && rest != nil; if now == near { return }; near = now; waits?.invalidate(); waits = nil
+    let now = now && rest != nil; if now == near { return }; near = now; waits?.invalidate(); waits = nil; if now { owner?.page?.openTag = self }
     if now != opened { waits = .scheduledTimer(withTimeInterval: now ? 0.25 : 0.2, repeats: false) { [weak self] _ in
       guard let self else { return }
       self.opens(now); self.since = ProcessInfo.processInfo.systemUptime
@@ -197,7 +197,7 @@ final class Tag: Text {
   private var hovers = false { didSet { if hovers != oldValue { needsDisplay = true } } }
   override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); hovers = true }
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
-  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); owner?.page?.leaves(for: self); nears(owner?.page?.map == nil && (!gone.sign || heads(convert(event.locationInWindow, from: nil)))); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
+  override func mouseMoved(with event: NSEvent) { if owner?.page?.covers(event, but: self) == true { return }; super.mouseMoved(with: event); owner?.page?.leaves(for: self); nears(owner?.page?.map == nil && (!gone.sign || heads(convert(event.locationInWindow, from: nil)))); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false; nears(false) }
   /// Returns the command that a press runs.
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }

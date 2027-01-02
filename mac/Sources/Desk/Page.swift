@@ -266,7 +266,7 @@ public final class Page: NSView, Owner, Stage {
     let from = hand.carried.flatMap(strip.column).map { strip.columns[$0].id }
     // If only the view changed, the columns move there. After a scroll, the windows grow from the heights that show now.
     let was = strip, same = strip.columns.map(\.id) == rows.map(\.id) && map == nil && !numbers.dragging && rows.count > strip.fits
-    let up = climbs.flatMap(strip.column).flatMap { n in strip.columns[n].windows.contains { $0.id == next } ? n : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height)) : nil })) }
+    let up = climbs.flatMap(strip.column).flatMap { n in strip.columns[n].windows.contains { $0.id == next } ? n : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height - windows[one.id]!.more)) : nil })) }
     dawn?.removeFromSuperview(); dawn = nil; map?.drops()
     strip.lay(rows)
     if same, was.at != strip.at { slides(from: slide + (was.at < strip.at ? -1 : 1) * (min(was.at, strip.at)..<max(was.at, strip.at)).reduce(0) { $0 + strip.width(of: $1) }) } else if !same { glide.stop(); slide = 0 }
@@ -315,6 +315,8 @@ public final class Page: NSView, Owner, Stage {
   weak var openTag: Tag?
   /// Closes it when the mouse is on `another` tag or on a text, or nowhere. It may not hear itself that the mouse has left, for example after a program moved the mouse.
   func leaves(for another: Tag?) { if let openTag, openTag !== another { openTag.nears(false); if !openTag.opened { self.openTag = nil } } }
+  /// Whether the mouse is on the open tag. Its further rows lie over other tags and texts, and AppKit tells those of the mouse too.
+  func covers(_ event: NSEvent, but one: Tag? = nil) -> Bool { if let openTag, openTag !== one, let hit = window?.contentView?.hitTest(event.locationInWindow) { return hit.isDescendant(of: openTag) }; return false }
   @objc private func resigned(_: Notification) { leaves(for: nil) }
   /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
   private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
@@ -387,7 +389,7 @@ public final class Page: NSView, Owner, Stage {
         // A tag that needs another number of rows changes the parts of a window whose frame is the same.
         one.fit()
         if k > 0 { lines.append((NSRect(x: x, y: rest + y.rounded() - 3, width: width, height: 6), { [weak self] in
-          let was = all[k - 1].frame.height; return { by in self?.tries(one.id, "divide \((was + by).rounded())") }
+          let was = all[k - 1].frame.height - all[k - 1].more; return { by in self?.tries(one.id, "divide \((was + by).rounded())") }
         }, false)) }
         y += sizes[k]
       } }
