@@ -25,13 +25,13 @@ local id = arg[1] or ""
 if id == "" then
   -- The first line of an agent's window has the id.
   local body, _ = Win.read(Win.from() .. "/body")
-  local at, its = (body or ""):match("The conversation is (/%S+)/(%w+)%.")
-  if at ~= nil and its ~= nil then
-    Talks.AT, id = at, its
-  end
+  id = (body or ""):match("The conversation is /%S+/(%w+)%.") or ""
 end
 if id == "" then
   refuses("Context: this window has no agent. Write the id of a conversation after it. `cat /mnt/agent/index` has them")
+end
+if Talks.far() == "" and Talks.settings(id) == nil and Talks.settings(id, Talks.COMPUTER) ~= nil then
+  Talks.AT = Talks.COMPUTER
 end
 local log, why = Fs.read(Talks.AT .. "/" .. id .. "/log")
 if log == nil then refuses("Context: " .. tostring(why)) end

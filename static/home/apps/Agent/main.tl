@@ -21,6 +21,7 @@
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
+local Apps = require("lib.apps")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
@@ -87,9 +88,13 @@ local function given(): string, string, string, string
   if settings ~= nil then
     return named, if named == second then first else "any" end, settings["model"] or "", settings["effort"] or ""
   end
+  -- The computer can have it.
   if first == "claude" and Talks.is_id(second) then
     computers(true)
-    return second, first, "", ""
+    return second, if third ~= "" then third else first end, "", ""
+  elseif Talks.is_id(first) and Talks.model(first) == nil and Talks.settings(first, Talks.COMPUTER) ~= nil then
+    computers(true)
+    return first, "any", "", ""
   end
   if first == "" or is_company then
     local company = if first == "" then "any" else first end
@@ -268,6 +273,10 @@ Poll.run(function()
   local choosing, asks = false, ""
   --- The texts that wait until an agent can answer.
   local held: mut {string} = {}
+  for _, text in ipairs(Json.decode_array(Env.get("AGENT_WAITS") or "[]")!) do
+    table.insert(held, Json.string_of(text) or "")
+  end
+  assert(Env.set("AGENT_WAITS", nil))
   --- Whether `told` has all that the log had at the start, and whether an answer to the person has ended since then.
   local ready, done = id == "", false
   --- Whether the window has shown the log as it was at the start, so that an end of an answer is a new one.
@@ -523,10 +532,14 @@ Poll.run(function()
       return missing("needs a model", menu(company))
     end
     local its = Talks.company(model)
-    if id == "" then computers(its == nil) end
+    if id == "" then
+      computers(its == nil)
+      away = false
+    end
     if far ~= "" and id == "" and not elsewhere and not Talks.answers() then
       asks_no_more()
-      choosing, begins = true, true
+      -- The wait for the answer can have set `away`.
+      choosing, begins, away = true, true, false
       return missing("needs Claude Code", unreached() .. " [Try again](<!model " .. model .. ">)" .. (if company == "claude" then "\n\n" .. menu(company) else "" end))
     elseif far ~= "" then
       -- That computer says so itself if it has no key or no Claude Code.
@@ -580,7 +593,11 @@ Poll.run(function()
       -- /mnt/agent keeps a conversation from its first text on.
       if not kept then
         kept = true
-        Win.resumes({ if far ~= "" and not elsewhere then "claude" else company end, id })
+        if far ~= "" and not elsewhere then
+          Win.resumes({ "claude", id, company })
+        else
+          Win.resumes({ company, id })
+        end
       end
     end
     look()
@@ -604,6 +621,15 @@ Poll.run(function()
   local function change(name: string, value: string)
     -- Another window can have changed it.
     look()
+    if name == "model" and id ~= "" and not kept and not elsewhere and (Talks.company(value) == nil) ~= (far ~= "") then
+      -- The conversation has no text yet, and its folder has no agent for this model. So the window begins one in the other folder.
+      if company == "any" then local _, _ = Settings.set("agent", name, value) end
+      local _, _ = Fs.remove_tree(talk())
+      local env = Env.all()
+      if #held > 0 then env["AGENT_WAITS"] = assert(Json.encode(held)) end
+      note = tostring(Proc.exec({ assert(Proc.executable()), "sh", "-c", Apps.functions() .. 'Agent "$@"', "sh", "any", value, effort }, { env = env }))
+      return
+    end
     if id ~= "" and value ~= (if name == "model" then model else effort end) then
       local changed, why = Fs.write(talk() .. "/ctl", name .. " " .. value .. "\n")
       if changed == nil then

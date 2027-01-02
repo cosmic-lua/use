@@ -95,12 +95,12 @@ The machine stores each conversation, also after you close the window. The first
 
 - `Agents` lists all conversations. Click one to show it.
 - `Agent k3x9a7bq` shows the conversation in a window again. Two windows can show the same one.
-- `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
+- `Agents list` prints those of this page for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
 - `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
-Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. If another computer serves the conversations, its database has them. Type these lines after the bar of the tag of `plan.md`:
+Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company. If another computer serves the conversations, its database has them. Your computer has those with Claude Code: its folder here is `/n/agent`, and the lines below show them in a terminal there. Type these lines after the bar of the tag of `plan.md`:
 
-- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`. Those of Claude Code are sessions of the home folder.
+- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`.
 - `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.
 - `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT id, cwd, model FROM sessions"` lists the sessions of all folders.
 

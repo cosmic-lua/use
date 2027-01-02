@@ -68,10 +68,10 @@ function Talks.lacks(id: string): boolean
   return why ~= nil and why.errno == sys.ENOENT and Talks.answers()
 end
 
---- Returns the settings of the conversation `id`, or nil if there is no such conversation.
-function Talks.settings(id: string): {string: string}?
+--- Returns the settings of the conversation `id` of this program's folder or of `at`, or nil if there is no such conversation.
+function Talks.settings(id: string, at?: string): {string: string}?
   if not Talks.is_id(id) then return nil end
-  local ctl, _ = Fs.read(Talks.AT .. "/" .. id .. "/ctl")
+  local ctl, _ = Fs.read((at or Talks.AT) .. "/" .. id .. "/ctl")
   if ctl == nil then return nil end
   local out: mut {string: string} = {}
   for name, value in ctl:gmatch("(%l+) ([^\n]*)") do
