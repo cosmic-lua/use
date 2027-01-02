@@ -23,7 +23,7 @@ Other people write these texts, so a button in one of these files shows only as 
 
 ## keys
 
-The browser stores each key outside the machine. In the apps for the Mac, the iPhone and the iPad, the app does this. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
+The machine keeps your keys in an encrypted file. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
 
 [Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. In the page, while the window is open, a request that needs a missing key waits, and the window asks you for the key. In the apps such a request does not wait: type `Keys api.example.com` in a tag first, with the host that needs the key.
 

@@ -139,7 +139,8 @@ async function opens(parts) {
 /**
  * Returns the handler of the requests that the browser makes for the machine. Its programs ask `cosmic machine` first, which makes those with a key and those to
  * its tailnet, and here they get the rest. They get no answer of the relay, because one can have a token in it: /mnt/factotum/signin signs in.
- * `cosmic machine` itself is the process 1, and has put the key into its requests. It signs in to `services` by the relay.
+ * `cosmic machine` itself is the process 1, and has put the key into its requests. It reaches the pages for a sign-in to `services` by the relay. So, as in the
+ * apps, a program can sign in by itself if the person enters its code.
  */
 function requests(services) {
   const signs = services.flatMap(({code, token}) => [code, token]), send = keys.signed(fetch);
