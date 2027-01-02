@@ -6,7 +6,7 @@
 ---     Agent [COMPANY] ID
 ---
 --- The first two begin a conversation, and the third one shows one of the list that `Agents` shows. COMPANY is `anthropic`, `gemini`, `openai` or `openrouter`, whose API
---- answers with the person's key, or the name of an agent service of the computer, such as `claude`. With `any` or nothing, the window lists the models,
+--- answers with the person's key, or `claude` for the Claude Code of the computer. With `any` or nothing, the window lists the models,
 --- if none was chosen before. The apps Claude, Gemini, GPT and OpenRouter pass theirs.
 ---
 --- The text of the window is always made from `log` (lib/told.tl), and `event` says when there is more of it. So two windows can show one conversation, and
@@ -16,8 +16,7 @@
 --- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. If another computer has the
 --- conversations (a line of the file `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
 ---
---- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
---- Its agent has only the tools that it brings.
+--- A conversation with Claude Code belongs to the computer that has it (`cosmic serve agent`, at [`Talks.COMPUTER`]), and its agent uses the windows and files here.
 ---
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
@@ -61,52 +60,51 @@ local function refuses(why: string): never
   Proc.exit(1)
 end
 
---- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or the service that the
---- shell has bound there, or "" for this machine.
---- It asks the models, with its own keys.
-local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+$", "")
+--- Who has the conversations ([`Talks.far`]). Another computer asks the models with its own keys.
+local far = Talks.far()
+--- The folder of the conversations that are not with Claude Code, and whether another computer has all of them.
+local here <const>, elsewhere <const> = Talks.AT, far ~= ""
+
+--- Takes the conversations of the person's computer if `its` is true, and those of this page if not. Does nothing if another computer has all of them.
+local function computers(its: boolean)
+  if elsewhere then return end
+  Talks.AT = if its then Talks.COMPUTER else here end
+  far = Talks.far()
+end
 
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
-  if far ~= "" and Talks.alone() then
-    -- The apps, such as Claude, give their company first.
-    local name, more = first, second
-    if first == "any" or first == "claude" or first == far or Talks.COMPANIES[first] ~= nil then
-      name, more = second, third
-    end
-    local its = Talks.settings(name)
-    if its ~= nil then return name, "any", its["model"] or "", its["effort"] or "" end
-    return "", "any", name, more
-  end
   -- The other computer can answer later, as after the page loads again. So this does not ask it.
   local id = if Talks.is_id(second) then second else first end
   if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil then
     return id, if id == second then first else "any" end, "", ""
   end
-  local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first)
-  -- `Claude ID` shows a conversation too, also while that service is away.
+  local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil
+  -- `Claude ID` shows a conversation too, also while the computer is away.
   local named = if second ~= "" and Talks.settings(second) ~= nil then second else first end
   local settings = Talks.settings(named)
   if settings ~= nil then
     return named, if named == second then first else "any" end, settings["model"] or "", settings["effort"] or ""
   end
+  if first == "claude" and Talks.is_id(second) then
+    computers(true)
+    return second, first, "", ""
+  end
   if first == "" or is_company then
     local company = if first == "" then "any" else first end
     -- `Claude opus` is short for `Agent claude/opus`.
-    local service = company ~= "any" and Talks.COMPANIES[company] == nil
-    local model = if service and second ~= "" and second:find("/", 1, true) == nil then company .. "/" .. second else second end
+    local model = if company == "claude" and second ~= "" and second:find("/", 1, true) == nil then company .. "/" .. second else second end
     if model == "" then return "", company, "", third end
     local known = Talks.model(model)
-    -- Each id has a digit. A model with one, such as claude-opus-5-6, has other characters too, and Claude Code itself refuses one that it does not know.
-    if known == nil or (service and second:find("^%w*%d%w*$") ~= nil) then
+    if known == nil then
       refuses("Agent: no such conversation or model: " .. second)
     end
     return "", company, known, third
   end
   local model = Talks.model(first)
   if model == nil then
-    refuses("Agent: no such conversation, company, model or agent service: " .. first)
+    refuses("Agent: no such conversation, company or model: " .. first)
   end
   return "", "any", model, second
 end
@@ -132,21 +130,21 @@ local function menu(company: string): string
   local out: mut {string} = {}
   for _, row in ipairs(rows) do
     local its = row[1]!
-    if company == its or (company == "any" and (its ~= "claude" or far ~= "" or Talks.offers(its))) or (company == "claude" and its == "anthropic") then
+    if company == its or (company == "any" and (its ~= "claude" or far ~= "" or Talks.answers(Talks.COMPUTER))) or (company == "claude" and its == "anthropic") then
       out[#out + 1] = "- " .. row[2]!
     end
   end
   return "**Which model?**\n\n" .. table.concat(out, "\n")
 end
 
---- Says how the agent service `name` of the computer gets into this page.
-local function unreached(name: string): string
+--- Says how the Claude Code of the computer gets into this page.
+local function unreached(): string
   -- An app has its own sign-in to the computer, at this address.
   local host = Env.get("COMPUTER")
   local port = if host ~= nil then host:match(":(%d+)$") or "8100" else "8100" end
-  return "This page has no way to the agent service **" .. name .. "**. Run these lines in two terminals of your computer, and " ..
+  return "This page has no way to the **Claude Code** of your computer. Run these lines in two terminals of your computer, and " ..
     (if host ~= nil then "[Sign in](" .. host .. "/sign-in) with the code that the second one prints" else "open the address that the second one prints" end) .. ":\n\n```\n" ..
-    (if name == "claude" then "cosmic serve claude" else "# start " .. name end) .. "\ncosmic machine --page " .. port .. " --service " .. name .. "\n```\n\n"
+    "cosmic serve agent\ncosmic machine --page " .. port .. " --service agent\n```\n\n"
 end
 
 --- Returns the values of the forms in the transcript as a Markdown list, with a blank line before it, or "" if `event` has none. A block `form` here would be a
@@ -250,8 +248,6 @@ Poll.run(function()
   local id, company, model, effort = given()
   if id == "" then
     local last = Settings.now().agent!
-    -- The last model can be one of another agent.
-    if far ~= "" and Talks.alone() then last = {} end
     local known = Talks.model(last.model or "")
     if model == "" and known ~= nil and (company == "any" or company == (Talks.company(known) or known:match("^[^/]+"))) then
       model = known
@@ -357,7 +353,7 @@ Poll.run(function()
     -- Also those that came after the last line of the log.
     told:catches(told.line + 1)
     local parts: mut {string} = {}
-    for _, part in ipairs({ heading(), told:text(), if away then "**" .. far .. " does not answer.** This window tries again each second." else "" end, note }) do
+    for _, part in ipairs({ heading(), told:text(), if away then "**" .. far:gsub("^your", "Your") .. " does not answer.** This window tries again each second." .. (if elsewhere then "" else "\n\n" .. unreached() end) else "" end, note }) do
       if part ~= "" then parts[#parts + 1] = part end
     end
     local now = table.concat(parts, "\n\n") .. (if told.works then "" else "\n\n" end)
@@ -377,7 +373,7 @@ Poll.run(function()
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
-    if holding or id == "" or Talks.alone() then return end
+    if holding or id == "" then return end
     -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
     if far ~= "" and Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
       return
@@ -481,14 +477,12 @@ Poll.run(function()
 
   --- Whether /mnt/agent keeps the conversation, so that this window can show it again.
   local kept = id ~= ""
-  --- Returns the lines of `ctl` for the tools and the folder of an agent with the model `name`. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
-  --- /mnt/agent/ID/ctl` gives it both. An agent of another computer has both from the start, and works in the folder of its service.
-  local function tools_for(name: string): string
-    if Talks.alone() then return "" end
-    if far ~= "" then return "tools own machine\n" end
-    if Talks.company(name) ~= nil then return "tools machine\ndir " .. folder .. "\n" end
-    -- The folder of a service is one of its own computer.
-    return if String.starts_with(name, "claude") then "tools machine\n" else "" end
+  --- Returns the lines of `ctl` for the tools and the folder of the agent. Claude Code gets the tools of this machine, and none of its own computer: `echo tools own machine >
+  --- /n/agent/ID/ctl` gives it both. If another computer has all conversations, its agents have both from the start, and work in the folder of its service.
+  local function tools(): string
+    if elsewhere then return "tools own machine\n" end
+    -- The folder of a conversation at the computer is one there.
+    return "tools machine\n" .. (if far == "" then "dir " .. folder .. "\n" else "" end)
   end
 
   --- Begins the conversation.
@@ -501,7 +495,7 @@ Poll.run(function()
       local _, _ = sys.close(ctl)
       return nil, if said == nil then Failure.of_errno(lost, unread, Talks.AT) else Failure.new(Talks.AT .. " gives no id") end
     end
-    local wrote, unwrote, code = sys.write(ctl, (if model ~= "" then "model " .. model .. "\n" else "" end) .. tools_for(model) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
+    local wrote, unwrote, code = sys.write(ctl, (if model ~= "" then "model " .. model .. "\n" else "" end) .. tools() .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
     local closed, unclosed, number = sys.close(ctl)
     if wrote == nil then return nil, Failure.of_errno(code, unwrote) end
     if not closed then return nil, Failure.of_errno(number, unclosed) end
@@ -519,17 +513,22 @@ Poll.run(function()
   --- Asks for the model or its key if one is missing. Otherwise begins the conversation, if there is none yet, and gives it the texts that waited.
   --- Returns whether an agent can answer.
   local function settle(): boolean
+    begins = false
     local function missing(msg: string, why: string): boolean
       needs, note = msg, why
       return false
     end
-    if model == "" and (far == "" or (id == "" and not Talks.alone())) then
+    if model == "" and (far == "" or id == "") then
       choosing = true
       return missing("needs a model", menu(company))
     end
     local its = Talks.company(model)
-    local name = model:match("^[^/]+") or model
-    if far ~= "" then
+    if id == "" then computers(its == nil) end
+    if far ~= "" and id == "" and not elsewhere and not Talks.answers() then
+      asks_no_more()
+      choosing, begins = true, true
+      return missing("needs Claude Code", unreached() .. " [Try again](<!model " .. model .. ">)" .. (if company == "claude" then "\n\n" .. menu(company) else "" end))
+    elseif far ~= "" then
       -- That computer says so itself if it has no key or no Claude Code.
       asks_no_more()
     elseif its ~= nil then
@@ -545,10 +544,6 @@ Poll.run(function()
         asks_no_more()
         return missing("needs another model", "**" .. model .. "** cannot answer: " .. tostring(why))
       end
-    elseif not Talks.offers(name) then
-      asks_no_more()
-      choosing = true
-      return missing("needs " .. name, unreached(name) .. " [Try again](<!model " .. model .. ">)" .. (if company == "claude" then "\n\n" .. menu(company) else "" end))
     end
     asks_no_more()
     choosing, needs, note = false, nil, ""
@@ -562,7 +557,7 @@ Poll.run(function()
         begins, away = true, true
         return missing("needs " .. Talks.AT, "")
       end
-      begins, away = false, false
+      away = false
       if begun == nil then
         return missing("needs " .. Talks.AT, "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
@@ -585,7 +580,7 @@ Poll.run(function()
       -- /mnt/agent keeps a conversation from its first text on.
       if not kept then
         kept = true
-        Win.resumes({ company, id })
+        Win.resumes({ if far ~= "" and not elsewhere then "claude" else company end, id })
       end
     end
     look()
@@ -618,7 +613,7 @@ Poll.run(function()
     end
     if name == "model" then model = value else effort = value end
     local ok = settle()
-    if company ~= "any" or Talks.alone() then return end
+    if company ~= "any" then return end
     local kept_it, why = Settings.set("agent", name, value)
     if kept_it == nil and ok then
       note = "The next agent does not start with it: " .. tostring(why)
@@ -629,7 +624,7 @@ Poll.run(function()
   local function setting(what: string, value: string)
     if what == "key" then
       if far ~= "" then
-        note = "**" .. far .. " uses its own keys.**"
+        note = "**" .. far:gsub("^your", "Your") .. " uses its own keys.**"
         return
       end
       local its = Talks.company(model)
@@ -645,11 +640,6 @@ Poll.run(function()
       end
       local _ = settle()
     elseif what == "model" then
-      if Talks.alone() then
-        if value ~= "" then return change("model", value) end
-        note = "**Which model?** Type `Model NAME`, with a name that " .. far .. " knows."
-        return
-      end
       local known = if value ~= "" then Talks.model(value) else nil end
       if known ~= nil then return change("model", known) end
       choosing = true
@@ -671,7 +661,7 @@ Poll.run(function()
     -- `Model NAME` and `Effort NAME` are commands only if there is such a model or effort.
     local what, value = line:match("^(%u%l+)%s+(%S+)$")
     if value == nil then return false end
-    local fits = what == "Model" and (Talks.alone() or Talks.model(value) ~= nil)
+    local fits = what == "Model" and Talks.model(value) ~= nil
     for _, one in ipairs(EFFORTS) do
       fits = fits or (what == "Effort" and one == value)
     end
@@ -814,6 +804,7 @@ Poll.run(function()
       end
     end
   end)
+  if id == "" and model ~= "" then computers(Talks.company(model) == nil) end
   if far == "" then
     local _ = settle()
   else

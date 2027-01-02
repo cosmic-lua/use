@@ -1,12 +1,14 @@
 --- What a shell has bound, in the windows that it opens.
 
-local AgentService = require("cosmic.agent.service")
 local Apps = require("lib.apps")
 local Desk = require("tests.desk")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
+local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
+local type Runner = require("cosmic.agent.runner")
+local Sessions = require("cosmic.agent.sessions")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -96,21 +98,22 @@ end
 local function test_agent_speaks_with_the_service_that_is_bound()
   Desk.run(function(desk)
     local dir <const> = assert(Fs.mkdtemp("other-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+    local function heard(turn: Runner.Turn): (true) | (nil, Failure)
       return turn:reply("other heard " .. turn.text .. " as " .. (turn.settings["model"] or ""))
-    end, settings = { model = "its-own" } }, dir .. "/kept.db"))
+    end
+    local talks = assert(Files.open({ db = assert(Sessions.open(dir .. "/sessions.db")), cwd = dir, runners = { claude = { answers = heard, tools = { "own", "machine" } } } }))
     -- The folder with the sockets of the programs of the desk.
     local socket <const> = desk.home .. "/.local/state/cosmic/srv/other.sock"
     local _other <close> = assert(Directory.listen(Net.unix(socket), talks.at))
     desk:line("home.md", "win")
     desk:text("+win", "$ ")
-    desk:types("+win", "mount " .. socket .. " /n/other; (bind /n/other /mnt/agent; Agent)\n")
+    desk:types("+win", "mount " .. socket .. " /n/other; (bind /n/other /mnt/agent; Agent claude/first)\n")
     desk:text("+Agent", "The conversation is /mnt/agent/")
     desk:say("+Agent", "hello")
-    desk:text("+Agent", "other heard hello as its-own")
-    desk:bar("+Agent", "Model second")
+    desk:text("+Agent", "other heard hello as first")
+    desk:bar("+Agent", "Model claude/second")
     desk:enter("+Agent")
-    desk:text("+Agent", "second answers at other")
+    desk:text("+Agent", "claude/second answers at other")
     desk:say("+Agent", "again")
     desk:text("+Agent", "other heard again as second")
     -- It is the same conversation with the same service after the page loads again, also if the service comes later.
@@ -122,10 +125,10 @@ local function test_agent_speaks_with_the_service_that_is_bound()
     again:say("+Agent", "more")
     again:text("+Agent", "other heard more as second")
     -- Another window has the conversations of this machine.
-    again:line("home.md", "Agent")
-    again:text("+Agent2", "Which model?")
+    again:line("home.md", "Agent opus")
+    again:text("+Agent2", "needs a key of Anthropic")
     again:close()
-    talks.close()
+    talks:close()
   end)
 end
 

@@ -24,14 +24,16 @@ If your computer has Claude Code, it can be the agent. Then you need no key here
 For this, start two programs on your own computer, each in its own terminal, and open the address that the second one prints:
 
 ```
-cosmic serve claude
-cosmic machine --page 8100 --service claude
+cosmic serve agent
+cosmic machine --page 8100 --service agent
 ```
 
 Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
 
 - `opus answers here by the API of Anthropic`: the agent of cosmic, with your key.
-- `claude/opus answers here`: Claude Code on your computer.
+- `claude/opus answers at your computer`: Claude Code on your computer.
+
+Your computer keeps the conversations with Claude Code, in `/n/agent` here. `Agents` lists them below those of this page.
 
 Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
@@ -43,7 +45,7 @@ One computer of your [tailnet](12-connections.md) can serve the conversations fo
 cosmic serve agent --hostname agent
 ```
 
-If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
+If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Claude Code answers too if that computer has it. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
 ```sh
 mount tcp://agent:564 /mnt/agent

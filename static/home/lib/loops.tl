@@ -168,7 +168,7 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
-  local settings = if Own.mounts(Talks.AT) then nil else Talks.settings(id) end
+  local settings = if Talks.far() ~= "" then nil else Talks.settings(id) end
   local dir = if settings ~= nil and Talks.company(settings["model"] or "") ~= nil then settings["dir"] or cwd else cwd end
   return Loop.hold(Talks.AT, {
     id = id,
