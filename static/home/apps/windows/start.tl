@@ -4,6 +4,7 @@ local Acts = require("lib.acts")
 local Acme = require("lib.acme")
 local Bytes = require("lib.bytes")
 local Codec = require("cosmic.codec")
+local Consoles = require("apps.windows.consoles")
 local Docs = require("lib.docs")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
@@ -19,6 +20,7 @@ local Sheet = require("lib.sheet")
 local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local sys = require("cosmic.sys")
 
 local type Part = Model.Part
@@ -83,7 +85,7 @@ function Start.trouble(from: Part, text: string)
   local window = Start.called_so("+Errors", folder) or
     Layout.new_window(Layout.output_column(from), Start.short(folder .. "/+Errors") .. " | ", from)
   Layout.appear(window)
-  Model.add_output(window, text .. "\n")
+  Consoles.add_output(window, text .. "\n")
 end
 
 --- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
@@ -128,7 +130,7 @@ function Start.get(window: Part): (true) | (nil, Failure)
   local other = was == nil or Model.place(was) ~= Model.place(name)
   -- Record the old text, so that the person can undo the loss of unsaved changes. A list has none, unless the window had a text before it.
   if not lists or (other and was ~= nil) or window.changed or window.blank == true or #(window.steps or {}) > 0 then
-    Model.remember(window, data, false)
+    Texts.remember(window, data, false)
   else
     window.undone = nil
   end
@@ -160,15 +162,15 @@ function Start.get(window: Part): (true) | (nil, Failure)
   -- The name in the tag can have changed from that of a file.
   if lists and not window.rendered then
     window.rendered = true
-    Model.stated(window)
+    Texts.stated(window)
   end
   if data ~= window.body then
-    Model.set_body(window, data, nil, if other or window.body == "" then Layout.begins_with(window) else nil end)
+    Texts.set_body(window, data, nil, if other or window.body == "" then Layout.begins_with(window) else nil end)
   elseif Model.is_picture(window) then
-    Model.drawn(window)
+    Texts.drawn(window)
   end
   if other then
-    Model.stated(window)
+    Texts.stated(window)
     Model.tell({ kind = "top", id = window.id })
   end
   Model.offer(window)
@@ -226,7 +228,7 @@ function Start.put(window: Part, _: string, who: Acts.Who): (true) | (nil, Failu
   local ok, unwritten = Fs.write(path, Bytes.data(window.body))
   if ok == nil then return nil, unwritten end
   window.changed, window.blank, window.holds = false, nil, name
-  Model.stated(window)
+  Texts.stated(window)
   going.log(window, "put")
   return true
 end
@@ -277,7 +279,7 @@ function Start.outline_place(window: Part): string
   for name, value in pairs(at or {}) do
     out[name] = value
   end
-  if window.sections ~= nil then out["closed"] = Json.array(Model.outline_of(window).closed) end
+  if window.sections ~= nil then out["closed"] = Json.array(Texts.outline_of(window).closed) end
   return assert(Json.encode(out))
 end
 
@@ -286,7 +288,7 @@ function Start.close(window: Part)
   local forgets = window.running ~= nil or window.resumes ~= nil
   Start.stop(window)
   Start.happened(window, { kind = "ended" })
-  Model.console_ends(window, false)
+  Consoles.ends(window, false)
   if window.waits == nil then Layout.take(assert(Layout.column_of(window).windows), window) end
   parts[window.id], sizes.windows[window.id] = nil, nil
   if forgets then Poll.spawn(function() Start.forget(window.id) end) end
@@ -390,8 +392,8 @@ end
 
 --- Scrolls the page to new text in a body and highlights it: `bytes` bytes from the byte `at`, or the position of a deletion.
 function Start.light(window: Part, at: integer, bytes: integer)
-  Model.caught_up(window)
-  Model.outline_open(window, at - 1)
+  Texts.caught_up(window)
+  Texts.outline_open(window, at - 1)
   Model.tell({ kind = "light", id = window.id, from = Lines.units(window.body, at - 1), to = Lines.units(window.body, at - 1 + bytes) })
 end
 
@@ -414,8 +416,8 @@ local function show(window: Part, lines: string, fragment: string, who: Acts.Who
       Start.trouble(window, Model.name_of(window) .. (if lines ~= "" then ":" .. lines else "" end) .. ": the text no longer contains the words of that address")
     end
   end
-  Model.caught_up(window)
-  Model.outline_open(window, from - 1)
+  Texts.caught_up(window)
+  Texts.outline_open(window, from - 1)
   Model.tell({ kind = "show", id = window.id, from = Lines.units(body, from - 1), to = Lines.units(body, to), jump = who == "person" })
 end
 
@@ -481,8 +483,8 @@ function Start.open(from: Part, address: string, who: Acts.Who, begin?: boolean)
   window.rendered = not begins and Model.kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
   window.changed, window.holds = begins, called
-  Model.stated(window)
-  Model.set_body(window, data or "", nil, Layout.begins_with(window))
+  Texts.stated(window)
+  Texts.set_body(window, data or "", nil, Layout.begins_with(window))
   show(window, lines, fragment, who)
   going.begun = window.id
   return true

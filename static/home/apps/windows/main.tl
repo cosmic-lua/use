@@ -22,7 +22,10 @@
 --- /mnt/acme/README). The output of the program goes in before the text that the person types at the end.
 ---
 --- The program has these modules, and each one uses only those before it:
---- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them
+--- - `parts.tl`: the records of a window and of the state of the page
+--- - `model.tl`: the windows, their names, tags and states, and the messages to the host
+--- - `texts.tl`: the texts of the windows, and what the host draws of them
+--- - `consoles.tl`: the output of programs, and the texts for them
 --- - `layout.tl`: the columns, the sizes and places of the windows, and the view
 --- - `dragging.tl`: what a drag or a scroll of windows does to the layout
 --- - `viewing.tl`: the program that draws the blocks of a text
@@ -76,6 +79,7 @@ local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local Served = require("lib.served")
 local Serving = require("apps.windows.serving")
+local Texts = require("apps.windows.texts")
 local Together = require("lib.together")
 local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
@@ -612,7 +616,7 @@ Poll.run(function()
       if enter ~= Model.enter then
         Model.enter = enter
         for _, one in pairs(parts) do
-          if one.windows == nil and one.input == true then Model.stated(one) end
+          if one.windows == nil and one.input == true then Texts.stated(one) end
         end
       end
       if reads and wanted() ~= going.view.count then
@@ -643,7 +647,7 @@ Poll.run(function()
           for _, one in pairs(parts) do
             if one.windows == nil and not Model.prints(one) then
               if Model.kind_of(Model.name_of(one)) == "" then one.rendered = false end
-              Model.stated(one)
+              Texts.stated(one)
             end
           end
         end
@@ -662,7 +666,7 @@ Poll.run(function()
   end)
   local ticking = Poll.spawn(function()
     while Clock.sleep(Clock.seconds(10)) ~= nil do
-      Model.told_times()
+      Texts.told_times()
     end
   end)
   for line in going.screen!:lines() do
@@ -679,7 +683,7 @@ Poll.run(function()
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
     local typed = parts[path:match("^(%w+)/body$") or ""]
     if typed ~= nil and typed.updates ~= nil and typed.updates!:waits() then
-      Model.sent_body(typed)
+      Texts.sent_body(typed)
     end
   end
   -- What a program does as it ends changes nothing that is stored. Some end as soon as their files close, and the record of how they go on must stay.

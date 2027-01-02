@@ -3,6 +3,7 @@
 local Acme = require("lib.acme")
 local Channel = require("cosmic.channel")
 local Commands = require("apps.windows.commands")
+local Consoles = require("apps.windows.consoles")
 local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
@@ -12,6 +13,7 @@ local Layout = require("apps.windows.layout")
 local Model = require("apps.windows.model")
 local Pictures = require("lib.pictures")
 local Start = require("apps.windows.start")
+local Texts = require("apps.windows.texts")
 local State = require("lib.state")
 local String = require("cosmic.string")
 
@@ -147,7 +149,7 @@ function Serving.acme_page(): Acme.Page
         -- `Undo` would lose the output point within a step that has changes on both sides of it.
         if not same then
           window.steps, window.undone = nil, nil
-          Model.stated(window)
+          Texts.stated(window)
         end
         return true
       end)
@@ -162,7 +164,7 @@ function Serving.acme_page(): Acme.Page
         end
         if window.cons ~= nil then
           comes(window)
-          Model.console_sends(window, text)
+          Consoles.sends(window, text)
           return true
         end
         return Files.write(id .. "/body", window.body .. text, false)
@@ -187,7 +189,7 @@ function Serving.acme_page(): Acme.Page
     print = function(id: string, text: string): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
         comes(window)
-        Model.add_output(window, text)
+        Consoles.add_output(window, text)
         going.leads(window)
         return true
       end)
@@ -227,13 +229,13 @@ function Serving.acme_page(): Acme.Page
     reads = function(id: string): (function()) | (nil, Failure)
       local window = parts[id]
       if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
-      local cons = Model.console_of(window)
+      local cons = Consoles.of(window)
       cons.readers = cons.readers + 1
       comes(window)
       going.stir()
       return function()
         cons.readers = cons.readers - 1
-        Model.console_rests(window, cons)
+        Consoles.rests(window, cons)
         going.stir()
       end
     end,
@@ -244,11 +246,11 @@ function Serving.acme_page(): Acme.Page
     hold = function(id: string, holds: boolean): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
         if window.cons == nil and not holds then return true end
-        local cons = Model.console_of(window)
+        local cons = Consoles.of(window)
         cons.hold = holds
-        Model.stated(window)
+        Texts.stated(window)
         Model.offer(window)
-        Model.console_rests(window, cons)
+        Consoles.rests(window, cons)
         return true
       end)
     end,
@@ -256,14 +258,14 @@ function Serving.acme_page(): Acme.Page
       return with(id, function(window: Part): (true) | (nil, Failure)
         if (window.input == true) == field then return true end
         if field then
-          local _ = Model.console_field(window)
+          local _ = Consoles.field(window)
           window.input = true
         else
           -- A read that waits for a text ends.
           if window.cons ~= nil then window.cons!:close() end
           window.input, window.cons, window.console = nil, nil, nil
         end
-        Model.stated(window)
+        Texts.stated(window)
         Model.offer(window)
         return true
       end)
@@ -276,7 +278,7 @@ function Serving.acme_page(): Acme.Page
         if window.input == true then
           return nil, Failure.new("a window has no output point after fieldon: its program shows the texts itself")
         end
-        local cons = Model.console_of(window)
+        local cons = Consoles.of(window)
         window.console = bytes
         -- What is before the point is no text for the program any more.
         while #cons.sent > 0 and cons.sent[1]!.at <= bytes do table.remove(cons.sent, 1) end

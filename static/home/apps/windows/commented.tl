@@ -1,6 +1,7 @@
 --- The comments on the texts of the windows, as commands.
 
 local Acts = require("lib.acts")
+local Consoles = require("apps.windows.consoles")
 local Drawing = require("lib.drawing")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
@@ -12,6 +13,7 @@ local Quote = require("lib.quote")
 local Sheet = require("lib.sheet")
 local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
+local Texts = require("apps.windows.texts")
 local String = require("cosmic.string")
 
 local type Part = Model.Part
@@ -49,9 +51,9 @@ function Commented.talk(window: Part, from: integer, past: integer, id?: string)
   end
   Running.shell(its, line, "person")
   -- The person can type at once. The program gets what came before it has started.
-  local _ = Model.console_field(its)
+  local _ = Consoles.field(its)
   its.input = true
-  Model.stated(its)
+  Texts.stated(its)
   Model.tell({ kind = "focus", id = its.id })
 end
 
@@ -60,8 +62,8 @@ local function show(window: Part, id: string): (true) | (nil, Failure)
   for _, one in ipairs(going.sheet(window).marks) do
     if one.id ~= id or one.kind ~= "comment" then continue end
     Layout.appear(window)
-    Model.caught_up(window)
-    Model.outline_open(window, one.on.from - 1)
+    Texts.caught_up(window)
+    Texts.outline_open(window, one.on.from - 1)
     Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, one.on.from - 1), to = Lines.units(window.body, one.on.past - 1) })
     Commented.talk(window, one.on.from, one.on.past, id)
     return true

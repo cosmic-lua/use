@@ -18,7 +18,7 @@ local columns <const> = Model.columns
 local parts <const> = Model.parts
 local HOME <const> = Model.HOME
 
---- This module has no names of its own: it fills the record `going` (model.tl).
+--- This module has no names of its own: it fills the record `going` (parts.tl).
 local record Picking end
 
 --- Shows the list, or takes it away if there is none.

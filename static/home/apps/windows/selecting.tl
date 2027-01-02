@@ -3,6 +3,7 @@
 local Acts = require("lib.acts")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
+local Texts = require("apps.windows.texts")
 local Units = require("lib.units")
 
 local type Part = Model.Part
@@ -26,8 +27,8 @@ end
 
 --- Selects a part of a text on the page.
 function Selecting.selects(window: Part, unit: Units.Unit, who: Acts.Who)
-  Model.caught_up(window)
-  Model.outline_open(window, unit.from - 1)
+  Texts.caught_up(window)
+  Texts.outline_open(window, unit.from - 1)
   if who == "person" then
     -- The next tap can come before the page has the answer.
     window.selected = { text = window.body:sub(unit.from, unit.past - 1), start = Lines.units(window.body, unit.from - 1), ["end"] = Lines.units(window.body, unit.past - 1) }

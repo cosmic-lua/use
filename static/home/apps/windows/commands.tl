@@ -18,6 +18,7 @@ local Shown = require("lib.shown")
 local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Words = require("lib.words")
 
 local type Part = Model.Part
@@ -79,7 +80,7 @@ function Commands.tag(part: Part?, text: string, who: Acts.Who)
   going.unkept = true
   Model.worded(id, if part ~= nil then part.tag else Model.page_tag end, if part ~= nil and part.windows == nil then part else nil end)
   if part ~= nil then
-    Model.colored(part)
+    Texts.colored(part)
     if part.windows == nil then
       Start.happened(part, { kind = "tag", typed = who == "person" })
     end
@@ -174,10 +175,10 @@ local function went(n: integer): (true) | (nil, Failure)
     end
   end
   if window ~= nil then
-    Model.caught_up(window)
+    Texts.caught_up(window)
     local held = if at["held"] ~= nil then Json.object_of(at["held"]!) else nil end
     local start = if held ~= nil then Json.integer_of(held["start"]) else nil end
-    if start ~= nil then Model.outline_open(window, Lines.byte(window.body, start)) end
+    if start ~= nil then Texts.outline_open(window, Lines.byte(window.body, start)) end
     Model.tell({ kind = "place", id = window.id, data = assert(Json.encode(at)), how = "back" })
   end
   return true
@@ -353,7 +354,7 @@ going.retag = function(part: Part?, tag: string, who: Acts.Who)
     part.tag = tag
     Model.tagged(part)
     if part.windows == nil then
-      Model.colored(part)
+      Texts.colored(part)
       Start.happened(part, { kind = "tag", typed = who == "person" })
     end
   else
@@ -378,8 +379,8 @@ end
 
 going.entry = function(part: Part, text: string, after: integer)
   local body = part.body:sub(1, assert(part.console)) .. text
-  Model.remember(part, body, false)
-  Model.set_body(part, body)
+  Texts.remember(part, body, false)
+  Texts.set_body(part, body)
   Model.offer(part)
   Model.tell({ kind = "cursor", id = part.id, body = true, to = Lines.units(body, #body - after) })
 end

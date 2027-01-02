@@ -5,6 +5,7 @@ local Bytes = require("lib.bytes")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Consoles = require("apps.windows.consoles")
 local Edit = require("lib.edit")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
@@ -21,6 +22,7 @@ local Proc = require("cosmic.proc")
 local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Units = require("lib.units")
 local Updates = require("lib.updates")
 
@@ -71,8 +73,8 @@ end
 
 --- Selects the bytes `at` on the page and scrolls to them.
 local function shows(window: Part, at: Edit.Range, who: Acts.Who)
-  Model.caught_up(window)
-  Model.outline_open(window, at.from - 1)
+  Texts.caught_up(window)
+  Texts.outline_open(window, at.from - 1)
   Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, at.from - 1), to = Lines.units(window.body, at.past - 1), jump = who == "person" })
 end
 
@@ -161,11 +163,11 @@ going.found = function(window: Part, words: string, who: Acts.Who, how?: string)
     end
     window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
     local its = assert(all[n])
-    Model.caught_up(window)
-    Model.outline_open(window, its.from - 1)
+    Texts.caught_up(window)
+    Texts.outline_open(window, its.from - 1)
     Model.tell({ kind = "show", id = window.id, from = Lines.units(body, its.from - 1), to = Lines.units(body, its.past - 1) })
   end
-  Model.told_status(window)
+  Texts.told_status(window)
 end
 
 --- Searches for the words after `Look` in the tag.
@@ -272,9 +274,9 @@ end
 
 --- Replaces the bytes `at` of a window with `text`. The person can undo it, and sees where it is.
 local function put_text(window: Part, body: string, at: Edit.Range, who: Acts.Who)
-  Model.remember(window, body, false)
+  Texts.remember(window, body, false)
   if not Model.prints(window) then window.changed = true end
-  Model.set_body(window, body)
+  Texts.set_body(window, body)
   Model.offer(window)
   Start.happened(window, { kind = "body", typed = who == "person" })
   if who == "person" and at.past > at.from then
@@ -303,13 +305,13 @@ local function piped(window: Part, line: string, at: Edit.Range, who: Acts.Who):
   if handle == nil then return nil, why end
   going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
-  Model.stated(window)
+  Texts.stated(window)
   Poll.spawn(function()
     local result, lost = handle:wait()
     going.children[handle.pid] = nil
     if window.running == handle then window.running, window.early = nil, nil end
     if parts[window.id] == nil then return end
-    Model.stated(window)
+    Texts.stated(window)
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     if result == nil or status ~= 0 then
       Start.trouble(window, line .. ": " .. (if result == nil then tostring(lost) else String.as_utf8(result.stderr or "") .. "exit " .. tostring(status) end))
@@ -441,7 +443,7 @@ function Edits.wake(window: Part, event: {string: Json.Value})
   local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  Model.console_wakes(window)
+  Consoles.wakes(window)
 end
 
 --- Gives a text to a program that has a field for messages (`fieldon`), and starts it again if it has ended. The first line of a text from the window
@@ -451,8 +453,8 @@ function Edits.console_gives(window: Part, text: string, from: Part?, now: boole
   local head = if from ~= nil and from ~= window then ("From %s (window %s):\n"):format(Start.called_by(from, window.id), from.id) else "" end
   local said = head .. String.as_utf8(text)
   if now then Start.happened(window, { kind = "now", text = said }) end
-  Model.console_field(window):put(if String.ends_with(said, "\n") then said else said .. "\n" end)
-  Model.console_wakes(window)
+  Consoles.field(window):put(if String.ends_with(said, "\n") then said else said .. "\n" end)
+  Consoles.wakes(window)
 end
 
 --- Sends the program of a console a line. `typed` says whether it is a part of the text already. If not, it is one from above, which
@@ -469,14 +471,14 @@ function Edits.console_enters(window: Part, line: string, typed: boolean, who: A
   for one in said:gmatch("[^\n]+") do
     Past.add(window.entered!, String.trim(one))
   end
-  if not typed then Model.console_sends(window, said) end
+  if not typed then Consoles.sends(window, said) end
 end
 
 --- Handles the change that the person made in a console, which now has the body `body`. `lines` is the number of lines that Enter or a paste ended. Without
 --- it, only one line break is Enter: a longer text can be one that the browser returned after an undo, and must not run.
 function Edits.console_typed(window: Part, body: string, lines?: integer)
   local count = lines or if Updates.difference(window.body, body).now == "\n" then 1 else 0 end
-  Model.console_moved(window, body)
+  Texts.console_moved(window, body)
   window.body = body
   local cons = assert(window.cons)
   local start, past = cons:draft(assert(window.console)), #(body:match("^.*\n") or "")
@@ -495,7 +497,7 @@ function Edits.console_typed(window: Part, body: string, lines?: integer)
   window.steps, window.undone = nil, nil
   Edits.console_enters(window, body:sub(start + 1, past - 1), true, "person")
   cons:send(past, false)
-  Model.console_wakes(window)
+  Consoles.wakes(window)
 end
 
 --- Formats a selection for a program: the address, the selected text as a quote, and the person's `words` about it, if there are any.
@@ -539,12 +541,12 @@ function Edits.undo(window: Part, again: boolean): (true) | (nil, Failure)
     Model.tagged(window)
     going.holds(window, name)
   end
-  Model.set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
+  Texts.set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
   if not Model.prints(window) then
     local saved = if Model.name_of(window) ~= "" then Start.got(Model.name_of(window), window.order) else nil end
     window.changed = saved == nil or Bytes.data(saved) ~= Bytes.data(window.body)
   end
-  Model.stated(window)
+  Texts.stated(window)
   Start.light(window, step.at, #new)
   Start.happened(window, { kind = "body", how = if again then "redo" else "undo" end, was = old, now = new })
   return true
@@ -585,7 +587,7 @@ function Edits.addressed()
     local status = if to ~= nil then "to [" .. Start.called_by(to, one.id) .. "](<" .. Start.called_by(to, one.id) .. ">)" else "" end
     if status ~= (one.status or "") then
       one.status = status
-      Model.told_status(one)
+      Texts.told_status(one)
     end
   end
 end
@@ -632,8 +634,8 @@ function Edits.send(from: Part, now: boolean, who: Acts.Who): (true) | (nil, Fai
     return nil, Failure.new("Send: there is no agent to receive this. Type Claude, Gemini or Agent in a tag, and press Enter")
   end
   if Model.is_free(from) then
-    Model.remember(from, left, false)
-    Model.set_body(from, left)
+    Texts.remember(from, left, false)
+    Texts.set_body(from, left)
     Model.offer(from)
   elseif what == nil and not takes then
     text = "[" .. Start.called_by(from, to.id) .. "](<" .. Start.called_by(from, to.id) .. ">)\n\n" .. text

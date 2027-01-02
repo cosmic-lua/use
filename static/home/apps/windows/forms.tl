@@ -4,6 +4,7 @@ local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Model = require("apps.windows.model")
 local Start = require("apps.windows.start")
+local Texts = require("apps.windows.texts")
 local String = require("cosmic.string")
 
 local type Drawn = Model.Drawn
@@ -74,7 +75,7 @@ function Forms.change(window: Part, rest: string): (true) | (nil, Failure)
     end
   end
   if best < 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
-    Model.caught_up(window, true)
+    Texts.caught_up(window, true)
     return true
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
@@ -94,16 +95,16 @@ function Forms.change(window: Part, rest: string): (true) | (nil, Failure)
     window.blocks = all
   end
   if body == window.body then
-    Model.caught_up(window, true)
+    Texts.caught_up(window, true)
     return true
   end
-  Model.remember(window, body, true)
+  Texts.remember(window, body, true)
   window.body = body
-  Model.tabbed(window)
+  Texts.tabbed(window)
   Model.changed({ kind = "body", id = window.id, text = body })
   -- The page takes a new form only after it has heard that this change came, and a press waits for the new values.
   window.awaits = true
-  Model.caught_up(window, true)
+  Texts.caught_up(window, true)
   if not Model.prints(window) then window.changed = true end
   Model.offer(window)
   Start.happened(window, { kind = "body", typed = true })

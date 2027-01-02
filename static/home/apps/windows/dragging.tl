@@ -12,7 +12,7 @@ local columns <const> = Model.columns
 local parts <const> = Model.parts
 local sizes <const> = Layout.sizes
 
---- This module has no names of its own: it fills the record `going` (model.tl).
+--- This module has no names of its own: it fills the record `going` (parts.tl).
 local record Dragging end
 
 --- Puts `window` into `column` where the person dropped it, `y` points below the first window in view.
