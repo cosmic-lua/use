@@ -93,8 +93,9 @@ local function able(word: string): boolean
 end
 -- A machine mounts no service by itself. Those of its host are at /dev/machine, most of them those of `cosmic machine`. The network of its node in a tailnet is not at
 -- /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection (`mount tcp://HOST:PORT`). A person can bind it there.
+-- TODO: remove `keys` once bin/cosmic.pin has a release whose `cosmic machine` has the keys as `factotum`.
 local PLACES <const>: {string: string} = {
-  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
+  factotum = "/mnt/factotum", keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
 }
 for name, at in pairs(PLACES) do
   if Fs.stat("/dev/machine/" .. name) ~= nil then
