@@ -406,7 +406,7 @@ local function test_the_first_letters_of_a_comment_are_not_lost()
     desk:say("s.md:3+Comment", "enough?")
     desk:put("go", "")
     desk:text("s.md:3+Comment", "heard enough?")
-  end, { files = { ["s.md"] = TEXT, ["apps/Comment/main.tl"] = LATE } })
+  end, { files = { ["s.md"] = TEXT, ["apps/Comments/main.tl"] = LATE } })
 end
 
 local function test_close_sends_the_words_in_the_field_first()

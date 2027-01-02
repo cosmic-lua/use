@@ -8,6 +8,8 @@
 ---     Comments answer ID WORDS       adds an answer
 ---     Comments close ID [WORDS]      closes a comment, with a last answer
 ---     Comments open ID               opens it again
+---     Comments show ID               shows a comment in this window, with a field for an answer
+---     Comments on MARK               the same for a new one. MARK is JSON as /mnt/marks/new takes it
 ---
 --- WHERE is a folder, with all files below it, or one text. Without it, these are the comments on all open windows. An ID is the name of a text and the
 --- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. `Work WHERE` in the tag of an agent gives the comments to that agent.
@@ -22,6 +24,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Talk = require("lib.talk")
 local Win = require("lib.win")
 
 local own <const> = Win.own
@@ -126,8 +129,12 @@ elseif verb == "answer" and #arg >= 3 then
   change(arg[2]!, table.concat(arg, " ", 3))
 elseif (verb == "close" or verb == "open") and #arg >= 2 then
   change(arg[2]!, table.concat(arg, " ", 3), verb == "close")
-elseif #arg <= 1 and verb ~= "add" and verb ~= "suggest" and verb ~= "answer" and verb ~= "close" and verb ~= "open" then
+elseif verb == "show" and #arg == 2 then
+  Poll.run(function() Talk.show(arg[2]!) end)
+elseif verb == "on" and #arg == 2 then
+  Poll.run(function() Talk.new(arg[2]!) end)
+elseif #arg <= 1 and verb ~= "add" and verb ~= "suggest" and verb ~= "answer" and verb ~= "close" and verb ~= "open" and verb ~= "show" and verb ~= "on" then
   Poll.run(function() show(verb) end)
 else
-  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments suggest NAME TEXT NEW [WORDS], Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID")
+  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments suggest NAME TEXT NEW [WORDS], Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID, Comments show ID, Comments on MARK")
 end

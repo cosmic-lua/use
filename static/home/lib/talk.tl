@@ -1,7 +1,4 @@
---- Makes a comment on the selected text, in a window below it. Without a selection, shows the comment at the cursor, or the next one: `Comment`.
----
----     Comment show ID    shows a comment in this window: the words that it is on, and what was said
----     Comment on MARK    the same for a new one, which begins with the first message. MARK is JSON as /mnt/marks/new takes it
+--- The window of one comment: the words that it is on, and what was said. The app `Comments` runs it.
 ---
 --- What the person types in the window is a part of the conversation in /mnt/marks/ID/said. A message that names an agent, such as `+Claude`, goes to that
 --- agent too, and its answer comes here. `Close` in the tag closes the comment, and `Del` only the window. If the comment suggests
@@ -25,7 +22,7 @@ local own <const> = Win.own
 local NEW <const> = Shape.record_of("lib.pins.New")
 
 local function fails(why: Failure | string): never
-  local _, _ = Fs.stderr:write("Comment: " .. tostring(why) .. "\n")
+  local _, _ = Fs.stderr:write("Comments: " .. tostring(why) .. "\n")
   Proc.exit(1)
 end
 
@@ -221,12 +218,19 @@ local function show(known: string, new?: Pins.New)
   end
 end
 
-if arg[1] == "show" and arg[2] ~= nil then
-  Poll.run(function() show(arg[2]!) end)
-elseif arg[1] == "on" and arg[2] ~= nil then
-  local new, why = NEW:decode_into(arg[2]!)
-  if new == nil then fails(why) end
-  Poll.run(function() show("", new) end)
-else
-  Win.acts(Win.from(), "Comment")
+local record Talk
+  --- Shows the comment `id`.
+  show: function(id: string)
+  --- Shows a new comment, which begins with the first message. `mark` is JSON as /mnt/marks/new takes it.
+  new: function(mark: string)
 end
+
+function Talk.show(id: string) show(id) end
+
+function Talk.new(mark: string)
+  local new, why = NEW:decode_into(mark)
+  if new == nil then fails(why) end
+  show("", new)
+end
+
+return Talk

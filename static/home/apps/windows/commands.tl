@@ -1369,10 +1369,10 @@ local function talk(window: Part, from: integer, past: integer, id?: string)
   end
   local its = Layout.new_window(Layout.column_of(window), free .. " | ", window)
   its.talks = id
-  local line = "Comment show " .. (id or "")
+  local line = "Comments show " .. (id or "")
   if id == nil then
     local sheet = going.sheet(window)
-    line = "Comment on '" .. assert(Json.encode_any({ path = sheet.path, on = Drawing.point(sheet.of, from, past) })):gsub("'", "'\\''") .. "'"
+    line = "Comments on '" .. assert(Json.encode_any({ path = sheet.path, on = Drawing.point(sheet.of, from, past) })):gsub("'", "'\\''") .. "'"
   end
   Start.shell(its, line, "person")
   -- The person can type at once. The program gets what came before it has started.
