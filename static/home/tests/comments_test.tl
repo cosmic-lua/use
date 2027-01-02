@@ -404,7 +404,8 @@ local function test_an_edit_does_not_go_to_another_place()
     desk:text("s.md:3+Comment", "we are six")
     desk:type("s.md", "# Other\n\nWash two cups, please.\n")
     desk:press("s.md:3+Comment", "Apply")
-    desk:text("s.md:3+Comment", "the edit does not fit")
+    -- Its name follows the place of the comment, and that changes with the next text.
+    local unfit = desk:text("s.md:3+Comment", "the edit does not fit").id
     assert(desk:window("s.md").body:find("Wash two cups", 1, true) ~= nil)
     -- A long text without spaces is no reason to refuse.
     local long = ("\u{65e5}"):rep(100)
@@ -412,7 +413,7 @@ local function test_an_edit_does_not_go_to_another_place()
     desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'yes'; echo again]])
     desk:text("+Comments", "again")
     desk:commented("s.md", "yes")
-    desk:press("s.md:3+Comment", "Del")
+    desk:press(unfit, "Del")
     desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
     desk:press(desk:text("s.md:1+Comment", "yes").id, "Apply")
     desk:text("s.md", "three cups")

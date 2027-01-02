@@ -28,7 +28,13 @@
 --- - `viewing.tl`: the program that draws the blocks of a text
 --- - `start.tl`: opens, stores and closes windows, and runs programs in them
 --- - `edits.tl`: presses, searches, typed text, and the edit commands
---- - `commands.tl`: the lines of `ctl`, and the commands and lists of the tags
+--- - `forms.tl`: the values of forms in a text, and the changes of a person to them
+--- - `commands.tl`: the lines of `ctl`, and the commands of the tags
+--- - `commented.tl`: comments on the texts
+--- - `enters.tl`: Enter, and the keys that run, send or comment
+--- - `acts_of_windows.tl` and `acts_of_page.tl`: what each act of lib/acts.tl does
+--- - `picking.tl`: the list of `Go` and `Do`
+--- - `completing.tl`: the completion of a word
 --- - `files.tl`: what the host and other programs read and write
 ---
 --- This file keeps the state on the disk, takes the lines of the host, and starts all of it.
@@ -37,7 +43,6 @@ local Able = require("lib.able")
 local Acme = require("lib.acme")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
-local Commands = require("apps.windows.commands")
 local Cons = require("lib.cons")
 local Defer = require("cosmic.defer")
 local Docs = require("lib.docs")
@@ -75,6 +80,10 @@ local Words = require("lib.words")
 local sys = require("cosmic.sys")
 
 do
+  -- These modules fill records of the modules above, and have no value of their own.
+  require("apps.windows.acts_of_page")
+  require("apps.windows.picking")
+  require("apps.windows.completing")
   -- Lua allows no more names in this file.
   local Help = require("lib.help")
   Help.answer()
@@ -321,7 +330,7 @@ local function back(): boolean
   end
   -- A hidden window whose program is gone could not come back, so such windows move to a column of their own.
   local apart: Part? = nil
-  for _, one in ipairs(Commands.ordered()) do
+  for _, one in ipairs(Layout.ordered()) do
     if ok ~= nil and one.away == true and resuming[one.id] ~= true then
       local to = apart or Layout.new_column()
       apart = to
@@ -329,7 +338,7 @@ local function back(): boolean
       Layout.put_in(to, one)
     end
   end
-  for _, one in ipairs(Commands.ordered()) do
+  for _, one in ipairs(Layout.ordered()) do
     if Start.is_over(one) and String.trim(one.body) == "" and one.waits == nil then
       Layout.take(assert(Layout.column_of(one).windows), one)
       parts[one.id] = nil
@@ -438,7 +447,7 @@ Poll.run(function()
   Model.worded("page", Model.page_tag)
   Files.told_active()
   Model.tell({ kind = "ready" })
-  for _, part in ipairs(Commands.ordered()) do
+  for _, part in ipairs(Layout.ordered()) do
     -- A press can have started it already.
     if resuming[part.id] == true and part.resumes ~= nil then Start.again(part, part.resumes!) end
   end
@@ -551,7 +560,7 @@ Poll.run(function()
       reads, unread = unread, false
       Edits.addressed()
       -- The text or the name can have changed without the marks, as after a change in a form.
-      for _, one in ipairs(Commands.ordered()) do
+      for _, one in ipairs(Layout.ordered()) do
         if one.windows == nil and one.waits == nil then
           local _ = going.sheet(one)
         end
