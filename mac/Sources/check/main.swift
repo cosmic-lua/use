@@ -336,6 +336,26 @@ page.press("Del", in: "+Keys"); until("Keys closes", page.names) { page.tag("+Ke
 expect("and the app remembers it", folders.last == "" && desk.window.title == "cosmic", folders.last)
 page.press("Del", in: "+win"); until("the shell closes", page.names) { page.tag("+win") == nil }; settle()
 
+// The tailnet. Its control server refuses each connection here, so the node goes on to try.
+/// Runs `line` in the shell, and returns what it prints.
+func prints(_ line: String) -> String {
+  page.ask("home.md", "cat /dev/null; \(line); echo over"); until("\(line.prefix(40)) ends", page.text("+cat") ?? "\(page.names)", within: 60) { page.text("+cat")?.contains("over\n") == true }
+  let its = page.text("+cat") ?? ""; page.press("Del", in: "+cat"); until("and its window closes", page.names) { page.tag("+cat") == nil }; return its
+}
+/// The state of the node in `text`.
+func node(_ text: String) -> String { text.firstMatch(of: /"state"\s*:\s*"(\w+)"/).map { String($0.1) } ?? text }
+expect("the machine is not on a tailnet", node(prints("cat /net/tailnet/status")) == "Stopped")
+page.line(nil, "Tailnet"); page.enter(); until("Tailnet offers to join", page.shown("+Tailnet") ?? "\(page.names)") { page.shown("+Tailnet")?.contains("is not on a tailnet") == true }; picture("tailnet")
+page.press("Del", in: "+Tailnet"); until("and closes", page.names) { page.tag("+Tailnet") == nil }
+let joins = prints("echo up name=desk server=http://127.0.0.1:9 serverkey=mkey:\(String(repeating: "9", count: 64)) > /net/tailnet/ctl; cat /net/tailnet/status")
+expect("the node tries to join", node(joins) == "Starting" && joins.contains("the last try to join failed"), joins)
+page.close(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
+let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again)
+// The node waits 20 s for the join before it refuses such a name.
+let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
+expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
+
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
 func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
@@ -746,6 +766,8 @@ page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("s
 // Pictures of the page and of windows, as programs get them.
 open("took.md"); page.insert("Some words\n" + String(repeating: "more\n", count: 300), in: "took.md"); settle(); page.press("Put", in: "took.md"); page.scroll("took.md", to: 0); page.press("Draw", in: "took.md"); until("the pen is there") { page.tool("took.md") == "pen" }
 page.press("Box", in: "took.md"); until("and the box") { page.tool("took.md") == "box" }; page.stroke("took.md", from: "Some", to: "words"); until("a mark is drawn") { page.marks("took.md").count == 1 }
+page.press("Erase", in: "took.md"); until("without a selected mark, Erase is a tool") { page.tool("took.md") == "erase" }; page.stroke("took.md", from: "Some", to: "words"); until("and a drag removes the marks that it crosses", page.marks("took.md")) { page.marks("took.md").isEmpty }
+page.press("Undo", in: "took.md"); until("Undo brings the mark back", page.marks("took.md")) { page.marks("took.md").count == 1 }
 page.press("Done", in: "took.md"); until("the drawing ends") { page.tool("took.md") == nil }; settle()
 let taken_ = page.taken("took.md"), owns_ = page.size("took.md") ?? []; expect("a picture of a window has one pixel for each point, and the marks", taken_?.size == owns_ && taken_?.marked == true, [taken_ as Any, owns_])
 map(); let small_ = page.taken("took.md"); expect("so has one in the map", small_?.size == page.size("took.md") && small_?.marked == true, [small_ as Any, page.size("took.md") as Any]); page.press("Map", in: nil); until("the map closes") { !page.maps }; settle()
