@@ -29,6 +29,8 @@ struct Look {
     mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)
     high = size * style.number("spacing", 1.4); tall = (size * 1.5).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)
   }
+  /// The background of a sign for the state of a program, as in static/style.css: gray while it works, the color of links if it is done, and orange if it needs the person.
+  func sign(_ state: String?) -> NSColor? { ["works": frame, "done": link, "waits": gone, "failed": gone][state ?? ""] }
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
   /// The color with a name of `Paper.Face`.

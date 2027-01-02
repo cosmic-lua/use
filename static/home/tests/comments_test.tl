@@ -7,7 +7,7 @@ local Shown = require("lib.shown")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local TEXT <const> = "# Soup\n\nBuy two cups of beans, and more beans.\n\nCook the beans.\n"
 
@@ -291,13 +291,13 @@ local function test_the_commands_know_whether_words_are_a_comment()
       -- After a comment, nothing is selected.
       desk:select("s.md", "two cups")
       local after = #desk.said
-      desk:ctl("s.md", "key Comment" .. away)
+      desk:ctl("s.md", "do Comment" .. away)
       desk:heard("mode", function(said): boolean
         return said.how == "comment" and said.jump == true
       end, after)
       local id, words = desk:window("s.md").id, "number " .. tostring(i)
       desk:write(id .. "/tag", "s.md Source Get Del | " .. words)
-      desk:ctl("s.md", "key " .. word .. ' {"here":true,"fresh":true}')
+      desk:ctl("s.md", "do " .. word .. ' {"here":true,"fresh":true}')
       assert(desk:commented("s.md", words) == "two cups")
     end
     desk:select("s.md", "two cups")
@@ -310,14 +310,14 @@ local function test_the_commands_know_whether_words_are_a_comment()
     -- Without a selection, it shows the next one, or says what to do.
     desk:select("s.md", "")
     local shown = #desk.said
-    desk:ctl("s.md", "key Comment" .. away)
+    desk:ctl("s.md", "do Comment" .. away)
     local first = id_of(desk, "s.md", 1, "you: number 1\nyou: number 2\nyou: number 3\nyou: Edit this")
     desk:heard("answer", function(said): boolean return said.how == first end, shown)
-    desk:ctl("home.md", "key Comment" .. away)
+    desk:ctl("home.md", "do Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
     local after = #desk.said
-    desk:ctl("home.md", 'key Comment {"here":true,"fresh":true}')
+    desk:ctl("home.md", 'do Comment {"here":true,"fresh":true}')
     for i = after + 1, #desk.said do
       assert(desk.said[i]!.how ~= "comment", "the words are gone")
     end

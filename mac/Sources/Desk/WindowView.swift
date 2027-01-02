@@ -83,7 +83,7 @@ final class WindowView: Plain, Owner {
 
   func dress() {
     guard let look = page?.look else { return }
-    color = look.paper; bar.color = look.tag; under.color = look.line
+    color = look.paper; bar.color = look.tag; under.color = look.tag
     body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; writer.dress(look); ink.again()
     needsLayout = true
   }
@@ -520,7 +520,7 @@ final class Scroll: NSScrollView {
 }
 
 /// The box at the left of a tag, with the number of its column or the letter of its window. It drags them, and a click on it gives them another size. That of a
-/// window shows the state of its program, with the forms of static/style.css.
+/// window shows the state of its program, by its background (`Look.sign`).
 final class Handle: NSView {
   var look: Look { didSet { needsDisplay = true } }
   var label = "" { didSet { if label != oldValue { needsDisplay = true; superview?.needsLayout = true } } }
@@ -528,8 +528,7 @@ final class Handle: NSView {
   var state: String? { didSet { if state != oldValue { needsDisplay = true } } }
   var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about; setAccessibilityLabel(about); setAccessibilityElement(!about.isEmpty) } } }
   var pressed: (NSEvent) -> Void = { _ in }
-  /// The height of the box, and one point below it for the line of the state.
-  static let high = 15.0
+  static let high = 14.0
   private var over = false { didSet { needsDisplay = true } }
   var wide: CGFloat { max(16, (words(look.ink).size().width + 8).rounded(.up)) }
   init(look: Look) {
@@ -539,22 +538,11 @@ final class Handle: NSView {
   required init?(coder: NSCoder) { fatalError() }
   private func words(_ color: NSColor) -> NSAttributedString { NSAttributedString(string: label, attributes: [.font: look.bold, .foregroundColor: color]) }
   override func draw(_ dirty: NSRect) {
-    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "waits"
-    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "failed" ? look.gone : look.frame).setStroke()
+    let box = bounds, fill = look.sign(state)
+    (fill ?? look.paper).setFill(); box.fill(); (over ? look.link : fill ?? look.frame).setStroke()
     let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.stroke()
-    let words = words(waits ? look.paper : look.ink), size = words.size()
+    let words = words(fill == nil || state == "works" ? look.ink : look.paper), size = words.size()
     words.draw(at: NSPoint(x: (box.width - size.width) / 2, y: box.midY - size.height / 2))
-    // The line lies on the lower edge, because there is no room below the letter: with gaps while the program works, full after its end, and as teeth after an error.
-    let line = NSRect(x: 0, y: 0, width: box.width, height: 3)
-    switch state {
-    case "works": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
-    case "done": look.link.setFill(); line.fill()
-    case "failed":
-      look.tag.setFill(); line.fill(); look.gone.setFill(); let teeth = NSBezierPath()
-      for x in stride(from: 0, to: box.width, by: 6) { teeth.move(to: NSPoint(x: x, y: 0)); teeth.line(to: NSPoint(x: x + 3, y: 3)); teeth.line(to: NSPoint(x: x + 6, y: 0)); teeth.close() }
-      NSGraphicsContext.saveGraphicsState(); line.clip(); teeth.fill(); NSGraphicsContext.restoreGraphicsState()
-    default: break
-    }
   }
   override func mouseEntered(with event: NSEvent) { over = true }
   override func mouseExited(with event: NSEvent) { over = false }

@@ -4,6 +4,7 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Apps = require("lib.apps")
 local Comments = require("lib.comments")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -126,7 +127,7 @@ local function calls(): {string: function(input: Tools.Object, context: Tools.Co
       -- What starts another agent of this kind.
       env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
       -- `todo` in this line prints its list, which the agent then shows.
-      local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
+      local line = "export REPORTS=print FROMID=$winid; " .. Apps.functions() .. word(input, "line")
       local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", ends_with_parent = true, timeout_ns = left })
       if ran == nil then return bad(why) end
       local out = String.as_utf8(ran.stdout or "")

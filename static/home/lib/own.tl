@@ -69,18 +69,26 @@ function Own.text(name: string): string
 end
 
 --- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, or else
---- what a line of the file `namespace` mounts there (static/boot.tl). Returns nil if the service is one of this page.
+--- what a line of the file `namespace` mounts there (static/boot.tl). After `bind /n/NAME AT`, that is NAME. Returns nil if the service is one of this page.
 function Own.mounted(at: string): string?
   -- The last one is the newest.
   local there: string? = nil
   local mounts, _ = Fs.read("/prog/self/ns")
-  for from, path in (mounts or ""):gmatch('"from":"([^"]*)","path":"([^"]*)"') do
-    if path == at then there = from end
+  for line in (mounts or ""):gmatch("[^\n]+") do
+    local one, _ = Json.decode_object(line)
+    if one == nil or Json.string_of(one["path"]) ~= at then continue end
+    there = Json.string_of(one["from"])
+    -- What is at /n/NAME is the part NAME of the folder with all sockets.
+    local part = Json.string_of(one["part"])
+    if there ~= nil and String.ends_with(there, "/") and part ~= nil then there = there .. part end
   end
   if there ~= nil then
     if there:find("^%l+://") ~= nil then return there end
     local own, _ = Service.socket(Fs.basename(at))
     if there == own then return nil end
+    if Fs.dirname(there) == Service.sockets() then
+      return (Fs.basename(there):gsub("%.sock$", ""))
+    end
   end
   if Env.get("PLAIN") == "1" then return nil end
   for line in Own.text("namespace"):gmatch("[^\n]+") do
@@ -149,7 +157,7 @@ function Own.app(name: string): string
   return Own.CAME .. "/apps/" .. name .. "/main.tl"
 end
 
---- Returns true if there is an app with that name.
+--- Returns true if there is a file of an app with that name. A word of the tags has none ([`Apps.has`]).
 function Own.has(name: string): boolean
   return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.app(name)) ~= nil
 end
@@ -168,55 +176,6 @@ function Own.own(): {string}
   end
   table.sort(out)
   return out
-end
-
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
-function Own.word(name: string): boolean
-  if not Own.has(name) then return false end
-  local text, _ = Fs.read(Own.app(name))
-  local source = text or ""
-  return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
-end
-
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
---- of the tags, fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
-function Own.plain(line: string, word: boolean): {string}?
-  if word then
-    local _, quotes = line:gsub("'", "")
-    if quotes > 1 or line:find('[;|<>$`"\\\n]') ~= nil or (line .. " "):find("&[&%s]") ~= nil then
-      return nil
-    end
-  elseif line:find("[^%w%s_./:@%%+,=\128-\255-]") ~= nil or line:find("\n", 1, true) ~= nil then
-    return nil
-  end
-  local all: mut {string} = {}
-  for one in line:gmatch("%S+") do
-    all[#all + 1] = one
-  end
-  local first = all[1]
-  if first == nil or not Own.has(first) then return nil end
-  return all
-end
-
---- Returns the names of all apps.
-function Own.apps(): {string}
-  local out: mut {string} = {}
-  local names, _ = Fs.list(Own.CAME .. "/apps")
-  for _, name in ipairs(names or {}) do
-    if Own.has(name) then out[#out + 1] = name end
-  end
-  return out
-end
-
---- Returns the shell functions that precede each line: one for each app. An app starts in /use ([`Own.app`]) and gets the original folder in
---- FROM (lib/win.tl). Scripts get the same functions.
-function Own.commands(): string
-  local out: mut {string} = {}
-  for _, name in ipairs(Own.apps()) do
-    out[#out + 1] = name .. '() { (cd ' .. Own.CAME .. ' && FROM="$OLDPWD" cosmic ' .. Own.app(name) .. ' "$@"); }\n'
-  end
-  out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
-  return table.concat(out)
 end
 
 return Own
