@@ -316,7 +316,7 @@ public final class Page: NSView, Owner, Stage {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
     window?.appearance = style.scheme == "dark" ? NSAppearance(named: .darkAqua) : style.scheme == "light" ? NSAppearance(named: .aqua) : nil
     window?.backgroundColor = look.top
-    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look
+    bar.color = look.top; under.color = look.top; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
   public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }

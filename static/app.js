@@ -402,7 +402,7 @@ class Tag {
 /** Follows the height of each line with a tag, and the tag of each. */
 const lines_of = new WeakMap(), lines = new ResizeObserver(all => {
   // The program needs the new height of a tag for a window of a fixed height.
-  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); if (tag.room !== was) room(); }
+  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); tag.owner.windows?.draw(); if (tag.room !== was) room(); }
 });
 // The person leaves a tag that covers text. A switch to another app does not count. During a press, the text does not move under the mouse.
 {
@@ -416,12 +416,12 @@ document.addEventListener('selectionchange', () => { const {activeElement: eleme
 
 /**
  * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows, as the program
- * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
+ * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait above and below. The `letters` of all are then in the tag of the column.
  */
 class Parts {
   constructor(across) {
     Object.assign(this, {across, element: made('parts'), all: [], first: undefined});
-    if (!across) { this.above = made('others'); this.below = made('others'); }
+    if (!across) this.letters = made('others');
   }
   /** Returns the minimum size of a part, as set by the theme. */
   get least() { return this.across ? Math.min(parseFloat(getComputedStyle(this.element).getPropertyValue('--column-width')) || 320, this.element.clientWidth || Infinity) : 34; }
@@ -457,19 +457,27 @@ class Parts {
     });
     if (this.across) view.lay(); else this.draw();
   }
-  /** Draws the letters of the windows out of view. */
+  /**
+   * Draws the letters of the windows in the tag of the column, if some are out of view. Two lines mark those in view. If the line is too short, the
+   * commands of the tag give way first, and then `…` takes the place of the letters at the ends. It shows if a window behind it needs the person.
+   */
   draw() {
-    const {all, at, fits} = this;
-    for (const [bar, from, to] of [[this.above, 0, at], [this.below, at + fits, all.length]]) {
-      while (bar.children.length > to - from) bar.lastChild.remove();
-      while (bar.children.length < to - from) {
-        const one = document.createElement('button'), n = bar.children.length; one.tabIndex = -1; bar.append(one);
-        one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => write(`${this.all[(bar === this.above ? 0 : this.at + this.fits) + n].id}/ctl`, 'focus'));
-      }
-      all.slice(from, to).forEach((part, n) => {
-        const one = bar.children[n]; one.textContent = part.letter ?? ''; view.signed(one, part);
-      });
+    const {all, at, fits, letters: bar, whole} = this, line = bar.parentElement, some = !whole && all.length > fits; bar.classList.toggle('some', some); if (!some) { bar.replaceChildren(); return; }
+    const wide = parseFloat(getComputedStyle(bar).getPropertyValue('--letter')) || 27, most = Math.max(fits + 2, Math.floor(((line?.clientWidth || Infinity) - 92) / wide));
+    let from = 0, to = all.length;
+    if (to > most) { from = Math.max(0, Math.min(at - Math.floor((most - fits) / 2), to - most)); to = from + most; if (from) from = Math.min(from + 1, at); if (to < all.length) to = Math.max(to - 1, at + fits); }
+    const rest = (some, near) => { const urgent = some.find(one => ['waits', 'failed'].includes(view.signs[one.id]?.state)); return some.length ? [{parts: some, to: urgent ?? near, state: urgent && view.signs[urgent.id].state}] : []; };
+    const shows = [...rest(all.slice(0, from), all[from - 1]), ...all.slice(from, to).map(one => ({to: one})), ...rest(all.slice(to), all[to])];
+    while (bar.children.length > shows.length) bar.lastChild.remove();
+    while (bar.children.length < shows.length) {
+      const one = document.createElement('button'); one.tabIndex = -1; bar.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => write(`${one.to.id}/ctl`, 'focus'));
     }
+    shows.forEach(({parts, to: part, state}, n) => {
+      const one = bar.children[n], n_of = all.indexOf(part), shown = !parts && n_of >= at && n_of < at + fits; one.to = part; one.textContent = parts ? '…' : part.letter ?? ''; one.classList.toggle('seen', shown); one.ariaCurrent = shown ? 'true' : null;
+      view.signed(one, part); if (parts) { one.dataset.state = state ?? ''; one.title = one.ariaLabel = parts.map(({id}) => view.signs[id]?.about).filter(Boolean).join(', '); }
+    });
+    framed(bar, bar.querySelector('.seen'), [...bar.querySelectorAll('.seen')].at(-1));
   }
   /** Sets each size to the current size in pixels. The sizes of the windows out of view keep their relation to the others. */
   measure() {
@@ -518,6 +526,8 @@ class Parts {
   }
 }
 
+/** Puts the two lines of `bar` above and below its buttons from `first` to `last`, which are those in view. They move with the view. */
+function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
 /** Ends the sizes that `size` gave: the person has set other ones. */
 function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
 /** Returns the column with the windows `parts`. */
@@ -800,10 +810,9 @@ const view = {
     this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
   },
-  /** Puts one frame around the numbers in view. It moves with the columns. */
+  /** Puts two lines above and below the numbers in view. They move with the columns. */
   frame() {
-    const {numbers, at, seen} = this, one = numbers.children[at], last = numbers.children[at + seen.length - 1];
-    if (one && last) { numbers.style.setProperty('--from', `${one.offsetLeft}px`); numbers.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - one.offsetLeft}px`); }
+    const {numbers, at, seen} = this; framed(numbers, numbers.children[at], numbers.children[at + seen.length - 1]);
   },
   /** What the number of each column and the letter of each window show, by their ids. */
   signs: {},
@@ -842,7 +851,7 @@ class Column {
   constructor(id) {
     this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
-    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.above, this.windows.element, this.windows.below, edge(this));
+    this.element = made('column', made('line', this.box, this.tag.element, this.status, this.windows.letters), this.windows.element, edge(this));
     lines_of.set(this.element.firstChild, this.tag); lines.observe(this.element.firstChild);
   }
 }

@@ -27,7 +27,7 @@ final class ColumnView: UIView, Owner {
     rows.delegate = page; dress()
   }
   required init?(coder: NSCoder) { fatalError() }
-  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.line; side.backgroundColor = look.line; tag_.look = look; status.look = look; handle.look = look; above.look = look; below.look = look }
+  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.column; side.backgroundColor = look.paper; tag_.look = look; status.look = look; handle.look = look; above.look = look; below.look = look }
 
   var active: Bool { true }
   private func right(_ width: CGFloat) -> CGFloat { min(status.wide, width * 0.5) }
@@ -126,19 +126,28 @@ final class Slide: UIScrollView {
   }
 }
 
-/// The numbers of the columns. One frame is around those in view, or two if the first column follows the last one on an iPad, and a tap goes to a column. If there is no space for all, they move to the side.
+/// Two lines, above and below the numbers of the columns in view.
+private final class Rails: UIView {
+  private let lines = [UIView(), UIView()]
+  var ink: UIColor? { didSet { for one in lines { one.backgroundColor = ink } } }
+  init() { super.init(frame: .zero); isUserInteractionEnabled = false; for one in lines { addSubview(one) } }
+  required init?(coder: NSCoder) { fatalError() }
+  override func layoutSubviews() { super.layoutSubviews(); lines[0].frame = CGRect(x: 0, y: 0, width: bounds.width, height: 2); lines[1].frame = CGRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2) }
+}
+
+/// The numbers of the columns. Two lines show those in view, or two pairs if the first column follows the last one on an iPad, and a tap goes to a column. If there is no space for all, they move to the side.
 final class Numbers: UIView {
   struct One: Equatable { let state: String?, seen: Bool, empty: Bool, about: String }
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (Int) -> Void = { _ in }
-  private let slide = Slide(), frames = [UIView(), UIView()]
+  private let slide = Slide(), frames = [Rails(), Rails()]
   private var each: [Number] = [], shown: [One] = []
-  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide); for one in frames { slide.addSubview(one); one.layer.borderWidth = 1 } }
+  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide); for one in frames { slide.addSubview(one) } }
   required init(coder: NSCoder) { fatalError() }
   private func make() {
     each.forEach { $0.removeFromSuperview() }; each = []; shown = []
-    for one in frames { one.isHidden = all.count < 2; one.backgroundColor = look.tag; one.layer.borderColor = look.soft.cgColor; one.layer.cornerRadius = look.round }
+    for one in frames { one.isHidden = all.count < 2; one.ink = look.soft }
     guard all.count > 1 else { return }
     for (n, one) in all.enumerated() {
       let number = Number("\(n + 1)", "column", one, look); number.addAction(UIAction { [weak self] _ in self?.go(n + 1) }, for: .touchUpInside); slide.addSubview(number); each.append(number)
@@ -188,20 +197,17 @@ final class Others: UIView {
   }
 }
 
-/// The number of a column, or the letter of a window. It takes a touch on the full height of the tag. The state has the form of static/style.css: filled if a program waits for the
-/// person, a line with dashes below while one works, a full line after its end, and a wave after an error. The number of an empty column is dim.
+/// The number of a column, or the letter of a window. It takes a touch on the full height of the tag. Its background shows the state (`Look.sign`). The number of an empty column is dim.
 private final class Number: UIControl {
   let wide: CGFloat
-  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?
+  private let words = UILabel(), back = UIView()
   init(_ name: String, _ kind: String, _ one: Numbers.One, _ look: Look) {
-    let waits = one.state == "waits"; sign = one.state
-    words.text = name; words.font = look.mono; words.textAlignment = .center; words.textColor = waits ? look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
+    let fill = look.sign(one.state)
+    words.text = name; words.font = look.mono; words.textAlignment = .center; words.textColor = fill != nil ? one.state == "works" ? look.ink : look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
-    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = waits ? look.gone : nil
-    mark.fillColor = nil; mark.lineWidth = sign == "failed" ? 1.5 : 2; mark.strokeColor = (sign == "failed" ? look.gone : look.link).cgColor
-    if sign == "works" { mark.lineDashPattern = [3, 2] }
-    addSubview(back); layer.addSublayer(mark); addSubview(words)
+    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = fill
+    addSubview(back); addSubview(words)
     isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = one.about; accessibilityIdentifier = "\(kind) \(name)"
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -209,10 +215,6 @@ private final class Number: UIControl {
   override func layoutSubviews() {
     super.layoutSubviews()
     words.frame = bounds; back.frame = bounds.insetBy(dx: 4, dy: 7)
-    let line = UIBezierPath(), left = bounds.midX - 6.5, y = bounds.maxY - 8
-    if ["works", "done"].contains(sign) { line.move(to: CGPoint(x: left, y: y)); line.addLine(to: CGPoint(x: left + 13, y: y)) }
-    if sign == "failed" { line.move(to: CGPoint(x: left, y: y)); for n in 1...4 { let to = left + 13 * CGFloat(n) / 4; line.addQuadCurve(to: CGPoint(x: to, y: y), controlPoint: CGPoint(x: to - 13 / 8, y: y + (n % 2 == 0 ? 3 : -3))) } }
-    mark.path = line.cgPath
   }
 }
 

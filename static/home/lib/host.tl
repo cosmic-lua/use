@@ -195,7 +195,8 @@ local record Host
     id: string
     --- Its share of the height of the windows in view. A window out of view keeps the share that it had.
     size: number
-    --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each.
+    --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each. The page has the letters of all at the right of the
+    --- tag of the column, with two lines that mark those in view.
     seen: boolean
     --- The letter of its handle, by its place in the column: a to z, then aa, ab and so on.
     letter: string
@@ -218,6 +219,8 @@ local record Host
   --- What the number of a column or the letter of a window shows.
   record Sign
     --- `waits`, `failed`, `works` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
+    --- A host fills the background: orange for the first two, because they need the person, gray for `works` and blue for `done`. Work that takes less
+    --- than a second does not show.
     state?: string
     --- What it stands for, in words, such as `3: +Demo waits for you, b.txt`.
     about: string
