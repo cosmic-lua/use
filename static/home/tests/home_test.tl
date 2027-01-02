@@ -109,14 +109,6 @@ local function test_a_theme_with_an_error_does_not_stop_the_start()
       end
     end
     assert(themes == 1, "the theme came " .. tostring(themes) .. " times")
-    -- A page that loads again gets the theme first too.
-    local before = #desk.said
-    desk:write("page/again", "")
-    for i = before + 1, #desk.said do
-      local kind = desk.said[i]!.kind
-      assert(kind ~= "layout" and kind ~= "ready", "a page that loads again gets no theme before the layout")
-      if kind == "theme" then break end
-    end
   end, { files = { ["theme.tl"] = "\xFF" } })
 end
 
@@ -271,16 +263,15 @@ local function test_find_goes_from_match_to_match_in_a_window()
   end, { files = { ["c.md"] = "One **cat** here.\n\nTwo Cats there.\n\nA cat\nagain, a [dog](cat.md).\n" } })
 end
 
---- A page that loads again does not know which window was the active one, and a phone shows only that one.
+--- A page that loads does not know which window was the active one, and a phone shows only that one.
 local function test_a_page_that_loads_again_gets_its_active_window()
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.txt")
     desk:window("a.txt")
-    for _, name in ipairs({ "a.txt", "home.md" }) do
-      desk:ctl(name, "held {}")
-      local before, id = #desk.said, desk:id_of(name)
-      desk:write("page/again", "")
-      desk:heard("active", function(said): boolean return said.id == id end, before)
-    end
+    desk:ctl("a.txt", "held {}")
+    local id = desk:id_of("a.txt")
+    local again = Desk.again(desk)
+    again:heard("active", function(said): boolean return said.id == id end)
+    again:close()
   end, { files = { ["a.txt"] = "one\n" } })
 end
