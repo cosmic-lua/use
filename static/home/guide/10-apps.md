@@ -54,7 +54,7 @@ Win.does(Win.from(), "name " .. (arg[1] or "") .. "\nget")
 
 `Undo` brings the old file back.
 
-Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and the other words of the tags work in a [shell](02-commands.md) and in scripts too. [lib/words.tl](/use/lib/words.tl) lists them. An app of yours with the name of a word runs in its place: `~/apps/Map/main.tl` with the line `Win.acts(Win.from(), "columns 1")` makes `Map` show one column.
+Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and the other words of the tags work in a [shell](02-commands.md) and in scripts too. [lib/words.tl](/use/lib/words.tl) lists them. An app of yours with the name of a word runs in its place: `~/apps/Map/main.tl` with the line `Win.acts("page", "columns 1")` makes `Map` show one column.
 
 ## work with other windows
 

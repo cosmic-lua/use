@@ -400,6 +400,10 @@ local function test_one_word_has_one_meaning()
     end)
     sh(desk, ("echo show > %s/ctl"):format(id))
     desk:window("two.md")
+    -- The view of the person stays where it is.
+    local view = sh(desk, "cat screens/main/view")
+    sh(desk, ("echo show > %s/ctl"):format(id))
+    assert(sh(desk, "cat screens/main/view") == view)
     sh(desk, ("echo '/two/' > %s/addr; echo dot=addr > %s/ctl"):format(id, id))
     desk:heard("show", function(said): boolean
       return said.id == id and said.from == 4 and said["to"] == 7
@@ -410,6 +414,11 @@ local function test_one_word_has_one_meaning()
     desk:wait("the window is gone", function(): true?
       return if desk:has("two.md") == nil then true else nil end
     end)
+    -- So does one with other words, for the page.
+    sh(desk, "echo 'do New there.md' > screens/main/ctl")
+    desk:window("there.md")
+    sh(desk, "mkdir columns/Next; echo 'do Next delcol' > screens/main/ctl; until [ ! -e columns/Next ]; do sleep 0.05; done")
+    assert(sh(desk, "echo 'do Foo' > screens/main/ctl"):find("there is no such word", 1, true) ~= nil)
     -- The numbers of columns and windows are two lines, here as in the tags.
     sh(desk, "printf 'columns 1\\nwindows 2\\n' > screens/main/ctl; until grep -q '\"columns\":1,\"windows\":2' screens/main/view; do sleep 0.05; done")
     assert(sh(desk, "echo 'columns two' > screens/main/ctl"):find("write a line such as columns 3", 1, true) ~= nil)

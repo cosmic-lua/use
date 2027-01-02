@@ -812,7 +812,8 @@ Does.window = {
     Layout.appear(window)
     Layout.grow(Layout.column_of(window), window)
     Layout.laid()
-    Model.tell({ kind = "came", id = window.id })
+    -- A program only returns the window to the page, and the view stays where it is.
+    if who == "person" then Model.tell({ kind = "came", id = window.id }) end
     Model.focus(window, who)
     return true
   end,
@@ -1401,7 +1402,7 @@ going.enters = function(window: Part, who: Acts.Who)
   Model.tell({ kind = "latest", id = window.id })
 end
 
---- `key WHAT STATE`: does what `Run`, `Now` or `Comment` means at this moment (lib/keypress.tl).
+--- `do WHAT STATE`: does what `Run`, `Now` or `Comment` means at this moment (lib/keypress.tl).
 going.does = function(window: Part, key: string, what: {string: Json.Value}, who: Acts.Who): (true) | (nil, Failure)
   local its: {string: Json.Value} = window.selected or {}
   local dot = Edits.dot_of(window, who)

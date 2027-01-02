@@ -22,8 +22,8 @@ local record Apps
   functions: function(): string
 end
 
---- Does a word of the tags.
-local WORD <const> = Own.app("word")
+--- Does a word of the tags. An app of the person can have the name `word` too, so this names the original.
+local WORD <const> = Own.CAME .. "/original/apps/word/main.tl"
 
 function Apps.has(name: string): boolean
   return Words.has(name) or Own.has(name)

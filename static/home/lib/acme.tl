@@ -15,6 +15,7 @@ local Lines = require("lib.lines")
 local Service = require("cosmic.service")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local Words = require("lib.words")
 local Updates = require("lib.updates")
 local sys = require("cosmic.sys")
 
@@ -115,7 +116,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `columns/index` has a line of JSON for each column, in their order: `name`, `state` (the most urgent one of its programs) and `windows` (their ids).
 - `echo hello > columns/work/new/body` makes a window in that column. `mv columns/3/k3f9a2xq columns/work/` moves one there, below the others. `echo 'move work 1' > columns/ctl` moves the column to the first place.
 - `screens/main/view` says what you see, as JSON: `show` (how many columns and windows you want to see; a column can have its own number of windows), `first` (the first column in view), `top` (the first window in view of each such column) and `active` (the window where you are).
-- `screens/main/ctl` takes the [commands for the page](#commands-for-ctl), and moves the view: `column NAME`, `window ID`, `columns 2` or `windows 3`. The cursor stays where it is. No other file moves the view, so a program can fill a column that nobody looks at.
+- `screens/main/ctl` takes the [commands for the page](#commands-for-ctl), and moves the view: `column NAME`, `window ID`, `columns 2` or `windows 3`. The cursor stays where it is. No other `ctl` takes these commands, so a program can fill a column that nobody looks at.
 - `screens/main/status` shows a short text at the top right of the page, and `screens/main/tag` is the tag at the top.
 - `do ID LINE` in `screens/main/ctl` does what you would do: LINE is one of the commands below or a word of the tags, and `page` in place of the id is for the whole page. It can move the view: `echo 'do page newcol' > screens/main/ctl`.
 - `columns/layout` has all columns and windows with their sizes, as JSON. A write restores a layout. Windows that opened since then stay on the page:
@@ -127,7 +128,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 
 ## commands for ctl
 
-Each line is one command. A word of the tags works too, as in `do Del`.
+Each line is one command. A word of the tags works too, as in `do Del` or `do Move 2`.
 
 ]] .. Acts.readme()
 
@@ -513,7 +514,10 @@ local class Files
   --- `ctl` of a screen: only a write here moves the view.
   function screen(self, line: string): (true) | (nil, Failure)
     local id, act = line:match("^%s*do%s+(%S+)%s+(.+)$")
-    if id == nil or act == nil then return self.page.control(nil, String.trim(line), true) end
+    -- `do WORD` and `do WORD WORDS` are for the page. A column can have the name of a word, and then comes first.
+    if id == nil or act == nil or (Words.has(id) and self:column(id) == nil) then
+      return self.page.control(nil, String.trim(line), true)
+    end
     -- `do ID LINE` does what the person would do in that window or column. `page` is the whole page.
     if act:find("^%u") ~= nil then act = "do " .. act end
     local column = if id ~= "page" then self:column(id) else nil end

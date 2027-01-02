@@ -101,7 +101,7 @@ Words.ALL = {
   { name = "Del", act = "del", ours = true, about = "Closes the window: `Del`." },
   { name = "Delcol", act = "delcol", ours = true, about = "Closes the column; its windows go to the next one: `Delcol`." },
   { name = "Send", act = "send", ours = true, about = "Sends the text to an agent: `Send`." },
-  { name = "Draw", act = "draw", ours = true, about = "Draws marks on the window: `Draw`." },
+  { name = "Draw", act = "draw", about = "Draws marks on the window: `Draw`." },
   { name = "Next", act = "next", asks = true, about = "Goes to the next match, or to the next place that has the selected text: `Next`." },
   { name = "Previous", act = "previous", asks = true, about = "Goes to the previous match, or to the previous place that has the selected text: `Previous`." },
   { name = "More", act = "more", asks = true, about = "Selects a larger part of the text: `More`." },
@@ -139,7 +139,8 @@ end
 
 function Words.wrong(name: string): string
   local word = BY_NAME[name]
-  if word ~= nil and word.like ~= nil then
+  if word == nil then return name .. ": there is no such word of the tags" end
+  if word.like ~= nil then
     return name .. ": write it like this: " .. word.like! .. (if name == "Edit" then ". Source shows the source of the text" else "" end)
   end
   return name .. " takes no other words"
