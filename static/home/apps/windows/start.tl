@@ -1,5 +1,6 @@
 --- The files of the windows, and the programs that run in them.
 
+local Acts = require("lib.acts")
 local Acme = require("lib.acme")
 local Bytes = require("lib.bytes")
 local Child = require("cosmic.child")
@@ -208,14 +209,14 @@ local function gives_name(window: Part, folder: string): boolean
     free = first .. "-" .. tostring(count) .. ".md"
   end
   local rest = if folder ~= "" then window.tag:gsub("^%s*%S+", "", 1) else window.tag end
-  going.retag(window, folder .. free .. " " .. (rest:gsub("^%s+", "")))
+  going.retag(window, folder .. free .. " " .. (rest:gsub("^%s+", "")), "person")
   return true
 end
 
-function Start.put(window: Part): (true) | (nil, Failure)
+function Start.put(window: Part, _: string, who: Acts.Who): (true) | (nil, Failure)
   local name = Model.name_of(window)
   -- The tag of a window that `New` opened in a folder begins with that folder.
-  if Model.by_person and (name == "" or (window.blank == true and String.ends_with(name, "/"))) and gives_name(window, name) then
+  if who == "person" and (name == "" or (window.blank == true and String.ends_with(name, "/"))) and gives_name(window, name) then
     return true
   end
   if name == "" then
@@ -246,12 +247,6 @@ end
 going.log = function(window: Part?, op: string, more?: {{Json.Value}})
   if going.files == nil then return end
   going.files!.log(if window ~= nil then window.id else "" end, op, if window ~= nil then Model.name_of(window) else "" end, more)
-end
-
---- Returns whether a line of `ctl` needs its window on the page.
-going.opens = function(line: string): boolean
-  local word = line:match("^%S+") or ""
-  return word ~= "plumb" and word ~= "open" and word:find("^start") == nil and word ~= "hide" and word ~= "leaves" and word ~= "del"
 end
 
 --- Tells the readers of the file `event` of all windows what others can need of an event of one window.
@@ -342,9 +337,9 @@ end
 --- Closes a window for `Del`. An agent that works would lose the tools that its program has here, so its window only leaves the page, and closes at the end
 --- of its answer. If it fails or needs the person before that, the window comes back and stays. A second `Del`, such as in the window of List, closes it at
 --- once, and so does a program that closes a window.
-function Start.del(window: Part)
+function Start.del(window: Part, who: Acts.Who)
   local now = window.report
-  if Model.by_person and window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then
+  if who == "person" and window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then
     window.leaving = true
     Start.hide(window)
   else
@@ -409,9 +404,9 @@ function Start.light(window: Part, at: integer, bytes: integer)
 end
 
 --- Shows a window and the part of it that `lines`, such as `5` or `5,7`, and `fragment` identify.
-local function show(window: Part, lines: string, fragment: string)
+local function show(window: Part, lines: string, fragment: string, who: Acts.Who)
   if lines == "" and fragment == "" then
-    Model.focus(window)
+    Model.focus(window, who)
     return
   end
   local body = window.body
@@ -423,13 +418,13 @@ local function show(window: Part, lines: string, fragment: string)
     local found = Fragment.find(body, fragment, from, Start.is_markdown(Model.name_of(window)))
     if found ~= nil then
       from, to = found.from, found.to
-    elseif Model.by_person then
+    elseif who == "person" then
       Start.trouble(window, Model.name_of(window) .. (if lines ~= "" then ":" .. lines else "" end) .. ": the text no longer contains the words of that address")
     end
   end
   Model.caught_up(window)
   Model.outline_open(window, from - 1)
-  Model.tell({ kind = "show", id = window.id, from = Lines.units(body, from - 1), to = Lines.units(body, to), jump = Model.by_person })
+  Model.tell({ kind = "show", id = window.id, from = Lines.units(body, from - 1), to = Lines.units(body, to), jump = who == "person" })
 end
 
 --- Returns the kind of text in a window, which decides what a sentence is there.
@@ -448,14 +443,14 @@ function Start.numbers(rest: string): {integer}
 end
 
 --- Selects a part of a text on the page.
-function Start.selects(window: Part, unit: Units.Unit)
+function Start.selects(window: Part, unit: Units.Unit, who: Acts.Who)
   Model.caught_up(window)
   Model.outline_open(window, unit.from - 1)
-  if Model.by_person then
+  if who == "person" then
     -- The next tap can come before the page has the answer.
     window.selected = { text = window.body:sub(unit.from, unit.past - 1), start = Lines.units(window.body, unit.from - 1), ["end"] = Lines.units(window.body, unit.past - 1) }
   end
-  Model.tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = Model.by_person })
+  Model.tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = who == "person" })
 end
 
 --- Stores `unit`, which COUNT clicks select, as the anchor of the next Shift-click.
@@ -464,11 +459,8 @@ local function anchored(window: Part, unit: Units.Unit, count: integer)
 end
 
 --- `reach AT` extends the selection from the anchor to the unit of the same kind at AT, and includes that unit.
-function Start.reach(window: Part, rest: string): (true) | (nil, Failure)
-  local at = Start.numbers(rest)[1]
-  if at == nil then
-    return nil, Failure.new("reach: the position is missing. Write a line such as `reach 120`")
-  end
+function Start.reach(window: Part, rest: string, who: Acts.Who)
+  local at = Start.numbers(rest)[1]!
   local body, anchor, kind = window.body, window.anchor, sort_of(window)
   local byte = Lines.byte(body, at) + 1
   local unit: Units.Unit? = nil
@@ -480,40 +472,32 @@ function Start.reach(window: Part, rest: string): (true) | (nil, Failure)
     unit = Units.click(body, kind, byte, count, window.rendered)
     if unit ~= nil then anchored(window, unit, count) end
   end
-  if unit == nil then return true end
+  if unit == nil then return end
   window.grown = { unit }
-  Start.selects(window, unit)
-  return true
+  Start.selects(window, unit, who)
 end
 
 --- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in
 --- UTF-16 units.
-function Start.click(window: Part, rest: string): (true) | (nil, Failure)
+function Start.click(window: Part, rest: string, who: Acts.Who)
   local all = Start.numbers(rest)
-  local at, times, to = all[1], all[2], all[3]
-  if at == nil then
-    return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
-  end
+  local at, times, to = all[1]!, all[2], all[3]
   local body, kind = window.body, sort_of(window)
   local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
-  if unit == nil then return true end
+  if unit == nil then return end
   anchored(window, unit, times or 2)
   if to ~= nil then
     unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
   end
   window.grown = { unit }
-  Start.selects(window, unit)
-  return true
+  Start.selects(window, unit, who)
 end
 
 --- `more START END` selects the next larger unit around the selection. `less` returns to the previous one. With `as_click`, the unit is the one that one
 --- more click selects, and nothing stays selected if there is no larger one.
-function Start.larger(window: Part, rest: string, as_click?: boolean): (true) | (nil, Failure)
+function Start.larger(window: Part, rest: string, who: Acts.Who, as_click?: boolean)
   local all = Start.numbers(rest)
-  local start, after = all[1], all[2]
-  if start == nil then
-    return nil, Failure.new("more: the position is missing. Write a line such as `more 120 125`")
-  end
+  local start, after = all[1]!, all[2]
   local from, past = Lines.byte(window.body, start) + 1, Lines.byte(window.body, after or start) + 1
   local grown: mut {Units.Unit} = {}
   local last = if window.grown ~= nil then window.grown![#window.grown!] else nil end
@@ -524,28 +508,27 @@ function Start.larger(window: Part, rest: string, as_click?: boolean): (true) | 
   end
   local unit = (if as_click == true then Units.wider else Units.larger end)(window.body, sort_of(window), from, past, window.rendered)
   if unit == nil then
-    if as_click == true then Start.selects(window, { from = past, past = past, level = 2 }) end
-    return true
+    if as_click == true then Start.selects(window, { from = past, past = past, level = 2 }, who) end
+    return
   end
   grown[#grown + 1] = unit
   window.grown = grown
   anchored(window, unit, unit.level)
-  Start.selects(window, unit)
-  return true
+  Start.selects(window, unit, who)
 end
-function Start.smaller(window: Part)
+function Start.smaller(window: Part, who: Acts.Who)
   local grown = { table.unpack(window.grown or {}) }
   if #grown < 2 then return end
   table.remove(grown)
   window.grown = grown
   local unit = assert(grown[#grown])
   anchored(window, unit, unit.level)
-  Start.selects(window, unit)
+  Start.selects(window, unit, who)
 end
 
 --- Opens `address` in a window beside `from`, or shows the window that already has it. An address is a name, a name with lines such as `home.md:5,7`,
 --- or either with a fragment. If `begin` is true, the file can be missing.
-function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
+function Start.open(from: Part, address: string, who: Acts.Who, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
   --- Returns whether `one` is the name of a file or of a window.
   local function exists(one: string): boolean
@@ -565,9 +548,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
     return nil, Failure.new(whole .. ": a window cannot show this file, because its name or that of its folder has a space or a |")
   end
   if Docs.holds(name) then
-    local person = Model.by_person
     local ready, why = Docs.ready()
-    Model.by_person = person
     if ready == nil then return nil, why end
   end
   -- A fault in a module of an app names its file relative to /use, where the app started ([`Own.app`]).
@@ -581,7 +562,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
   local shown = Start.window_of(name, Model.name_of(from))
   if shown ~= nil and not (shown.blank == true and String.ends_with(name, "/")) then
     Layout.appear(shown)
-    if (begin == true or not Model.by_person) and not Model.prints(shown) and not shown.changed then
+    if (begin == true or who == "program") and not Model.prints(shown) and not shown.changed then
       local ok, unread = Start.get(shown)
       -- `new` also shows the window of a file that is gone.
       if ok == nil and begin ~= true then return nil, unread end
@@ -592,7 +573,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
       Layout.grow(column, shown)
       Layout.laid()
     end
-    show(shown, lines, fragment)
+    show(shown, lines, fragment, who)
     going.begun = shown.id
     return true
   end
@@ -609,7 +590,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
   window.changed, window.holds = begins, called
   Model.stated(window)
   Model.set_body(window, data or "", nil, Layout.begins_with(window))
-  show(window, lines, fragment)
+  show(window, lines, fragment, who)
   going.begun = window.id
   return true
 end
@@ -618,7 +599,7 @@ end
 --- whose tag starts with that folder.
 ---
 --- `names` can also be JSON: the `names`, and the `folder` to which they belong, because a shell can be in another folder than its window.
-function Start.begin(from: Part, names: string): (true) | (nil, Failure)
+function Start.begin(from: Part, names: string, who: Acts.Who): (true) | (nil, Failure)
   local all: mut {string} = {}
   local folder = Start.folder_of(from)
   if names:sub(1, 1) == "{" then
@@ -646,12 +627,12 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
   if #all == 0 then
     local window = Layout.new_window(if from.windows ~= nil then from else Layout.column_of(from) end, (if folder == HOME then "" else Start.short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
     window.blank = true
-    Model.focus(window)
+    Model.focus(window, who)
     going.begun = window.id
     return true
   end
   for _, name in ipairs(all) do
-    local ok, why = Start.open(from, name:gsub("^%./", ""), true)
+    local ok, why = Start.open(from, (name:gsub("^%./", "")), who, true)
     if ok == nil then return nil, why end
   end
   return true
@@ -693,7 +674,7 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     Start.trouble(from, tostring(unstored))
     return nil, unstored
   end
-  local ok, unopened = Start.open(from, path)
+  local ok, unopened = Start.open(from, path, "person")
   if ok == nil then
     Start.trouble(from, "The file is stored, but the page cannot show it. " .. tostring(unopened))
     return nil, unopened
@@ -785,14 +766,14 @@ function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
   -- A program that ran in a shell goes on in one.
   local inner = (window.ran or ""):match("^%S+") == "win" and not Own.has(its.line:match("^%S+") or "")
-  Start.shell(window, window.ran or its.line, nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
+  Start.shell(window, window.ran or its.line, "program", nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
 end
 
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
 ---
 --- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the
 --- program of the window `from` starts again there by that line, and `typed` stays the line of the window.
-function Start.shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: Model.Resumes)
+function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: Model.Resumes)
   local line, cwd_before = typed, from.folder or Start.folder_of(from)
   local cwd = if again ~= nil then again.folder else cwd_before end
   while again == nil do
@@ -851,8 +832,8 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if window.running ~= nil then Start.stop(window) end
   going.begun = window.id
   -- If the person ran the line and output follows soon, the page scrolls to it.
-  if Model.by_person then going.spoke = Clock.monotonic_ns() end
-  if Model.by_person and window ~= from then
+  if who == "person" then going.spoke = Clock.monotonic_ns() end
+  if who == "person" and window ~= from then
     window.goes = Clock.monotonic_ns()
     window.led = if going.asked == going.acts then going.acts else nil end
     if window.waits == nil then Model.tell({ kind = "came", id = window.id }) end

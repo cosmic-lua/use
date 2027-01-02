@@ -1,6 +1,7 @@
 --- The windows of the page: their texts, tags and states, and what the host draws of each one.
 
 local Acme = require("lib.acme")
+local Acts = require("lib.acts")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -233,7 +234,7 @@ local record Going
   --- these tasks sleep: an idle machine must not use the processor.
   mut stir: function()
   --- Selects another occurrence of the selection.
-  mut nearest: function(window: Part, back: boolean)
+  mut nearest: function(window: Part, back: boolean, who: Acts.Who)
   --- What the words in the tag of a window are for, and the changes of it (lib/line.tl).
   mut typing: function(part: Part?): Line.Line
   mut mode: function(part: Part?, takes: boolean)
@@ -241,8 +242,8 @@ local record Going
   mut unmode: function(window: Part, takes: boolean)
   mut typed: function(part: Part?)
   mut leaves: function(part: Part?)
-  mut seeks: function(window: Part, how: string)
-  mut found: function(window: Part, words: string, how?: string)
+  mut seeks: function(window: Part, how: string, who: Acts.Who)
+  mut found: function(window: Part, words: string, who: Acts.Who, how?: string)
   --- Stores the state.
   mut keep: function()
   --- The windows as files (lib/acme.tl), and whether a program gives back an event, which then does what it does without that program.
@@ -250,7 +251,6 @@ local record Going
   mut returns: boolean
   --- Tells the readers of the file `log` what happened to a window.
   mut log: function(window: Part?, op: string, more?: {{Json.Value}})
-  mut opens: function(line: string): boolean
   mut notes: function(window: Part, event: {string: Json.Value})
   --- The time when the person last ran a line.
   mut spoke?: integer
@@ -264,8 +264,8 @@ local record Going
   --- The lines that ran from the bar of the page's tag.
   mut past: Past.Lines
   --- Changes the tag of a part, or of the page.
-  mut retag: function(part: Part?, tag: string)
-  mut recall: function(part: Part?, how: string): (true) | (nil, Failure)
+  mut retag: function(part: Part?, tag: string, who: Acts.Who)
+  mut recall: function(part: Part?, how: string, who: Acts.Who): (true) | (nil, Failure)
   --- Writes `text` in the place of what the person types in a console, with the cursor `after` bytes before its end.
   mut entry: function(part: Part, text: string, after: integer)
   --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
@@ -343,17 +343,17 @@ local record Going
   mut bring: function(id: string)
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
   --- Shows a comment in the window of its text.
-  mut comments: function(id: string): (true) | (nil, Failure)
+  mut comments: function(id: string, who: Acts.Who): (true) | (nil, Failure)
   --- Makes or changes a comment.
-  mut comment: function(window: Part, rest: string, field?: boolean): (true) | (nil, Failure)
+  mut comment: function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
-  mut commented: function(window: Part): (true) | (nil, Failure)
+  mut commented: function(window: Part, who: Acts.Who): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
-  mut enters: function(window: Part)
+  mut enters: function(window: Part, who: Acts.Who)
   mut selects: function(window: Part, rest: string): (true) | (nil, Failure)
   --- The number of the last update of the text that the host had when it wrote the present lines of `ctl`.
   mut shown?: integer
-  mut does: function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
+  mut does: function(window: Part, key: string, what: {string: Json.Value}, who: Acts.Who): (true) | (nil, Failure)
   mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
   mut strip: function()
@@ -391,7 +391,7 @@ local record Going
   mut completed: function()
   --- The list below `Go` or `Do` in a tag. `pick` handles its lines of `ctl`, and `picks` follows what the person types.
   mut picking?: Palette.Going
-  mut pick: function(part: Part?, text: string): (true) | (nil, Failure)
+  mut pick: function(part: Part?, text: string, who: Acts.Who): (true) | (nil, Failure)
   mut picks: function(part: Part?)
   mut picking_word: function(line: string): boolean
   --- What the words in the bar of the page are for.
@@ -401,7 +401,7 @@ local record Going
   mut turns: integer
   --- Returns the commands that have nothing to do in a window now, with a space between them.
   mut none: function(window: Part): string
-  mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
+  mut complete: function(part: Part?, text: string, who: Acts.Who): (true) | (nil, Failure)
   --- Returns the words after the bar of a window that name the receiver of its text, and that window if it takes text.
   mut linked: function(window: Part): (string, Part?)
   --- Sends the program of a window what the person typed in its field.
@@ -421,7 +421,6 @@ local record Model
   columns: mut {Part}
   mut page_tag: string
   going: Going
-  mut by_person: boolean
   --- What Enter does in the field for a message (settings.tl): `send` or `line`.
   mut enter: string
   WORDS: {string: boolean}
@@ -456,14 +455,14 @@ local going: Going = {
   end, mode = function(_: Part?, _: boolean)
   end, asks = function(_: Part, _: boolean) end,
   unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
-  end, seeks = function(_: Part, _: string)
-  end, found = function(_: Part, _: string, _?: string) end, retag = function(_: Part?, _: string)
+  end, seeks = function(_: Part, _: string, _: Acts.Who)
+  end, found = function(_: Part, _: string, _: Acts.Who, _?: string) end, retag = function(_: Part?, _: string, _: Acts.Who)
   end, entry = function(_: Part, _: string, _: integer)
   end, ran = function(_: Part?, _: string)
   end,
-  recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
+  recall = function(_: Part?, _: string, _: Acts.Who): (true) | (nil, Failure) return true end,
   fresh = {}, children = {}, over = false,
-  returns = false, opens = function(_: string): boolean return true end, notes = function(_: Part, _: {string: Json.Value})
+  returns = false, notes = function(_: Part, _: {string: Json.Value})
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
@@ -496,17 +495,17 @@ local going: Going = {
   end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(_: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _?: boolean): (true) | (nil, Failure)
+  comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
     return true
   end,
-  commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
+  commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
     return true
-  end, enters = function(_: Part)
+  end, enters = function(_: Part, _: Acts.Who)
   end,
-  does = function(_: Part, _: string, _: {string: Json.Value}, _: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
+  does = function(_: Part, _: string, _: {string: Json.Value}, _: Acts.Who): (true) | (nil, Failure)
     return true
   end,
-  completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
+  completed = function() end, nearest = function(_: Part, _: boolean, _: Acts.Who) end, column = function(_: string): Part?
     return nil
   end,
   turns = 0, named = "", step = 0, steps = function(_: integer): (true) | (nil, Failure)
@@ -518,10 +517,10 @@ local going: Going = {
   end, bar = Line.new(""), picking_word = function(_: string): boolean
     return false
   end, picks = function(_: Part?)
-  end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
+  end, pick = function(_: Part?, _: string, _: Acts.Who): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
   leads = function(_: Part) end,
-  complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
+  complete = function(_: Part?, _: string, _: Acts.Who): (true) | (nil, Failure) return true end,
   linked = function(_: Part): (string, Part?) return "", nil end,
   says = function(_: Part, _: boolean): (true) | (nil, Failure) return true end,
 }
@@ -547,12 +546,11 @@ function Model.changed(what: Host.Message)
   Model.tell(what)
 end
 
---- Whether the page requested the current action. The cursor moves to a new window only in that case.
-Model.by_person = false
 Model.enter = "send"
 
-function Model.focus(window: Part)
-  if Model.by_person then Model.tell({ kind = "focus", id = window.id }) end
+--- Moves the cursor to a window, if the person did the act that shows it.
+function Model.focus(window: Part, who: Acts.Who)
+  if who == "person" then Model.tell({ kind = "focus", id = window.id }) end
 end
 
 --- Returns the text of a tag before the bar.
