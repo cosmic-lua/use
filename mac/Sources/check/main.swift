@@ -72,6 +72,17 @@ func blocks(_ html: String, _ places: [[Int]], _ sizes: [Int]) -> [Message.Block
 var rendered_ = Rendered(); rendered_.take(blocks(html, [[0, 2, 4, 0, 0, 1, 3, 0], [0, 0, 5, 0, 0, 2, 4, 0, 0, 2, 15, 0], [1, 2, 5, 0, 1, 3, 6, 0, 2, 5, 5, 0]], [13, 30, 27]))
 let letters = Letters(all_, its, rendered_)
 expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
+struct Shown: Laid { var node: Node, place: Paper.Place, paper: Paper }
+func lay_(_ outline: Outline, _ html: String, over old: [Shown] = []) -> Outline.Change<Shown> { outline.lay(Rendered(html), over: old, again: { _ in false }) { node, place, _ in Shown(node: node, place: place, paper: Paper(node, place, style)) } }
+var outline_ = Outline(); outline_.sections = [Section(at: 0, closed: true, from: 5, to: 9), Section(at: 9, closed: false, from: 14, to: 20)]
+let heads_ = "<h1>A</h1><p>a</p><h1>B</h1>", closed_ = lay_(outline_, heads_ + "<p>b</p><p>c</p>"), more_ = lay_(outline_, heads_ + "<p>b</p><p>d</p><p>c</p>", over: closed_.parts)
+expect("a closed section hides its elements and has a sign", closed_.parts.map(\.place.hidden) == [false, true, false, false, false] && closed_.signs.map(\.closed) == [true, false], closed_.signs)
+expect("only a new element is made, between those that stay", closed_.fresh == 0..<5 && more_.fresh == 4..<5 && more_.range.length == 0 && lay_(outline_, heads_ + "<p>b</p><p>c</p>", over: closed_.parts).fresh == nil, (more_.fresh as Any, more_.range))
+var plan_ = Overview(bar: 20)
+plan_.columns = [0, 1].map { Overview.Part(id: "c\($0)", column: $0, box: CGRect(x: 100 * $0, y: 20, width: 100, height: 200), name: "") }
+plan_.windows = [0, 1].map { Overview.Part(id: "w\($0)", column: 0, box: CGRect(x: 0, y: 20 + 100 * $0, width: 100, height: 100), name: "") }
+expect("a point in the map has its window, or the column by its bar", plan_.hit(CGPoint(x: 50, y: 150))?.id == "w1" && plan_.hit(CGPoint(x: 150, y: 5))?.id == "c1", plan_)
+expect("a drag in the map is an act", plan_.place("w0", CGPoint(x: 50, y: 200)).map { plan_.move("w0", $0) } == "move c0 2" && plan_.place("c0", CGPoint(x: 180, y: 50)).map { plan_.move("c0", $0) } == "move 2", plan_)
 expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
 expect("a part of the source is found with its signs", letters.shows(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.shows(NSRange(location: 27, length: 8)) ?? "none")
 var link__ = Rendered(); link__.take(blocks("<p>a <a href=\"./x.md\">b</a> c</p>", [[0, 0, 2, 0, 0, 1, 1, 0, 0, 7, 2, 0]], [13]))
