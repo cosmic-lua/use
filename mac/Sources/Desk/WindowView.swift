@@ -98,7 +98,9 @@ final class WindowView: Plain, Owner {
   private var free: CGFloat { let its = widths; return its.status + its.says }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - 12 - handle.wide - free, 60)) + 1 }
-  /// The height of the tag that the program hears: that of one row while the tag is in use.
+  /// The height that the window has for now over what the layout gives it, for a tag in use.
+  var more: CGFloat = 0
+  /// The height of the tag that the program hears: that of the tag at rest.
   var restHeight: CGFloat { tag_.rested(barHeight - 1) + 1 }
   private var told: CGFloat = 0
   /// The height of a tag with one row. The rows below the first one lie over the text, which does not move when they come and go.

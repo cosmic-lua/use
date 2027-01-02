@@ -330,7 +330,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       }
       let all = self.windows.values.map { one in
         var its: [String: Any] = ["id": one.id, "tag": one.restHeight, "text": one.textHeight]
-        if !self.small && self.map == nil && self.visible(one) { its["high"] = one.bounds.height }
+        if !self.small && self.map == nil && self.visible(one) { its["high"] = one.bounds.height - one.more }
         if !self.small && one.most.isFinite { its["most"] = one.most }
         return its
       }

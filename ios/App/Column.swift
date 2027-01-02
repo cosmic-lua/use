@@ -54,7 +54,8 @@ final class ColumnView: UIView, Owner {
       if one.superview !== rows { rows.addSubview(one) }
       one.frame = CGRect(x: 0, y: y.rounded(), width: wide, height: (y + size).rounded() - y.rounded())
       // The commands that a tap opened lie over the next window if their own one is too small.
-      if map == nil, one.barHeight > one.restHeight { if one.barHeight > one.frame.height { one.frame.size.height = one.barHeight }; rows.bringSubviewToFront(one) }
+      one.more = 0
+      if map == nil, one.barHeight > one.restHeight { if one.barHeight > one.frame.height { one.more = one.barHeight - one.frame.height; one.frame.size.height = one.barHeight }; rows.bringSubviewToFront(one) }
       y += size + (map ?? 0)
     }
     if map != nil { rows.stands { rows.contentOffset = .zero }; return }

@@ -38,8 +38,10 @@ final class Tag: Text {
   override func dressed() { super.dressed(); textContainerInset = NSSize(width: 8, height: 6) }
   /// The width of the tag with its words in one line, and room for the cursor.
   var wide: CGFloat { (NSAttributedString(string: gone.seen(content), attributes: attributes).size().width + 20).rounded(.up) }
-  /// The height that other parts leave free for a tag that is `high`. The further rows of a tag in use lie over what is below it.
-  func rested(_ high: CGFloat) -> CGFloat { has || opened ? min(high, look.tall + 12) : high }
+  /// The height that other parts leave free for a tag that is `high`: that of the tag at rest. The further rows of a tag in use lie over what is below it.
+  func rested(_ high: CGFloat) -> CGFloat { if used { return min(high, max(still, look.tall + 12)) }; still = high; return high }
+  /// The height of the tag when it was last at rest.
+  private var still: CGFloat = 0
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)) }
@@ -96,8 +98,8 @@ final class Tag: Text {
   /// Whether the cursor is here or the mouse has opened the commands.
   var used: Bool { has || opened }
   /// Opens the commands once the mouse has rested on the name or on `…`, and closes them a moment after it left. So a mouse on its way changes nothing.
-  private func nears(_ now: Bool) {
-    if now == near { return }; near = now; waits?.invalidate(); waits = nil
+  func nears(_ now: Bool) {
+    let now = now && rest != nil; if now == near { return }; near = now; waits?.invalidate(); waits = nil
     if now != opened { waits = .scheduledTimer(withTimeInterval: now ? 0.25 : 0.2, repeats: false) { [weak self] _ in
       guard let self else { return }
       self.opens(now); self.since = ProcessInfo.processInfo.systemUptime
@@ -105,7 +107,7 @@ final class Tag: Text {
     } }
   }
   /// Shows the commands, or hides them.
-  func opens(_ now: Bool) { waits?.invalidate(); waits = nil; near = now; since = 0; if now != opened { opened = now; shows() } }
+  func opens(_ now: Bool) { waits?.invalidate(); waits = nil; near = now; since = 0; if now != opened { opened = now; if now { owner?.page?.openTag = self }; shows() } }
   /// Whether a point is on the name or on `…`.
   private func heads(_ point: NSPoint) -> Bool { boxes(gone.head).contains { $0.insetBy(dx: -8, dy: -6).contains(point) } }
   /// Puts the cursor at `at`. AppKit asks `acceptsFirstResponder` here too.
@@ -195,7 +197,7 @@ final class Tag: Text {
   private var hovers = false { didSet { if hovers != oldValue { needsDisplay = true } } }
   override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); hovers = true }
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
-  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); nears(owner?.page?.map == nil && (!gone.sign || heads(convert(event.locationInWindow, from: nil)))); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
+  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); owner?.page?.leaves(for: self); nears(owner?.page?.map == nil && (!gone.sign || heads(convert(event.locationInWindow, from: nil)))); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false; nears(false) }
   /// Returns the command that a press runs.
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }

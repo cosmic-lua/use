@@ -175,6 +175,9 @@ page.nears("home.md", false); settle(0.4); expect("they close after the mouse ha
 let many = page.names; page.clicks("|", in: "home.md", rests: true); settle(); expect("a press on a tag at rest puts the cursor in the line and runs nothing", page.cursor("home.md") == page.tag("home.md")?.utf16.count && page.names == many, [page.cursor("home.md") as Any, page.names])
 page.line("home.md", "echo one two"); page.leaves("home.md"); settle(); page.clicks("two", in: "home.md", rests: true); settle()
 expect("a press on a word of the line goes there", page.cursor("home.md").map { (page.tag("home.md")! as NSString).range(of: "two").contains($0) } == true, page.cursor("home.md") as Any); page.clear("home.md"); page.leaves("home.md"); settle()
+page.line("home.md", "echo " + String(repeating: "many words ", count: 30)); page.leaves("home.md"); settle(0.4); let stays_ = page.stays("home.md")
+page.nears("home.md", true); settle(0.5); expect("a tag with several rows at rest keeps its place when it opens", stays_.count == 2 && page.seen("home.md").words == page.tag("home.md") && page.stays("home.md") == stays_, [stays_, page.stays("home.md")])
+page.nears("home.md", false); settle(0.4); expect("and when it closes", page.stays("home.md") == stays_, page.stays("home.md")); page.clear("home.md"); page.leaves("home.md"); settle()
 
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
