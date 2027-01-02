@@ -61,8 +61,7 @@ function Able.tag(tag: string, gone: {string}): Able.Tag
   end
   local before = " " .. table.concat(lacking, " ") .. " " .. table.concat(words, " ") .. " "
   for _, one in ipairs(gone) do
-    -- No host needs to have a word that is not in the list any more.
-    if not listed(one) or before:find(" " .. one .. " ", 1, true) ~= nil then continue end
+    if before:find(" " .. one .. " ", 1, true) ~= nil then continue end
     if Able.lacks(one) then
       lacking[#lacking + 1] = one
     else
