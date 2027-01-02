@@ -151,6 +151,10 @@ final class Tag: Text, UITextViewDelegate {
     for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }
   }
   @objc private func pressed(_ one: Press) { press(one.name) }
+  /// Whether the last touch began on a button. The button can be gone when the touch ends, and then the text would take the tap and open the keyboard.
+  private var held = false
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { let hit = super.hitTest(point, with: event); if event?.type == .touches { held = hit is Press }; return hit }
+  override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool { !(held && one is UITapGestureRecognizer) && super.gestureRecognizerShouldBegin(one) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     if text == "\n" { enter(); return false }
