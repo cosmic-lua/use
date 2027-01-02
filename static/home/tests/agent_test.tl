@@ -303,6 +303,88 @@ local function test_an_agent_keeps_its_tools_without_its_window()
   end)
 end
 
+--- A window that closes at once, in the middle of an action, takes nothing from the agent.
+local function test_an_agent_works_on_when_its_window_closes_at_once()
+  Model.run(function(said, role)
+    if role == "tool" then return "It " .. said end
+    return Model.sh("echo > begun; while [ ! -e over ]; do sleep 0.1; done; echo went on")
+  end, function(desk)
+    desk:line("+OpenRouter", "go")
+    local id = talk_of(desk, "+OpenRouter")
+    local window = desk:window("+OpenRouter").id
+    desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo del > /mnt/acme/" .. window .. "/ctl; until ! [ -e /mnt/acme/" .. window .. " ]; do sleep 0.1; done; echo > over; cat /mnt/agent/" .. id .. "/cons; echo it ended")
+    desk:text("+until", "it ended")
+    assert(desk:window("+until").body:find("It went on", 1, true) ~= nil, desk:window("+until").body)
+  end)
+end
+
+--- The programs of an agent have what the shell of its window has bound, also after that window is gone.
+local function test_an_agent_has_the_binds_of_its_window()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return Model.sh("cat one/who.txt")
+  end, function(desk)
+    desk:line("home.md", "mkdir -p one two; echo first > one/who.txt; echo second > two/who.txt; (bind two one && OpenRouter maker/played)")
+    desk:text("+mkdir", "answers here")
+    desk:say("+mkdir", "who")
+    desk:text("+mkdir", "It is second")
+    local id = talk_of(desk, "+mkdir")
+    desk:press("+mkdir", "Del")
+    desk:line("home.md", "while grep -q loop /mnt/agent/" .. id .. "/status; do sleep 0.02; done; echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
+    desk:text("+while", "over")
+    assert(desk:window("+while").body:find("It is second", 1, true) ~= nil, desk:window("+while").body)
+  end)
+end
+
+--- The programs of an agent belong to the window that sent the last text. If that one closes, they belong to the other one again.
+local function test_two_windows_of_one_agent()
+  local count = 0
+  Model.run(function(said, role)
+    if role == "tool" then
+      count = count + 1
+      return "It " .. tostring(count) .. " is " .. said
+    end
+    return Model.sh("echo [$winid]")
+  end, function(desk)
+    desk:line("+OpenRouter", "who")
+    local id, first = talk_of(desk, "+OpenRouter"), desk:window("+OpenRouter").id
+    desk:text("+OpenRouter", "It 1 is [" .. first .. "]")
+    desk:status("+OpenRouter", "done")
+    desk:line("home.md", "Agent " .. id)
+    desk:text("+Agent", "It 1 is")
+    desk:say("+OpenRouter", "who")
+    desk:text("+OpenRouter", "It 2 is [" .. first .. "]")
+    desk:status("+OpenRouter", "done")
+    desk:say("+Agent", "who")
+    desk:text("+Agent", "It 3 is [" .. desk:window("+Agent").id .. "]")
+    desk:status("+Agent", "done")
+    desk:press("+Agent", "Del")
+    desk:line("home.md", "until grep -q " .. first .. " /mnt/agent/" .. id .. "/files/window; do sleep 0.02; done; echo who > /mnt/agent/" .. id .. "/cons")
+    desk:text("+OpenRouter", "It 4 is [" .. first .. "]")
+  end)
+end
+
+--- An agent of a service works in the folder of its window also if only a bind of the window has that folder.
+local function test_an_agent_in_a_folder_of_a_bind()
+  Poll.run(function()
+    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+      local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
+      local begun = assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params }))
+      local first = assert(Json.string_of(assert(Json.object_of(begun["result"]))["instructions"]))
+      return turn:reply(first:match("Your folder is [^\n]*")!)
+    end, tools = { "machine" } }, sockets .. "/kept.db"))
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "mkdir -p one two/sub; (bind two one && cd one/sub && Claude opus)")
+      desk:text("+mkdir", "answers here")
+      desk:say("+mkdir", "one")
+      desk:text("+mkdir", "/one/sub. A name")
+    end)
+  end)
+end
+
 --- The window of an agent that fails comes back, also after the page started again.
 local function test_an_agent_that_fails_brings_its_window_back()
   Model.run(function(_, role)
@@ -425,6 +507,9 @@ local function test_a_stop_ends_the_lines_that_wait_too()
   end, function(desk, model)
     desk:line("+OpenRouter", "slow")
     desk:status("+OpenRouter", "works")
+    desk:wait("the question at the model", function(): true?
+      return if #model.told == 1 then true else nil end
+    end)
     desk:line("+OpenRouter", "third")
     desk:status("+OpenRouter", "works: 1 waiting")
     desk:press("+OpenRouter", "Stop")
@@ -865,7 +950,7 @@ local function test_the_steps_show_while_the_program_runs()
   end)
 end
 
---- The window runs its agent, in the folder where the person started it. Without a window, the service starts a program that does.
+--- The programs of an agent belong to its window, in the folder where the person started it. Without a window, they belong to none.
 local function test_a_conversation_without_a_window()
   Model.run(function(said, role)
     if role == "tool" then return "It is " .. said end
@@ -879,9 +964,9 @@ local function test_a_conversation_without_a_window()
     -- The same conversation after its window is gone.
     local id = talk_of(desk, "+OpenRouter")
     desk:press("+OpenRouter", "Del")
-    desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
-    desk:text("+echo", "over")
-    assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
+    desk:line("home.md", "while grep -q loop /mnt/agent/" .. id .. "/status; do sleep 0.02; done; echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
+    desk:text("+while", "over")
+    assert(desk:window("+while").body:find("It is []", 1, true) ~= nil, desk:window("+while").body)
   end)
 end
 

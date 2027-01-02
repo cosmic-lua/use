@@ -94,8 +94,9 @@ end
 -- A machine mounts no service by itself. Those of its host are at /dev/machine: of `cosmic machine`, and of the page (worker.js) or the app. That of the keys in a
 -- page (keys.mjs) and the node of the tailnet (tailnet.js, mac/Sources/Host/Tailnet.swift) start when a program uses them. The network of the node is not at
 -- /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection (`mount tcp://HOST:PORT`). A person can bind it there.
+-- TODO: remove `keys` once bin/cosmic.pin has a release whose `cosmic machine` has the keys as `factotum`.
 local PLACES <const>: {string: string} = {
-  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
+  factotum = "/mnt/factotum", keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
 }
 for name, at in pairs(PLACES) do
   if Fs.stat("/dev/machine/" .. name) ~= nil then

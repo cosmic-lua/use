@@ -63,6 +63,7 @@ local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local Served = require("lib.served")
+local Together = require("lib.together")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
@@ -444,15 +445,13 @@ Poll.run(function()
   for port, told in pairs(Edits.PORTS) do
     serving[#serving + 1] = Poll.spawn(function() Plumb.follow(port, told) end)
   end
-  for _, one in ipairs(Served.here()) do
-    if served == nil then break end
-    serving[#serving + 1] = Poll.spawn(function()
-      -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
-      if not was and one.soon ~= true and Clock.sleep(Clock.seconds(2)) == nil then return end
-      Served.keep(one, function(why: string, rest: integer)
-        Start.trouble(Layout.in_view(#columns), one.at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
-      end)
-    end)
+  if served ~= nil then
+    -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
+    for _, task in ipairs(Together.start(not was, function(at: string, why: string, rest: integer)
+      Start.trouble(Layout.in_view(#columns), at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
+    end)) do
+      serving[#serving + 1] = task
+    end
   end
   serving[#serving + 1] = Poll.spawn(function()
     -- A first page shows before it makes the snapshot of the day.
