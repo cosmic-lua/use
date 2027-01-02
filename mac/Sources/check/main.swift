@@ -882,9 +882,9 @@ let errors = page.text("+Errors")
 
 // A window program of the person that fails.
 view("home.md"); page.ask("home.md", "mkdir -p ~/apps/windows; echo 'error(\"it is broken\")' > ~/apps/windows/main.tl; echo written"); until("the person changes the window program", page.text("+mkdir") ?? page.names) { page.text("+mkdir")?.hasPrefix("written") == true }
-page.press("Del", in: "+mkdir"); until("its window closes", page.names) { page.tag("+mkdir") == nil }; page.clear("home.md"); settle(); let whole = page.names; page.stop(); page.start()
+page.press("Del", in: "+mkdir"); until("its window closes", page.names) { page.tag("+mkdir") == nil }; page.clear("home.md"); settle(); let stood_ = page.names; page.stop(); page.start()
 until("the app tells its status and its error", [page.says_, page.faults]) { page.says_.contains("the machine ended with status 1") && page.faults.contains("it is broken") }
-page.start(plain: true); until("the original program starts", [whole, page.names]) { page.ready && page.names == whole }
+page.start(plain: true); until("the original program starts", [stood_, page.names]) { page.ready && page.names == stood_ }
 page.stop()
 if wrong > 0, let errors { print("     +Errors: \(errors)") }
 print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)
