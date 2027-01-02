@@ -4,6 +4,7 @@
 --- Enter in a line above runs that line again at the end. `Stop` ends the command that runs, and not the shell. The name of the window follows the folder
 --- of the shell.
 
+local Apps = require("lib.apps")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -29,8 +30,8 @@ local MARK <const>, FOLDER <const> = "\27]7;\\w\7", "\27%]7;([^\7]*)\7"
 --- gets one, with what the shell has bound. A word, such as `Map`, needs none, and does the same as in the tag of this window. `NAME --help` prints here.
 local function commands(): string
   local out: mut {string} = { (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
-  for _, name in ipairs(Own.apps()) do
-    if name:find("^%u") ~= nil and not Own.word(name) then
+  for _, name in ipairs(Apps.all()) do
+    if name:find("^%u") ~= nil and not Apps.quiet(name) then
       out[#out + 1] = name .. "() { if [ \"$*\" = --help ]; then (cd " .. Own.CAME .. " && cosmic " .. Own.app(name) .. " --help); return; fi; printf 'from %s\\nbinds %s\\nrun %s\\n' $winid \"$BINDS\" \"$(printf '%q ' " .. name .. " \"$@\")\" > /mnt/acme/new/ctl; }"
     end
   end

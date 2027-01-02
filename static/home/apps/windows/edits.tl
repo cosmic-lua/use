@@ -1,5 +1,6 @@
 --- What a press, a search, a word of a tag, typed text and the edit commands do in a window.
 
+local Acts = require("lib.acts")
 local Bytes = require("lib.bytes")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -48,10 +49,10 @@ Edits.presses = nil
 
 --- Opens what `rest` names, as the rules of /mnt/plumb say (lib/plumb.tl). If the text names no file, the page can search for it after the byte `at`.
 --- `line` is the whole line that was clicked, in the output of a program. `click` is the number of bytes of `rest` before the click, if the rules choose the part of it.
-function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, click?: integer)
+function Edits.plumb(from: Part, rest: string, who: Acts.Who, at?: integer, line?: string, click?: integer)
   if String.trim(rest) == "" then return end
   local its = parts[from.waits or from.id] or from
-  local message: mut {string: Json.Value} = { data = rest, src = its.id, from = Model.name_of(its), wdir = from.folder or Start.folder_of(from), quiet = not Model.by_person }
+  local message: mut {string: Json.Value} = { data = rest, src = its.id, from = Model.name_of(its), wdir = from.folder or Start.folder_of(from), quiet = who == "program" }
   if at ~= nil then message["at"] = at end
   if click ~= nil then message["click"] = click end
   if line ~= nil then message["line"] = line end
@@ -59,9 +60,9 @@ function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, clic
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
-function Edits.dot_of(window: Part): Edit.Range
+function Edits.dot_of(window: Part, who: Acts.Who): Edit.Range
   local none: {string: Json.Value} = {}
-  local its = if Model.by_person then window.selected or none else none end
+  local its = if who == "person" then window.selected or none else none end
   local start = Json.integer_of(its["start"])
   if start == nil then return { from = #window.body + 1, past = #window.body + 1 } end
   local from = Lines.byte(window.body, start) + 1
@@ -69,10 +70,10 @@ function Edits.dot_of(window: Part): Edit.Range
 end
 
 --- Selects the bytes `at` on the page and scrolls to them.
-local function shows(window: Part, at: Edit.Range)
+local function shows(window: Part, at: Edit.Range, who: Acts.Who)
   Model.caught_up(window)
   Model.outline_open(window, at.from - 1)
-  Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, at.from - 1), to = Lines.units(window.body, at.past - 1), jump = Model.by_person })
+  Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, at.from - 1), to = Lines.units(window.body, at.past - 1), jump = who == "person" })
 end
 
 --- Returns a pattern for the words of `text`. Between two words it allows any space, and also the signs of Markdown if `rendered` is true. Returns nil
@@ -112,7 +113,7 @@ end
 
 --- Selects the next occurrence of `text` after the byte `at`, or the first one if there is none after it. Returns false if the text does not occur
 --- at any other position than `at`.
-function Edits.search(window: Part, text: string, at: integer): boolean
+function Edits.search(window: Part, text: string, at: integer, who: Acts.Who): boolean
   local all = Edits.matches(window, text)
   local its = all[1]
   for _, one in ipairs(all) do
@@ -123,13 +124,13 @@ function Edits.search(window: Part, text: string, at: integer): boolean
   end
   if its == nil then return false end
   window.sought = text
-  shows(window, its)
+  shows(window, its, who)
   return its.from > at or its.past - 1 <= at
 end
 
 --- Highlights all matches of the words and selects one: the first from the start of the search, the `next` one after the selection, or the `last` one before
 --- it. The status shows its number. Without words, no match is highlighted.
-going.found = function(window: Part, words: string, how?: string)
+going.found = function(window: Part, words: string, who: Acts.Who, how?: string)
   local body, all = window.body, Edits.matches(window, words)
   local ranges: mut {{integer}} = {}
   local byte, unit = 1, 0
@@ -147,7 +148,7 @@ going.found = function(window: Part, words: string, how?: string)
   Model.tell({ kind = "finds", id = window.id, ranges = Json.array(ranges) })
   window.finds = if words == "" then nil else "no match" end
   if #all > 0 then
-    local dot = Edits.dot_of(window)
+    local dot = Edits.dot_of(window, who)
     local n = if how == "last" then #all else 1 end
     local start = if how == "next" then dot.past else Lines.byte(body, going.typing(window).from) + 1 end
     for i, one in ipairs(all) do
@@ -168,8 +169,8 @@ going.found = function(window: Part, words: string, how?: string)
 end
 
 --- Searches for the words after `Look` in the tag.
-going.seeks = function(window: Part, how: string)
-  going.found(window, Line.words(Model.after_bar(window)) or "", how)
+going.seeks = function(window: Part, how: string, who: Acts.Who)
+  going.found(window, Line.words(Model.after_bar(window)) or "", who, how)
 end
 
 going.typing = function(part: Part?): Line.Line
@@ -197,7 +198,7 @@ end
 --- Begins to take words for the text.
 going.asks = function(window: Part, comment: boolean)
   local line = going.typing(window)
-  if line.how == "look" then going.found(window, "") end
+  if line.how == "look" then going.found(window, "", "person") end
   line:ask(Model.after_bar(window), comment)
 end
 
@@ -205,8 +206,8 @@ end
 going.unmode = function(window: Part, takes: boolean)
   local line = going.typing(window)
   local sought = line.how == "look"
-  going.retag(window, String.trim(Model.left_of(window.tag)) .. " | " .. line:back())
-  if sought then going.found(window, "") end
+  going.retag(window, String.trim(Model.left_of(window.tag)) .. " | " .. line:back(), "person")
+  if sought then going.found(window, "", "person") end
   going.mode(window, takes)
 end
 
@@ -217,9 +218,9 @@ going.typed = function(part: Part?)
   local change = going.typing(part):typed(now, window == nil or window.input == true)
   if window == nil or change == nil then return end
   if change == "end" then
-    going.found(window, "")
+    going.found(window, "", "person")
   elseif change == "search" then
-    going.seeks(window, "")
+    going.seeks(window, "", "person")
   end
   -- The host answers a new search with the place where it begins (`find AT`), and the search goes from there.
   if change ~= "search" then going.mode(window, false) end
@@ -231,32 +232,32 @@ going.leaves = function(part: Part?)
   local now, line = going.completing, going.typing(part)
   if now ~= nil and now.id == id and not now.body then going.completed() end
   if line.how == "list" then
-    local _, _ = going.pick(part, "gone")
+    local _, _ = going.pick(part, "gone", "person")
     return
   end
   if part == nil or part.windows ~= nil then return end
-  if line.how == "look" then going.found(part, "") end
+  if line.how == "look" then going.found(part, "", "person") end
   local back = line:leave(Model.after_bar(part))
   if back ~= nil then
-    going.retag(part, String.trim(Model.left_of(part.tag)) .. " | " .. back)
+    going.retag(part, String.trim(Model.left_of(part.tag)) .. " | " .. back, "person")
     going.mode(part, false)
   end
 end
 
 --- Selects the next occurrence of the selection, or of the word at the cursor, or the previous one if `back` is true. If the selection is a match of
 --- the last search, uses the words of that search.
-going.nearest = function(window: Part, back: boolean)
+going.nearest = function(window: Part, back: boolean, who: Acts.Who)
   local line = going.typing(window)
   if line.how == "look" and not line.away then
-    return going.seeks(window, if back then "last" else "next" end)
+    return going.seeks(window, if back then "last" else "next" end, who)
   end
-  local dot, sought = Edits.dot_of(window), window.sought or ""
+  local dot, sought = Edits.dot_of(window, who), window.sought or ""
   local text = window.body:sub(dot.from, dot.past - 1)
   if text ~= "" and sought ~= "" and Edits.matches_at(text, sought) then text = sought end
   if text == "" then text = Units.name(window.body, dot.from) end
   if text == "" then return end
   if not back then
-    Edits.search(window, text, dot.past - 1)
+    Edits.search(window, text, dot.past - 1, who)
     return
   end
   local all = Edits.matches(window, text)
@@ -266,18 +267,18 @@ going.nearest = function(window: Part, back: boolean)
   end
   if its == nil then return end
   window.sought = text
-  shows(window, its)
+  shows(window, its, who)
 end
 
 --- Replaces the bytes `at` of a window with `text`. The person can undo it, and sees where it is.
-local function put_text(window: Part, body: string, at: Edit.Range)
+local function put_text(window: Part, body: string, at: Edit.Range, who: Acts.Who)
   Model.remember(window, body, false)
   if not Model.prints(window) then window.changed = true end
   Model.set_body(window, body)
   Model.offer(window)
-  Start.happened(window, { kind = "body", typed = Model.by_person })
-  if Model.by_person and at.past > at.from then
-    shows(window, at)
+  Start.happened(window, { kind = "body", typed = who == "person" })
+  if who == "person" and at.past > at.from then
+    shows(window, at, who)
   else
     Start.light(window, at.from, at.past - at.from)
   end
@@ -285,14 +286,14 @@ end
 
 --- Runs a line of the shell that starts with `|`, `<` or `>`, as Acme does. The text `at` is the input of the line after `|` and `>`. The output of
 --- the line after `|` and `<` replaces the text. If the line fails, the text stays.
-local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil, Failure)
+local function piped(window: Part, line: string, at: Edit.Range, who: Acts.Who): (true) | (nil, Failure)
   local how, rest = line:sub(1, 1), String.trim(line:sub(2))
   if rest == "" then
     return nil, Failure.new(how .. ": write a command after it, such as " .. how .. "sort")
   end
   local old = window.body:sub(at.from, at.past - 1)
   if how == ">" then
-    Start.shell(window, rest, Model.prints(window), nil, Bytes.data(old))
+    Start.shell(window, rest, who, Model.prints(window), nil, Bytes.data(old))
     return true
   end
   local cwd = window.folder or Start.folder_of(window)
@@ -303,14 +304,12 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
   Model.stated(window)
-  local person = Model.by_person
   Poll.spawn(function()
     local result, lost = handle:wait()
     going.children[handle.pid] = nil
     if window.running == handle then window.running, window.early = nil, nil end
     if parts[window.id] == nil then return end
     Model.stated(window)
-    Model.by_person = person
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     if result == nil or status ~= 0 then
       Start.trouble(window, line .. ": " .. (if result == nil then tostring(lost) else String.as_utf8(result.stderr or "") .. "exit " .. tostring(status) end))
@@ -326,22 +325,22 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
     local new = Bytes.text(result.stdout or "") or String.as_utf8(result.stdout or "")
     -- A command ends its output with a line break, which a part of a line does not have.
     if old:sub(-1) ~= "\n" and at.past <= #window.body + 1 then new = new:gsub("\n$", "") end
-    put_text(window, window.body:sub(1, at.from - 1) .. new .. window.body:sub(at.past), { from = at.from, past = at.from + #new })
+    put_text(window, window.body:sub(1, at.from - 1) .. new .. window.body:sub(at.past), { from = at.from, past = at.from + #new }, who)
   end)
   return true
 end
 
 --- Runs `words`, the text after `Edit`, on the text of a window.
-function Edits.edited(window: Part, words: string): (true) | (nil, Failure)
-  local its, why = Edit.run(window.body, words, Edits.dot_of(window))
+function Edits.edited(window: Part, words: string, who: Acts.Who): (true) | (nil, Failure)
+  local its, why = Edit.run(window.body, words, Edits.dot_of(window, who))
   if its == nil then return nil, why end
   if its.selects ~= nil then
-    shows(window, its.selects!)
+    shows(window, its.selects!, who)
     return true
   end
-  if its.line ~= nil and its.at ~= nil then return piped(window, its.line!, its.at!) end
+  if its.line ~= nil and its.at ~= nil then return piped(window, its.line!, its.at!, who) end
   local first = assert(its.changes[1])
-  put_text(window, Edit.apply(window.body, its.changes), { from = first.from, past = first.from + #first.text })
+  put_text(window, Edit.apply(window.body, its.changes), { from = first.from, past = first.from + #first.text }, who)
   return true
 end
 
@@ -511,24 +510,23 @@ end
 
 --- Returns the window that a message comes from, or else the active column: the window can close while the plumber works. What follows is an act of the person,
 --- if the message does not say that it is `quiet`.
-local function source(message: Plumb.Message): Part
+local function source(message: Plumb.Message): (Part, Acts.Who)
   local from = parts[Json.string_of(message["src"]) or ""]
   if from ~= nil and from.waits ~= nil then from = parts[from.waits!] end
-  Model.by_person = message["quiet"] ~= true
-  return from or Layout.active_column()
+  return from or Layout.active_column(), if message["quiet"] ~= true then "person" else "program" end
 end
 
 --- Shows what a message to the port `edit` names.
 local function edited(message: Plumb.Message)
   local data, line, at = Json.string_of(message["data"]) or "", Json.string_of(message["line"]), Json.integer_of(message["at"])
-  local from = source(message)
+  local from, who = source(message)
   local wdir = Json.string_of(message["wdir"])
   if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)) and data:find("^[/~]") == nil then
     local path = Lines.path(wdir .. "/" .. data) .. (if String.ends_with(data, "/") then "/" else "" end)
     -- The name of a window such as +Errors works from each folder.
     if data:sub(1, 1) ~= "+" or Fs.stat(path) ~= nil then data = path end
   end
-  local ok, unopened = Start.open(from, data)
+  local ok, unopened = Start.open(from, data, who)
   if ok == nil and line ~= nil then
     -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
     local place_there = Lines.address(line, function(name: string): boolean
@@ -536,10 +534,10 @@ local function edited(message: Plumb.Message)
       return its ~= nil and not its.is_dir
     end, true)
     if place_there ~= nil then
-      ok, unopened = Start.open(from, place_there)
+      ok, unopened = Start.open(from, place_there, who)
     end
   end
-  if ok == nil and (at == nil or (not Edits.search(from, data, at) and data:find(":%d") ~= nil)) then
+  if ok == nil and (at == nil or (not Edits.search(from, data, at, who) and data:find(":%d") ~= nil)) then
     Start.trouble(from, tostring(unopened))
   end
 end
@@ -555,7 +553,7 @@ function Edits.plumbing()
     patience = if ok == nil then 0 else nil end
     if ok == nil then
       -- If no rule fits, the page shows or searches what it can by itself.
-      if not Plumb.unfit(why) then Start.trouble(source(message), tostring(why)) end
+      if not Plumb.unfit(why) then Start.trouble((source(message)), tostring(why)) end
       local all: mut {string: Json.Value} = {}
       for name, value in pairs(message) do
         all[name] = value
@@ -573,12 +571,13 @@ Edits.PORTS = {
     Model.tell({ kind = "browse", text = Json.string_of(message["data"]) or "" })
   end,
   run = function(message: Plumb.Message)
-    local from, line, wdir = source(message), Json.string_of(message["data"]) or "", Json.string_of(message["wdir"])
+    local from, who = source(message)
+    local line, wdir = Json.string_of(message["data"]) or "", Json.string_of(message["wdir"])
     if wdir ~= nil and wdir ~= (from.folder or Start.folder_of(from)):gsub("(.)/$", "%1") then
       line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
     end
     -- In `from` it would take the place of the text that the person reads.
-    Start.shell(from, line, true)
+    Start.shell(from, line, who, true)
   end,
 }
 
@@ -614,8 +613,8 @@ end
 
 --- Sends the program of a console a line. `typed` says whether it is a part of the text already. If not, it is one from above, which
 --- loses its prompt if the text would come after a prompt.
-function Edits.console_enters(window: Part, line: string, typed: boolean)
-  if Model.by_person then
+function Edits.console_enters(window: Part, line: string, typed: boolean, who: Acts.Who)
+  if who == "person" then
     going.spoke = Clock.monotonic_ns()
   end
   window.entered = window.entered or Past.new()
@@ -650,7 +649,7 @@ function Edits.console_typed(window: Part, body: string, lines?: integer)
   if count == 0 then return end
   -- `Undo` cannot take back a line that runs.
   window.steps, window.undone = nil, nil
-  Edits.console_enters(window, body:sub(start + 1, past - 1), true)
+  Edits.console_enters(window, body:sub(start + 1, past - 1), true, "person")
   cons:send(past, false)
   Model.console_wakes(window)
 end
@@ -766,8 +765,8 @@ end
 ---
 --- A text that belongs only to the person loses these words in the same step. What the person types before the page knows that belongs to the next message
 --- (lib/updates.tl). If `now` is true, the program must stop its current work and handle this text first.
-function Edits.send(from: Part, now: boolean): (true) | (nil, Failure)
-  local held = if Model.by_person then from.selected else nil end
+function Edits.send(from: Part, now: boolean, who: Acts.Who): (true) | (nil, Failure)
+  local held = if who == "person" then from.selected else nil end
   local what = if held ~= nil and String.trim(Json.string_of(held["text"]) or "") ~= "" then held else nil end
   local takes = from.input == true and what == nil
   if takes and Model.after_bar(from) == "" then return going.says(from, now) end
@@ -775,7 +774,7 @@ function Edits.send(from: Part, now: boolean): (true) | (nil, Failure)
   --- The remaining text of a window that belongs only to the person, and the position of the cursor after a selection.
   local left, at = "", 0
   if what ~= nil then
-    local dot = Edits.dot_of(from)
+    local dot = Edits.dot_of(from, who)
     at = dot.past
     if Model.is_free(from) then
       text = Start.fresh(from.body:sub(dot.from, dot.past - 1), Model.name_of(from))

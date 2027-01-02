@@ -449,10 +449,14 @@ local function test_the_words_that_need_the_page_are_apps_too()
     desk:heard("map", function(): boolean return true end)
     desk:types("+win", "Column 9 || echo no\n")
     desk:text("+win", "write a number from 1 to 2, or the name of a column\nno\n")
+    -- An own app with the name of the app of the words changes nothing for them.
+    desk:put("apps/word/main.tl", "print('mine')\n")
+    desk:types("+win", "Back extra\n")
+    desk:text("+win", "Back takes no other words")
     -- A person's own version comes first. The page knows it, so its key and a press on it come to the program too.
     desk:line("home.md", [[mkdir -p apps/Next; printf 'print("my own next")\n' > apps/Next/main.tl]])
     desk:heard("shortcuts", function(said): boolean
-      return table.concat(said.own or {}, " ") == "Next"
+      return table.concat(said.own or {}, " ") == "Next word"
     end)
     desk:press("home.md", "Next")
     desk:text("+Next", "my own next")
@@ -461,13 +465,14 @@ end
 
 local function test_each_word_works_in_each_tag()
   for _, one in ipairs(Words.ALL) do
-    local line = if one.takes == "must" then one.like else one.name end
-    assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
-    assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Win.' .. (if one.name == "New" then "acts(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
+    assert(Words.of(one.like or one.name) ~= nil, one.name)
+    assert(one.more == true or one.reads ~= nil or Words.of(one.name .. " and more words") == nil, one.name)
+    -- A file of an app would run in its place.
+    assert((one.about ~= nil) == (one.name ~= "New") and (Fs.stat("apps/" .. one.name) ~= nil) == (one.name == "New"), one.name)
   end
   Desk.run(function(desk)
     for _, one in ipairs(Words.ALL) do
-      local line = if one.takes == "must" then one.like else one.name end
+      local line = one.like or one.name
       for _, place in ipairs({ "window", "column", "page" }) do
         -- The words that close something need a window again.
         if desk:has("home.md") == nil then desk:line("page", "home.md") end
@@ -518,7 +523,7 @@ local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
     desk:text("f.md", "two")
     -- A line of `ctl` from a program is only for the part that it names.
     desk:line("home.md", "echo 'do " .. desk.column_ids[1]! .. " del' > /mnt/acme/screens/main/ctl")
-    desk:text("+echo", "no such command")
+    desk:text("+echo", "a command for a window, and not for a column")
     assert(desk:has("home.md") ~= nil, desk:picture())
   end, { files = { ["apps/Here/main.tl"] = 'local Win = require("lib.win")\nassert(Win.from() ~= "")\nprint(table.concat(arg, " "))\n' } })
 end

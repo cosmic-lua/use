@@ -7,6 +7,7 @@ local Help = require("lib.help")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
+local Words = require("lib.words")
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- An app that repeats what it hears, and answers.
@@ -348,8 +349,12 @@ local function test_each_app_has_help_and_is_in_the_list_of_commands()
     assert(answers("apps/" .. name .. "/main.tl"), name .. " does not answer --help: require lib.win")
     -- The list of `Do` shows the first sentence, so it says what the app does.
     assert(help:find("^%u") ~= nil, name .. ": " .. help)
-    -- This one is the page.
-    assert(name == "windows" or list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
+    -- These are the page, and what does the words of the tags.
+    assert(name == "windows" or name == "word" or list:find("`" .. name .. "%f[^%w]") ~= nil, name .. " is not in guide/commands.md")
+  end
+  for _, one in ipairs(Words.ALL) do
+    assert(one.name == "New" or one.about ~= nil, one.name .. " has no help")
+    assert(list:find("`" .. one.name .. "%f[^%w]") ~= nil, one.name .. " is not in guide/commands.md")
   end
 end
 

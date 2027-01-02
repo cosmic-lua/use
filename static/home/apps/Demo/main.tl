@@ -142,7 +142,7 @@ end
 
 -- The columns of the demo close. The plan moves to the last column that is left. The person can have closed the agent, or all windows that
 -- were there before. The demo then ends without these steps.
-local _, _ = Win.write(list .. "/ctl", "delete")
-local _, _ = Win.write(agent .. "/ctl", "delete")
+local _, _ = Win.write(list .. "/ctl", "del")
+local _, _ = Win.write(agent .. "/ctl", "del")
 local _, _ = Win.write("columns/layout", before)
-assert(Win.write(own .. "/ctl", "delete"))
+assert(Win.write(own .. "/ctl", "del"))

@@ -1,12 +1,12 @@
 --- What a shell has bound, in the windows that it opens.
 
 local AgentService = require("cosmic.agent.service")
+local Apps = require("lib.apps")
 local Desk = require("tests.desk")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Net = require("cosmic.net")
-local Own = require("lib.own")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -156,12 +156,12 @@ end
 
 local function test_an_unmount_takes_an_old_mount_out_of_the_line()
   local quiet <const> = "{ unmount /o 2> /dev/null || :; }"
-  assert(Own.bound("") == "")
-  assert(Own.bound("mount /s /o part && bind /a /b && unmount /o") == "bind /a /b && " .. quiet)
-  assert(Own.bound("bind -b /a /o && bind /b /o && unmount /o && mount /t /o") == quiet .. " && mount /t /o")
-  assert(Own.bound(quiet .. " && mount /s /o && unmount /o") == quiet and Own.bound("mount /s /o && unmount /o && mount /s /o && unmount /o") == quiet)
+  assert(Apps.bound("") == "")
+  assert(Apps.bound("mount /s /o part && bind /a /b && unmount /o") == "bind /a /b && " .. quiet)
+  assert(Apps.bound("bind -b /a /o && bind /b /o && unmount /o && mount /t /o") == quiet .. " && mount /t /o")
+  assert(Apps.bound(quiet .. " && mount /s /o && unmount /o") == quiet and Apps.bound("mount /s /o && unmount /o && mount /s /o && unmount /o") == quiet)
   -- Another line needs it, or it is from before.
   for _, line in ipairs({ "mount /s /o && bind /o/x /b && unmount /o", "unmount /o && bind /a /b" }) do
-    assert(Own.bound(line) == line, line)
+    assert(Apps.bound(line) == line, line)
   end
 end

@@ -157,7 +157,7 @@ function Own.app(name: string): string
   return Own.CAME .. "/apps/" .. name .. "/main.tl"
 end
 
---- Returns true if there is an app with that name.
+--- Returns true if there is a file of an app with that name. A word of the tags has none ([`Apps.has`]).
 function Own.has(name: string): boolean
   return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.app(name)) ~= nil
 end
@@ -176,97 +176,6 @@ function Own.own(): {string}
   end
   table.sort(out)
   return out
-end
-
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
-function Own.word(name: string): boolean
-  if not Own.has(name) then return false end
-  local text, _ = Fs.read(Own.app(name))
-  local source = text or ""
-  return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
-end
-
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
---- of the tags, fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
-function Own.plain(line: string, word: boolean): {string}?
-  if word then
-    local _, quotes = line:gsub("'", "")
-    if quotes > 1 or line:find('[;|<>$`"\\\n]') ~= nil or (line .. " "):find("&[&%s]") ~= nil then
-      return nil
-    end
-  elseif line:find("[^%w%s_./:@%%+,=\128-\255-]") ~= nil or line:find("\n", 1, true) ~= nil then
-    return nil
-  end
-  local all: mut {string} = {}
-  for one in line:gmatch("%S+") do
-    all[#all + 1] = one
-  end
-  local first = all[1]
-  if first == nil or not Own.has(first) then return nil end
-  return all
-end
-
---- Returns the line `binds` of `bind`, `mount` and `unmount` without what an `unmount` in it has taken away, because the service of an old mount can be gone.
-function Own.bound(binds: string): string
-  local out: mut {string} = {}
-  for line in (binds .. " && "):gmatch("(.-) && ") do
-    local path = line:match("^unmount (.+)$")
-    if path == nil then
-      out[#out + 1] = line
-      continue
-    end
-    local stays: mut {string} = {}
-    local used = false
-    for _, one in ipairs(out) do
-      local words = String.split(one, " ")
-      local at = if words[1] == "mount" or words[1] == "{" then words[3] else words[#words] end
-      if at ~= path then
-        stays[#stays + 1] = one
-        used = used or one:find(path, 1, true) ~= nil
-      elseif words[1] == "bind" and words[#words - 1] == path then
-        used = true
-      end
-    end
-    if used or #stays == #out then
-      out[#out + 1] = line
-    else
-      -- What was there before these lines goes too.
-      stays[#stays + 1] = "{ unmount " .. path .. " 2> /dev/null || :; }"
-      out = stays
-    end
-  end
-  return table.concat(out, " && ")
-end
-
---- Returns the names of all apps.
-function Own.apps(): {string}
-  local out: mut {string} = {}
-  local names, _ = Fs.list(Own.CAME .. "/apps")
-  for _, name in ipairs(names or {}) do
-    if Own.has(name) then out[#out + 1] = name end
-  end
-  return out
-end
-
---- Adds the line of its words to BINDS. The third word of `mount` is a path at the server.
-local BOUND <const> = 'bound() { local line="$1" count=0 one; shift; for one in "$@"; do ' ..
-  'case "$one" in -*|/*|*://*|unix:/*) ;; unix:*) one="unix:$PWD/${one#unix:}" ;; *) if [ $count -lt 2 ]; then one="$PWD/$one"; fi ;; esac; ' ..
-  'case "$one" in -*) ;; *) count=$((count + 1)) ;; esac; line="$line $(printf %q "$one")"; done; export BINDS="${BINDS:+$BINDS && }$line"; }\n'
-
---- Returns the shell functions that precede each line: one for each app. An app starts in /use ([`Own.app`]) and gets the original folder in
---- FROM (lib/win.tl). Scripts get the same functions. `bind`, `mount` and `unmount` also keep their line in BINDS, with whole paths, so that a window that
---- a program opens has the same files at the same places ([`Win.start`]).
-function Own.commands(): string
-  local out: mut {string} = {}
-  for _, name in ipairs(Own.apps()) do
-    out[#out + 1] = name .. '() { (cd ' .. Own.CAME .. ' && FROM="$OLDPWD" cosmic ' .. Own.app(name) .. ' "$@"); }\n'
-  end
-  out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
-  out[#out + 1] = BOUND
-  for _, name in ipairs({ "bind", "mount", "unmount" }) do
-    out[#out + 1] = name .. "() { command " .. name .. ' "$@" && bound ' .. name .. ' "$@"; }\n'
-  end
-  return table.concat(out)
 end
 
 return Own

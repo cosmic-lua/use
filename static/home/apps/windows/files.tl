@@ -1,19 +1,18 @@
 --- The files of the windows: those that the host reads and writes, and /mnt/acme (lib/acme.tl).
 
 local Acme = require("lib.acme")
+local Acts = require("lib.acts")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
 local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
-local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
-local Settings = require("lib.settings")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
@@ -27,7 +26,6 @@ local parts <const> = Model.parts
 local columns <const> = Model.columns
 local going <const> = Model.going
 local MOST <const> = Model.MOST
-local WORDS <const> = Model.WORDS
 local sizes <const> = Layout.sizes
 
 --- What reads and writes them.
@@ -232,9 +230,11 @@ function Files.told_active()
   if in_view(last) then names(last!) end
 end
 
---- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
---- layout since, the person gets no error: the host has the new layout.
-local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true, leaves = true }
+--- Returns whether a line of `ctl` needs its window on the page.
+local function opens(line: string): boolean
+  local act = Acts.of(line)
+  return act == nil or act.off ~= true
+end
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had. `own` says that the program of the window draws it, so the person cannot undo that.
@@ -253,7 +253,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     Layout.laid(nil, true)
     going.completing = nil
     if going.picking ~= nil then
-      local _, _ = going.pick(parts[going.picking!.id], "gone")
+      local _, _ = going.pick(parts[going.picking!.id], "gone", "person")
     end
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
@@ -332,32 +332,33 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     going.shown = on
     return going.selects(chosen, data)
   end
-  Model.by_person = person
   if path == "page/drop" then return Start.dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "status" and file ~= "marks" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
+  if part ~= false and file ~= "status" and file ~= "marks" and (file ~= "ctl" or opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
     if own == true then going.leads(part) end
   end
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
-  if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
+  local act = if file == "ctl" then Acts.of(data) else nil end
+  local stays = act ~= nil and act.stays == true
+  if person and part ~= false and file ~= "where" and not stays then
     if part.windows ~= nil then Layout.active = part.id else going.chooses(part) end
   end
   -- A host asks for a picture by itself. The cursor that leaves a tag is an act of the person.
-  local act = data:match("^%l*") or ""
-  if person and file ~= "where" and (file ~= "ctl" or act == "leaves" or (act ~= "picture" and QUIET[act] == nil)) then
+  if person and file ~= "where" and (act == nil or act.name == "leaves" or (act.name ~= "picture" and not stays)) then
     going.acts = going.acts + 1
   end
   if file == "ctl" then
     going.shown = on
     for line in String.lines(data) do
-      local ok, why = Commands.control(if part == false then nil else part end, line)
+      local ok, why = Commands.control(if part == false then nil else part end, line, if person then "person" else "program" end)
       if ok == nil then
-        if person and QUIET[line:match("^%l*") or ""] == nil then
+        local its = Acts.of(line)
+        if person and (its == nil or its.stays ~= true) then
           Start.trouble(if part == false then Layout.in_view(#columns) else part end, tostring(why))
         end
         return nil, why
@@ -386,35 +387,8 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     return true
   elseif file == "tag" then
-    local tag = data:gsub("\n.*$", "")
-    if part == false then
-      Model.page_tag = tag
-    else
-      -- The line from before the change can return.
-      local _ = going.typing(part)
-      -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
-      if not person and part.windows == nil and Model.prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
-        part.holds = Model.name_of(part)
-      end
-      local before = Model.name_of(part)
-      part.tag = tag
-      -- The new name of a window names its folder. The program of a console says which one it has.
-      if part.windows == nil and part.console == nil and Model.name_of(part) ~= before then
-        part.folder = nil
-      end
-    end
-    local its = if part == false then "page" else part.id end
-    if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
-      going.completed()
-    end
-    local mine = if part == false then nil else part end
-    if person then
-      going.typed(mine)
-      going.picks(mine)
-    else
-      local line = Model.right_of(tag)
-      going.typing(mine):put(String.trim(line))
-    end
+    Commands.tag(if part == false then nil else part end, data, if person then "person" else "program" end)
+    return true
   elseif part == false then
     if file == "layout" then
       return Files.lay(data)
@@ -485,19 +459,12 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   end
   going.unkept = true
   if not person then
-    if part ~= false and file == "body" then
-      Model.sent_body(part)
-      Model.drawn(part)
-    else
-      Model.tell({ kind = "tag", id = if part == false then "page" else part.id end, text = data })
-    end
+    Model.sent_body(part)
+    Model.drawn(part)
   end
-  if file == "tag" then
-    Model.worded(if part == false then "page" else part.id end, if part == false then Model.page_tag else part.tag end, if part ~= false and part.windows == nil then part else nil end)
-  end
-  if part ~= false and (person or file == "tag") then Model.colored(part) end
-  if part ~= false and new_at > 0 then Start.light(part, new_at, new_bytes) end
-  if part ~= false and part.windows == nil and (person or own ~= true) then
+  if person then Model.colored(part) end
+  if new_at > 0 then Start.light(part, new_at, new_bytes) end
+  if person or own ~= true then
     Start.happened(part, { kind = file, typed = person })
   end
   return true
@@ -517,7 +484,6 @@ function Files.acme_page(): Acme.Page
     if window == nil or window.windows ~= nil then
       return nil, Failure.new("the window " .. id .. " is closed")
     end
-    Model.by_person = false
     local ok, why = does(window)
     going.stir()
     if ok == nil then return nil, why end
@@ -561,9 +527,7 @@ function Files.acme_page(): Acme.Page
       local window = parts[id]
       if text == nil then return nil, why end
       if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
-      Model.by_person = true
-      local at = Edits.dot_of(window)
-      Model.by_person = false
+      local at = Edits.dot_of(window, "person")
       -- A place that this program showed is not what the person selected.
       return if text == "" then { from = at.from, past = at.from } else at end
     end,
@@ -572,19 +536,23 @@ function Files.acme_page(): Acme.Page
       going.stir()
       return window.id
     end,
-    control = function(id: string?, line: string): (true) | (nil, Failure)
-      Model.by_person = false
+    control = function(id: string?, line: string, moves?: boolean): (true) | (nil, Failure)
       local part: Part? = if id ~= nil then parts[id] else nil end
       if id ~= nil and part == nil then
         return nil, Failure.new("the window " .. id .. " is closed")
       end
-      if part ~= nil and part.windows == nil and going.opens(line) and (part.away ~= true or part.quiet == true) then
+      if part ~= nil and part.windows == nil and opens(line) and (part.away ~= true or part.quiet == true) then
         Layout.appear(part)
       end
       -- The view stays where it is, also if a column or a window comes or moves.
       local view = going.view
       local first, tops, before, acts = view.first, view.tops, going.recently, going.acts
-      local ok, why = Commands.control(part, line)
+      local ok, why = Commands.control(part, line, "program")
+      if moves == true then
+        going.stir()
+        if ok == nil then return nil, why end
+        return true
+      end
       local moved = view.first ~= first and parts[first] ~= nil
       if moved then view.first = first end
       for its, top in pairs(tops) do
@@ -608,11 +576,6 @@ function Files.acme_page(): Acme.Page
       return with(id, function(_: Part): (true) | (nil, Failure)
         return Files.write(id .. "/tag", tag, false)
       end)
-    end,
-    short = function(path: string): string
-      local name = Start.short(Model.place(path))
-      -- A word of the tags is no name.
-      return if WORDS[name] == true then "~/" .. name else name end
     end,
     replace = function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
@@ -821,24 +784,22 @@ function Files.acme_page(): Acme.Page
       end }
     end,
     start = function(line: string, from?: string, column?: string, binds?: string): (string) | (nil, Failure)
-      Model.by_person = false
       local part = if from ~= nil then parts[from] else Layout.active_column() end
       if part == nil then return nil, Failure.new("from: there is no window " .. from!) end
       going.begun, going.binds = "", binds
-      local ok, why = Commands.control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end)
+      local ok, why = Commands.control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end, "program")
       going.binds = nil
       going.stir()
       if ok == nil then return nil, why end
       return going.begun
     end,
     act = function(id: string?, line: string): (true) | (nil, Failure)
-      Model.by_person = true
       local part: Part? = if id ~= nil then parts[id] else nil end
       if id ~= nil and part == nil then
         return nil, Failure.new("the window " .. id .. " is closed")
       end
-      if part ~= nil and part.windows == nil and going.opens(line) then Layout.appear(part) end
-      local ok, why = Commands.control(part, line)
+      if part ~= nil and part.windows == nil and opens(line) then Layout.appear(part) end
+      local ok, why = Commands.control(part, line, "person")
       going.stir()
       if ok == nil then return nil, why end
       return true
@@ -856,7 +817,7 @@ function Files.acme_page(): Acme.Page
       if kind ~= "press" and kind ~= "line" then return true end
       return with(id, function(window: Part): (true) | (nil, Failure)
         going.returns = true
-        local ok, why = Commands.control(window, (if kind == "press" then "press " else "run " end) .. text)
+        local ok, why = Commands.control(window, (if kind == "press" then "press " else "run " end) .. text, "program")
         going.returns = false
         if ok == nil then return nil, why end
         return true
@@ -867,13 +828,6 @@ function Files.acme_page(): Acme.Page
     end,
     active = function(): string
       return if parts[going.recently] ~= nil then going.recently else "" end
-    end,
-    bring = function(id: string)
-      going.bring(id)
-      going.stir()
-    end,
-    setting = function(name: string, n: integer): (true) | (nil, Failure)
-      return Settings.set("page", name, n)
     end,
   }
 end
