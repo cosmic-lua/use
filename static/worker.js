@@ -156,8 +156,8 @@ try {
   reached('disk');
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--screen', ...sealed ? ['--encrypted'] : [], DISK, ...FIRST], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...address && {COMPUTER: address}, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed()), {'/dev/machine/keys': keys.files()}), out: (fd, bytes) => (fd === 1 ? happened : troubled)(bytes)});
-  for (const name of ['keys', 'net', 'tailnet']) made.offer_socket(`/dev/machine/${name}`, `unix:/dev/machine/${name}`);
+    env: {PATH: '/bin', TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...address && {COMPUTER: address}, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed()), {'/dev/machine/factotum': keys.files()}), out: (fd, bytes) => (fd === 1 ? happened : troubled)(bytes)});
+  for (const name of ['factotum', 'net', 'tailnet']) made.offer_socket(`/dev/machine/${name}`, `unix:/dev/machine/${name}`);
   offerServices(made, offered);
   if (disk) made.mount('/disk', disk);
   made.stdin.opened();
