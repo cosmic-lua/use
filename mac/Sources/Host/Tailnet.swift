@@ -6,10 +6,10 @@ import Foundation
 public final class Tailnet: @unchecked Sendable {
   /// The name of the node's state beside the keys.
   private static let name = "tailnet"
-  /// Where the programs of the machine find the files of the tailnet.
-  public static let files = "/dev/machine/tailnet"
-  /// The port of the node for connections, and those for each socket: that of tailscaled, and that of the files at /net/tailnet (static/boot.tl).
-  private static let ways = 1, sockets = ["unix:/var/run/tailscale/tailscaled.sock": 2, "unix:\(files)": 3]
+  /// Where the programs of the machine find the files of the node, which are at /net/tailnet and /net.alt/tcp (static/boot.tl), and the port of the node for each.
+  public static let files = ["/dev/machine/tailnet": 3, "/dev/machine/net": 4]
+  /// The port of the node for connections, and those for each socket: that of tailscaled, and `files`.
+  private static let ways = 1, sockets = files.merging(["/var/run/tailscale/tailscaled.sock": 2]) { $1 }
   /// What reads and keeps the states of all machines, one after the other. So a machine that starts has what the last one kept.
   private static let keeping = DispatchQueue(label: "tailnet.keep")
   private final class Run { let carrier: Carrier; var listens = false; init(_ carrier: Carrier) { self.carrier = carrier } }
@@ -30,7 +30,7 @@ public final class Tailnet: @unchecked Sendable {
   /// Connects a program to `url`, which is that of `open_url` in host.h of cosmic, and waits for that. `any` tells that a rule for all hosts let the program connect, and not one
   /// that names the host. Returns a descriptor, a number of errno below 0, or -ENOENT if the tailnet does not lead there.
   public func connect(_ url: String, any: Bool) -> Int32 {
-    if let port = Self.sockets[url] { return opens(port) }
+    if url.hasPrefix("unix:"), let port = Self.sockets[String(url.dropFirst(5))] { return opens(port) }
     // The host itself has the programs of this machine and of this computer.
     guard let (_, host, port) = url.wholeMatch(of: /tcp:(\S+):(\d+)/)?.output, host.wholeMatch(of: /127\.[\d.]+|\[::1\]|localhost/) == nil else { return -ENOENT }
     // After `stop` nothing goes around a tailnet.

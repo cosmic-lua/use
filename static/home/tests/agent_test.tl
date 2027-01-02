@@ -13,7 +13,7 @@ local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
@@ -200,7 +200,7 @@ local function test_a_text_is_sent_to_an_agent()
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
     local had = desk:window("+Plan").on
-    desk:ctl("+Plan", 'key Run {"here":false}')
+    desk:ctl("+Plan", 'do Run {"here":false}')
     -- What the person types before the page knows that the text has gone belongs to the next message.
     desk:type("+Plan", "first thing, and more", had)
     desk:text("+OpenRouter", "I heard ")
@@ -214,7 +214,7 @@ local function test_a_text_is_sent_to_an_agent()
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
     desk:select("+Plan", "two")
-    desk:ctl("+Plan", 'key Now {"here":true}')
+    desk:ctl("+Plan", 'do Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
       return if model.told[#model.told]!:sub(-3) == "two" then true else nil end
     end)
@@ -232,7 +232,7 @@ local function marks(desk: Desk, name: string, was: string, now: string)
   desk:ctl(name, "change " .. assert(Json.encode({ block = fences // 2 + 1, from = from, was = was, now = now, name = was:sub(5) })))
 end
 
---- The list of steps is at the end of the transcript. The person changes it too, and the agent hears of that when it writes the list again.
+--- The list of steps stays where it began, with the actions below it. Only the agent changes it.
 local function test_an_agent_shows_the_steps_of_its_task()
   local goes = false
   local results = 0
@@ -248,30 +248,39 @@ local function test_an_agent_shows_the_steps_of_its_task()
       while not goes do
         assert(Clock.sleep(Clock.ms(5)))
       end
-      return todo("[x] Add")
+      return todo("[x] Read `a/b\\c`\n[x] Add\n[x] Test")
     end
-    return "I keep it, café ✓."
+    return "It is done, café ✓."
   end, function(desk, model)
     desk:line("+OpenRouter", "Do it")
-    desk:text("+OpenRouter", "```todo now\n[x] Read `a/b\\c`\n[~] Add\n[ ] Test\n```")
+    desk:text("+OpenRouter", "▾ 1/3\n  ✓ Read `a/b\\c`\n")
     -- A list of a line that the agent runs goes to the agent.
     assert(model.told[3]!:find("[x] Mine", 1, true) ~= nil, model.told[3]!)
-    desk:drawn("+OpenRouter", 'aria-label="working: Add"')
-    marks(desk, "+OpenRouter", "[ ] Test", "[x] Test")
-    desk:line("home.md", "until tail -n 1 /mnt/agent/" .. talk_of(desk, "+OpenRouter") .. "/files/todo | grep -F '[x] Test'; do sleep 0.1; done; echo wrote")
-    desk:text("+until", "wrote")
+    desk:drawn("+OpenRouter", 'aria-label="working"')
+    desk:heard("above", function(said): boolean return said.html == "Add" end)
     goes = true
-    desk:text("+OpenRouter", "I keep it, café ✓.\n\n```todo now\n")
-    local told = model.told[#model.told]!
-    assert(told:find("The person changed your todo list. It is now:", 1, true) ~= nil and told:find("[x] Test", 1, true) ~= nil, told)
-    -- After the answer nothing is in progress.
-    desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[ ] Add\n[x] Test\n")
+    local body = desk:text("+OpenRouter", "It is done, café ✓.\n\n```quiet\n").body
+    assert(body:find("\n▸ 3 steps done\n", 1, true) ~= nil, body)
     desk:status("+OpenRouter", "done")
-    marks(desk, "+OpenRouter", "[ ] Add", "[x] Add")
-    -- A list that is done goes away.
-    desk:wait("the end of the list", function(): true?
-      return if desk:window("+OpenRouter").body:find("```todo", 1, true) == nil then true else nil end
-    end)
+    -- The sign of an action opens its code and its output.
+    desk:press("+OpenRouter", "output " .. assert(body:match("<!output ([^>]+)>")))
+    desk:text("+Output", "Window.todo")
+  end)
+end
+
+--- The app reads the log of the conversation that the window shows.
+local function test_the_context_of_an_agent()
+  Model.run(function() return "Which?\n\n```form\nfast: [ ]\n```" end, function(desk)
+    desk:line("+OpenRouter", "Do it")
+    desk:status("+OpenRouter", "done")
+    desk:press("+OpenRouter", "Context")
+    desk:text("+Context", "This is the list price")
+    -- The word can be typed too, and the agent gets nothing of it.
+    desk:press("+Context", "Del")
+    desk:line("+OpenRouter", "Context")
+    desk:text("+Context", "This is the list price")
+    assert(desk:window("+OpenRouter").body:find("> Context", 1, true) == nil, desk:picture())
+    desk:text("+Context", "```chart\n")
   end)
 end
 
@@ -287,8 +296,10 @@ local function test_an_agent_keeps_its_tools_without_its_window()
     assert(desk:has("+OpenRouter") == nil, desk:picture())
     desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo > over; until [ -e after ]; do sleep 0.1; done; echo it went on")
     desk:text("+until", "it went on")
-    desk:line("home.md", "until ! cat /mnt/acme/index | grep OpenRouter; do sleep 0.1; done; echo closed")
-    desk:text("+until", "closed")
+    desk:over("+until")
+    -- The index also has the line of this window, which the pattern does not match.
+    desk:line("home.md", "until ! grep '[O]penRouter' /mnt/acme/index > /dev/null; do sleep 0.1; done; echo it closed")
+    desk:text("+until", "it closed")
   end)
 end
 
@@ -348,7 +359,7 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "sleep please")
     desk:ctl("+Plan", "send")
-    desk:text("+OpenRouter", "ran a test")
+    desk:text("+OpenRouter", "a test\n```")
     -- The state can come from a line that the model runs, so it does not say whether the model works.
     desk:write("+OpenRouter/status", "done Built")
     desk:type("+Plan", "do this now")
@@ -585,7 +596,7 @@ Window.read("none.md")]])
     local told = model.told[#model.told]!
     assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
     local body = desk:window("+OpenRouter").body
-    assert(body:find("```steps\nran a test\nfailed: [^\n]*none%.md") ~= nil, body)
+    assert(body:find("```steps\n▸ a test[^\n]*\n  %[✗%][^\n]*none%.md") ~= nil, body)
     local file = assert(Fs.read(desk.home .. "/new/day.md"))
     assert(file == "one\ntwo\nthree\n", file)
   end)
@@ -618,7 +629,7 @@ local function test_the_name_of_a_window_is_no_line_for_the_model()
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Here is")
     desk:drawn("+OpenRouter", "<strong>what</strong>")
-    assert(desk:window("+OpenRouter").body:find("```steps\nran a test\n```", 1, true) ~= nil, desk:picture())
+    assert(desk:window("+OpenRouter").body:find("```steps\n▸ a test", 1, true) ~= nil, desk:picture())
     local asked = #model.told
     desk:press("+OpenRouter", "+Plan")
     desk:window("+Plan")
@@ -824,7 +835,7 @@ local function test_a_change_below_other_letters()
     desk:press("+OpenRouter", "Model")
     desk:text("+OpenRouter", "Which model?")
     local body = desk:window("+OpenRouter").body
-    assert(body:find("✓\nline two\n\n**Which model?**", 1, true) ~= nil and body:find("Which effort", 1, true) == nil, body)
+    assert(body:find("✓\nline two\n\n```quiet\n", 1, true) ~= nil and body:find("```\n\n**Which model?**", 1, true) ~= nil and body:find("Which effort", 1, true) == nil, body)
   end)
 end
 
@@ -848,7 +859,7 @@ local function test_the_steps_show_while_the_program_runs()
     return Model.runs('Window.todo("[~] Alpha") Window.sh("while [ ! -e over ]; do sleep 0.1; done")')
   end, function(desk, _)
     desk:line("+OpenRouter", "go")
-    desk:text("+OpenRouter", "[~] Alpha")
+    desk:text("+OpenRouter", "● Alpha")
     desk:line("home.md", "echo > over")
     desk:status("+OpenRouter", "done")
   end)

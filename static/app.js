@@ -57,8 +57,8 @@ const sent = new Map();
 export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
-  // The number of the last update of the text that this change was made in, or that has the selection.
-  const [, id] = /^(.+)\/(?:body|ctl|sel)$/.exec(path) ?? [], on = parts.get(id)?.on;
+  // The number of the last update of the text that this change was made in, or that has the selection of this line.
+  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -98,6 +98,7 @@ class Tag {
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
+    for (const tag of Tag.all) tag.folds();
     button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
     // `Put` says that a text is not saved, so it stands out in each window.
     const lit = tag => tag.commands().filter(range => here(tag) || (tag.owner.kind === 'window' && range.toString() === 'Put'));
@@ -109,8 +110,13 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { this.barred = false; if (document.hasFocus()) write(`${owner.id}/ctl`, 'leaves'); this.shows(); });
-    element.addEventListener('focus', () => this.shows());
+    // What a finger taps to execute the line after the bar, as Option and a click do.
+    this.go = Object.assign(document.createElement('button'), {className: 'go', textContent: '▸', title: 'Execute the line', ariaLabel: 'Execute the line', tabIndex: -1});
+    this.go.addEventListener('mousedown', event => event.preventDefault()); this.go.addEventListener('click', () => { const node = element.firstChild; element.focus({preventScroll: true}); getSelection().collapse(node, node.length); this.enter(undefined, true, undefined, true); });
+    // What shows of the tag at rest: `name … | words`.
+    this.short = made('short', this.short_name = document.createElement('span'), this.short_more = document.createElement('i'), this.short_line = document.createElement('span')); this.short.ariaHidden = 'true';
+    element.addEventListener('blur', () => { this.barred = false; this.folds(); if (document.hasFocus()) write(`${owner.id}/ctl`, 'leaves'); this.shows(); });
+    element.addEventListener('focus', () => { this.folds(); this.shows(); });
     element.addEventListener('input', () => {
       this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
       this.alone(); this.grows();
@@ -145,7 +151,7 @@ class Tag {
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      this.enter(undefined, true, event.shiftKey);
+      this.enter(undefined, true, event.shiftKey, event.altKey);
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
@@ -153,6 +159,13 @@ class Tag {
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     // A press on a command does not move the cursor: the person goes on in the text, and the keyboard of a phone stays closed. A drag from it selects text.
     element.addEventListener('mousedown', event => {
+      // Option and a click after the bar executes the whole line, or the part of it that is selected.
+      if (event.altKey && event.button === 0 && this.after(event)) {
+        event.preventDefault(); this.pressed = undefined; const at = getSelection(), node = element.firstChild;
+        if (document.activeElement !== element || at.isCollapsed || at.anchorNode !== node) { element.focus({preventScroll: true}); at.collapse(node, node.length); }
+        this.enter(undefined, true, undefined, true); return;
+      }
+      if (this.fresh_open && event.button === 0) { event.preventDefault(); this.pressed = undefined; element.focus({preventScroll: true}); getSelection().collapse(element.firstChild, element.firstChild?.length ?? 0); return; }
       this.pressed = !finger && event.button === 0 && !event.shiftKey && this.on(event) ? event : undefined;
       if (this.pressed || (finger && (this.under(event) || this.under(event, true)))) event.preventDefault();
     });
@@ -176,6 +189,49 @@ class Tag {
       this.press(word);
     });
   }
+  /** The elements of the tag for its line. */
+  get elements() {
+    // The line exists once its parts do. The commands stay closed while the mouse is on the right end, and during a drag.
+    const {element, short} = this; queueMicrotask(() => {
+      const line = element.parentElement;
+      line.addEventListener('pointerover', ({target, pointerType, buttons}) => { if (pointerType !== 'touch' && !buttons) this.nears(target === element || this.short_name.contains(target) || this.short_more.contains(target)); });
+      line.addEventListener('pointerleave', ({pointerType}) => { if (pointerType !== 'touch') this.nears(false); });
+      // A finger opens the commands with a first tap, which does nothing else. They close at the next one outside.
+      short.addEventListener('click', () => { if (finger) this.hover(true); });
+      // A press with the mouse on a tag at rest is for the line: the commands that come then were not there for it.
+      short.addEventListener('mousedown', event => {
+        if (finger || event.button !== 0) return; event.preventDefault();
+        const words = this.short_line.contains(event.target), {clientX: x, clientY: y} = event, node = element.firstChild, text = element.textContent, bar = text.indexOf('|');
+        if (event.metaKey || event.ctrlKey || (event.altKey && !words)) { this.hover(true); return; }
+        const at = words && (document.caretPositionFromPoint?.(x, y) ?? caret(x, y)), to = at?.offsetNode?.parentElement === this.short_line ? Math.min(Math.max(bar + at.offset, this.start ?? 0), text.length) : text.length;
+        this.opened = performance.now(); element.focus({preventScroll: true}); getSelection().collapse(node, to);
+        if (event.altKey && this.line) { getSelection().collapse(node, text.length); this.enter(undefined, true, undefined, true); }
+      });
+      addEventListener('pointerdown', ({target, pointerType}) => { if (pointerType === 'touch' && this.hovers && !line.contains(target)) this.hover(false); }, true);
+      this.folds();
+    });
+    return [short, element, this.go];
+  }
+  /** Opens the commands once the mouse has rested on the name or on `…`, and closes them a moment after it left. So a mouse on its way changes nothing. */
+  nears(near) {
+    if (near === this.near) return; this.near = near; clearTimeout(this.waits);
+    if (near !== Boolean(this.hovers)) this.waits = setTimeout(() => this.hover(near), near ? 250 : 200);
+  }
+  hover(hovers) { clearTimeout(this.waits); this.near = Boolean(hovers); if (hovers === Boolean(this.hovers)) return; this.hovers = hovers; if (hovers) this.opened = performance.now(); Tag.mark(); this.grows(); }
+  /** Whether the commands just came under the mouse, so that a press was not for the one that is there now. */
+  get fresh_open() { return !finger && performance.now() - (this.opened ?? -1000) < 250; }
+  /**
+   * At rest, a tag shows its name and the words after the bar. The commands between them show while the mouse is on them, or the cursor is in the tag. Then `…` stands for
+   * them, in the color of a command if the text is not saved. A text without a bar is what the page itself says, such as `Locked`, and stays.
+   */
+  folds() {
+    const {element, short, owner, hovers} = this, line = element.parentElement; if (!line) return;
+    line.classList.toggle('lined', Boolean(this.line) && !this.mode); const text = element.textContent, bar = text.indexOf('|'), left = (bar < 0 ? text : text.slice(0, bar)).trim(), named = owner.kind === 'window' ? owner.name && left.startsWith(owner.name) ? owner.name : /^\S*[./+]\S*/.exec(left)?.[0] ?? '' : '', more = left.length > named.length;
+    const rests = bar >= 0 && more && !hovers && !(document.activeElement === element) && !owner.drawing?.tool; if (!rests && !this.at_rest) return;
+    const put = this.words.some(([from, to]) => text.slice(from, to) === 'Put' && !this.dim.some(([one]) => one === from)), its = [named, `${text.slice(bar + 1)}`];
+    if (this.short_name.textContent !== its[0]) this.short_name.textContent = its[0]; this.short_more.textContent = '…'; this.short_more.classList.toggle('put', put); if (this.short_line.textContent !== `|${its[1]}`) this.short_line.textContent = `|${its[1]}`;
+    this.at_rest = rests; line.classList.toggle('rests', rests);
+  }
   /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
   commands(dim = false) {
     const node = this.element.firstChild;
@@ -187,6 +243,11 @@ class Tag {
   }
   /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
   under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Whether the mouse is after the bar, where there is a line. */
+  after({clientX: x, clientY: y}) {
+    const node = this.element.firstChild, {start} = this; if (!start || !this.line) return false;
+    const at = document.caretPositionFromPoint?.(x, y) ?? caret(x, y); return at?.offsetNode === node ? at.offset >= start : at?.offsetNode === this.element && at.offset > 0;
+  }
   /** Returns the range of the command on which the mouse is. */
   on(event) { return this.commands().find(range => over(range.getBoundingClientRect(), event)); }
   /** Returns the range of the command that contains the cursor. */
@@ -194,13 +255,13 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. `back` is true for Shift. */
-  enter(key, here = true, back = undefined) {
+  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. `back` is true for Shift, and `runs` for Option. */
+  enter(key, here = true, back = undefined, runs = undefined) {
     const {owner, element, fresh} = this;
     const {mode, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
     const from = before.toString().length;
-    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
+    this.does(key ? `do ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, runs: runs || undefined, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
     if (fresh && !key && !mode && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
@@ -267,8 +328,8 @@ class Tag {
     const {element, room, inside} = this, line = element.parentElement, {offsetHeight: tall, offsetWidth: wide} = line, turned = wide !== this.wide;
     if (!tall || (!turned && tall === room + this.covers)) { this.rests(); return; }
     this.wide = wide;
-    const covers = room && !turned && tall > room && inside && !+getComputedStyle(line).getPropertyValue('--tag-side') && line.getBoundingClientRect().top + tall <= columns.element.getBoundingClientRect().bottom;
-    this.takes(covers ? room : tall, tall, !turned && inside);
+    const covers = room && !turned && tall > room && (inside || this.hovers) && !+getComputedStyle(line).getPropertyValue('--tag-side') && line.getBoundingClientRect().top + tall <= columns.element.getBoundingClientRect().bottom;
+    this.takes(covers ? room : tall, tall, !turned && (inside || this.covers > 0));
   }
   /** Takes `room` of the height `tall` of the tag, and lets the rest lie over the text. If `keeps` is true, the text of the window stays where it is, as far as it can. */
   takes(room, tall, keeps) {
@@ -289,7 +350,7 @@ class Tag {
     if (covers && owner instanceof Window) owner.element.style.setProperty('--rest', `${Math.max(owner.element.clientHeight - room, 0)}px`);
   }
   /** Ends the cover, when the person has left the tag or wants to see the text below it. */
-  settles() { if (this.covers) { this.takes(this.room + this.covers, this.room + this.covers, true); room(); } }
+  settles() { if (this.covers && !this.hovers) { const {offsetHeight: tall} = this.element.parentElement; this.takes(tall, tall, true); room(); } }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
@@ -320,7 +381,7 @@ class Tag {
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
     // The program shows the list when it gets the tag.
     if (what === 'Go' || what === 'Do') {
-      const {tag} = page;
+      const tag = owner.kind === 'window' ? this : page.tag; if (tag === this && owner.kind === 'window') this.does('lists', '');
       tag.mode = 'list'; tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
     }
     if (owner.kind !== 'window') return undefined;
@@ -402,7 +463,7 @@ class Tag {
 /** Follows the height of each line with a tag, and the tag of each. */
 const lines_of = new WeakMap(), lines = new ResizeObserver(all => {
   // The program needs the new height of a tag for a window of a fixed height.
-  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); if (tag.room !== was) room(); }
+  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); tag.owner.windows?.draw(); if (tag.room !== was) room(); }
 });
 // The person leaves a tag that covers text. A switch to another app does not count. During a press, the text does not move under the mouse.
 {
@@ -416,12 +477,12 @@ document.addEventListener('selectionchange', () => { const {activeElement: eleme
 
 /**
  * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows, as the program
- * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
+ * says: `view.rows` of them, or its own number `rows`, one after the other from `first` on. The others wait above and below. The `letters` of all are then in the tag of the column.
  */
 class Parts {
   constructor(across) {
     Object.assign(this, {across, element: made('parts'), all: [], first: undefined});
-    if (!across) { this.above = made('others'); this.below = made('others'); }
+    if (!across) this.letters = made('others');
   }
   /** Returns the minimum size of a part, as set by the theme. */
   get least() { return this.across ? Math.min(parseFloat(getComputedStyle(this.element).getPropertyValue('--column-width')) || 320, this.element.clientWidth || Infinity) : 34; }
@@ -457,19 +518,27 @@ class Parts {
     });
     if (this.across) view.lay(); else this.draw();
   }
-  /** Draws the letters of the windows out of view. */
+  /**
+   * Draws the letters of the windows in the tag of the column, if some are out of view. Two lines mark those in view. If the line is too short, the
+   * commands of the tag give way first, and then `…` takes the place of the letters at the ends. It shows if a window behind it needs the person.
+   */
   draw() {
-    const {all, at, fits} = this;
-    for (const [bar, from, to] of [[this.above, 0, at], [this.below, at + fits, all.length]]) {
-      while (bar.children.length > to - from) bar.lastChild.remove();
-      while (bar.children.length < to - from) {
-        const one = document.createElement('button'), n = bar.children.length; one.tabIndex = -1; bar.append(one);
-        one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => write(`${this.all[(bar === this.above ? 0 : this.at + this.fits) + n].id}/ctl`, 'focus'));
-      }
-      all.slice(from, to).forEach((part, n) => {
-        const one = bar.children[n]; one.textContent = part.letter ?? ''; view.signed(one, part);
-      });
+    const {all, at, fits, letters: bar, whole} = this, line = bar.parentElement, some = !whole && all.length > fits; bar.classList.toggle('some', some); if (!some) { bar.replaceChildren(); return; }
+    const wide = parseFloat(getComputedStyle(bar).getPropertyValue('--letter')) || 27, most = Math.max(fits + 2, Math.floor(((line?.clientWidth || Infinity) - 92) / wide));
+    let from = 0, to = all.length;
+    if (to > most) { from = Math.max(0, Math.min(at - Math.floor((most - fits) / 2), to - most)); to = from + most; if (from) from = Math.min(from + 1, at); if (to < all.length) to = Math.max(to - 1, at + fits); }
+    const rest = (some, near) => { const urgent = some.find(one => ['waits', 'failed'].includes(view.signs[one.id]?.state)); return some.length ? [{parts: some, to: urgent ?? near, state: urgent && view.signs[urgent.id].state}] : []; };
+    const shows = [...rest(all.slice(0, from), all[from - 1]), ...all.slice(from, to).map(one => ({to: one})), ...rest(all.slice(to), all[to])];
+    while (bar.children.length > shows.length) bar.lastChild.remove();
+    while (bar.children.length < shows.length) {
+      const one = document.createElement('button'); one.tabIndex = -1; bar.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => write(`${one.to.id}/ctl`, 'focus'));
     }
+    shows.forEach(({parts, to: part, state}, n) => {
+      const one = bar.children[n], n_of = all.indexOf(part), shown = !parts && n_of >= at && n_of < at + fits; one.to = part; one.textContent = parts ? '…' : part.letter ?? ''; one.classList.toggle('seen', shown); one.ariaCurrent = shown ? 'true' : null;
+      view.signed(one, part); if (parts) { one.dataset.state = state ?? ''; one.title = one.ariaLabel = parts.map(({id}) => view.signs[id]?.about).filter(Boolean).join(', '); }
+    });
+    framed(bar, bar.querySelector('.seen'), [...bar.querySelectorAll('.seen')].at(-1));
   }
   /** Sets each size to the current size in pixels. The sizes of the windows out of view keep their relation to the others. */
   measure() {
@@ -518,6 +587,8 @@ class Parts {
   }
 }
 
+/** Puts the two lines of `bar` above and below its buttons from `first` to `last`, which are those in view. They move with the view. */
+function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
 /** Ends the sizes that `size` gave: the person has set other ones. */
 function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
 /** Returns the column with the windows `parts`. */
@@ -800,10 +871,9 @@ const view = {
     this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
   },
-  /** Puts one frame around the numbers in view. It moves with the columns. */
+  /** Puts two lines above and below the numbers in view. They move with the columns. */
   frame() {
-    const {numbers, at, seen} = this, one = numbers.children[at], last = numbers.children[at + seen.length - 1];
-    if (one && last) { numbers.style.setProperty('--from', `${one.offsetLeft}px`); numbers.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - one.offsetLeft}px`); }
+    const {numbers, at, seen} = this; framed(numbers, numbers.children[at], numbers.children[at + seen.length - 1]);
   },
   /** What the number of each column and the letter of each window show, by their ids. */
   signs: {},
@@ -842,7 +912,7 @@ class Column {
   constructor(id) {
     this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
-    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.above, this.windows.element, this.windows.below, edge(this));
+    this.element = made('column', made('line', this.box, ...this.tag.elements, this.status, this.windows.letters), this.windows.element, edge(this));
     lines_of.set(this.element.firstChild, this.tag); lines.observe(this.element.firstChild);
   }
 }
@@ -1126,7 +1196,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = status(this); this.says = made('says');
-    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.says, this.status), this.body, this.plain, this.writes(), edge(this));
+    this.element = made('window', made('line', this.knob = handle(this, under), ...this.tag.elements, this.says, this.status), this.body, this.plain, this.writes(), edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     this.typed.addEventListener('scroll', () => this.level());
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
@@ -1263,7 +1333,7 @@ class Window {
   }
   /** Makes the field below the text, for messages to the program of the window. Enter sends the message, and Shift+Enter breaks the line. */
   writes() {
-    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.message = made('message', field, send);
+    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.above = made('above'); this.above.hidden = true; this.message = made('message', this.above, field, send);
     Object.assign(field, {className: 'draft', rows: 1, ariaLabel: 'Message', placeholder: 'Message'}); Object.assign(send, {type: 'button', textContent: 'Send', title: 'Send'});
     this.message.hidden = true;
     field.addEventListener('input', () => write(`${this.id}/draft`, field.value));
@@ -1385,7 +1455,7 @@ class Window {
   runs(event) {
     // A double click runs the word once.
     if (event.detail > 1) { event.preventDefault(); return; }
-    const at = this.under_mouse(event), {before} = this, run = () => this.tag.key('Run', false), ends = new AbortController(), {signal} = ends;
+    const at = this.under_mouse(event), {before} = this, run = () => { this.placed = true; this.tag.enter('Run', false, undefined, true); }, ends = new AbortController(), {signal} = ends;
     if (at !== undefined && before?.text && at >= before.start && at < before.end) { event.preventDefault(); this.take(before); run(); return; }
     addEventListener('mouseup', up => {
       ends.abort();
@@ -1863,8 +1933,8 @@ class Window {
     this.breaks = Boolean(lines); this.hints();
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
-    // The cursor goes to the field of a program that has just started, unless the person types in the tag.
-    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && document.activeElement === this.tag.element && !this.tag.line) this.draft.focus({preventScroll: true}); }
+    // The cursor goes to the field of a program that has just started, unless the person types in the tag. It was in the text, which can be hidden by now: then nothing has it.
+    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && (document.activeElement === this.tag.element ? !this.tag.line : this.element.contains(document.activeElement) || (this === current && document.activeElement === document.body))) this.draft.focus({preventScroll: true}); }
     this.markdown = markdown; this.input = input; this.plain.style.tabSize = tab;
     this.fits = fits;
     this.free = free;
@@ -1920,7 +1990,9 @@ class Window {
     const next = coming.map(({html}) => { const its = document.createElement('template'); its.innerHTML = html; its.content.querySelectorAll('img[data-file]').forEach(pictured); return its.content.firstElementChild; });
     let from = 0, end = 0;
     // Keep the open state of each `details`.
-    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'); all(next, 'details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'), named = new Map(folds.map(one => [one.querySelector('.act > .state > a')?.dataset.press, one]));
+    // The same fold can have another place now. One whose view says something else begins again.
+    all(next, 'details').forEach((one, n) => { const was = named.get(one.querySelector('.act > .state > a')?.dataset.press ?? '') ?? folds[n]; if (was && was.dataset.at === one.dataset.at) one.open = was.open; });
     this.blocks.splice(first - 1, gone, ...coming.map(({places, size}, n) => ({element: next[n], places, size})));
     const texts = this.blocks.map(({element}) => element); this.collapse(texts);
     /** Keeps the element `one` for the new block number `n`. */
@@ -2238,7 +2310,7 @@ page.tag = new Tag(page);
 const tell = (text, works = false) => { page.tag.set(text); document.querySelector('.page').classList.toggle('loads', works); };
 tell('Loading cosmic', true);
 page.status = status(page);
-document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status, ...NEW ? [Object.assign(made('status'), {textContent: 'New: not saved', title: 'Each load starts a new machine, and the browser saves nothing of it'})] : []), columns.element, orbit());
+document.querySelector('.page').append(made('line', ...page.tag.elements, view.numbers, page.status, ...NEW ? [Object.assign(made('status'), {textContent: 'New: not saved', title: 'Each load starts a new machine, and the browser saves nothing of it'})] : []), columns.element, orbit());
 lines_of.set(page.tag.element.parentElement, page.tag); lines.observe(page.tag.element.parentElement);
 
 /** Whether the machine is locked with a passkey. */
@@ -2278,7 +2350,7 @@ async function lock_up(anew) {
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
 function restart() {
-  const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
+  const next = begin(); woke = false; next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); if (map.on) { map.on = false; map.turn(false); }
@@ -2313,10 +2385,13 @@ async function facts() {
     memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
 }
 let ready = 0;
+/** Whether the worker of now has shown its windows. */
+let woke = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
   // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
   if (fresh && kind !== 'failed') return;
+  if (kind === 'ready') woke = true;
   if (kind === 'ready' && !ready) { ready = start; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
     if (query.has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
@@ -2336,16 +2411,18 @@ machine.onmessage = event => {
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
 const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'draft'};
+const AWAY = 'this window is not on the page: a window opens with its first output';
+/** Answers the question `n` of the program (home/lib/asks.tl) with what `does` returns, or with the error that it throws. */
+async function answer({n}, does) {
+  let its; try { its = await does(); } catch (error) { its = {error: error.message}; }
+  write('page/answer', JSON.stringify({...its, n}));
+}
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
-  sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
-  info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
-  snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
-  screen({n, id}) {
-    const say = answer => write('page/screen', JSON.stringify({n, ...answer})), one = parts.get(id);
-    if (id && !one?.element.isConnected) say({error: 'this window is not on the page: a window opens with its first output'});
-    else photo(one?.element).then(data => say({data}), error => say({error: error.message}));
-  },
+  sel(its, one) { answer(its, () => { if (!one) throw new Error(AWAY); return {dot: one.dot, on: one.on}; }); },
+  info(its) { answer(its, async () => ({facts: {...await facts(), tailnet: its.tailnet}})); },
+  snarf(its) { answer(its, () => clipboard(its, button => page.status.before(button))); },
+  screen(its, one) { answer(its, async () => { if (its.id && !one?.element.isConnected) throw new Error(AWAY); return {data: await photo(one?.element)}; }); },
   restart() { ends_first = false; location.reload(); },
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },
   failed({text, faults, whole}) {
@@ -2394,7 +2471,11 @@ const heard = {
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
   // A window that is active already is no step in the history.
-  focus(_, one) { if (one && map.on) map.came(one); else if (one === current) one?.again(); else if (one) jump(one, () => {}); },
+  focus(_, one) {
+    if (one && map.on) { map.came(one); return; } if (one === current) one?.again(); else if (one) jump(one, () => {});
+    // In the window of an agent, the person writes a message next.
+    if (one?.input && !finger) one.draft.focus({preventScroll: true});
+  },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {
@@ -2409,6 +2490,7 @@ const heard = {
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },
+  above({html}, one) { if (one) { one.above.innerHTML = html; one.above.hidden = !html; } },
   draft({text}, one) { if (one && one.draft.value !== text) one.draft.value = text; },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
@@ -2432,13 +2514,13 @@ const heard = {
 };
 /** Whether the machine ends by itself when the page closes, and not at once. */
 let ends_first = crossOriginIsolated && !NEW;
-/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that does
- * not begin with it in 3 s did not load, or hangs. */
+/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that showed
+ * the page can be busy for a while. Another one that does not begin with it in 3 s did not load. */
 addEventListener('pagehide', () => {
   if (ends_first) {
     const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
     machine.postMessage({leaves: flag});
-    while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
+    while (!Atomics.load(flag, 0) && performance.now() - since < (woke || Atomics.load(flag, 1) ? 10000 : 3000));
   }
   // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
   ends_first = false; machine.terminate();

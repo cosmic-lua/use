@@ -2,8 +2,8 @@
 {
   name: "machine",
 
-  # Makes the machine of the apps (mac/, ios/) for the workflow that calls this one. It is in the artifact `machine` of that run.
-  "on": {workflow_call: {}},
+  # Makes the machine of the apps (mac/, ios/) for the workflow that calls this one. It is in the artifact `name` of that run.
+  "on": {workflow_call: {inputs: {name: {type: "string", default: "machine"}}}},
 
   permissions: {contents: "read"},
 
@@ -17,6 +17,8 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
+        # A Mac is slow to get, so it does not start for a change that fails here.
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
         # The apps have the cosmic of bin/cosmic.pin in them. Its second line is the address of `cosmic` in a release, and the library is beside it.
         {
           name: "take cosmic's library and its database",
@@ -24,7 +26,7 @@
         },
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "machine", path: "o/machine\n!o/machine/cosmic", "retention-days": 7, "if-no-files-found": "error", overwrite: true},
+          with: {name: "${{ inputs.name }}", path: "o/machine\n!o/machine/cosmic", "retention-days": 7, "if-no-files-found": "error", overwrite: true},
         },
       ],
     },

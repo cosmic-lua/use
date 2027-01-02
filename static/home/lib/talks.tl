@@ -38,9 +38,29 @@ local ROUTED <const> = "openrouter/"
 function Talks.wait()
   if Own.mounts(Talks.AT) then return end
   local ends <const> = Clock.monotonic_ns() + Clock.seconds(20)
-  while Fs.stat(Talks.AT .. "/index") == nil and Clock.monotonic_ns() < ends do
+  while not Talks.answers() and Clock.monotonic_ns() < ends do
     if Clock.sleep(Clock.ms(50)) == nil then return end
   end
+end
+
+--- Returns whether the conversations answer.
+function Talks.answers(): boolean
+  return Fs.stat(Talks.AT .. "/clone") ~= nil
+end
+
+--- Returns whether the files at `at` are those of one agent service ([`cosmic.agent.service`]), and not the conversations of all agents, as /mnt/agent has them.
+--- Both have the same files in their folder, and the `README` tells which one it is.
+local function is_one(at: string): boolean
+  local text, _ = Fs.read(at .. "/README")
+  return String.starts_with(text or "", "An agent that answers texts")
+end
+
+--- Returns whether what answers at /mnt/agent is one agent service, as after `bind /n/claude /mnt/agent`. It has no other agents,
+--- and no file `loop` for the tools of this machine. Its models are its own. The answer is no for an address such as `tcp://mack:564`, because that
+--- machine can be silent, and this would wait for it.
+function Talks.alone(): boolean
+  local there = Own.mounted(Talks.AT)
+  return there ~= nil and there:find("://", 1, true) == nil and Talks.answers() and is_one(Talks.AT)
 end
 
 --- Returns whether `word` can be the id of a conversation. Each id has a digit, and an open of `clone` begins a conversation.
@@ -51,7 +71,7 @@ end
 --- Returns whether the conversations answer and have none with that id. If another computer has them and does not answer, it can have it.
 function Talks.lacks(id: string): boolean
   local _, why = Fs.stat(Talks.AT .. "/" .. id .. "/ctl")
-  return why ~= nil and why.errno == sys.ENOENT and Fs.stat(Talks.AT .. "/index") ~= nil
+  return why ~= nil and why.errno == sys.ENOENT and Talks.answers()
 end
 
 --- Returns the settings of the conversation `id`, or nil if there is no such conversation.
@@ -68,8 +88,7 @@ end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`.
 function Talks.offers(name: string): boolean
-  -- /n/NAME with an `index` has conversations of all agents, as /mnt/agent, and answers none itself.
-  return Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
+  return Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and is_one("/n/" .. name)
 end
 
 --- Returns the newest `most` conversations, the newest first, and how many there are.

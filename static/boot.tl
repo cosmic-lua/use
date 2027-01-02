@@ -92,19 +92,20 @@ local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
 -- A machine mounts no service by itself. Those of its host are at /dev/machine: of `cosmic machine`, and of the page (worker.js) or the app. That of the keys in a
--- page (keys.mjs) and the node of the tailnet (tailnet.js, mac/Sources/Host/Tailnet.swift) start when a program uses them. [`Net.dial`] connects by /net/tcp, which
--- only a page gives: in the apps, what is not in the tailnet goes by the network of the computer, which the host knows and the node does not.
+-- page (keys.mjs) and the node of the tailnet (tailnet.js, mac/Sources/Host/Tailnet.swift) start when a program uses them. The network of the node is not at
+-- /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection (`mount tcp://HOST:PORT`). A person can bind it there.
 local PLACES <const>: {string: string} = {
-  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net/tcp",
+  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet", net = "/net.alt/tcp",
 }
 for name, at in pairs(PLACES) do
   if Fs.stat("/dev/machine/" .. name) ~= nil then
-    -- At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet.
     assert(Directory.mount(at, Net.unix("/dev/machine/" .. name), { part = if name == "net" then "tcp" else nil end }))
   end
 end
 -- The services of the person's computer. In `cosmic machine` on a computer, this folder has all files of the computer.
 if able("Tailnet") then
+  assert(Fs.mkdirs("/net/tcp"))
+  assert(Fs.mkdirs("/net.alt"))
   assert(Directory.mount_services("/n", "/dev/machine/host"))
 end
 for _, name in ipairs({ "home.md", "practice" }) do

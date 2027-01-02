@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- The number of the last line that a test ran.
 local ran = 0
@@ -361,6 +361,21 @@ local function test_a_program_takes_the_place_that_the_person_selected()
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
+local function test_the_selection_of_a_host_that_is_behind_or_refuses()
+  Desk.run(function(desk)
+    desk:line("home.md", "list.md")
+    local id = desk:window("list.md").id
+    desk:type("list.md", "Book the hall now\nor later\n")
+    desk:select("list.md", "the hall")
+    local part = desk:window("list.md")
+    desk.late = { dot = part.held!, on = part.on! }
+    is(sh(desk, ("cd %s; echo 0 > addr; echo 'two cups' > data; cat rdsel"):format(id)), "the hall")
+    desk.late = { error = "this window is not on the page" }
+    local said = sh(desk, ("cat %s/rdsel || echo refused"):format(id))
+    assert(said:find("this window is not on the page", 1, true) ~= nil and said:find("refused", 1, true) ~= nil, said)
+  end, { files = { ["list.md"] = "Book the hall now\n" } })
+end
+
 local function test_a_program_reads_texts_and_acts()
   Desk.run(function(desk)
     -- The window comes into view before the program prints.
@@ -387,4 +402,40 @@ local function test_the_event_file_tells_what_opens_and_closes()
     is(sh(desk, ("rm -r %s; ls -d %s"):format(other, other)):gsub("^.*: ", ""), "No such file or directory\n")
     desk:text("+sh", '{"id":"' .. other .. '","op":"del","name":"y.md"}')
   end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
+end
+
+--- Each word of `ctl` has one meaning in all files: `show` returns a window that `hide` took away, and `dot=addr` selects.
+local function test_one_word_has_one_meaning()
+  Desk.run(function(desk)
+    sh(desk, "echo 'sleep 60' > ~/long.sh; echo 'run sh long.sh' > new/ctl; exec 3<> new/body; echo one two >&3; read id <&3; echo name two.md > $id/ctl")
+    local id = desk:window("two.md").id
+    sh(desk, ("echo hide > %s/ctl"):format(id))
+    desk:wait("the window is away", function(): true?
+      return if desk:has("two.md") == nil then true else nil end
+    end)
+    sh(desk, ("echo show > %s/ctl"):format(id))
+    desk:window("two.md")
+    -- The view of the person stays where it is.
+    local view = sh(desk, "cat screens/main/view")
+    sh(desk, ("echo show > %s/ctl"):format(id))
+    assert(sh(desk, "cat screens/main/view") == view)
+    sh(desk, ("echo '/two/' > %s/addr; echo dot=addr > %s/ctl"):format(id, id))
+    desk:heard("show", function(said): boolean
+      return said.id == id and said.from == 4 and said["to"] == 7
+    end)
+    -- A word of the tags works in each `ctl`, and in `do ID LINE`.
+    sh(desk, ("echo 'do New made.md' > %s/ctl; echo 'do %s Del' > screens/main/ctl"):format(id, id))
+    desk:window("made.md")
+    desk:wait("the window is gone", function(): true?
+      return if desk:has("two.md") == nil then true else nil end
+    end)
+    -- So does one with other words, for the page.
+    sh(desk, "echo 'do New there.md' > screens/main/ctl")
+    desk:window("there.md")
+    sh(desk, "mkdir columns/Next; echo 'do Next delcol' > screens/main/ctl; until [ ! -e columns/Next ]; do sleep 0.05; done")
+    assert(sh(desk, "echo 'do Foo' > screens/main/ctl"):find("there is no such word", 1, true) ~= nil)
+    -- The numbers of columns and windows are two lines, here as in the tags.
+    sh(desk, "printf 'columns 1\\nwindows 2\\n' > screens/main/ctl; until grep -q '\"columns\":1,\"windows\":2' screens/main/view; do sleep 0.05; done")
+    assert(sh(desk, "echo 'columns two' > screens/main/ctl"):find("write a line such as columns 3", 1, true) ~= nil)
+  end)
 end

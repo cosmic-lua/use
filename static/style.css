@@ -4,7 +4,7 @@
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-SemiBold.woff2) format("woff2"); font-weight: 600; }
 /* The colors, fonts and sizes are in home/theme.tl, which each person can change. The apps have those of a rendered text (`--rendered-`) from there too. The page gets them as variables: first from theme.css (site/theme.tl), then from the program (app.js). */
-/* `--frame` is the quiet color of the frames of numbers and letters. */
+/* `--frame` is the quiet color of the boxes with a number or a letter. */
 :root { --frame: color-mix(in srgb, var(--soft) 50%, var(--paper)); font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 /* The page itself never scrolls: a scroll on a tag does nothing. */
@@ -25,38 +25,44 @@ body { user-select: none; -webkit-user-select: none; }
 .page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
 /* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
 @media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
-.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
-/* The numbers of the columns. One frame is around those in view. The number of an empty column is dim. The last one is a new column, and appears during a drag. */
-.numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; isolation: isolate; padding: 6px 8px 6px 1px; } .numbers.some, .dragging .numbers { display: flex; gap: 3px; }
-:is(.numbers, .others) > button { flex: none; min-width: 24px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
-.numbers::after { content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: calc(var(--from) - 1px); width: calc(var(--wide) + 2px); border: 1px solid var(--frame); border-radius: var(--round); background: var(--tag); transition: left .14s ease-out, width .14s ease-out; pointer-events: none; }
-.numbers > .seen { color: var(--ink); } .numbers > .empty:not(:hover, .onto) { color: var(--frame); } :is(.numbers, .others) > :is(:hover, .onto) { background: var(--link); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
+.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid transparent; scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
+/* The numbers of the columns in the tag of the page, and the letters of the windows in the tag of a column that does not show all. Two lines mark those in view. The number of an empty column is dim. The last one is a new column, and appears during a drag. */
+:is(.numbers, .others) { flex: 0 1 auto; align-self: flex-start; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; isolation: isolate; padding: 5px 8px 5px 1px; } :is(.numbers, .others).some, .dragging .numbers { display: flex; gap: 3px; } .others { flex: none; --letter: 27px; }
+:is(.numbers, .others) > button { flex: none; min-width: 24px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/15px var(--mono); padding-block: 4px; cursor: pointer; }
+:is(.numbers, .others)::after { content: ''; box-sizing: border-box; position: absolute; z-index: -1; top: 1px; bottom: 1px; left: var(--from); width: var(--wide); border: solid var(--soft); border-width: 2px 0; transition: left .14s ease-out, width .14s ease-out; pointer-events: none; }
+:is(.numbers, .others) > .seen { color: var(--ink); } .numbers > .empty:not(:hover, .onto) { color: var(--frame); } :is(.numbers, .others) > :is(:hover, .onto) { background: var(--ink); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
 .window { min-height: 34px; } .window.moves { min-height: 0; }
 /* A window out of view. It keeps its width, so that its lines and its place in the text stay. */
 .window.off { min-height: 0; max-height: 0 !important; visibility: hidden; }
-/* The letters of the windows above and below those in view. */
-.others { flex: none; display: flex; gap: 3px; overflow: auto hidden; scrollbar-width: none; padding: 3px 8px; background: var(--column); border-bottom: 1px solid var(--line); } .parts + .others { border: solid var(--line); border-width: 1px 0 0; } .others:empty { display: none; }
-.line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid var(--line); }
+/* Large enough for a finger. */
+@media (pointer: coarse) { :is(.numbers, .others) > button { min-width: 34px; } .others { --letter: 37px; } }
+.line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid transparent; }
 /* A tag that gets more rows while the person types lies over the text below it, and the text does not move (app.js). `--over` is the height of that part. */
 .line { margin-bottom: calc(var(--over, 0px)*-1); } .window > .line { margin: calc(var(--over, 0px)*-1*var(--tag-side, 0)) 0 calc(var(--over, 0px)*(var(--tag-side, 0) - 1)); }
 .window.covers { overflow: visible; z-index: 3; } .window.covers > :is(.body, .plain) { clip-path: polygon(0 0, 100% 0, 100% var(--rest), 0 var(--rest)); } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
 /* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
-.window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
+.window > .line { order: calc(var(--tag-side, 0) * 2); border: solid transparent; border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+/* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
+.short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.put { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
+.line { position: relative; } .line.rests > .short { display: block; flex: 1 1 auto; } .line.rests > .tag { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.page > .line > .short { padding-left: var(--pad); }
+/* A finger has no Option, so a line after the bar gets a sign that executes it. */
+.go { display: none; flex: none; align-self: flex-start; min-width: 34px; padding: 6px 8px; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); } @media (pointer: coarse) { .line.lined > .go { display: block; } }
 /* The box at the left of a tag, which drags its window or column. */
-.handle { flex: none; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 1px solid var(--frame); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.handle { flex: none; height: 21px; margin: calc(6px + (var(--mono-size)*1.5 - 21px)/2) 0 0 12px; padding: 0; border: 1px solid var(--frame); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
 /* The handle has the number of the column or the letter of the window. */
-.handle { width: auto; min-width: 16px; padding: 0 3px; font: 600 10px/12px var(--mono); color: var(--ink); text-align: center; }
+.handle { width: auto; min-width: 21px; padding: 0 3px; font: 600 11px/19px var(--mono); color: var(--ink); text-align: center; }
 /* If the words of a tag need the room, the state of the program gets less. */
 .window > .line > .tag { flex: 1 1 auto; } .window > .line > .says { flex-shrink: 100000; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
-/* The line between two columns or two windows. A drag of it changes their sizes. */
+/* The line between two columns or two windows shows while the pointer is near it. A drag of it changes their sizes. */
 .column { position: relative; overflow: visible; } .window { position: relative; }
-.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
+.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -6px; width: 11px; --at: center / 2px 100%; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 6px; --at: top / 100% 2px; cursor: row-resize; }
 .column.leads > .edge, .window.leads > .edge { display: none; }
-.edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
+.edge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--link), var(--link)) var(--at) no-repeat; opacity: 0; } .edge:hover::after, .edge.held::after { opacity: .7; transition: opacity 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
 /* Asks for a press before a program uses the clipboard (snarf.js). */
@@ -65,16 +71,10 @@ body { user-select: none; -webkit-user-select: none; }
 .asking > .line::after { content: 'comment'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* What a program says about its work. The handle shows the state itself. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
-/* The number of a column, the letter of a window out of view and the handle of a window show the state of the programs and keep their place and size: filled if a program waits for the
-   person, a dashed line below if one works, a full line after the end of a work, and a wave after an error. The forms differ too, and not only the colors. */
-:is(.numbers, .others) > button { position: relative; } :is(.numbers, .others) > button::before { content: ''; position: absolute; inset: 2px 5px; pointer-events: none; }
-:is(.numbers, .others) > [data-state=works]::before { background: repeating-linear-gradient(90deg, var(--dash, var(--link)) 0 3px, #0000 3px 5px) bottom / 13px 2px no-repeat; } :is(.numbers, .others) > [data-state=done]::before { border-bottom: 2px solid var(--link); } :is(.numbers, .others) > [data-state=failed] { text-decoration: underline wavy 1.5px var(--gone); text-underline-offset: 1px; }
-:is(.numbers, .others) > [data-state=waits]::before { z-index: -1; inset: 3px 4px; border-radius: inherit; background: var(--gone); } :is(.numbers, .others) > [data-state=waits] { isolation: isolate; color: var(--paper); font-weight: 600; } :is(.numbers, .others) > :is(:hover, .onto)[data-state]::before { border-color: var(--paper); --dash: var(--paper); }
-/* On a handle, the line lies on the lower edge of the box, because there is no room below the letter. */
-.handle { position: relative; } .handle::before { content: ''; position: absolute; inset: auto -1px -2px; height: 3px; pointer-events: none; }
-.handle[data-state=works]::before { background: repeating-linear-gradient(90deg, var(--link) 0 4px, var(--tag) 4px 6px); } .handle[data-state=done]::before { background: var(--link); }
-.handle[data-state=failed] { border-color: var(--gone); } .handle[data-state=failed]::before { background: conic-gradient(from 135deg at 50% 0, var(--gone) 90deg, var(--tag) 0) 0 0 / 6px 3px; }
-.handle[data-state=waits] { border-color: var(--gone); background: var(--gone); color: var(--paper); }
+/* The number of a column, the letter of a window in the strip and the handle of a window show the state of the programs by their background: gray while one goes on,
+   the color of links if one is done, and orange if one needs the person, because it asks or failed. The words of the state are in the title. */
+:is(.numbers, .others, .line) > :is([data-state=works], [data-state=done], [data-state=waits], [data-state=failed]):not(:hover, .onto, .held) { border-color: var(--state); background: var(--state); color: var(--paper); font-weight: 600; }
+[data-state=works] { --state: var(--frame); } :is(.numbers, .others, .line) > [data-state=works]:not(:hover, .onto, .held) { color: var(--ink); } [data-state=done] { --state: var(--link); } :is([data-state=waits], [data-state=failed]) { --state: var(--gone); }
 .handle:is(:hover, .held) { border-color: var(--link); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
@@ -84,7 +84,7 @@ body { user-select: none; -webkit-user-select: none; }
 .orbit::after { background: radial-gradient(circle closest-side at 79% 28.5%, var(--one) 54%, var(--behind) calc(54% + .7px) 80%, #0000 calc(80% + .7px)); animation: orbit 2s linear infinite; }
 .orbit > b { z-index: 1; inset: 27%; background: var(--one); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); }
 @keyframes orbit { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } .numbers::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } :is(.numbers, .others)::after { transition: none; } }
 /* The page before its first window, and only if that takes longer than a moment. */
 .page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
@@ -180,8 +180,6 @@ time { font-size: 0; cursor: default; outline: 0; } time::after { content: attr(
 blockquote { margin: calc(var(--rendered-paragraph)*1em) 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
 /* In the transcript of an agent, a quote contains the words of the person. */
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: calc(var(--rendered-section)*1em); }
-/* The time is at the right of the first line of the quote. */
-.body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
 /* A table has a line above, a line below and a thinner one under its heading. If it is wider than the text, it scrolls sideways between them. */
 table { display: block; width: fit-content; overflow-x: auto; border: solid var(--line); border-width: 2px 0; border-collapse: collapse; } .body table { max-width: min(100%, var(--width)); }
 th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: baseline; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
@@ -208,10 +206,18 @@ progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 1
 .block .stack:has(> .step) { gap: 2px; }
 .fold { color: var(--soft); font-size: calc(var(--rendered-fold)*1em); line-height: var(--rendered-fold-line); } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
 summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
-details > summary, div.fold { position: relative; padding-left: 16px; } details > summary::before, div.fold::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } div.fold::before { content: '·'; left: 4px; } details[open] > summary::before { content: '▾'; }
-.fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
-/* While the program works, the last such line shows its current action. */
-.fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
+details > summary { position: relative; padding-left: 16px; } details > summary::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } details[open] > summary::before { content: '▾'; }
+/* A line has its words and, at the right edge, how long it took. */
+.fold > summary, div.fold, .act { display: flex; gap: 0 8px; align-items: baseline; } .fold .what { flex: 0 1 auto; min-width: 0; } .fold > summary > .what, div.fold > .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .took { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; } .fold > summary:hover { color: var(--ink); }
+.fold, .act, .stack.in, .quiet { max-width: var(--width); } .block > .act, .block > .stack > .act, .block > .stack.in { color: var(--soft); font-size: calc(var(--rendered-fold)*1em); line-height: var(--rendered-fold-line); }
+.block .fold .stack, .block .stack.in { gap: 2px; } .fold > .stack { margin: 4px 0 0; padding-left: 16px; } .stack.in { padding-left: calc(1.1em + 8px); } .fold .fold { font-size: inherit; }
+/* The sign of a state is no input. With a link, it opens what is behind it. */
+.state { flex: none; width: 1.1em; text-align: center; color: var(--soft); } .state[data-state=working], .state[data-state=blocked] { color: var(--link); } .state[data-state=failed] { color: var(--gone); }
+.block .state > a[href^="!"], .quiet a[href^="!"], .fold a[href^="!"] { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; } .state > a[href^="!"]:hover { color: var(--link); } .quiet a[href^="!"] { color: var(--link); }
+.quiet, .quiet time::after { color: var(--soft); font-size: calc(var(--size)*var(--rendered-time)); } .quiet { line-height: 1.5; font-variant-numeric: tabular-nums; }
+.space { flex: 1; } .space.ruled { border-top: 1px solid var(--line); }
+/* The line above the field for messages. */
+.message > .above { flex: 1 0 100%; max-width: var(--width); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: .9em; } .message:has(> .above:not([hidden])) { flex-wrap: wrap; gap: 4px 12px; }
 .fault { color: var(--gone); white-space: pre-wrap; }
 /* The map: all windows, small, each with its name (app.js). */
 .map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; background: none; }
@@ -226,12 +232,12 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
   .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
-  :is(.numbers, .others) > button { min-width: 30px; line-height: 1.7; }
+  :is(.numbers, .others) > button { min-width: 30px; padding-block: 7px; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=works], [data-state=done], [data-state=failed], [data-state=waits])), .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
+  :is(.tag, .short) { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   /* One window fills the page, so there is nowhere to drag it. */
-  .handle { margin: calc(9px + (var(--mono-size)*1.7 - 14px)/2) 0 0 var(--pad); pointer-events: none; }
-  .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
+  .handle { margin: calc(9px + (var(--mono-size)*1.7 - 21px)/2) 0 0 var(--pad); pointer-events: none; }
+  .page > .line > :is(.tag, .short, .status) { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
 /* In an app on a phone, the edges of the screen that the phone uses stay free. */

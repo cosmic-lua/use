@@ -24,7 +24,7 @@ final class ColumnView: Plain, Owner {
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
-  func dress() { guard let look = page?.look else { return }; color = look.column; under.color = look.line; handle.look = look; tag_.look = look; status.look = look; above.look = look; below.look = look }
+  func dress() { guard let look = page?.look else { return }; color = look.column; under.color = look.column; handle.look = look; tag_.look = look; status.look = look; above.look = look; below.look = look }
 
   var active: Bool { false }
   private var right: CGFloat { min(status.wide, place.width * 0.5) }
@@ -43,7 +43,7 @@ final class ColumnView: Plain, Owner {
   override func viewDidMoveToSuperview() { if let superview { superview.addSubview(above); superview.addSubview(below) } else { above.removeFromSuperview(); below.removeFromSuperview() } }
 }
 
-/// The line between two columns or two windows. A drag of it divides their space.
+/// The line between two columns or two windows, which shows while the mouse is on it. A drag of it divides their space.
 final class Edge: NSView {
   var look: Look?, across = false
   /// Starts a drag, and returns what follows the mouse: the distance from the start, in points.
@@ -59,7 +59,8 @@ final class Edge: NSView {
   override func mouseExited(with event: NSEvent) { soon?.invalidate(); over = false }
   override func draw(_ dirty: NSRect) {
     guard let look else { return }
-    if move != nil || over { look.link.withAlphaComponent(0.45).setFill(); bounds.fill() } else if across { look.line.setFill(); NSRect(x: 4, y: 0, width: 1, height: bounds.height).fill() }
+    guard move != nil || over else { return }
+    look.link.withAlphaComponent(0.7).setFill(); (across ? NSRect(x: bounds.midX - 1, y: 0, width: 2, height: bounds.height) : NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2)).fill()
   }
   override func mouseDown(with event: NSEvent) { start = event.locationInWindow; move = begin(); needsDisplay = true }
   override func mouseDragged(with event: NSEvent) { move?(across ? event.locationInWindow.x - start.x : start.y - event.locationInWindow.y) }
@@ -71,7 +72,7 @@ final class Edge: NSView {
   override func resetCursorRects() { addCursorRect(bounds, cursor: across ? .resizeLeftRight : .resizeUpDown) }
 }
 
-/// Numbers of columns or letters of windows in a row, which look like buttons under the mouse. The state of a program has a form and not only a color.
+/// Numbers of columns or letters of windows in a row, which look like buttons under the mouse. The background shows the state of a program.
 class Signs: Plain, NSViewToolTipOwner {
   var look: Look { didSet { changed() } }
   /// The sign under the mouse, from 0.
@@ -92,20 +93,10 @@ class Signs: Plain, NSViewToolTipOwner {
   }
   /// Draws a sign. `here` is true if a drag is on it.
   func draw(_ n: Int, _ word: String, in box: NSRect, state: String?, color: NSColor, here: Bool = false) {
-    let round = { (box: NSRect) in NSBezierPath(roundedRect: box, xRadius: self.look.round, yRadius: self.look.round).fill() }, bright = here || over == n, waits = state == "waits"
-    if bright { look.link.setFill(); round(box) }
-    // A filled sign waits for the person.
-    if waits { look.gone.setFill(); round(box.insetBy(dx: 4, dy: 3)) }
-    let words = string(word, bright || waits ? look.paper : color, bold: waits), size = words.size()
+    let round = { (box: NSRect) in NSBezierPath(roundedRect: box, xRadius: self.look.round, yRadius: self.look.round).fill() }, bright = here || over == n, fill = look.sign(state)
+    if let fill = bright ? look.ink : fill { fill.setFill(); round(box) }
+    let words = string(word, bright || fill != nil && state != "works" ? look.paper : fill != nil ? look.ink : color, bold: !bright && fill != nil), size = words.size()
     words.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
-    // Below it, a dashed line means that a program works, a full line that it is done, and a wave that it failed.
-    let line = NSBezierPath(), left = box.midX - 6.5, low = box.maxY - 3; (state == "failed" ? look.gone : bright ? look.paper : look.link).setStroke(); line.lineWidth = state == "failed" ? 1.5 : 2
-    switch state {
-    case "works": line.setLineDash([3, 2], count: 2, phase: 0); line.move(to: NSPoint(x: left, y: low)); line.line(to: NSPoint(x: left + 13, y: low)); line.stroke()
-    case "done": line.move(to: NSPoint(x: box.minX + 5, y: low)); line.line(to: NSPoint(x: box.maxX - 5, y: low)); line.stroke()
-    case "failed": line.move(to: NSPoint(x: left, y: low)); for step in 1...4 { line.line(to: NSPoint(x: left + 3.25 * CGFloat(step), y: low + (step % 2 == 1 ? -2 : 0))) }; line.stroke()
-    default: break
-    }
   }
   /// Returns the number of the sign at a point of this view, from 1.
   func number(at point: NSPoint) -> Int? { boxes.firstIndex { $0.contains(point) }.map { $0 + 1 } }
@@ -120,7 +111,7 @@ class Signs: Plain, NSViewToolTipOwner {
   override func resetCursorRects() { for box in boxes { addCursorRect(box, cursor: .pointingHand) } }
 }
 
-/// The numbers of the columns, with one frame around those in view. A press goes to a column, and a window that is dropped on a number moves to that column.
+/// The numbers of the columns, with a line over and under those in view. A press goes to a column, and a window that is dropped on a number moves to that column.
 final class Numbers: Signs {
   struct One: Equatable { let state: String?, seen: Bool, empty: Bool, about: String }
   var all: [One] = [] { didSet { if all != oldValue { changed() } } }
@@ -158,7 +149,7 @@ final class Numbers: Signs {
   }
   override func draw(_ dirty: NSRect) {
     super.draw(dirty)
-    for frame in frames.count == 1 ? [frame_ ?? frames[0]] : frames { look.tag.setFill(); look.frame.setStroke(); let edge = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round); edge.fill(); edge.stroke() }
+    for frame in frames.count == 1 ? [frame_ ?? frames[0]] : frames { look.soft.setFill(); for y in [frame.minY - 1, frame.maxY - 1] { NSRect(x: frame.minX + 1, y: y, width: frame.width - 2, height: 2).fill() } }
     for (n, (word, box)) in zip(words, boxes).enumerated() {
       let one = all.indices.contains(n) ? all[n] : nil
       draw(n, word, in: box, state: one?.state, color: one?.empty == true ? look.frame : one?.seen == true ? look.ink : look.soft, here: onto == n + 1)

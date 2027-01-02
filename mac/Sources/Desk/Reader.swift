@@ -113,7 +113,7 @@ class Reader: Text {
       autoscroll(with: next); let to = letter(at: convert(next.locationInWindow, from: nil))
       setSelectedRange(NSRange(location: min(here, to), length: abs(to - here)))
     }
-    if drags ? selectedRange().length > 0 : held.map { $0.range.contains(at) } == true { _ = owner.tag_.key("Run", here: false) } else if !drags { owner.execute(at) }
+    if drags ? selectedRange().length > 0 : held.map { $0.range.contains(at) } == true { owner.enters("Run", runs: true) } else if !drags { owner.execute(at) }
   }
   override func does(_ key: NSEvent.ModifierFlags) { press = nil; super.does(key) }
   override func mouseDragged(with event: NSEvent) {

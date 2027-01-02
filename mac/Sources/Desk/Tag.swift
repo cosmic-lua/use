@@ -170,6 +170,13 @@ final class Tag: Text {
   private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
+    // Option and a click after the bar executes the whole line, or the part of it that is selected.
+    let flags = event.modifierFlags.intersection([.shift, .option, .command, .control])
+    if flags == .option, start > 0, !line.isEmpty, characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)) >= start {
+      guard owner?.page?.hand.isFirst(event) == true else { return }
+      if !isFocused || selectedRange().length == 0 { window?.makeFirstResponder(self); setSelectedRange(NSRange(location: content.length, length: 0)) }
+      enter(runs: true); return
+    }
     guard let word = pressed(by: event) else { _ = drags(event, owner?.page); return }
     // The second press of a double click runs nothing.
     guard owner?.page?.hand.isFirst(event) == true else { return }
@@ -219,7 +226,7 @@ final class Tag: Text {
     case #selector(insertTab(_:)) where lists: picks("write")
     case #selector(moveUp(_:)), #selector(moveDown(_:)): vertical(selector)
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
-      enter(back: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+      let flags = NSApp.currentEvent?.modifierFlags ?? []; enter(back: flags.contains(.shift), runs: flags.contains(.option))
     case #selector(cancelOperation(_:)) where mode == "look" || lists: does("escape", "")
     case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)) where barred: unbar()
@@ -274,12 +281,12 @@ final class Tag: Text {
   }
 
   /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
-  /// `back` is true for Shift.
-  func enter(_ key: String? = nil, here: Bool = true, back: Bool = false) {
+  /// `back` is true for Shift, and `runs` for Option, which executes the line here and does not send it to the program of the window.
+  func enter(_ key: String? = nil, here: Bool = true, back: Bool = false, runs: Bool = false) {
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
-    let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back]
+    let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back, "runs": runs]
     let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && mode == nil && own
-    does(key.map { "key \($0)" } ?? "enter", json(what))
+    does(key.map { "do \($0)" } ?? "enter", json(what))
     // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
     if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
   }

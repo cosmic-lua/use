@@ -4,6 +4,7 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Apps = require("lib.apps")
 local Comments = require("lib.comments")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -64,30 +65,23 @@ local function author(): string
   return if window ~= nil then Fs.basename(window.name) else "+Agent" end
 end
 
---- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
-local lists: mut {string: string} = {}
-
 --- Returns what the programs of an agent call by lib/window.tl.
 local function calls(): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
   return {
-    -- The list is the file `files/todo` of the conversation, which its window shows and changes.
+    -- The lists are lines of the file `files/steps` of the conversation, each with the number of the line of `log` after which it came. Its window shows them.
     todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
-      local id = context.session or ""
       local block = Todo.block(word(input, "steps"))
       if block == "" then
         return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
       end
-      local path = Talks.AT .. "/" .. id .. "/files/todo"
-      local there, _ = Fs.read(path)
-      local now = there or ""
-      if lists[id] ~= nil and lists[id] ~= now then
-        lists[id] = now
-        return bad("The person changed your todo list. It is now:\n\n" .. now .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
-      end
-      local ok, why = Fs.write(path, block)
-      if ok == nil then return bad(why) end
-      lists[id] = block
-      return good("")
+      local talk = Talks.AT .. "/" .. (context.session or "")
+      local log, unread = Fs.read(talk .. "/log")
+      if log == nil then return bad(unread) end
+      local last = Json.decode_object(log:match("([^\n]+)\n$") or "")
+      local there, _ = Fs.read(talk .. "/files/steps")
+      local line = if last ~= nil then Json.integer_of(last["line"]) or 0 else 0 end
+      local ok, why = Fs.write(talk .. "/files/steps", (there or "") .. assert(Json.encode({ line = line, text = block })) .. "\n")
+      return if ok == nil then bad(why) else good("") end
     end,
     comments = function(input: Tools.Object, context: Tools.Context): Tools.Result
       local found, why = Comments.find(word(input, "where"), context.cwd, input["all"] == true, Win.own)
@@ -126,7 +120,7 @@ local function calls(): {string: function(input: Tools.Object, context: Tools.Co
       -- What starts another agent of this kind.
       env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
       -- `todo` in this line prints its list, which the agent then shows.
-      local line = "export REPORTS=print FROMID=$winid; " .. Own.commands() .. word(input, "line")
+      local line = "export REPORTS=print FROMID=$winid; " .. Apps.functions() .. word(input, "line")
       local ran, why = Child.run({ assert(Proc.executable()), "sh", "-c", line }, { cwd = context.cwd, env = env, stdin = "null", stdout = "capture", stderr = "stdout", ends_with_parent = true, timeout_ns = left })
       if ran == nil then return bad(why) end
       local out = String.as_utf8(ran.stdout or "")

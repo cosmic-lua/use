@@ -7,6 +7,8 @@ local Ids = require("lib.ids")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
+local Shown = require("lib.shown")
+local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Settings = require("lib.settings")
 local Signs = require("lib.signs")
@@ -56,20 +58,50 @@ going.layout = function(): {Host.Column}
   return Json.array(out)
 end
 
+--- How long a program works before its sign shows, and how long the sign then stays at least. So short work does not flash.
+local SOON <const> = Clock.seconds(1)
+--- Whether a look at the signs at a later time is due.
+local looks = false
+
+--- Returns the state for the sign of `window`.
+local function sign_of(window: Part, now: integer): string
+  local first = window.report
+  local state = if first ~= nil and first.state ~= "idle" then first.state else "" end
+  local was = window.sign or ""
+  local due = 0
+  if state == "works" and was ~= "works" then
+    due = (first!.since or now) + SOON - now
+    if due > 0 then state = "" end
+  elseif state == "" and was == "works" then
+    due = (window.signed or 0) + SOON - now
+    if due > 0 then state = "works" end
+  end
+  if due > 0 and not looks then
+    looks = true
+    Poll.spawn(function()
+      local _, _ = Clock.sleep(due)
+      looks = false
+      going.signs()
+    end)
+  end
+  if state ~= was then window.sign, window.signed = state, now end
+  return state
+end
+
 going.signs = function()
+  local now = Clock.now_ns()
   local all: mut {Signs.Column} = {}
   for i, column in ipairs(columns) do
     local windows: mut {Signs.Window} = {}
     for n, one in ipairs(column.windows or {}) do
-      local first = one.report
-      windows[n] = { id = one.id, name = Model.name_of(one), state = if first ~= nil then first.state else "" end }
+      windows[n] = { id = one.id, name = Model.name_of(one), state = sign_of(one, now) }
     end
     all[i] = { id = column.id, windows = windows }
   end
   local signs = Signs.of(all)
-  local now = assert(Json.encode_any(signs))
-  if now == going.signed then return end
-  going.signed = now
+  local text = assert(Json.encode_any(signs))
+  if text == going.signed then return end
+  going.signed = text
   Model.tell({ kind = "signs", signs = signs })
 end
 
@@ -521,6 +553,9 @@ function Layout.told(part: Part)
     end
     if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
     Model.outline_sent(part)
+    if part.above ~= nil then
+      Model.tell({ kind = "above", id = part.id, html = Shown.line(part.above!) })
+    end
     if part.draft ~= nil then Model.tell({ kind = "draft", id = part.id, text = part.draft! }) end
     Model.sent_body(part)
     part.told, part.placed = false, nil

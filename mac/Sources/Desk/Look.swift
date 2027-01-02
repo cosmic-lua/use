@@ -29,10 +29,12 @@ struct Look {
     mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)
     high = size * style.number("spacing", 1.4); tall = (size * 1.5).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)
   }
+  /// The background of a sign for the state of a program, as in static/style.css: gray while it works, the color of links if it is done, and orange if it needs the person.
+  func sign(_ state: String?) -> NSColor? { ["works": frame, "done": link, "waits": gone, "failed": gone][state ?? ""] }
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
   /// The color with a name of `Paper.Face`.
-  func named(_ name: String) -> NSColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link][name] ?? text }
+  func named(_ name: String) -> NSColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link, "gone": gone][name] ?? text }
   /// Returns a font of a rendered text.
   func face(_ size: CGFloat, bold: Bool, mono: Bool) -> NSFont {
     let key = "\(size) \(bold) \(mono)"; if let known = faces.all[key] { return known }

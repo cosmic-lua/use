@@ -41,7 +41,7 @@ final class Tag: Text, UITextViewDelegate {
   init(look: Look, owner: Owner) {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
-    inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("tab", { [weak self] in self?.complete("next") }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("tab", { [weak self] in self?.complete("next") }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") }), ("\u{25b8}", { [weak self] in self?.enter(runs: true) })])
   }
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
@@ -128,6 +128,7 @@ final class Tag: Text, UITextViewDelegate {
   }
   /// Ends a search, or hides the keyboard.
   @objc private func leaves() { if mode == "look" || lists { does("escape", "") } else { resignFirstResponder() } }
+  @objc private func runs() { enter(runs: true) }
   @objc private func up() { does("pick", "up") }
   @objc private func down() { does("pick", "down") }
   override var keyCommands: [UIKeyCommand]? {
@@ -137,16 +138,18 @@ final class Tag: Text, UITextViewDelegate {
       let all = [stop, UIKeyCommand(action: #selector(up), input: UIKeyCommand.inputUpArrow), UIKeyCommand(action: #selector(down), input: UIKeyCommand.inputDownArrow)]
       all.forEach { $0.wantsPriorityOverSystemBehavior = true }; return all
     }
-    return mode == "look" ? [stop] : nil
+    let option = UIKeyCommand(action: #selector(runs), input: "\r", modifierFlags: .alternate); option.wantsPriorityOverSystemBehavior = true
+    return mode == "look" ? [stop, option] : [option]
   }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
   func textViewDidEndEditing(_: UITextView) { if let owner { owner.page?.write("\(owner.id)/ctl", "leaves"); owner.page?.setNeedsLayout() }; (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
 
   /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
-  func enter(_ key: String? = nil, here: Bool = true) {
+  /// `runs` executes the line here, and does not send it to the program of the window.
+  func enter(_ key: String? = nil, here: Bool = true, runs: Bool = false) {
     let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
-    let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh]
-    does(key.map { "key \($0)" } ?? "enter", json(what))
+    let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "runs": runs]
+    does(key.map { "do \($0)" } ?? "enter", json(what))
     // The output of the line is behind the keyboard.
     if key == nil && (mode == nil || lists) { resignFirstResponder() }
   }

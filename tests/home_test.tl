@@ -34,6 +34,7 @@ end
 --- The style of the person's file, at once and before the program runs, and `?plain` without it.
 local function test_the_style_of_the_person()
   Page.run({}, function(it: Page)
+    assert(it.page:send("Emulation.setEmulatedMedia", { features = Json.array({ { name = "prefers-color-scheme", value = "light" } }) }))
     it:is("the first style", COLORS, { "rgb(10, 10, 10)", "rgb(23, 23, 23)" })
     local GUIDE <const> = "/use/guide/11-your-page.md"
     it:click(it:part("home.md", "a", "Your page"))
@@ -70,7 +71,7 @@ local function test_a_broken_program_of_the_windows()
     it:line("home.md", "sed -i '$d' apps/windows/commands.tl; echo mended")
     it:text("+sed", "mended")
     it:go()
-    local said = it:sh("echo move > " .. it:files("home.md") .. "/ctl")
+    local said = it:sh("echo move nowhere > " .. it:files("home.md") .. "/ctl")
     assert(said:find("Mine: write a place", 1, true) ~= nil, "the program of the person: " .. said)
   end)
 end

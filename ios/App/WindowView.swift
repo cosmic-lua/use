@@ -31,7 +31,7 @@ final class WindowView: UIView, Owner {
   var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { sheet.working(work == "works") } }
+  var work = ""
   /// The selection.
   private(set) var held: Held?
   /// Whether the tag has words that the person types for the text.
@@ -73,7 +73,7 @@ final class WindowView: UIView, Owner {
 
   func dress() {
     guard let look = page?.look else { return }
-    backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
+    backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.tag
     body.look = look; sheet.look = look; tag_.look = look; writer.dress(look); status.look = look; says.look = look; handle.look = look; ink.again(); groups.again(); setNeedsLayout()
   }
 

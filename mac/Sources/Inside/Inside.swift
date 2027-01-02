@@ -31,8 +31,10 @@ public final class Inside: Carrier {
       let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
       // A name of a socket is an empty file, as in `Computer`.
-      let files = places.root.appendingPathComponent(Tailnet.files)
-      try FileManager.default.createDirectory(at: files.deletingLastPathComponent(), withIntermediateDirectories: true); try Data().write(to: files)
+      for path in Tailnet.files.keys {
+        let file = places.root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try Data().write(to: file)
+      }
       return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + first, at: places, parts: parts,
         variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer, tailnet: tailnet))
     }, keys: {
@@ -40,7 +42,7 @@ public final class Inside: Carrier {
     }, node: {
       // The programs of the machine can write to its folders, and the node holds private keys. So it has a folder of its own.
       let own = FileManager.default.temporaryDirectory.appendingPathComponent("tailnet")
-      return try Inside(["/node/tailnet.tl"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))])
+      return try Inside(["/node/tailnet.tl", "computer"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))])
     }, lock: { try lock(places, parts: parts, copy: $0) })
   }
   /// A line of services.json: a service that a person can sign in to, whose token programs send by its name.

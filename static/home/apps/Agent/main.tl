@@ -16,6 +16,9 @@
 --- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. If another computer has the
 --- conversations (a line of the file `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
 ---
+--- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
+--- Its agent has only the tools that it brings.
+---
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
@@ -38,7 +41,6 @@ local State = require("lib.state")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Talks = require("lib.talks")
-local Todo = require("lib.todo")
 local Told = require("lib.told")
 local Win = require("lib.win")
 
@@ -54,18 +56,29 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
   -- The next line in this window is a command again, and no text for this program. Without /mnt/agent, the next text tries again.
-  if Fs.stat(Talks.AT .. "/index") ~= nil then assert(Win.write(own .. "/consctl", "fieldoff")) end
+  if Talks.answers() then assert(Win.write(own .. "/consctl", "fieldoff")) end
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
 
---- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or "" for this machine.
+--- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or the service that the
+--- shell has bound there, or "" for this machine.
 --- It asks the models, with its own keys.
 local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+$", "")
 
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
+  if far ~= "" and Talks.alone() then
+    -- The apps, such as Claude, give their company first.
+    local name, more = first, second
+    if first == "any" or first == "claude" or first == far or Talks.COMPANIES[first] ~= nil then
+      name, more = second, third
+    end
+    local its = Talks.settings(name)
+    if its ~= nil then return name, "any", its["model"] or "", its["effort"] or "" end
+    return "", "any", name, more
+  end
   -- The other computer can answer later, as after the page loads again. So this does not ask it.
   local id = if Talks.is_id(second) then second else first end
   if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil then
@@ -237,13 +250,15 @@ Poll.run(function()
   local id, company, model, effort = given()
   if id == "" then
     local last = Settings.now().agent!
-    local known = Talks.model(last.model!)
+    -- The last model can be one of another agent.
+    if far ~= "" and Talks.alone() then last = {} end
+    local known = Talks.model(last.model or "")
     if model == "" and known ~= nil and (company == "any" or company == (Talks.company(known) or known:match("^[^/]+"))) then
       model = known
     elseif model == "" and company ~= "any" then
       model = if company == "openrouter" then "openrouter/" .. Models.FIRST[company]! else Models.FIRST[company] or company end
     end
-    if effort == "" and company == "any" then effort = last.effort! end
+    if effort == "" and company == "any" then effort = last.effort or "" end
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
   if Fs.read("/prog/self/resume") == nil then words_in_tag() end
@@ -268,8 +283,8 @@ Poll.run(function()
   --- The text that goes to another computer now, or whose write failed, and whether the log has shown it since: that computer can have taken it all the same.
   local sending: string? = nil
   local came = false
-  --- The list of steps of the agent, the list as the window shows it, and the number of texts that wait for their turn.
-  local steps, listed, waiting = "", "", 0
+  --- How many of the lists of steps in `files/steps` `told` has, in bytes, and the number of texts that wait for their turn.
+  local listed, waiting = 0, 0
   local before, reported = assert(Win.read(own .. "/body")), ""
 
   --- Returns the folder with the files of the conversation.
@@ -295,17 +310,21 @@ Poll.run(function()
     local said, _ = Fs.read(talk() .. "/status")
     local status = Json.decode_object(said or "")
     waiting = if status ~= nil then Json.integer_of(status["waiting"]) or 0 else 0 end
-    local list, _ = Fs.read(talk() .. "/files/todo")
-    steps = list or ""
   end
 
-  --- Writes the list of steps if the person changed it in the window.
-  local function clicked()
-    local shown = Todo.last(assert(Win.read(own .. "/body")), "now")
-    if shown == nil or listed == "" or shown.text == listed then return end
-    steps = shown.text
-    local kept_it, why = Fs.write(talk() .. "/files/todo", steps)
-    if kept_it == nil then note = "**" .. tostring(why) .. "**" end
+  --- Gives `told` the lists of steps that are new. Returns whether there were any.
+  local function lists(): boolean
+    if id == "" then return false end
+    local text, _ = Fs.read(talk() .. "/files/steps")
+    local more = (text or ""):sub(listed + 1):match("^.*\n") or ""
+    for line in more:gmatch("[^\n]+") do
+      local one = Json.decode_object(line)
+      if one ~= nil then
+        table.insert(told.written, { line = Json.integer_of(one["line"]) or 0, text = Json.string_of(one["text"]) or "" })
+      end
+    end
+    listed = listed + #more
+    return more ~= ""
   end
 
   --- Tells the state of the conversation, for the person and for other agents. A report wakes this program again, as an event.
@@ -313,31 +332,32 @@ Poll.run(function()
     local state: State.Word = if needs ~= nil or #told.questions > 0 then "waits" elseif told.works then "works" elseif told.why ~= nil and told.why ~= "stopped" then "failed"
       elseif done and told.why == nil and Win.sender(told.asked) == nil then "done" else "idle" end
     local msg = ""
-    local progress: integer? = nil
     if state == "waits" then
       msg = needs or "asks"
     elseif state == "failed" then
       msg = told.why!
     elseif state == "works" then
-      local now = Todo.current(steps)
-      msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and now ~= nil then ", " else "" end) .. (now or "")
-      progress = if now ~= nil then Todo.percent(steps) else nil end
+      local share = told:share()
+      msg = (if waiting > 0 then tostring(waiting) .. " waiting" else "" end) .. (if waiting > 0 and share ~= "" then ", " else "" end) .. share
     end
-    local all = table.concat({ state, msg, tostring(progress) }, "\n")
+    -- How full the context is has its place in the tag when the agent does not work.
+    local full = if told.works then "" else told:full() end
+    local step = told:step()
+    local all = table.concat({ state, msg, full, step }, "\n")
     if all == reported then return end
     reported = all
-    State.tell(state, msg, progress)
+    State.tell(state, msg)
+    assert(Win.write(own .. "/status", if full ~= "" then "[" .. full .. "](<!Context>)" else "" end))
+    assert(Win.write(own .. "/ctl", String.trim("above " .. step)))
   end
 
   --- Shows what is new.
   local function show()
     if not ready then return end
-    clicked()
-    -- Nothing is in progress after the answer.
-    local list = if told.works then steps else Todo.rested(steps) end
-    listed = if told.works or Todo.percent(list) < 100 then list else "" end
+    -- Also those that came after the last line of the log.
+    told:catches(told.line + 1)
     local parts: mut {string} = {}
-    for _, part in ipairs({ heading(), told:text(), if listed ~= "" then "```todo now\n" .. listed .. "\n```" else "" end, if away then "**" .. far .. " does not answer.** This window tries again each second." else "" end, note }) do
+    for _, part in ipairs({ heading(), told:text(), if away then "**" .. far .. " does not answer.** This window tries again each second." else "" end, note }) do
       if part ~= "" then parts[#parts + 1] = part end
     end
     local now = table.concat(parts, "\n\n") .. (if told.works then "" else "\n\n" end)
@@ -357,7 +377,7 @@ Poll.run(function()
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
-    if holding or id == "" then return end
+    if holding or id == "" or Talks.alone() then return end
     -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
     if far ~= "" and Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
       return
@@ -397,6 +417,7 @@ Poll.run(function()
     local function takes(text: string): string
       local lines = text:match("^.*\n") or ""
       local worked = told.works
+      local _ = lists()
       for line in lines:gmatch("([^\n]*)\n") do
         told:take(line)
         if sending ~= nil and line:find('"kind":"ask"', 1, true) ~= nil and String.trim(told.asked) == String.trim(sending!) then
@@ -463,6 +484,7 @@ Poll.run(function()
   --- Returns the lines of `ctl` for the tools and the folder of an agent with the model `name`. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both. An agent of another computer has both from the start, and works in the folder of its service.
   local function tools_for(name: string): string
+    if Talks.alone() then return "" end
     if far ~= "" then return "tools own machine\n" end
     if Talks.company(name) ~= nil then return "tools machine\ndir " .. folder .. "\n" end
     -- The folder of a service is one of its own computer.
@@ -479,7 +501,7 @@ Poll.run(function()
       local _, _ = sys.close(ctl)
       return nil, if said == nil then Failure.of_errno(lost, unread, Talks.AT) else Failure.new(Talks.AT .. " gives no id") end
     end
-    local wrote, unwrote, code = sys.write(ctl, "model " .. model .. "\n" .. tools_for(model) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
+    local wrote, unwrote, code = sys.write(ctl, (if model ~= "" then "model " .. model .. "\n" else "" end) .. tools_for(model) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
     local closed, unclosed, number = sys.close(ctl)
     if wrote == nil then return nil, Failure.of_errno(code, unwrote) end
     if not closed then return nil, Failure.of_errno(number, unclosed) end
@@ -501,7 +523,7 @@ Poll.run(function()
       needs, note = msg, why
       return false
     end
-    if model == "" and (far == "" or id == "") then
+    if model == "" and (far == "" or (id == "" and not Talks.alone())) then
       choosing = true
       return missing("needs a model", menu(company))
     end
@@ -532,11 +554,11 @@ Poll.run(function()
     choosing, needs, note = false, nil, ""
     if id == "" then
       local begun, why = begin()
-      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") ~= nil then
+      if begun == nil and far ~= "" and Talks.answers() then
         -- It was gone without a word, and is back.
         begun, why = begin()
       end
-      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") == nil then
+      if begun == nil and far ~= "" and not Talks.answers() then
         begins, away = true, true
         return missing("needs " .. Talks.AT, "")
       end
@@ -596,7 +618,7 @@ Poll.run(function()
     end
     if name == "model" then model = value else effort = value end
     local ok = settle()
-    if company ~= "any" then return end
+    if company ~= "any" or Talks.alone() then return end
     local kept_it, why = Settings.set("agent", name, value)
     if kept_it == nil and ok then
       note = "The next agent does not start with it: " .. tostring(why)
@@ -623,6 +645,11 @@ Poll.run(function()
       end
       local _ = settle()
     elseif what == "model" then
+      if Talks.alone() then
+        if value ~= "" then return change("model", value) end
+        note = "**Which model?** Type `Model NAME`, with a name that " .. far .. " knows."
+        return
+      end
       local known = if value ~= "" then Talks.model(value) else nil end
       if known ~= nil then return change("model", known) end
       choosing = true
@@ -644,7 +671,7 @@ Poll.run(function()
     -- `Model NAME` and `Effort NAME` are commands only if there is such a model or effort.
     local what, value = line:match("^(%u%l+)%s+(%S+)$")
     if value == nil then return false end
-    local fits = what == "Model" and Talks.model(value) ~= nil
+    local fits = what == "Model" and (Talks.alone() or Talks.model(value) ~= nil)
     for _, one in ipairs(EFFORTS) do
       fits = fits or (what == "Effort" and one == value)
     end
@@ -671,6 +698,15 @@ Poll.run(function()
   local function hears(text: string)
     if text == "" then return end
     if Win.sender(text) == nil then
+      if text == "Context" then
+        if id == "" then
+          note = "There is no conversation yet."
+          return
+        end
+        local shown, why = Win.run("Context " .. id)
+        if shown == nil then note = "**" .. tostring(why) .. "**" end
+        return
+      end
       local where = text:match("^Work%s+(%S+)$") or if text == "Work" then "" else nil end
       if (where ~= nil and comments(where)) or sets(text) then return end
     end
@@ -680,6 +716,47 @@ Poll.run(function()
   --- The last text that went to the agent and when, and the texts that `Now` has sent already.
   local last, last_at = "", 0
   local gone: mut {string: boolean} = {}
+
+  --- Shows the code and the whole output of the action `call` in the window `+Output`.
+  local function output(call: string): (true) | (nil, Failure)
+    local log, unread = Fs.read(talk() .. "/log")
+    if log == nil then return nil, unread end
+    local title, program, said, began = "", "", "", ""
+    for line in log:gmatch("[^\n]+") do
+      if line:find(call, 1, true) == nil then continue end
+      local one = Json.decode_object(line)
+      if one == nil or Json.string_of(one["id"]) ~= call then continue end
+      local text = Json.string_of(one["text"]) or ""
+      if one["kind"] == "call" then
+        local input = Json.object_of(one["input"]) or {}
+        title, began = Json.string_of(input["title"]) or Json.string_of(one["name"]) or "", Json.string_of(one["at"]) or ""
+        program = Json.string_of(input["code"]) or (if one["input"] ~= nil then assert(Json.encode(one["input"]!, { layout = "expanded" })) else "" end)
+      elseif one["kind"] == "result" then
+        said = text
+      end
+    end
+    local name = Win.path("+Output", folder)
+    local there = Win.find(name)
+    local its = if there ~= nil then there.id else "" end
+    if its == "" then
+      local made, unmade = Win.make(name)
+      if made == nil then return nil, unmade end
+      its = made
+    end
+    --- Returns `text` in a fence that it does not have.
+    local function fenced(kind: string, text: string): string
+      local fence = "```"
+      while text:find(fence, 1, true) ~= nil do
+        fence = fence .. "`"
+      end
+      return fence .. kind .. "\n" .. text .. (if String.ends_with(text, "\n") then "" else "\n" end) .. fence
+    end
+    local at = began:match("^[%d-]+T[%d:]+")
+    local all = "**" .. title .. "**" .. (if at ~= nil then "\n\n```quiet\n" .. at .. "Z\n```" else "" end) .. "\n\n" .. fenced("lua", program) .. "\n\n" .. (if said == "" then "*no output*" else fenced("", said) end) .. "\n"
+    local wrote, unwrote = Win.write(its .. "/body", all)
+    if wrote == nil then return nil, unwrote end
+    return Win.write(its .. "/ctl", "view\nclean\nshow")
+  end
 
   --- Does what the press of a button or of a word in the tag says.
   local function presses(event: Event)
@@ -691,12 +768,17 @@ Poll.run(function()
       if decided == nil then note = "**" .. tostring(why) .. "**" end
       return
     end
+    if verdict == "output" and call ~= nil then
+      local shown, why = output(call)
+      if shown == nil then note = "**" .. tostring(why) .. "**" end
+      return
+    end
     local what, value = text:match("^(%a+)%s*(%S*)$")
     what = (what or ""):lower()
     if what == "model" or what == "effort" or (what == "key" and value == "") then
       return setting(what, value or "")
     end
-    hears(if text == "" then "" else text .. pressed_values(event) end)
+    hears(if text == "" or text == "Context" then text else text .. pressed_values(event) end)
   end
 
   --- Ends the answer that runs, so that `text` comes next. The text comes by `cons` too, before this or after it.
@@ -713,7 +795,7 @@ Poll.run(function()
   end
 
   if id ~= "" then Poll.spawn(follow) end
-  -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
+  -- The log has no line when a program of the agent writes the list of steps, and an action that goes on for a second gets its sign.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do
       -- Another computer does not say when its own loop ends, or that it has lost the last connection of this window.
@@ -721,14 +803,13 @@ Poll.run(function()
         tries = math.max(tries - 1, 0)
         hold()
       end
-      if begins and Fs.stat(Talks.AT .. "/index") ~= nil then
+      if begins and Talks.answers() then
         in_turn(function()
           if begins then local _ = settle() end
         end)
       end
-      local list, _ = Fs.read(talk() .. "/files/todo")
-      if id ~= "" and (list or "") ~= steps then
-        steps = list or ""
+      if told.works and ready then
+        local _ = lists()
         ring()
       end
     end
@@ -773,7 +854,6 @@ Poll.run(function()
       elseif kind == "forgot" then
         in_turn(function() local _ = settle() end)
       end
-      -- The person can have changed the list of steps.
       ring()
     end
     bell:close()
