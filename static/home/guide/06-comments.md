@@ -48,7 +48,7 @@ You can also draw on a text or on a picture, as with a pen on paper.
 3. Click `Text`, click beside the words, type and press Enter.
 4. Click `Done`, or press Escape.
 
-To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. While you draw, `Undo` and `Redo` are about the marks. In the app for the iPhone and the iPad, one finger draws and two fingers scroll.
+To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. `Erase` is a tool if no mark is selected: drag over the marks that you want to remove. While you draw, `Undo` and `Redo` are about the marks. In the app for the iPhone and the iPad, one finger draws and two fingers scroll.
 
 A mark is on words. It moves with them if you change the text around them or the width of the window. If you change or delete the words, the mark becomes pale and stays there. It is back if the words are back.
 
