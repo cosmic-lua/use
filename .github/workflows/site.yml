@@ -59,9 +59,10 @@
         },
         {name: "make the site", run: "bin/cosmic cmd/site make"},
         {
+          # The largest files go to the three parts in turns, there and back, so that each part takes about as long.
           name: "run the browser tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "bin/cosmic test --jobs 3 $(ls tests/*_test.tl | awk \"NR % 3 == $PART\")",
+          run: "bin/cosmic test --jobs 3 $(ls -S tests/*_test.tl | awk \"{ n = (NR - 1) % 6; if (n > 2) n = 5 - n } n == $PART\")",
         },
       ],
     },
