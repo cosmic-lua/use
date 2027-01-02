@@ -64,7 +64,7 @@ final class Body: Reader {
       let move = { (at: Int) in at < NSMaxRange(range) ? at : at + length - range.length }
       signs = signs.compactMap { NSLocationInRange($0.after, range) || $0.after >= content.length ? nil : Sign(at: move($0.at), after: move($0.after), closed: $0.closed) }
     }
-    super.changes(range, length); owner?.shift(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length); owner?.groups.edited(at: range.location, was: range.length, now: length)
+    super.changes(range, length); owner?.shift(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length); owner?.remarks.edited(at: range.location, was: range.length, now: length)
     if !colors.isEmpty { colors.edited(at: range.location, was: range.length, now: length) }
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool { editing = true; return super.shouldChangeText(in: range, replacementString: text) }

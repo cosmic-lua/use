@@ -172,9 +172,6 @@ local record Host
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
     "place"
-    --- Put the cursor in the field for an answer to the comment `how` of the window `id`. With `text`, only put these words back into the field, because they
-    --- could not be added.
-    "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
     --- Show all windows small.
@@ -356,30 +353,17 @@ local record Host
     places: Places
     size: integer
   end
-  --- A text of a comment. Its HTML begins with who wrote it and with the time, which is a `time` as in a rendered text.
-  record Said
-    text: string
-    html: string
-  end
-  --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
-  --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
-  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
-  --- comment on the selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
-  --- `comment {"id":"k3x9a7bq","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"k3x9a7bq","draft":"ye"}` has its words, so that a
-  --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
+  --- An open comment on words of a window. The host shows its `line` after the end of the line of the words, behind the sign `◂` and cut to the space there. Without
+  --- enough space, it shows only the sign. A press on it is the line `talk ID` of `ctl`, which opens the comment in a window of its own. The host moves the words
+  --- behind a change as those of a mark. More lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a comment on the
+  --- selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
   record Remark
     id: string
     on: Spot
-    says: {Said}
     --- The last text in one line after its writer, such as `you: is this still true?`, and how many there are if there are more.
     line: string
     --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
-    folded?: boolean
-    --- Whether another has closed it while the person types an answer.
-    closed?: boolean
-    --- What the person has typed for it and not sent yet. It is for the field of a group that the host makes anew.
-    draft?: string
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
   record Word

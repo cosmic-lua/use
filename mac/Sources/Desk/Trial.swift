@@ -44,23 +44,22 @@ extension Page {
   public func signs(_ name: String, over: Bool = true) -> [String] { guard let view = named(name)?.view else { return [] }; view.over = over; view.needsLayout = true; layoutSubtreeIfNeeded(); return view.buttons.map { $0.said.trimmingCharacters(in: .whitespaces) } }
   /// Clicks on the sign `n` of a section, from 0.
   public func folds(_ n: Int, in name: String) { _ = signs(name); if let all = named(name)?.view.buttons, n < all.count { all[n].does(nil) } }
-  /// The comments on a window: the sign of each, and its texts if it is open.
-  public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.map { ([$0.sign.said] + ($0.superview == nil ? [] : $0.said)).joined(separator: "; ") } ?? [] }
+  /// The lines of the comments on a window.
+  public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.remarks.visible.map(\.sign.said) ?? [] }
   /// The id of the first comment.
-  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.first?.id }
-  /// The space between the line of `above` and the first group, and between the group and the line of `below`.
-  public func room(_ above: String, _ below: String, in name: String) -> [Double] {
-    layoutSubtreeIfNeeded(); guard let one = named(name), let group = one.groups.visible.first(where: { $0.superview != nil }), let top = place(above, in: name), let foot = place(below, in: name) else { return [] }
-    return [Double(group.frame.minY - top.maxY), Double(foot.minY - group.frame.maxY)]
+  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.remarks.visible.first?.id }
+  /// The space between the end of `words` and the first comment, how far its middle is from that of their line, and the space to the edge of the text.
+  public func beside(_ words: String, in name: String) -> [Double] {
+    layoutSubtreeIfNeeded(); guard let one = named(name), let line = one.remarks.visible.first?.sign.place, let box = place(words, in: name) else { return [] }
+    return [Double(line.minX - box.maxX), Double(line.midY - box.midY), Double(one.view.bounds.width - line.maxX)]
   }
-  /// Types an answer to the comment `n`, or presses `Answer`, `Close` or its sign.
-  public func answer(_ words: String, to n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { window?.makeFirstResponder(all[n].answer); all[n].answer.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
-  public func remark(_ what: String, _ n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { all[n].press(what) } }
+  /// Presses the first comment.
+  public func remark(in name: String) { layoutSubtreeIfNeeded(); named(name)?.remarks.visible.first?.sign.does(nil) }
   /// Types a message to the program of a window, as a person who has clicked on its rendered text. `message` is what the field has.
   public func say(_ words: String, in name: String) { layoutSubtreeIfNeeded(); if let one = named(name) { one.begins(words) } }
   public func message(_ name: String) -> String? { named(name).flatMap { $0.writer.isHidden ? nil : $0.writer.field.string } }
   /// The words in the field that has the cursor.
-  public var answering: String? { (window?.firstResponder as? Answer)?.string }
+  public var answering: String? { (window?.firstResponder as? Entry)?.string }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }

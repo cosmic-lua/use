@@ -9,11 +9,9 @@ public struct Sign: Equatable {
 /// An element of a rendered text that an app has put on the screen, and the place that its look depends on.
 public protocol Laid { var node: Node { get }; var place: Paper.Place { get }; var paper: Paper { get } }
 
-/// Which sections and folds of a rendered text are closed, and the free space in it. It finds what changes on the screen with the text.
+/// Which sections and folds of a rendered text are closed. It finds what changes on the screen with the text.
 public struct Outline {
   public var sections: [Section] = []
-  /// The free space for comments: below the paragraphs of an element, by their numbers.
-  public var spaces: [Int: [Int: Double]] = [:]
   /// The folds that are open, by their number.
   public private(set) var open: Set<Int> = []
   /// Whether each fold is open at first, as its view said last.
@@ -53,7 +51,7 @@ public struct Outline {
     let all = text.nodes, (hidden, heads) = closed(all)
     var new: [Part] = [], folds = 0, above = 0.0, same = 0, ends = 0
     for (n, node) in all.enumerated() {
-      var its = Paper.Place(); its.first = n == 0; its.above = above; its.hidden = hidden.contains(n); its.rooms = spaces[n] ?? [:]
+      var its = Paper.Place(); its.first = n == 0; its.above = above; its.hidden = hidden.contains(n)
       its.fold = folds; its.open = (0..<node.count("details")).map { open.contains(folds + $0) }
       func stays(_ k: Int) -> Bool { old.indices.contains(k) && old[k].node == node && old[k].place == its && !again(old[k]) }
       let late = old.count - (all.count - n)

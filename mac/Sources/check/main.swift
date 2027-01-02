@@ -661,14 +661,24 @@ page.type(" it", in: "plan.md", after: "second"); settle(); expect("a letter bel
 page.press("View", in: "plan.md"); until("it is closed in the rendered text too", page.shown("plan.md") ?? "") { page.shown("plan.md") == "Plan\nBegin.\nOne\nTwo\nsecond it\nThree\nlast words\n" }; expect("with signs", page.signs("plan.md") == ["▾", "▸ …", "▾", "▾"], page.signs("plan.md")); picture("sections")
 page.ask("plan.md", "Look deep words"); until("a search opens the section of its match", page.shown("plan.md") ?? "") { page.shown("plan.md")?.contains("deep words") == true }; page.escape(); settle()
 page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); notes("enough?")
-until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you now enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
-page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
-until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
-page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
-page.press("Source", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
-page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the sign", page.remarks("plan.md")) { page.remarks("plan.md") == ["▸3"] }; page.remark("sign", in: "plan.md"); until("and opens it again", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }
-page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
-page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
+until("a comment is a line", page.remarks("plan.md")) { page.remarks("plan.md") == ["◂ you: enough?"] }; let beside__ = { page.beside("second it", in: "plan.md") }
+func stands(_ what: String) { let its = beside__(); expect(what, its.count == 3 && its[0] >= 4 && its[0] < 40 && abs(its[1]) < 4 && its[2] >= 8, its) }
+stands("beside its words"); picture("comment"); let talk__ = { page.names.flatMap { $0.split(separator: " ") }.map(String.init).first { $0.hasSuffix("+Comment") } ?? "none" }
+page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("an answer changes the line", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasSuffix("yes (2)") == true }
+page.press("Source", in: "plan.md"); until("the line is in the source too", page.lines("plan.md")) { page.lines("plan.md").contains("second it") && !page.remarks("plan.md").isEmpty }; stands("beside its words there"); picture("comment-source")
+page.remark(in: "plan.md"); until("a press opens the comment", page.names) { page.text(talk__())?.contains("enough?") == true }; picture("comment-window")
+page.press("Close", in: talk__()); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; if talk__() != "none" { page.press("Del", in: talk__()) }; page.press("Del", in: "plan.md"); settle()
+
+// Where the lines of comments stand, for both apps.
+final class Spot_: RemarkSign { var at = [CGFloat](); var place: CGRect? { at.isEmpty ? nil : CGRect(x: at[0], y: at[1], width: 1, height: 1) }; func shows(_: Remark, left: CGFloat, middle: CGFloat, tall: CGFloat, wide: CGFloat?) { at = [left, middle, tall, wide ?? -1] }; func leaves() { at = [] } }
+func remarks(_ all: [Int], _ edge: CGFloat) -> [[CGFloat]] {
+  let its = Remarks<Spot_>({}), list = all.enumerated().map { "{\"id\":\"\($0)\",\"line\":\"you: a\",\"on\":{\"from\":\($1),\"to\":\($1 + 1)}}" }.joined(separator: ",")
+  its.set(try! JSONDecoder().decode([Remark].self, from: Data("[\(list)]".utf8)))
+  its.place(edge: edge, step: 18, tall: 32, seat: { $0.on.from < 0 ? nil : $0.on.from / 10 }, end: { CGPoint(x: 100, y: 20 * CGFloat($0)) }) { Spot_() }; return its.visible.map(\.sign.at)
+}
+expect("a comment has the room to the edge", remarks([3], 400) == [[110, 0, 32, 280]], remarks([3], 400)); expect("two on a line share it", remarks([3, 5], 400) == [[110, 0, 32, 135], [255, 0, 32, 135]], remarks([3, 5], 400))
+expect("without room, only the signs stand there", remarks([3, 5], 240) == [[110, 0, 32, -1], [128, 0, 32, -1]], remarks([3, 5], 240)); expect("and at the edge at least", remarks([3], 105) == [[87, 0, 32, -1]], remarks([3], 105))
+expect("lines near each other share the height", remarks([3, 13], 400) == [[110, 0, 20, 280], [110, 20, 20, 280]], remarks([3, 13], 400)); expect("lost words have no line", remarks([-1], 400) == [], remarks([-1], 400))
 
 // A stand-in for the pointer moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }

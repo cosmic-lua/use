@@ -170,8 +170,6 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
-  --- The times of the comments on the window.
-  mut said?: {string}
   --- What the words after the bar of the tag are for (lib/line.tl).
   mut line?: Line.Line
   --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
@@ -360,7 +358,7 @@ local record Going
   --- Writes a text to a path of a window, as a program does (files.tl).
   mut writes: function(path: string, data: string): (true) | (nil, Failure)
   --- Makes or changes a comment.
-  mut comment: function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
+  mut comment: function(window: Part, rest: string): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part, who: Acts.Who): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
@@ -504,7 +502,7 @@ local going: Going = {
   end,
   comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, applies = function(_: string, _: Acts.Who): (true) | (nil, Failure)
     return true
-  end, writes = function(_: string, _: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
+  end, writes = function(_: string, _: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, enters = function(_: Part, _: Acts.Who)
@@ -1053,9 +1051,6 @@ function Model.told_times(one?: string)
   for _, window in pairs(parts) do
     for _, time in ipairs(window.times or {}) do
       if not window.rendered then break end
-      if one == nil or one == time then out[time] = Shown.short(time) end
-    end
-    for _, time in ipairs(window.said or {}) do
       if one == nil or one == time then out[time] = Shown.short(time) end
     end
   end

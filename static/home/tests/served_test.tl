@@ -106,28 +106,27 @@ local function test_a_comment_opens_its_old_text()
     desk:text("s.txt", "two cups of beans")
     desk:ctl("s.txt", "comment " .. assert(Json.encode({ text = "beans", words = "which?" })))
     assert(desk.refused == nil, desk.refused)
-    --- Returns the newest HTML of the comment.
-    local function html(): string?
-      for i = #desk.said, 1, -1 do
-        local all = desk.said[i]!.comments
-        if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
-          return all[1]!.says[1]!.html
+    --- Waits until the newest comment is on its words, or beside their place if they are `gone`.
+    local function stands(gone: boolean)
+      desk:wait("the comment", function(): true?
+        for i = #desk.said, 1, -1 do
+          local all = desk.said[i]!.comments
+          if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
+            return if (all[1]!.pale == true) == gone then true else nil end
+          end
         end
-      end
-      return nil
+        return nil
+      end)
     end
-    local first = desk:wait("the comment", html)
-    assert(first:find("old text", 1, true) == nil, first)
+    stands(false)
     desk:line("home.md", "echo nothing > s.txt; echo changed")
     desk:text("+echo", "changed")
     desk:line("s.txt", "Get")
-    local address = desk:wait("the link to the old text", function(): string?
-      return (html() or ""):match('href="[^"]-(/n/dump/[^"]+)"[^>]*>old text</a>')
-    end)
+    stands(true)
+    desk:line("home.md", "Comments list s.txt")
+    local address = assert(desk:text("+Comments", "old text in ").body:match("old text in (/n/dump/%S+:%d+)"))
     desk:line("home.md", "plumb " .. address)
     desk:text(address:match("^(.*):%d+$")!, "two cups of beans")
-    desk:line("home.md", "Comments list s.txt")
-    desk:text("+Comments", "old text in " .. address)
     desk:line("home.md", "grep -rE 'hunter2|two cups' /n/dump/2*; echo searched")
     local found = desk:text("+grep", "searched").body
     assert(found:find("s.txt:two cups of beans", 1, true) ~= nil and found:find("hunter2", 1, true) == nil, found)

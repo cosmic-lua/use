@@ -60,7 +60,6 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
-local Shown = require("lib.shown")
 local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
@@ -356,14 +355,8 @@ end
 going.drawn = function(window: Part)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
-  local times: mut {string} = {}
-  local comments = sheet:talks(function(its: Pins.Said, old?: string): string
-    times[#times + 1] = its.at
-    return Shown.said(its.by or "you", its.at, its.text, old)
-  end)
-  window.said = times
   going.remarked(window)
-  Model.tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
+  Model.tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = sheet:talks(), tool = sheet.tool })
   Model.offer(window)
 end
 Sheet.on(function(id: string)

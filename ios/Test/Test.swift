@@ -104,7 +104,9 @@ final class Test: XCTestCase {
     picture("9 four new columns")
     XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
     for n in (1...4).reversed() {
-      let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.last { $0.isHittable }; column?.tap()
+      let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.filter(\.isHittable)
+      // The tags of the columns are above those of the windows, and the last column is at the right.
+      column.min { ($0.frame.minY.rounded(), -$0.frame.minX) < ($1.frame.minY.rounded(), -$1.frame.minX) }?.tap()
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
     }
@@ -195,25 +197,24 @@ final class Test: XCTestCase {
   /// Comments and drawings on a text. It runs last, because it leaves windows.
   func testWritesMarks() {
     app.launch(); waits(page, 60); stands()
-    // A comment is a group below its words, in the rendered text and in its source.
+    // A comment is a line beside its words, in the rendered text and in its source. A tap opens it in a window.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
-    let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md'")).firstMatch, sign = one.buttons["comment sign"], answer = one.textViews["answer"]
-    // Each paragraph of a rendered text is an element, with its words as the label. The label of the sign has them too.
-    func said(_ words: String) -> XCUIElement { one.descendants(matching: .any).matching(NSPredicate(format: "(value CONTAINS %@ OR label CONTAINS %@) AND identifier != 'answer' AND identifier != 'comment sign'", words, words)).firstMatch }
-    waits(one); waits(sign); waits(answer); waits(said("how many?")); picture("30 comment")
-    answer.tap(); waits(app.keyboards.firstMatch); stands(); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
-    one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
-    sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
-    presses("Source", one); stands(); waits(answer); picture("34 source")
-    let text = one.textViews.matching(NSPredicate(format: "value CONTAINS 'last line'")).firstMatch; XCTAssert(answer.frame.minY > text.frame.minY && answer.frame.maxY < text.frame.maxY, "the group is not in the text")
-    presses("View", one); stands(); waits(answer)
-    one.buttons["Close"].tap(); XCTAssert(sign.waitForNonExistence(timeout: 10), "the comment did not close")
+    let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'marks.md' AND NOT identifier CONTAINS '+Comment'")).firstMatch, sign = one.buttons["comment sign"]
+    let talk = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+Comment' AND NOT identifier CONTAINS '+Comments'")).firstMatch
+    waits(one); waits(sign); XCTAssertEqual(sign.label, "Comment: you: how many?"); picture("30 comment")
+    presses("Source", one); stands(); waits(sign); picture("31 source"); presses("View", one); stands(); waits(sign)
+    sign.tap(); waits(talk); stands(); picture("32 comment window")
+    let message = talk.textViews["message"]; waits(message); message.tap(); waits(app.keyboards.firstMatch); stands(); message.typeText("only ten"); picture("33 answer"); talk.buttons["send"].tap(); stands()
+    presses("Close", talk); XCTAssert(talk.waitForNonExistence(timeout: 10) || sign.waitForNonExistence(timeout: 10), "the comment did not close"); stands(); picture("34 closed")
+    if talk.exists { presses("Del", talk); stands() }
+    runs("~/marks.md"); stands(); waits(one); XCTAssertFalse(sign.exists, "the line of the comment is still there")
     // One finger draws a box around words, moves it, and writes a text.
     presses("Draw"); let paper = one.otherElements["drawing"]; waits(one.buttons["Box"]); waits(paper)
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
     presses("Box", one); stands(); at(14, 10).press(forDuration: 0.1, thenDragTo: at(110, 44)); stands(); picture("35 box")
     at(14, 27).tap(); stands(); picture("36 chosen"); at(110, 27).press(forDuration: 0.1, thenDragTo: at(150, 60)); stands(); picture("37 moved")
-    presses("Text", one); stands(); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
+    // The window can be small on an iPad.
+    presses("Text", one); stands(); at(200, min(160, paper.frame.height - 24)).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
     presses("Done", one); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
     runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands()
     says(listed.textViews.element(boundBy: 1), "\"buy\""); let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
@@ -254,6 +255,9 @@ final class Test: XCTestCase {
     picture("t12 word of the source"); XCTAssert(copy.waitForExistence(timeout: 5), "no word"); picture("t13 its menu")
     word.tap(); stands(); picture("t14 its sentence"); XCTAssert(copy.waitForExistence(timeout: 5), "no sentence")
     // The first tap beside the text only closes the menu.
-    away.tap(); stands(); away.tap(); stands(); picture("t15 nothing in the source"); word.doubleTap(); word.tap(); stands(); picture("t16 quick taps in the source"); XCTAssert(copy.waitForExistence(timeout: 5), "nothing after quick taps")
+    away.tap(); stands(); away.tap(); stands(); picture("t15 nothing in the source")
+    // The menu of the cursor can lie over the word, as on an iPad.
+    if app.menuItems["Select All"].exists { away.tap(); stands() }
+    word.doubleTap(); word.tap(); stands(); picture("t16 quick taps in the source"); XCTAssert(copy.waitForExistence(timeout: 5), "nothing after quick taps")
   }
 }

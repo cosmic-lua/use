@@ -593,7 +593,7 @@ local class Desk
         local said = self.said[i]!
         if said.kind ~= "drawing" or said.id ~= part.id then continue end
         for _, one in ipairs(said.comments or {}) do
-          if one.says[#one.says]!.text == words then
+          if String.ends_with(one.line:gsub(" %(%d+%)$", ""), ": " .. words) then
             -- In a window that opens now, the comments can come before its text. They are then on no words, and come again.
             local on = units(part.body, one.on.from, one.on.to)
             return if on ~= "" then on else nil end
