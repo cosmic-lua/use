@@ -287,8 +287,10 @@ local function test_an_agent_keeps_its_tools_without_its_window()
     assert(desk:has("+OpenRouter") == nil, desk:picture())
     desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo > over; until [ -e after ]; do sleep 0.1; done; echo it went on")
     desk:text("+until", "it went on")
-    desk:line("home.md", "until ! cat /mnt/acme/index | grep OpenRouter; do sleep 0.1; done; echo closed")
-    desk:text("+until", "closed")
+    desk:over("+until")
+    -- The index also has the line of this window, which the pattern does not match.
+    desk:line("home.md", "until ! grep '[O]penRouter' /mnt/acme/index > /dev/null; do sleep 0.1; done; echo it closed")
+    desk:text("+until", "it closed")
   end)
 end
 
