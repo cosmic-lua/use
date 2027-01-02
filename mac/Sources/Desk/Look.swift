@@ -34,7 +34,7 @@ struct Look {
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
   /// The color with a name of `Paper.Face`.
-  func named(_ name: String) -> NSColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link][name] ?? text }
+  func named(_ name: String) -> NSColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link, "gone": gone][name] ?? text }
   /// Returns a font of a rendered text.
   func face(_ size: CGFloat, bold: Bool, mono: Bool) -> NSFont {
     let key = "\(size) \(bold) \(mono)"; if let known = faces.all[key] { return known }

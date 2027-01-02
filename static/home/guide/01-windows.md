@@ -13,6 +13,8 @@ Look at the tag of this window. It has three parts:
 - The words after the name are **commands**. Click a word to run it.
 - After the **bar** (`|`) is space for you. Type a line there and press Enter to run it.
 
+The commands show when the mouse rests on the name or on `…`, or while you type in the tag. A click to the right of the bar `|` puts the cursor there. Otherwise `…` stands for them, and it is blue if a text is not saved. On a phone, tap the tag. The apps for the Mac, the iPhone and the iPad always show the commands.
+
 If this window is small, click the small box at the left of its tag. The window then gets the most space.
 
 ## see it, then do it

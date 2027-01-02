@@ -6,7 +6,9 @@ import UIKit
 class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part: Laid { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], rendered = Rendered(), works = false, sections: [Section] = []
+  private var parts: [Part] = [], rendered = Rendered(), sections: [Section] = []
+  /// Whether each fold is open at first, as its view said last.
+  private var begins: [Bool] = []
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
   /// The free space below the paragraphs, for the comments.
@@ -50,8 +52,6 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
   }
   /// Opens or closes a fold, by its number.
   func turn(_ fold: Int) { open.formSymmetricDifference([fold]); make() }
-  /// Says whether the program of the window works. The last steps then show the present one.
-  func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with pictures again, because one came.
   func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
   override func dressed() { super.dressed(); inset(); make(again: { _ in true }) }
@@ -62,7 +62,10 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
   override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = rendered.nodes, last = rendered.nodes.count - 1
+    let all = rendered.nodes, first = all.flatMap(\.folds)
+    // A fold keeps what the person opened or closed, until its view says something else.
+    for (n, its) in first.enumerated() where n < begins.count ? its != begins[n] : its { if its { open.insert(n) } else { open.remove(n) } }
+    begins = first
     // Without one element for each heading, it is not clear which section belongs to an element.
     let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
@@ -77,8 +80,7 @@ class Sheet: Reader, UIGestureRecognizerDelegate {
     }
     /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
     func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
-      one.quoted = n + 1 < all.count && all[n + 1].name == "blockquote" && Paper.isTime(all[n]); one.timed = n > 0 && all[n].name == "blockquote" && Paper.isTime(all[n - 1])
+      var one = Paper.Place(); one.first = n == 0; one.above = above; one.hidden = hidden.contains(n); one.rooms = spaces[n] ?? [:]
       one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
     }
     var new: [Part] = [], folds = 0, above = 0.0, same = 0
