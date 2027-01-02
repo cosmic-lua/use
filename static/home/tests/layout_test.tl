@@ -315,6 +315,19 @@ local function test_a_drag_is_tried_before_it_is_done()
     assert(desk.refused ~= nil and desk:has("+Errors") == nil)
     -- The acts give what was tried.
     assert(answer(last, "divide 500") == wide)
+    -- A scroll that is not far enough yet: the answer names the window to which it goes, or the column without one.
+    local first = desk.column_ids[1]!
+    desk:write(desk:window("home.md").id .. "/ctl", "held {}")
+    local said = #desk.said
+    desk:write(first .. "/ctl", "try next")
+    assert(desk:heard("layout", function(one: Host.Message): boolean return one.tries == true end, said).id == a)
+    desk:write(first .. "/ctl", "try previous")
+    assert(desk:heard("layout", function(one: Host.Message): boolean
+      return one.tries == true and one.id == first
+    end, said).id == first)
+    for i = said + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "active")
+    end
     answer(last, "drop 0")
     columns(desk, "| home.md a.md")
   end)
