@@ -270,7 +270,7 @@ end
 
 --- The app reads the log of the conversation that the window shows.
 local function test_the_context_of_an_agent()
-  Model.run(function() return "ok" end, function(desk)
+  Model.run(function() return "Which?\n\n```form\nfast: [ ]\n```" end, function(desk)
     desk:line("+OpenRouter", "Do it")
     desk:status("+OpenRouter", "done")
     desk:press("+OpenRouter", "Context")
