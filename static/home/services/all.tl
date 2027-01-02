@@ -10,9 +10,8 @@ local Poll = require("cosmic.poll")
 local Served = require("lib.served")
 local Together = require("lib.together")
 
---- Each loads its modules when it starts.
+--- Those of [`Together.SHARED`]. Each loads its modules when it starts.
 local RUNS <const>: {string: function(): (true) | (nil, Failure)} = {
-  agent = function(): (true) | (nil, Failure) return require("lib.agents").run() end,
   bugs = function(): (true) | (nil, Failure) return require("lib.bugs").run() end,
   github = function(): (true) | (nil, Failure) return require("lib.github_files").run("github") end,
   marks = function(): (true) | (nil, Failure) return require("lib.marks").run() end,

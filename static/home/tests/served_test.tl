@@ -46,7 +46,7 @@ end
 --- The services that came with the page share one program. If one cannot open its database, each is a program of its own from then on, so the others go on.
 local function test_one_service_of_several_ends()
   Desk.run(function(desk)
-    desk:text("+Errors", "/mnt/agent, /mnt/bugs, /mnt/marks, /mnt/github, /mnt/plumb ended")
+    desk:text("+Errors", "/mnt/bugs, /mnt/marks, /mnt/github, /mnt/plumb ended")
     desk:text("+Errors", "/mnt/bugs ended")
     desk:line("home.md", "until ls /mnt/marks /mnt/plumb 2> /dev/null; do sleep 0.1; done; ls /mnt/bugs || echo none")
     desk:text("+until", "none\n")

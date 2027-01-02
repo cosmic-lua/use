@@ -1,5 +1,5 @@
 --- The programs that serve files to all other programs, such as the conversations with agents at /mnt/agent. Each is `services/NAME.tl`, which listens at the
---- socket of the service NAME ([`cosmic.service`]). The program of the windows starts them, those that came with cosmic in
+--- socket of the service NAME ([`cosmic.service`]). The program of the windows starts them, the small ones in
 --- one program (lib/together.tl), and starts one again that has ended. A person can change the program of one, or write an own one and add its line here.
 
 local Child = require("cosmic.child")

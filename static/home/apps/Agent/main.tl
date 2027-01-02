@@ -1,4 +1,4 @@
---- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.srv`], lib/agents.tl), and this
+--- Starts an agent, or shows a conversation with one. The conversation belongs to /mnt/agent ([`cosmic.agent.srv`], services/agent.tl), and this
 --- window only shows it.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]

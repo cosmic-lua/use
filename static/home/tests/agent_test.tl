@@ -507,6 +507,9 @@ local function test_a_stop_ends_the_lines_that_wait_too()
   end, function(desk, model)
     desk:line("+OpenRouter", "slow")
     desk:status("+OpenRouter", "works")
+    desk:wait("the question at the model", function(): true?
+      return if #model.told == 1 then true else nil end
+    end)
     desk:line("+OpenRouter", "third")
     desk:status("+OpenRouter", "works: 1 waiting")
     desk:press("+OpenRouter", "Stop")

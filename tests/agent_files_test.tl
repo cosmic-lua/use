@@ -1,4 +1,4 @@
---- The conversations of the machine at /mnt/agent (static/home/lib/agents.tl), in a page that loads again in the middle of an answer. The agent is a
+--- The conversations of the machine at /mnt/agent (static/home/services/agent.tl), in a page that loads again in the middle of an answer. The agent is a
 --- service at a socket of the computer. Without a page, cosmic/agent/srv_test.tl has the rest.
 
 local AgentService = require("cosmic.agent.service")
