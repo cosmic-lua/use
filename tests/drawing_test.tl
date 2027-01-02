@@ -33,5 +33,13 @@ local function test_a_mark_is_drawn_moved_and_deleted()
     it:is("the box on other words", BOX .. "('New', 'New').split(' ').slice(0, 2).join(' ')", "6 4")
     it:press("Delete")
     it:is("no mark is left", "its.window('s.md').querySelectorAll('.mark').length", 0)
+    -- Without a selected mark, Erase removes what a drag crosses.
+    local over = it:at("(({left, top}) => ({x: left - 6, y: top - 4}))(its.words('s.md', 'two').getBoundingClientRect())")
+    it:drag(over, { x = over.x + 60, y = over.y + 25 })
+    it:is("another box", "its.window('s.md').querySelectorAll('.mark[data-id]').length", 1)
+    it:hit("Erase")
+    it:is("the eraser", "its.window('s.md').dataset.tool ?? its.window('s.md').className", "erase")
+    it:drag({ x = over.x - 20, y = over.y + 12 }, { x = over.x + 20, y = over.y + 12 })
+    it:is("the eraser removes it", "its.window('s.md').querySelectorAll('.mark').length", 0)
   end)
 end
