@@ -101,7 +101,9 @@ final class Test: XCTestCase {
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
     for n in 1...4 { presses("Newcol"); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
-    sleep(2); XCTFail("TRACED\n" + app.staticTexts.matching(identifier: "trace").allElementsBoundByIndex.map(\.label).joined(separator: "\n"))
+    sleep(2); continueAfterFailure = true
+    for (n, one) in app.staticTexts.matching(identifier: "trace").allElementsBoundByIndex.map(\.label).suffix(60).enumerated() { XCTFail("TRACED \(100 + n) \(one)") }
+    continueAfterFailure = false; XCTFail("end")
     for n in (1...4).reversed() {
       let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.last { $0.isHittable }; column?.tap()
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }

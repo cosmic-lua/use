@@ -131,7 +131,7 @@ final class Tag: Text, UITextViewDelegate {
     let at = after.at.map { nearest(convert($0, from: after)) } ?? content.length, past = after.at.map { point in (boxes(NSRange(location: content.length - 1, length: 1)).last?.maxX ?? 0) <= convert(point, from: after).x } ?? true
     held = false; becomeFirstResponder(); held = true; selectedRange = NSRange(location: past ? content.length : min(max(at, bar + 2), content.length), length: 0)
   }
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); trace(self, "become \(did) " + Thread.callStackSymbols.dropFirst(1).prefix(16).map { String($0.dropFirst(4).split(separator: " ").enumerated().filter { $0.offset == 0 || $0.offset >= 2 }.map(\.element).joined(separator: " ").prefix(70)) }.joined(separator: " / ")); if did { shows() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); trace(self, "become \(did) " + Thread.callStackSymbols.dropFirst(1).prefix(9).map { String($0.dropFirst(4).split(separator: " ").enumerated().filter { $0.offset == 0 || $0.offset >= 2 }.map(\.element).joined(separator: " ").prefix(48)) }.joined(separator: " / ")); if did { shows() }; return did }
   override func resignFirstResponder() -> Bool { let was = isFirstResponder, did = super.resignFirstResponder(); trace(self, "resign \(was) \(did)"); if did { opened = false; shows() }; return did }
   /// Reports the text.
   private func wrote() {
