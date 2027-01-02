@@ -11,6 +11,7 @@ local Keys = require("cosmic.agent.keys")
 local Own = require("lib.own")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Win = require("lib.win")
 
 local record Talks
   --- A conversation in a list, and the first words that the person said there.
@@ -21,6 +22,15 @@ local record Talks
     --- When it began, as `2027-01-01T18:19`, or "".
     at: string
     words: string
+  end
+  --- What the programs of an agent have from the window that shows its conversation.
+  record Place
+    --- The id of the window, or "" if none shows the conversation now.
+    window: string
+    --- The folder of the window, or that of the last one.
+    folder: string
+    --- What the shell of the window has bound, as in its variable BINDS (lib/apps.tl).
+    binds: string
   end
   --- The folder of the conversations.
   AT: string
@@ -84,6 +94,37 @@ function Talks.settings(id: string): {string: string}?
     out[name] = value
   end
   return out
+end
+
+--- Says that the programs of the agent of the conversation `id` belong to the window of `place`, once no answer is to come. If that is so now, this
+--- waits until the program that ran those of another window has gone.
+function Talks.belongs(id: string, place: Talks.Place): (true) | (nil, Failure)
+  local path = Talks.AT .. "/" .. id .. "/files/window"
+  local text = assert(Json.encode({ window = place.window, folder = place.folder, binds = place.binds })) .. "\n"
+  if Fs.read(path) == text then return true end
+  local ok, why = Fs.write(path, text)
+  if ok == nil then return nil, why end
+  for _ = 1, 50 do
+    local said, _ = Fs.read(Talks.AT .. "/" .. id .. "/status")
+    local status, _ = Json.decode_object(said or "")
+    if status == nil or status["loop"] ~= true or status["state"] ~= "idle" or Clock.sleep(Clock.ms(20)) == nil then
+      break
+    end
+  end
+  return true
+end
+
+--- Returns where the programs of the agent of the conversation `id` belong: what [`Talks.belongs`] said last, without a window that has closed or whose
+--- program has ended. The folder can be one that only the binds make.
+function Talks.place(id: string): Talks.Place
+  local text, _ = Fs.read(Talks.AT .. "/" .. id .. "/files/window")
+  local read, _ = Json.decode_object(text or "")
+  local its = read or {}
+  local function word(name: string): string return Json.string_of(its[name]) or "" end
+  local window, folder = word("window"), word("folder")
+  local ctl, _ = Win.read(window .. "/ctl")
+  local row, _ = Json.decode_object(ctl or "")
+  return { window = if window ~= "" and row ~= nil and row["runs"] == true then window else "" end, folder = if folder ~= "" then folder else Own.HOME end, binds = word("binds") }
 end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`.
