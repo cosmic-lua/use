@@ -75,7 +75,13 @@ On the other machine, mount it. The folder then has the files of the first machi
 mount tcp://mack:5642 /mnt/bugs
 ```
 
-To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
+To do this at each start and for all programs of the page, write that line with `-l` in the script [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. The page runs it at each start. With `-l`, the page does not wait for the other machine, which can also start later:
+
+```sh
+mount -l tcp://mack:5642 /mnt/bugs
+```
+
+If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
 
 A window that you open from a shell has what `mount` and `bind` put there too. In parentheses, `mount` and `bind` count for that line alone. This opens an `Agent` window with the conversations, the keys and the Claude Code of your computer in place of those of this page:
 

@@ -45,10 +45,10 @@ One computer of your [tailnet](12-connections.md) can serve the conversations fo
 cosmic serve agent --hostname agent
 ```
 
-If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Claude Code answers too if that computer has it. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
+If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Claude Code answers too if that computer has it. Then add this line to your script [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
 ```sh
-mount tcp://agent:564 /mnt/agent
+mount -l tcp://agent:564 /mnt/agent
 ```
 
 `Agents` and `Agent` now work with those conversations, and this page serves none of its own. The agents use the keys and the Claude Code of the computer that serves, and this page needs none. If you close the window, the agent works on, and the next window shows what it did, on any machine.

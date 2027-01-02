@@ -63,13 +63,22 @@ local function test_programs_run_from_use()
     local app = assert(Fs.read(root .. "/files/apps/Counter/main.tl"))
     local out = start(root, [[cd; ls; ls apps; cp -r /use/original/apps/Counter apps; echo '-- MINE' >> /use/apps/Counter/main.tl; tail -n 1 apps/Counter/main.tl
       echo '-- new' > /use/lib/x.tl; cat lib/x.tl; cmp /use/lib/win.tl /use/original/lib/win.tl && echo same
-      cp /use/own/namespace .; echo 'bind -b $HOME/none' >> namespace; echo 'bind -b $HOME/mine /use/guide' >> namespace]])
+      cp /use/own/namespace .; cat >> namespace << 'END'
+bind -b $HOME/none
+echo words on the standard output
+mkdir -p ~/mine; bind -b ~/mine /use/guide
+export KIND=mine
+cd /
+if this is no shell
+END]])
     assert(out == "apps\nhome.md\nlib\npractice\nservices\nviews\n-- MINE\n-- new\nsame\n", out)
-    -- The files of a new version, and a folder more in the namespace. A line with an error stops nothing.
+    -- The files of a new version, and a folder more in the namespace. Each program has the variable. Neither a line with an error nor a script with one
+    -- stops the start.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
     local heard: mut {string} = {}
-    out = start(root, "cd; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
+    out = start(root, "cd; echo $KIND; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
+    assert(out:find("mine\n==> ", 1, true) ~= nil and heard[1]!:find("words on the standard output", 1, true) == nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("Tidy Map |", 1, true) ~= nil, heard[1])
   end)
@@ -85,7 +94,7 @@ local function test_the_services_of_the_machine()
   end)
 end
 
---- A line of the file `namespace` mounts a service of another machine in the place of the same one of this machine.
+--- The script `namespace` mounts a service of another machine in the place of the same one of this machine. It can have a trap and open files of its own.
 local function test_a_service_of_another_machine()
   Poll.run(function()
     local root <const> = assert(Fs.mkdtemp("boot-"))
@@ -95,9 +104,9 @@ local function test_a_service_of_another_machine()
     local other <close> = Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
       return far
     end)
-    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount mack:5642 /mnt/wrong\nmount tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\n")
-    local out = start(root, "for n in $(seq 300); do ls /mnt/marks/index 2> /dev/null && break; sleep 0.1; done; cat /mnt/bugs/index; ls /n | grep bugs || echo none")
-    assert(out == "/mnt/marks/index\nfar\nnone\n", out)
+    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount mack:5642 /mnt/wrong\nmount -l tcp://127.0.0.1:1 /mnt/away\nmount -l tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\ntrap 'echo over' EXIT\nexec 3< $HOME/home.md; exec 3<&-\n")
+    local out = start(root, "for n in $(seq 300); do ls /mnt/marks/index 2> /dev/null && break; sleep 0.1; done; cat /mnt/bugs/index; ls /mnt/away 2> /dev/null || echo away; ls /n | grep bugs || echo none")
+    assert(out == "/mnt/marks/index\nfar\naway\nnone\n", out)
     other:close()
   end)
 end

@@ -1,3 +1,8 @@
-# Your namespace. The first line runs the original one.
+# Your start of the machine, a script of the shell. The first line runs the original one.
 . /use/original/namespace
-# bind -b $HOME/guide /use/guide
+
+# mkdir -p ~/guide; bind -b ~/guide /use/guide
+
+# The files of another machine. In the place of a service of this machine, such as /mnt/bugs, all programs use that of the other one. With `-l`, the start
+# does not wait for that machine.
+# mount -l tcp://mack:5642 /mnt/bugs
