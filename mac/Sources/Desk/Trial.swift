@@ -427,7 +427,7 @@ extension Page {
   /// Moves a window to a point of the page, from 0 to 1 in both directions, as a drag of its box does.
   public func move(_ name: String, x: Double, y: Double) {
     guard let one = named(name) else { return }
-    measured(); let act = drop(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y), from: strip); needsLayout = true; layoutSubtreeIfNeeded(); asks(one.id, act)
+    layoutSubtreeIfNeeded(); asks(one.id, dropping(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y)))
   }
   /// The marks on a window: what each is, its words in the source, and how far its corners are from them: at the left, the top, the right and the bottom.
   public func marks(_ name: String) -> [String] {
