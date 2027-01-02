@@ -27,7 +27,7 @@ final class Tag: Text, UITextViewDelegate {
   /// Whether a tap has opened the commands. The next tap outside closes them (`Page.hitTest`).
   private(set) var opened = false
   /// Shows the commands, or hides them.
-  func opens(_ now: Bool) { if now == opened { return }; opened = now; if now { owner?.page?.opened = self }; shows() }
+  func opens(_ now: Bool) { trace(self, "opens \(now)"); if now == opened { return }; opened = now; if now { owner?.page?.opened = self }; shows() }
   /// Hides the commands while nobody uses the tag.
   private func shows() {
     let now = opened || isFirstResponder ? Hidden() : Hidden(rest, of: content); if now == gone { return }
@@ -113,7 +113,7 @@ final class Tag: Text, UITextViewDelegate {
     wrote(); fresh = false
   }
   /// Moves the cursor to the end of the text.
-  func focus() { held = false; becomeFirstResponder(); selectedRange = NSRange(location: content.length, length: 0) }
+  func focus() { trace(self, "focus"); held = false; becomeFirstResponder(); selectedRange = NSRange(location: content.length, length: 0) }
 
   override func changes(_ range: NSRange, _ length: Int) {
     // The program sends the new places of the commands after its answer. Until then they move with their words.
@@ -131,8 +131,8 @@ final class Tag: Text, UITextViewDelegate {
     let at = after.at.map { nearest(convert($0, from: after)) } ?? content.length, past = after.at.map { point in (boxes(NSRange(location: content.length - 1, length: 1)).last?.maxX ?? 0) <= convert(point, from: after).x } ?? true
     held = false; becomeFirstResponder(); held = true; selectedRange = NSRange(location: past ? content.length : min(max(at, bar + 2), content.length), length: 0)
   }
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { shows() }; return did }
-  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { opened = false; shows() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); trace(self, "become \(did) " + Thread.callStackSymbols.dropFirst(1).prefix(16).map { String($0.dropFirst(4).split(separator: " ").enumerated().filter { $0.offset == 0 || $0.offset >= 2 }.map(\.element).joined(separator: " ").prefix(70)) }.joined(separator: " / ")); if did { shows() }; return did }
+  override func resignFirstResponder() -> Bool { let was = isFirstResponder, did = super.resignFirstResponder(); trace(self, "resign \(was) \(did)"); if did { opened = false; shows() }; return did }
   /// Reports the text.
   private func wrote() {
     guard let owner else { return }
@@ -150,14 +150,14 @@ final class Tag: Text, UITextViewDelegate {
     while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
     for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }
   }
-  @objc private func pressed(_ one: Press) { ended = ProcessInfo.processInfo.systemUptime; press(one.name) }
+  @objc private func pressed(_ one: Press) { trace(self, "pressed \(one.name)"); ended = ProcessInfo.processInfo.systemUptime; press(one.name) }
   /// Whether the last touch was on a button, and when it ended. The button can be gone when the touch ends. iOS then looks again for what is below the
   /// finger, and the text would take the tap and open the keyboard.
   private var held = false, ended: TimeInterval = 0
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    let hit = super.hitTest(point, with: event); if let event, event.type == .touches { held = hit is Press || event.timestamp - ended < 0.4 }; return hit
+    let hit = super.hitTest(point, with: event); if let event, event.type == .touches { held = hit is Press || event.timestamp - ended < 0.4 }; trace(self, "hit \(hit.map { String(describing: type(of: $0)) } ?? "-") \(event.map { String($0.type.rawValue) } ?? "nil") held \(held) at \(Int(point.x)) after \(event.map { $0.timestamp - ended } ?? 0)"); return hit
   }
-  override var canBecomeFirstResponder: Bool { !held && super.canBecomeFirstResponder }
+  override var canBecomeFirstResponder: Bool { let can = !held && super.canBecomeFirstResponder; trace(self, "can \(can) held \(held)"); return can }
   override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool { !held && super.gestureRecognizerShouldBegin(one) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -296,4 +296,10 @@ final class Status: UIStackView {
   }
   /// The width of all words.
   var wide: CGFloat { arrangedSubviews.isEmpty ? 0 : systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width + 8 }
+}
+
+private func trace(_ tag: Tag, _ words: String) {
+  guard let page = tag.owner as? Page else { return }
+  let one = UILabel(frame: CGRect(x: 0, y: 900, width: 2, height: 2)); one.text = words; one.isAccessibilityElement = true; one.accessibilityIdentifier = "trace"; one.accessibilityLabel = String(format: "%.3f ", ProcessInfo.processInfo.systemUptime) + words; one.alpha = 0.05; one.isUserInteractionEnabled = false
+  DispatchQueue.main.async { page.addSubview(one) }
 }

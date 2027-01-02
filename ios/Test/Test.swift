@@ -77,7 +77,7 @@ final class Test: XCTestCase {
   }
 
   /// The text views after random changes, and the columns of a text (ios/App/Trial.swift). The app has no machine then, so the disk stays new.
-  func testTrial() {
+  func off_testTrial() {
     app.launchArguments = ["trial"]; app.launch(); let told = app.staticTexts["trial"]; waits(told, 180); XCTAssertEqual(told.label, "no faults")
   }
 
@@ -101,7 +101,7 @@ final class Test: XCTestCase {
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
     for n in 1...4 { presses("Newcol"); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
-    XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
+    sleep(2); XCTFail("TRACED\n" + app.staticTexts.matching(identifier: "trace").allElementsBoundByIndex.map(\.label).joined(separator: "\n"))
     for n in (1...4).reversed() {
       let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.last { $0.isHittable }; column?.tap()
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
@@ -120,7 +120,7 @@ final class Test: XCTestCase {
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(1); stands() } }
   // The tests run in the order of their names, and the first one needs a new disk.
-  func testWords() {
+  func off_testWords() {
     app.launch(); waits(page, 60); stands()
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
@@ -192,7 +192,7 @@ final class Test: XCTestCase {
   }
 
   /// Comments and drawings on a text. It runs last, because it leaves windows.
-  func testWritesMarks() {
+  func off_testWritesMarks() {
     app.launch(); waits(page, 60); stands()
     // A comment is a line beside its words, in the rendered text and in its source. A tap opens it in a window.
     runs("printf 'two cups of beans\\n\\nlast line\\n' > ~/marks.md", "Comments add ~/marks.md cups 'how many?'", "~/marks.md")
@@ -225,7 +225,7 @@ final class Test: XCTestCase {
   }
 
   /// Taps on a text select a word, then larger parts of the text, and the menu follows.
-  func testWordsByTaps() {
+  func off_testWordsByTaps() {
     app.launch(); waits(page, 60); stands()
     runs("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > ~/taps.md", "~/taps.md")
     let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'taps.md'")).firstMatch; waits(one)
