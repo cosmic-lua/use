@@ -109,6 +109,9 @@ local function test_the_list_in_a_window_that_takes_messages()
       end
       return nil
     end)
+    opens("Go --help")
+    desk:enter("+Echo")
+    desk:text("+Go", "Finds a ")
     -- The person deletes the word. A later line that begins like that is a message again.
     opens("Do zzz")
     types(desk, id, "")
