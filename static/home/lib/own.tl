@@ -69,16 +69,21 @@ function Own.text(name: string): string
 end
 
 --- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, such
---- as by the script `namespace` (static/boot.tl). After `bind /n/NAME AT`, or for
---- the socket NAME.sock, that is NAME. Returns nil if the service is one of this page or of its machine (/dev/machine).
+--- as by the script `namespace` (static/boot.tl). After `bind /n/NAME AT`, or for the socket NAME.sock, that is NAME.
+--- Returns nil if the service is one of this page or of its machine (/dev/machine).
 function Own.mounted(at: string): string?
   -- The last one is the newest.
   local there: string? = nil
+  -- The folders with the sockets of the machine: /dev/machine, and what is mounted there.
+  local machine: mut {string: boolean} = { ["/dev/machine"] = true }
   local mounts, _ = Fs.read("/prog/self/ns")
   for line in (mounts or ""):gmatch("[^\n]+") do
     local one, _ = Json.decode_object(line)
-    if one == nil or Json.string_of(one["path"]) ~= at then continue end
-    there = Json.string_of(one["from"])
+    if one == nil then continue end
+    local path, from = Json.string_of(one["path"]), Json.string_of(one["from"])
+    if path == "/dev/machine" and from ~= nil then machine[from] = true end
+    if path ~= at then continue end
+    there = from
     -- What is at /n/NAME is the part NAME of the folder with all sockets.
     local part = Json.string_of(one["part"])
     if there ~= nil and String.ends_with(there, "/") and part ~= nil then there = there .. part end
@@ -86,7 +91,7 @@ function Own.mounted(at: string): string?
   if there ~= nil then
     if there:find("^%l+://") ~= nil then return there end
     local own, _ = Service.socket(Fs.basename(at))
-    if there == own or Fs.dirname(there) == "/dev/machine" then return nil end
+    if there == own or machine[Fs.dirname(there)] == true then return nil end
     return (Fs.basename(there):gsub("%.sock$", ""))
   end
   return nil
