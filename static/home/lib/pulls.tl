@@ -161,7 +161,9 @@ function Pulls.said(text: string, mark: string): string
 end
 
 --- Returns the same for a text from GitHub, which does not show the comments of HTML.
-function Pulls.quoted(text: string, mark: string): string return Pulls.said(shown((text:gsub("\r\n?", "\n"))), mark) end
+function Pulls.quoted(text: string, mark: string): string
+  return Pulls.said(shown((text:gsub("\r\n?", "\n"))), mark)
+end
 
 --- Returns `text` as words in a line of Markdown, in which no character has a meaning. A `|` means something only in a table, and [`Table.text`] sees to it.
 function Pulls.plain(text: string): string

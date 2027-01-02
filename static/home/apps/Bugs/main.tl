@@ -199,7 +199,9 @@ end
 
 --- Returns a link to the file `path`, which shows as `name`.
 local function link(name: string, path: string): string
-  return "[" .. plain(name) .. "](<" .. path:gsub("[%c%%<>|\\&#]", function(sign: string): string return ("%%%02X"):format(sign:byte()!) end) .. ">)"
+  return "[" .. plain(name) .. "](<" .. path:gsub("[%c%%<>|\\&#]", function(sign: string): string
+    return ("%%%02X"):format(sign:byte()!)
+  end) .. ">)"
 end
 
 --- Returns the text of the window. With `all`, it has the closed bugs too.
