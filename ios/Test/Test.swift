@@ -155,8 +155,8 @@ final class Test: XCTestCase {
     // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
     let open = app.descendants(matching: .any)["ready"]
     runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); stands(); picture("20d locked")
-    app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands(); picture("20e opened")
-    says(listed.textViews.element(boundBy: 1), "locked.db"); let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
+    app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk; echo over"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands(); picture("20e opened")
+    says(listed.textViews.element(boundBy: 1), "\nover"); let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
     listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); stands()
     // Only the person deletes a key, by a button that names the host.
     runs("Keys"); waits(keys); runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
@@ -168,7 +168,7 @@ final class Test: XCTestCase {
     // A drag moves a window to the first column.
     app.buttons["Map"].firstMatch.tap(); waits(small); let other = app.buttons["map time.md"]; waits(other)
     other.press(forDuration: 0.1, thenDragTo: small); stands(); picture("23 map moved")
-    XCTAssert(abs(other.frame.midX - small.frame.midX) < 5, "the window did not move")
+    let moved = expectation(for: NSPredicate { _, _ in abs(other.frame.midX - small.frame.midX) < 5 }, evaluatedWith: nil); wait(for: [moved], timeout: 10)
     app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map"); picture("24 pinched open")
     app.pinch(withScale: 0.4, velocity: -1); waits(small); picture("25 pinched")
     small.tap(); waits(home); stands()
