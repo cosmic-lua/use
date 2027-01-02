@@ -29,9 +29,6 @@ public struct Rooms {
   }
 }
 
-/// An element of a rendered text that an app has put on the screen.
-public protocol Laid { var node: Node { get }; var paper: Paper { get } }
-
 extension Array where Element: Laid {
   /// Returns the element that has the letter `at`, and the number of the paragraph below which a comment on it stands, or -1 for below the whole element.
   public func paragraph(_ at: Int) -> Seat? {

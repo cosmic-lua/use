@@ -137,7 +137,7 @@ extension Page {
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.
-  public func opened(_ name: String) -> [Int] { named(name)?.sheet.open.sorted() ?? [] }
+  public func opened(_ name: String) -> [Int] { named(name)?.sheet.shape.open.sorted() ?? [] }
   /// The part of the source that is selected.
   public func held(_ name: String) -> [Int]? { named(name)?.held.map { [$0.start, $0.end] } }
   public func select(_ words: String, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.view); one.view.setSelectedRange(one.view.content.range(of: words)) } }
@@ -380,8 +380,8 @@ extension Page {
   public func pick(_ name: String, to other: String? = nil, during: @escaping () -> Void = {}) {
     guard let map else { return }
     func box(_ name: String) -> NSRect? {
-      if let n = Int(name), map.columns.indices.contains(n - 1) { let box = map.columns[n - 1].box; return NSRect(x: box.minX, y: box.minY - 18, width: box.width, height: 14) }
-      return map.windows.first { $0.name == name }?.box
+      if let n = Int(name), map.plan.columns.indices.contains(n - 1) { let box = map.plan.columns[n - 1].box; return NSRect(x: box.minX, y: box.minY - 18, width: box.width, height: 14) }
+      return map.plan.windows.first { $0.name == name }?.box
     }
     guard let one = box(name) else { return }
     let to = other.flatMap(box).map { NSPoint(x: $0.minX + $0.width * 0.7, y: $0.minY + $0.height * 0.8) } ?? NSPoint(x: one.midX, y: one.midY)

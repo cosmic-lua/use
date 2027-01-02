@@ -25,8 +25,6 @@ class Reader: Text {
   /// Whether this is a text in a comment. The program does not know it.
   var aside: Bool { false }
 
-  /// A sign at a heading that closes or opens its section. `at` is the heading in the source, and `after` the last letter of its line in this text.
-  struct Sign: Equatable { var at: Int, after: Int, closed: Bool }
   var signs: [Sign] = [] { didSet { if signs != oldValue { needsLayout = true } } }
   private(set) var buttons: [Press] = []
   /// Whether the mouse is over the window. Only then the signs of the open sections are visible.
