@@ -41,7 +41,7 @@ rm -r k3f9a2xq                     # closes the window, as `del` in its ctl does
 
 - `index` has a line of JSON for each window: `id`, `name`, `place` such as `3b`, `characters` (the length of its text), `changed` if it has changes that are not saved, `state` and `says` of its program, `ran` (the line that made it) and `tag`. A field with nothing to say is not there. The id comes first, so `grep '"name":"plan.md"' index | cut -d '"' -f 4` prints the id of `plan.md`.
 - `new/` makes a window at your first write to a file there. To list, open or read a file makes nothing. This opens a file: `printf 'name /machine/plan.md\nget\n' > new/ctl`. If you keep the file open, a read then gives the id: `exec 3<> new/body; echo hello >&3; read id <&3`.
-- `new/ctl` can also run a line in a window of its own, and does not wait: `echo 'run make' > new/ctl`. The lines `from ID` (the window whose folder and column it uses) and `column work` can come before `run`. The window stays hidden until the program prints something. A program that you start with `&` ends when its line ends, but this one goes on.
+- `new/ctl` can also run a line in a window of its own, and does not wait: `echo 'run make' > new/ctl`. The lines `from ID` (the window whose folder and column it uses), `column work`, and `binds bind /n/other /mnt/agent && mount ADDRESS PATH` (what the line finds at these places, as in the shell, in place of what the window `ID` has bound) can come before `run`. The window stays hidden until the program prints something. A program that you start with `&` ends when its line ends, but this one goes on.
 - `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
 
 ## one window
@@ -133,6 +133,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `line WORDS` shows words after the bar. They do not run.
 - `hide` takes the window of a running program off the page, and `show` returns it.
 - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
+- `binds LINE` is a line of `bind`, `mount` and `unmount`, with `&&` between them, that runs before the program of the window goes on after the page loads again. In the shell of a window or a script, the variable `BINDS` has such a line of what was bound there.
 - `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
 - `hidden HOST BEGINS WORDS` shows [a field for a key](/use/guide/12-connections.md), and `forget HOST` a button that deletes the key.
 - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
@@ -211,8 +212,8 @@ local record Acme
     --- Makes an empty window in a column, or without one where the person is. Returns its id.
     make: function(column?: string): string
     --- Runs a line of the shell in a window of its own, as if someone typed it in the window `from`. The window appears in `column` when the program
-    --- prints something. Returns its id.
-    start: function(line: string, from?: string, column?: string): (string) | (nil, Failure)
+    --- prints something. `binds` is a line of the shell that runs before it, or nil for that of `from`. Returns its id.
+    start: function(line: string, from?: string, column?: string, binds?: string): (string) | (nil, Failure)
     --- Does what a person does with a key, a click or a word of a tag, in a window, a column, or the page. Unlike `control`, this can move the view.
     act: function(id: string?, line: string): (true) | (nil, Failure)
     --- Reads or replaces a text that belongs to no window, such as `page/layout`.
@@ -961,22 +962,24 @@ local class Files
     return { open = function(how: Directory.How): Directory.Open
       local its: Directory.Open? = nil
       local says, made = "", ""
-      --- What `from` and `column` in `new/ctl` said.
-      local from: string? = nil
+      --- What `from`, `binds` and `column` in `new/ctl` said.
+      local from, binds: string?, string? = nil, nil
       local into = column
-      --- Takes the lines of `new/ctl` that come before the window: `from ID`, `column NAME` and `run LINE`. Returns the lines after them.
+      --- Takes the lines of `new/ctl` that come before the window: `from ID`, `binds LINE`, `column NAME` and `run LINE`. Returns the lines after them.
       local function begins(data: string): (string) | (nil, Failure)
         local rest = data
         while its == nil do
           local line, more = rest:match("^([^\n]*)\n?(.*)$")
           local word, what = (line or ""):match("^%s*(%l+)%s+(.-)%s*$")
-          if what == nil or what == "" or more == nil then break end
+          if what == nil or (what == "" and word ~= "binds") or more == nil then break end
           if word == "from" then
             from = what
+          elseif word == "binds" then
+            binds = what
           elseif word == "column" then
             into = what
           elseif word == "run" then
-            local id, why = self.page.start(what, from, into)
+            local id, why = self.page.start(what, from, into, binds)
             if id == nil then return nil, why end
             local open, unopened = self:opened(id, name, assert(self:made(id, name)), { ...how, reads = false, empties = false })
             if open == nil then return nil, unopened end

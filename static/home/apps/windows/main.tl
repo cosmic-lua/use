@@ -130,7 +130,7 @@ local function store()
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", binds = part.binds or "", rebinds = part.rebinds or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
       column = part.windows ~= nil,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -258,6 +258,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true, where = some(one["where"]), order = some(one["order"]), ran = some(one["ran"]), past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.binds, part.rebinds = some(one["binds"]), some(one["rebinds"])
     part.name, part.draft = Json.string_of(one["name"]), Json.string_of(one["draft"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     -- The program can have been stopped between the text and its record. What counts in the text then does not fit.

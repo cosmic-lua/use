@@ -381,6 +381,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     going.unkept = true
     return true
   end,
+  -- `binds LINE` is what the shell binds before the program of this window goes on.
+  binds = function(window: Part, rest: string): true
+    window.rebinds, going.unkept = rest, true
+    return true
+  end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
   draw = function(_: Part): (true) | (nil, Failure)

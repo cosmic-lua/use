@@ -820,12 +820,13 @@ function Files.acme_page(): Acme.Page
         end
       end }
     end,
-    start = function(line: string, from?: string, column?: string): (string) | (nil, Failure)
+    start = function(line: string, from?: string, column?: string, binds?: string): (string) | (nil, Failure)
       Model.by_person = false
       local part = if from ~= nil then parts[from] else Layout.active_column() end
       if part == nil then return nil, Failure.new("from: there is no window " .. from!) end
-      going.begun = ""
+      going.begun, going.binds = "", binds
       local ok, why = Commands.control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end)
+      going.binds = nil
       going.stir()
       if ok == nil then return nil, why end
       return going.begun

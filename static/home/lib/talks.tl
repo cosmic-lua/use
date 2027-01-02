@@ -38,9 +38,21 @@ local ROUTED <const> = "openrouter/"
 function Talks.wait()
   if Own.mounts(Talks.AT) then return end
   local ends <const> = Clock.monotonic_ns() + Clock.seconds(20)
-  while Fs.stat(Talks.AT .. "/index") == nil and Clock.monotonic_ns() < ends do
+  while not Talks.answers() and Clock.monotonic_ns() < ends do
     if Clock.sleep(Clock.ms(50)) == nil then return end
   end
+end
+
+--- Returns whether the conversations answer.
+function Talks.answers(): boolean
+  return Fs.stat(Talks.AT .. "/clone") ~= nil
+end
+
+--- Returns whether what answers at /mnt/agent is one agent service, as after `bind /n/claude /mnt/agent`. It has no list of all conversations, no other agents,
+--- and no file `loop` for the tools of this machine. Its models are its own. This does not ask another machine, which can be silent.
+function Talks.alone(): boolean
+  local there = Own.mounted(Talks.AT)
+  return there ~= nil and there:find("://", 1, true) == nil and Talks.answers() and Fs.stat(Talks.AT .. "/index") == nil
 end
 
 --- Returns whether `word` can be the id of a conversation. Each id has a digit, and an open of `clone` begins a conversation.
@@ -51,7 +63,7 @@ end
 --- Returns whether the conversations answer and have none with that id. If another computer has them and does not answer, it can have it.
 function Talks.lacks(id: string): boolean
   local _, why = Fs.stat(Talks.AT .. "/" .. id .. "/ctl")
-  return why ~= nil and why.errno == sys.ENOENT and Fs.stat(Talks.AT .. "/index") ~= nil
+  return why ~= nil and why.errno == sys.ENOENT and Talks.answers()
 end
 
 --- Returns the settings of the conversation `id`, or nil if there is no such conversation.

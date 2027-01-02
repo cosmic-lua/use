@@ -69,18 +69,26 @@ function Own.text(name: string): string
 end
 
 --- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, or else
---- what a line of the file `namespace` mounts there (static/boot.tl). Returns nil if the service is one of this page.
+--- what a line of the file `namespace` mounts there (static/boot.tl). After `bind /n/NAME AT`, that is NAME. Returns nil if the service is one of this page.
 function Own.mounted(at: string): string?
   -- The last one is the newest.
   local there: string? = nil
   local mounts, _ = Fs.read("/prog/self/ns")
-  for from, path in (mounts or ""):gmatch('"from":"([^"]*)","path":"([^"]*)"') do
-    if path == at then there = from end
+  for line in (mounts or ""):gmatch("[^\n]+") do
+    local one, _ = Json.decode_object(line)
+    if one == nil or Json.string_of(one["path"]) ~= at then continue end
+    there = Json.string_of(one["from"])
+    -- What is at /n/NAME is the part NAME of the folder with all sockets.
+    local part = Json.string_of(one["part"])
+    if there ~= nil and String.ends_with(there, "/") and part ~= nil then there = there .. part end
   end
   if there ~= nil then
     if there:find("^%l+://") ~= nil then return there end
     local own, _ = Service.socket(Fs.basename(at))
     if there == own then return nil end
+    if Fs.dirname(there) == Service.sockets() then
+      return (Fs.basename(there):gsub("%.sock$", ""))
+    end
   end
   if Env.get("PLAIN") == "1" then return nil end
   for line in Own.text("namespace"):gmatch("[^\n]+") do
@@ -208,14 +216,24 @@ function Own.apps(): {string}
   return out
 end
 
+--- Adds the line of its words to BINDS. The third word of `mount` is a path at the server.
+local BOUND <const> = 'bound() { local line="$1" count=0 one; shift; for one in "$@"; do ' ..
+  'case "$one" in -*|/*|*://*|unix:/*) ;; unix:*) one="unix:$PWD/${one#unix:}" ;; *) if [ $count -lt 2 ]; then one="$PWD/$one"; fi ;; esac; ' ..
+  'case "$one" in -*) ;; *) count=$((count + 1)) ;; esac; line="$line $(printf %q "$one")"; done; export BINDS="${BINDS:+$BINDS && }$line"; }\n'
+
 --- Returns the shell functions that precede each line: one for each app. An app starts in /use ([`Own.app`]) and gets the original folder in
---- FROM (lib/win.tl). Scripts get the same functions.
+--- FROM (lib/win.tl). Scripts get the same functions. `bind`, `mount` and `unmount` also keep their line in BINDS, with whole paths, so that a window that
+--- a program opens has the same files at the same places ([`Win.start`]).
 function Own.commands(): string
   local out: mut {string} = {}
   for _, name in ipairs(Own.apps()) do
     out[#out + 1] = name .. '() { (cd ' .. Own.CAME .. ' && FROM="$OLDPWD" cosmic ' .. Own.app(name) .. ' "$@"); }\n'
   end
   out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
+  out[#out + 1] = BOUND
+  for _, name in ipairs({ "bind", "mount", "unmount" }) do
+    out[#out + 1] = name .. "() { command " .. name .. ' "$@" && bound ' .. name .. ' "$@"; }\n'
+  end
   return table.concat(out)
 end
 
