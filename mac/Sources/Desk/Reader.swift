@@ -123,7 +123,7 @@ class Reader: Text {
   override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil; chord = nil }
 
   // The pointer keeps its look over a text on which the person draws.
-  override func mouseMoved(with event: NSEvent) { owner?.page?.leaves(for: nil); if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
+  override func mouseMoved(with event: NSEvent) { if let page = owner?.page { if page.covers(event) { return }; page.leaves(for: nil) }; if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
   override func cursorUpdate(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.cursorUpdate(with: event) } }
   /// Whether the mouse is on something that lies over the text, such as a comment.
   private func covered(_ event: NSEvent) -> Bool { let at = convert(event.locationInWindow, from: nil); return subviews.contains { ($0 is Press || $0 is Group) && !$0.isHidden && $0.frame.contains(at) } }
