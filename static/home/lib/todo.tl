@@ -65,15 +65,6 @@ function Todo.current(text: string): string?
   return nil
 end
 
---- Returns the percentage of the steps that are done.
-function Todo.percent(text: string): integer
-  local all, done = Todo.steps(text), 0
-  for _, one in ipairs(all) do
-    if one.state == "done" then done = done + 1 end
-  end
-  return if #all > 0 then (done * 100) // #all else 0 end
-end
-
 --- Returns the last list in the text `body` of a window, or nil if there is none. `name` is a pattern: only a list with
 --- such a name counts.
 function Todo.last(body: string, name?: string): Todo.List?
@@ -109,11 +100,6 @@ function Todo.change(body: string, block: string, name?: string): string?
   if found == nil then return nil end
   local safe = (block:gsub("[\\/]", "\\%0"):gsub("\n", "\\n"))
   return ("edit %d,%dc/%s\\n/"):format(found.first, found.final, safe)
-end
-
---- Returns `text` with the steps in progress set back to waiting.
-function Todo.rested(text: string): string
-  return (("\n" .. text):gsub("(\n%s*[-*]?%s*)%[~%]", "%1[ ]"):sub(2))
 end
 
 return Todo

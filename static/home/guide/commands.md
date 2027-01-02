@@ -50,6 +50,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
+- `Context`: show how full the context of the agent was after each answer, with the tokens and the price. In another tag, write the id of a conversation after it.
 - `Work`: give the open comments on all windows to the agent. `Work practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
