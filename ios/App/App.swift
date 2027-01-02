@@ -18,14 +18,9 @@ final class App: UIResponder, UIApplicationDelegate {
     #endif
     let session = Session(folders.last, of: folders, seal: seal, able: ["Draw", "Keys", "Lock", "Screen", "Tailnet"]) { name in
       let root = folders.folder(name), places = Places(disk: root.appendingPathComponent("disk"), root: root)
-      return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(places, parts: parts), nap: Nap(places, build: App.build, safe: Closed(name, build: App.build)))
+      return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(places, parts: parts))
     }
     let page = Page(session); page.dress(); session.start(); return page
-  }()
-  /// This version of the app.
-  private static let build: String = {
-    let info = Bundle.main.infoDictionary ?? [:], made = Bundle.main.executablePath.flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
-    return "\(info["CFBundleVersion"] as? String ?? "") \(info["Commit"] as? String ?? "") \(made?.timeIntervalSince1970 ?? 0)"
   }()
   /// Waits until the person sees the app. Before that, iOS does not ask for Face ID.
   @MainActor private static func active() async {
@@ -34,7 +29,7 @@ final class App: UIResponder, UIApplicationDelegate {
   func application(_: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {
     let one = UISceneConfiguration(name: nil, sessionRole: session.role); one.delegateClass = Scene.self; return one
   }
-  func applicationWillTerminate(_: UIApplication) { Self.page.session.close() }
+  func applicationWillTerminate(_: UIApplication) { Self.page.session.stop() }
 }
 
 #if targetEnvironment(simulator)

@@ -23,31 +23,3 @@ public final class Keychain: Secret {
     try check(SecItemAdd(new as CFDictionary, nil))
   }
 }
-
-/// Keeps the key of the machine of an environment that the app saved when it closed.
-public final class Closed: Safe {
-  private let its: [CFString: Any]
-  /// `build` names this version of the app.
-  public init(_ name: String, build: String) {
-    let all: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.app saved machine" + (name.isEmpty ? "" : "~\(name)")]
-    #if os(macOS)
-    // macOS can refuse to replace what another version has stored, so each one has an item of its own.
-    its = all.merging([kSecAttrAccount: build]) { $1 }
-    #else
-    its = all
-    #endif
-  }
-  public func put(_ key: Data) throws {
-    SecItemDelete(its as CFDictionary)
-    var new = its.merging([kSecValueData: key]) { $1 }
-    #if os(iOS)
-    // The app also saves the machine after the person has locked the device.
-    new[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    #endif
-    try check(SecItemAdd(new as CFDictionary, nil))
-  }
-  public func take() -> Data? {
-    var found: CFTypeRef?; defer { SecItemDelete(its as CFDictionary) }
-    return SecItemCopyMatching(its.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess ? found as? Data : nil
-  }
-}
