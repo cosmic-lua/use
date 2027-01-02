@@ -771,7 +771,7 @@ const view = {
       return false;
     }
     // There is no window on that side. A finger can still go the other way.
-    if (its.none === its.way) { if (!touch) its.done = its.turned = true; return false; }
+    if (its.none === its.way) { if (!touch) { its.end?.(); its.turned = true; } return false; }
     its.done = its.turned = true; its.end = undefined;
     if (small.matches) {
       const one = all[all.indexOf(current?.within === windows ? current : shown()) + its.way]; if (!one) return false;
@@ -788,7 +788,7 @@ const view = {
     const row = rows.find(({windows}) => windows.some(one => one.id === id)); if (row) { its.sizes = its.windows.toward(row.windows); this.follows(its); } else its.none = its.goes;
   },
   /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
-  falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; its.done = true; if (its.sizes) this.glide(its, windows, 0); },
+  falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; if (its.sizes) { its.done = true; this.glide(its, windows, 0); } else its.end?.(); },
   /** Moves the sizes of a scroll to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
   glide(its, windows, part) {
     const {sizes, part: from} = its, {all} = windows, began = performance.now(); let over = false;
