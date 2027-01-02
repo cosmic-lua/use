@@ -104,7 +104,9 @@ final class Test: XCTestCase {
     picture("9 four new columns")
     XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
     for n in (1...4).reversed() {
-      let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.last { $0.isHittable }; column?.tap()
+      let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.filter(\.isHittable)
+      // The tags of the columns are above those of the windows, and the last column is at the right.
+      column.min { ($0.frame.minY.rounded(), -$0.frame.minX) < ($1.frame.minY.rounded(), -$1.frame.minX) }?.tap()
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
     }
