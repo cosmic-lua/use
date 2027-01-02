@@ -179,11 +179,14 @@ if disk == nil and able("Keys") then
   assert(Fs.mkdirs("/mnt"))
   assert(Directory.mount("/mnt/factotum", Net.unix("/srv/factotum")))
 end
--- A machine mounts no service by itself. Its own are at /dev/machine.
+-- A machine mounts no service by itself. Those that it has are at /dev/machine.
 if Fs.stat("/n") == nil then
   assert(Directory.mount_services("/n", assert(Service.sockets())))
 end
-for name, at in pairs({ keys = "/mnt/factotum", dump = "/n/dump" }) do
+local PLACES <const>: {string: string} = {
+  keys = "/mnt/factotum", dump = "/n/dump", cmd = "/cmd", prog = "/prog", draw = "/dev/draw", unix = "/net/unix", tailnet = "/net/tailnet",
+}
+for name, at in pairs(PLACES) do
   if Fs.stat("/dev/machine/" .. name) ~= nil then
     assert(Directory.mount(at, Net.unix("/dev/machine/" .. name)))
   end

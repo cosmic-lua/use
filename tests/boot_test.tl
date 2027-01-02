@@ -96,6 +96,16 @@ local function test_the_copies_of_an_older_version_go()
   end)
 end
 
+--- The programs have the services of the machine at their usual places.
+local function test_the_services_of_the_machine()
+  Poll.run(function()
+    local root <const> = assert(Fs.mkdtemp("boot-"))
+    laid(root)
+    local out = start(root, "ls -d /cmd/clone /prog/self/status /net/unix/clone /net/tailnet/ctl /n/dump/new /dev/draw/clone")
+    assert(out == "/cmd/clone\n/dev/draw/clone\n/n/dump/new\n/net/tailnet/ctl\n/net/unix/clone\n/prog/self/status\n", out)
+  end)
+end
+
 --- A line of the file `namespace` mounts a service of another machine in the place of the same one of this machine.
 local function test_a_service_of_another_machine()
   Poll.run(function()
