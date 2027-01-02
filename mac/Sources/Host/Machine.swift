@@ -32,6 +32,8 @@ public protocol Carrier: AnyObject {
   func write(_ bytes: Data)
   /// Ends the input. A machine then ends when its programs have ended.
   func close()
+  /// Connects to the program that listens at `port` in there. Returns a descriptor, which the caller closes, or a number of errno below 0.
+  func connect(_ port: Int) -> Int32
   /// Ends the program now.
   func end()
   /// Writes the program, with all that it started, to `file` by `key`, and ends it. Returns what it had not read of its input, or nil if there is nothing to go
@@ -44,14 +46,16 @@ public protocol Carrier: AnyObject {
 /// Prepares a program that runs in this process.
 public struct Carry {
   /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
-  /// are more variables for its programs.
-  public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+  /// are more variables for its programs, which reach a tailnet by `tailnet`.
+  public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier
   /// Prepares the program that changes the person's keys (`Factotum`).
   public let keys: () throws -> Carrier
+  /// Prepares the node of a machine on a tailnet (static/tailnet.tl).
+  public let node: () throws -> Carrier
   /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
-  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, keys: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
-    self.machine = machine; self.keys = keys; self.lock = lock
+  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier, keys: @escaping () throws -> Carrier, node: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
+    self.machine = machine; self.keys = keys; self.node = node; self.lock = lock
   }
 }
 

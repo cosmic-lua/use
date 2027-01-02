@@ -1945,7 +1945,6 @@ class Window {
 
 /** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to. */
 function lay(rows, next) {
-  if (rows.some(({seen}) => seen === undefined)) { heard.failed({text: OLD}); return; }
   // A scroll waits for this layout, and goes on from the sizes that show now.
   const rises = view.rises?.windows.all.includes(parts.get(next)) ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
   if (rises) rises.its.one = parts.get(next);
@@ -2298,7 +2297,6 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-const OLD = 'your ~/apps/windows is of an older version, whose messages this page does not know';
 /** Returns the names of the environments in the browser's storage (lock.js). */
 async function environments() {
   const names = new Set(NAMED ? [NAMED] : []);
@@ -2332,8 +2330,6 @@ machine.onmessage = event => {
   if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
   if (!waits && !(text && writing.has(`${data.id ?? 'page'}/${text}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
-  // The person has changed that program, so an update did not replace it.
-  if (!kind) heard.failed({text: OLD});
   const ms = performance.now() - start;
   // Most messages take less, and say nothing about speed.
   if (ms >= 1) measures.add('draw', kind, ms);

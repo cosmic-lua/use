@@ -77,11 +77,7 @@ function said(what, id) {
   else postMessage(what);
 }
 /** What the programs write to their outputs, and what the machine says of itself. */
-const troubled = lines(line => {
-  // A window program of an older version, which the person has changed, draws on its standard output. The page says so at a message without a kind.
-  if (!screen && line.startsWith('{"kind":')) postMessage({});
-  fault(line);
-});
+const troubled = lines(fault);
 const happened = lines(line => {
   const {id, draw, eof} = JSON.parse(line);
   if (draw !== undefined) said(draw, id);
