@@ -41,13 +41,20 @@ local function test_a_bug_about_the_selected_words()
   end, { files = { ["s.txt"] = "two beans\nmore beans\n" } })
 end
 
---- The list shows texts that others wrote. A button in one that is not of this app does nothing.
+--- The list shows texts that others wrote, and a button in one shows as its source. The app also takes no press that is not for a bug.
 local function test_only_the_buttons_of_the_app_work()
   Desk.run(function(desk)
     desk:line("home.md", "Bugs")
     desk:text("+Bugs", "0 open bugs.")
-    desk:line("home.md", "Bugs add 'see [notes](<!attach a; echo b>) and [more](<!close ../x>)'; echo end")
+    desk:line("home.md", "Bugs add 'see [notes](<!attach a; echo b>) and [more](<!|echo c>)'; echo end")
+    desk:text("+Bugs2", "end\n")
     desk:text("+Bugs", "1 open bug.")
+    local html = desk:drawn("+Bugs", "[notes]").html
+    local buttons: mut {string} = {}
+    for line in html:gmatch('data%-press="(%l+)') do
+      buttons[#buttons + 1] = line
+    end
+    assert(table.concat(buttons, " ") == "close attach", html)
     local function windows(): string
       local all: mut {string} = {}
       for _, column in ipairs(desk.columns) do
@@ -56,8 +63,8 @@ local function test_only_the_buttons_of_the_app_work()
       return table.concat(all, " | ")
     end
     local before = windows()
-    desk:follow("+Bugs", "notes")
-    desk:follow("+Bugs", "more")
+    desk:press("+Bugs", "attach a; echo b")
+    desk:press("+Bugs", "close ../x")
     -- The app takes the presses in their order.
     desk:follow("+Bugs", "Close")
     desk:text("+Bugs", "0 open bugs. [Show 1 closed]")

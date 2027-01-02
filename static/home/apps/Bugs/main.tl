@@ -24,6 +24,7 @@ local Own = require("lib.own")
 local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Pulls = require("lib.pulls")
 local Quote = require("lib.quote")
 local Shape = require("cosmic.shape")
 local Snarf = require("lib.snarf")
@@ -54,20 +55,22 @@ local function ready()
   end
 end
 
+--- Returns whether `id` can be the id of a bug.
+local function is_id(id: string): boolean
+  return id:find("^%l[%l%d]*$") ~= nil
+end
+
 --- Returns the bugs in the file `name`, the newest first.
 local function read(name: string): ({Bugs.Bug}) | (nil, Failure)
   local text, why = Fs.read(Bugs.AT .. "/" .. name)
   if text == nil then return nil, why end
   local out: mut {Bugs.Bug} = {}
   for line in text:gmatch("[^\n]+") do
-    table.insert(out, 1, assert(BUG:decode_into(line)))
+    local bug = assert(BUG:decode_into(line))
+    -- Another machine can send any text as an id, and the buttons of this window have it.
+    if is_id(bug.id) then table.insert(out, 1, bug) end
   end
   return out
-end
-
---- Returns whether `id` can be the id of a bug.
-local function is_id(id: string): boolean
-  return id:find("^%l[%l%d]*$") ~= nil
 end
 
 --- Returns the folder of the bug `id`.
@@ -179,9 +182,14 @@ local function listed(all: {Bugs.Bug}): string
   return table.concat(out, "\n")
 end
 
---- Returns `text` as a quote of Markdown.
-local function quote(text: string): string
-  return "> " .. text:gsub("\n", "\n> ") .. "\n"
+--- Returns `text` as words in a line of Markdown, in which no sign has a meaning.
+local function plain(text: string): string
+  return (text:gsub("%c", " "):gsub("[\\`*_~%[%]<>|&!]", "\\%0"))
+end
+
+--- Returns a link to the file `path`, which shows as `name`.
+local function link(name: string, path: string): string
+  return "[" .. plain(name) .. "](<" .. path:gsub("[%c%%<>|\\&]", function(sign: string): string return ("%%%02X"):format(sign:byte()!) end) .. ">)"
 end
 
 --- Returns the text of the window. With `all`, it has the closed bugs too.
@@ -202,15 +210,15 @@ local function page(open: {Bugs.Bug}, closed: {Bugs.Bug}, all: boolean): string
     for _, one in ipairs(bug.about) do
       local words = if one.on ~= nil then one.on!.quote else nil end
       -- A path of another machine can be another file here.
-      out[#out + 1] = (if AWAY or one.from ~= nil then "`" .. address(one) .. "`" .. (if one.from ~= nil then " of " .. one.from! else "" end) else "[" .. address(one) .. "](<" .. address(one) .. ">)" end) .. "\n" .. (if words ~= nil then "\n" .. quote(words) else "" end)
+      out[#out + 1] = (if AWAY or one.from ~= nil then plain(address(one) .. (if one.from ~= nil then " of " .. one.from! else "" end)) else link(address(one), address(one)) end) .. "\n" .. (if words ~= nil then "\n" .. Pulls.said(words, "> ") else "" end)
     end
     for _, said in ipairs(bug.said) do
-      out[#out + 1] = "**" .. (said.by or (if AWAY then "the person there" else "you" end)) .. "** " .. said.at .. "\n\n" .. quote(said.text)
+      out[#out + 1] = "**" .. plain(said.by or (if AWAY then "the person there" else "you" end)) .. "** " .. plain(said.at) .. "\n\n" .. Pulls.said(said.text, "> ")
     end
     for _, one in ipairs(bug.files) do
       local path = Bugs.AT .. "/" .. id .. "/files/" .. one.name
       local picture = one.name:lower():find("%.%a+$") ~= nil and (" .png .jpg .jpeg .gif .webp .svg "):find(" " .. one.name:lower():match("%.%a+$")! .. " ", 1, true) ~= nil
-      out[#out + 1] = (if picture then "!" else "" end) .. "[" .. one.name .. "](<" .. path .. ">)\n"
+      out[#out + 1] = (if picture then "!" else "" end) .. link(one.name, path) .. "\n"
     end
   end
   return table.concat(out, "\n")
@@ -255,7 +263,7 @@ local function show()
       all = not all
       draw()
     elseif id == nil or not is_id(id) then
-      -- The text of a bug can have buttons too, with any words.
+      -- A press can have any words, also those that the person writes in the tag.
       continue
     elseif word == "close" or word == "open" then
       -- The bug can be gone, or the other machine. That must not end this window.
