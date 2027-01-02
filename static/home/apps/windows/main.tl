@@ -37,12 +37,15 @@
 --- - `acts_of_windows.tl` and `acts_of_page.tl`: what each act of lib/acts.tl does
 --- - `picking.tl`: the list of `Go` and `Do`
 --- - `completing.tl`: the completion of a word
---- - `files.tl`: what the host and other programs read and write
+--- - `arranging.tl`: arranges the windows by a layout that a program read before
+--- - `files.tl`: what the host reads and writes
+--- - `serving.tl`: what other programs read and write, by /mnt/acme
 ---
 --- This file keeps the state on the disk, takes the lines of the host, and starts all of it.
 
 local Able = require("lib.able")
 local Acme = require("lib.acme")
+local Arranging = require("apps.windows.arranging")
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Cons = require("lib.cons")
@@ -72,6 +75,7 @@ local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local Served = require("lib.served")
+local Serving = require("apps.windows.serving")
 local Together = require("lib.together")
 local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
@@ -325,7 +329,7 @@ local function back(): boolean
     end
   end
   going.recently = Json.string_of(kept["active"]) or ""
-  local ok = Files.lay(Json.string_of(kept["layout"]) or "")
+  local ok = Arranging.lay(Json.string_of(kept["layout"]) or "")
   if ok == nil then
     for id in pairs(parts) do
       parts[id] = nil
@@ -407,7 +411,7 @@ Poll.run(function()
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
   local theme_faults = going.dress(themed)
-  local filed, unfiled = Acme.serve(Files.acme_page())
+  local filed, unfiled = Acme.serve(Serving.acme_page())
   going.files = filed
   local snarfed, unsnarfed = Snarf.serve(Model.asks, function(text: string)
     Start.trouble(Layout.active_column(), text)
