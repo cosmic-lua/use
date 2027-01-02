@@ -48,7 +48,7 @@ end
 --- Returns the path of `name` in the folder `folder`.
 local function place(name: string, folder: string): string
   if name == "~" or String.starts_with(name, "~/") then
-    name = (Env.get("HOME") or "/home") .. name:sub(2)
+    name = (Env.get("HOME") or "/machine") .. name:sub(2)
   end
   local out: mut {string} = {}
   for part in (if String.starts_with(name, "/") then name else folder .. "/" .. name end):gmatch("[^/]+") do
@@ -63,7 +63,7 @@ end
 
 --- Returns the name of `path` for a reader in the folder `folder`.
 local function seen_from(path: string, folder: string): string
-  local home = Env.get("HOME") or "/home"
+  local home = Env.get("HOME") or "/machine"
   if Fs.within(path, folder) and path ~= folder then
     return path:sub(#folder:gsub("/$", "") + 2)
   end
@@ -76,7 +76,7 @@ local function windows(): ({Shown}) | (nil, Failure)
   if rows == nil then return nil, why end
   local out: mut {Shown} = {}
   for i, one in ipairs(rows) do
-    local named = if one.name ~= "" then place(one.name, Env.get("HOME") or "/home") else "" end
+    local named = if one.name ~= "" then place(one.name, Env.get("HOME") or "/machine") else "" end
     local own = Win.AT .. "/" .. one.id .. "/body"
     local prints = named == "" or Fs.basename(named):sub(1, 1) == "+"
     out[i] = { window = one.id, path = if prints then own else named end, named = named, own = own }

@@ -180,7 +180,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   del = function(window: Part): (true) | (nil, Failure)
-    Start.close(window)
+    Start.del(window)
     return true
   end,
   -- `sort COLUMN` sorts the files in the window of a folder.
@@ -456,7 +456,7 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     local heir = columns[at + 1] or columns[at - 1]
     if heir == nil then
       for _, window in ipairs({ table.unpack(column.windows or {}) }) do
-        Start.close(window)
+        Start.del(window)
       end
     else
       Layout.in_pixels(heir)

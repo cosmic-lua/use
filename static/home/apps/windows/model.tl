@@ -196,6 +196,8 @@ local record Part
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
+  --- Whether the window closes as soon as its program has no more work ([`Start.del`]).
+  mut leaving?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
   mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.
@@ -431,7 +433,7 @@ local record Model
   mut calls: Channel.Queue<true>?
 end
 
-local HOME <const> = Env.get("HOME") or "/home"
+local HOME <const> = Env.get("HOME") or "/machine"
 Model.HOME = HOME
 local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 Model.MOST = MOST
@@ -440,7 +442,7 @@ local parts: mut {string: Part} = {}
 Model.parts = parts
 local columns: mut {Part} = {}
 Model.columns = columns
-Model.page_tag = "Back Newcol Tidy List Map Draw | "
+Model.page_tag = "Back Newcol Tidy Map Draw | "
 local going: Going = {
   starts = function(_: Part, _: Resumes) end,
   remarked = function(_: Part, _?: boolean)

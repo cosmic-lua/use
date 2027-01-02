@@ -878,6 +878,13 @@ let turns = (0..<60).map { n in let from = ContinuousClock.now; page.scroll("lon
 print(String(format: "     a scroll of a page in it takes %.1f ms with a picture, at most %.1f ms", turns[30], turns[59]))
 var usage = rusage(); getrusage(RUSAGE_SELF, &usage); print("     the app used at most \(usage.ru_maxrss / 1_048_576) MB")
 settle(1); expect("the program has the long text", page.settled)
-let errors = page.text("+Errors"); page.stop()
+let errors = page.text("+Errors")
+
+// A window program of the person that fails.
+view("home.md"); page.ask("home.md", "mkdir -p ~/apps/windows; echo 'error(\"it is broken\")' > ~/apps/windows/main.tl; echo written"); until("the person changes the window program", page.text("+mkdir") ?? page.names) { page.text("+mkdir")?.hasPrefix("written") == true }
+page.press("Del", in: "+mkdir"); until("its window closes", page.names) { page.tag("+mkdir") == nil }; page.clear("home.md"); settle(); let stood_ = page.names; page.stop(); page.start()
+until("the app tells its status and its error", [page.says_, page.faults]) { page.says_.contains("the machine ended with status 1") && page.faults.contains("it is broken") }
+page.start(plain: true); until("the original program starts", [stood_, page.names]) { page.ready && page.names == stood_ }
+page.stop()
 if wrong > 0, let errors { print("     +Errors: \(errors)") }
 print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)

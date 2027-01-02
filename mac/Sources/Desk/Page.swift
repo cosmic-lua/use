@@ -32,6 +32,8 @@ public final class Page: NSView, Owner, Stage {
   let numbers: Numbers
   let status: Status
   private var failure: Failure?
+  /// What the programs of a machine that failed wrote.
+  public var faults: String { failure?.faults ?? "" }
   /// The sign of work in the middle of the page, while the machine starts and has no windows yet.
   private var dawn: Orbit?
   /// The lines between the columns and between the windows.
@@ -625,9 +627,10 @@ public final class Page: NSView, Owner, Stage {
 /// What the page shows when there is no machine: the ways to start it, and what its programs wrote.
 private final class Failure: Plain {
   var go: (_ link: String?) -> Void = { _ in }
+  let faults: String
   private let line: Status, text: Text, scroll = NSScrollView()
   init(look: Look, faults: String, _ ways: [Piece]) {
-    line = Status(look: look); text = Text(look: look)
+    self.faults = faults; line = Status(look: look); text = Text(look: look)
     super.init(frame: .zero)
     color = look.paper; scroll.documentView = text; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; text.autoresizingMask = .width; text.isEditable = false; text.put(faults)
     line.pieces = ways

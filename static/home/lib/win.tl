@@ -177,7 +177,7 @@ end
 
 --- Returns the path that `name` means in the folder `folder`.
 local function path_of(name: string, folder: string): string
-  local home = Env.get("HOME") or "/home"
+  local home = Env.get("HOME") or "/machine"
   if name == "~" or String.starts_with(name, "~/") then name = home .. name:sub(2) end
   local out: mut {string} = {}
   for part in (if String.starts_with(name, "/") then name else folder .. "/" .. name end):gmatch("[^/]+") do
@@ -197,7 +197,7 @@ function Win.find(name: string): Win.Row?
     if one.id == name then return one end
   end
   -- A name in a tag without a folder is one in the home folder.
-  local home = Env.get("HOME") or "/home"
+  local home = Env.get("HOME") or "/machine"
   local bare = Fs.basename(name) == name and name:sub(1, 1) == "+"
   local path = path_of(name, assert(sys.getcwd()))
   for _, one in ipairs(rows) do

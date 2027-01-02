@@ -64,14 +64,12 @@ local function test_programs_go_on_after_a_restart()
   end)
 end
 
---- The addresses of the site: an example of the documentation that runs in the page, and one of the earlier desktop.
+--- An address of the site: an example of the documentation that runs in the page.
 local function test_addresses()
   Page.run({}, function(it: Page)
     it:go("try/cosmic.csv.decode")
     it:is("the example", "its.names().some(it => /try\\/.*csv.*decode/i.test(it))", true)
     it:is("the address of the page", "location.pathname + location.search", "/")
-    it:go("your/desk")
-    it:is("an address of the earlier desktop", "location.pathname", "/")
   end, true)
 end
 

@@ -339,6 +339,19 @@ function Start.hide(window: Part, quiet?: boolean)
   Layout.listed()
 end
 
+--- Closes a window for `Del`. An agent that works would lose the tools that its program has here, so its window only leaves the page, and closes at the end
+--- of its answer. If it fails or needs the person before that, the window comes back and stays. A second `Del`, such as in the window of List, closes it at
+--- once, and so does a program that closes a window.
+function Start.del(window: Part)
+  local now = window.report
+  if Model.by_person and window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then
+    window.leaving = true
+    Start.hide(window)
+  else
+    Start.close(window)
+  end
+end
+
 --- Returns true if the window shows the output of a program that has ended, and nobody changed that output.
 function Start.is_over(window: Part): boolean
   return window.windows == nil and Model.prints(window) and window.running == nil and window.resumes == nil and window.input ~= true and window.console == nil and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(Model.name_of(window)) == "+Errors")
@@ -741,8 +754,14 @@ end
 
 going.reported = function(window: Part, report: State.Report)
   window.report = report
-  -- A program that waits for the person needs a place on the page.
-  if report.state == "waits" then Layout.appear(window) end
+  -- A program that waits for the person needs a place on the page. So does one that failed after the person closed its window.
+  if report.state == "waits" or (window.leaving == true and report.state == "failed") then
+    Layout.appear(window)
+  end
+  if window.leaving == true and report.state ~= "works" then
+    Start.close(window)
+    return
+  end
   going.stated(window)
 end
 

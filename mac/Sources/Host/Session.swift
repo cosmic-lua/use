@@ -108,7 +108,7 @@ public final class Session {
     leaves(); let tailnet = Tailnet(factotum); self.tailnet = tailnet
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
-      let machine = Machine(try opened.carry.machine(plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer], tailnet), first: "/boot/main.tl", able: able, disk: key, keys: try factotum.key()); self.machine = machine
+      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer], tailnet), disk: key, keys: try factotum.key()); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }

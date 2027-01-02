@@ -23,7 +23,7 @@ local LINES_MOST <const> = 400
 
 --- Returns the path of `name`, which can start with ~/.
 local function path(name: string): string
-  return if String.starts_with(name, "~/") then (Env.get("HOME") or "/home") .. name:sub(2) else name end
+  return if String.starts_with(name, "~/") then (Env.get("HOME") or "/machine") .. name:sub(2) else name end
 end
 
 --- Returns `word` as one word for the shell.

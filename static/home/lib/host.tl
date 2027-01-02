@@ -26,8 +26,8 @@
 --- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words`. The program returns the line that
 --- was there.
 ---
---- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
---- machine without `eof`.
+--- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it saves the
+--- machine, because the input of a saved one does not end.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---

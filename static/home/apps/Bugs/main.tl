@@ -86,7 +86,7 @@ local function say(folder: string, words: string)
   put(folder .. (if by ~= nil then "/as/" .. by else "/said" end), words)
 end
 
---- Returns the address of a text, such as `/home/plan.md:3`.
+--- Returns the address of a text, such as `/machine/plan.md:3`.
 local function address(one: Bugs.About): string
   local line = if one.on ~= nil then one.on!.line else nil end
   return one.path .. (if line ~= nil then ":" .. tostring(line) else "" end)

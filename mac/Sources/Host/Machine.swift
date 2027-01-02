@@ -30,7 +30,7 @@ public protocol Carrier: AnyObject {
   func start(output: @escaping (Data) -> Void, errors: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws
   /// Writes to the input. This waits while the input is full.
   func write(_ bytes: Data)
-  /// Ends the input. A machine then ends when its programs have ended.
+  /// Ends the input, which is the screen of a machine. The window program then stores its state and ends, and so does the machine.
   func close()
   /// Connects to the program that listens at `port` in there. Returns a descriptor, which the caller closes, or a number of errno below 0.
   func connect(_ port: Int) -> Int32
@@ -45,16 +45,16 @@ public protocol Carrier: AnyObject {
 
 /// Prepares a program that runs in this process.
 public struct Carry {
-  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
-  /// are more variables for its programs, which reach a tailnet by `tailnet`.
-  public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier
+  /// Prepares a machine. `first` has the words of its first program. With `plain` it runs the original of each program, and not the person's version. With
+  /// `locked` its disk is encrypted, and `variables` are more variables for its programs, which reach a tailnet by `tailnet`.
+  public let machine: (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier
   /// Prepares the program that changes the person's keys (`Factotum`).
   public let keys: () throws -> Carrier
   /// Prepares the node of a machine on a tailnet (static/tailnet.tl).
   public let node: () throws -> Carrier
   /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
-  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier, keys: @escaping () throws -> Carrier, node: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
+  public init(machine: @escaping (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier, keys: @escaping () throws -> Carrier, node: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
     self.machine = machine; self.keys = keys; self.node = node; self.lock = lock
   }
 }
@@ -70,9 +70,8 @@ public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escapin
 /// `cosmic machine` with the program that holds the windows (static/home/apps/windows/main.tl). It is the native form of static/worker.js. All functions and
 /// answers run on the main thread.
 public final class Machine {
-  /// The id of the window program in the machine.
-  private static let windows = "windows"
-  private struct Event: Decodable { var id: String?, draw: Message?, eof: Bool?, output: String?, fd: Int?, exit: Int?, error: String? }
+  /// What the program `id` draws at /dev/draw, or that it is gone.
+  private struct Event: Decodable { var id: String, draw: Message?, eof: Bool? }
 
   /// Takes the messages of the window program, in their order.
   public var heard: ([Message]) -> Void = { _ in }
@@ -81,12 +80,12 @@ public final class Machine {
   /// The end of what the programs wrote to the standard error.
   public private(set) var faults = ""
 
-  private let carrier: Carrier, first: String, able: [String], keys: Data
+  private let carrier: Carrier, keys: Data
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines()
   /// The id at /dev/draw of the program that the app shows: the first one that draws, until it is gone. Only `reading` uses this and the next one.
   private var screen: String?
-  /// The requests for that program before it draws.
+  /// The calls for that program before it draws.
   private var early: [[String: Any]] = []
   private var started = false, stopping = false
   /// The number of the call that `stores` waits for, and its signal.
@@ -94,11 +93,10 @@ public final class Machine {
   /// Is signalled when the machine has ended.
   private let gone = DispatchSemaphore(value: 0)
 
-  /// Prepares a machine that `carrier` runs. `first` is the path of its first program (static/boot.tl), `able` names what the app can do
-  /// (static/home/lib/able.tl). `disk` opens a locked disk, and `keys` the file of the person's keys.
-  public init(_ carrier: Carrier, first: String, able: [String], disk: Data? = nil, keys: Data) {
+  /// Prepares a machine that `carrier` runs. `disk` opens a locked disk, and `keys` the file of the person's keys.
+  public init(_ carrier: Carrier, disk: Data? = nil, keys: Data) {
     signal(SIGPIPE, SIG_IGN)
-    self.carrier = carrier; self.first = first; self.able = able; self.keys = (disk ?? Data()) + keys
+    self.carrier = carrier; self.keys = (disk ?? Data()) + keys
   }
 
   /// Starts the machine. With `saved` it goes on with the machine that `Nap` saved, if that is possible, and returns true.
@@ -113,10 +111,8 @@ public final class Machine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(status)") }
       })
     started = true
-    // The keys of the files come before the first request.
-    if !goes_on { writing.async { [carrier, keys] in carrier.write(keys) } }
-    // The window program sends all that it shows.
-    if goes_on { call("page/again", "", n: 0) } else { ask(["id": Self.windows, "start": ["words": [first] + able]]) }
+    // The window program of a saved machine sends all that it shows. In a new one the keys of the files come before all else.
+    if goes_on { call("page/again", "", n: 0) } else { writing.async { [carrier, keys] in carrier.write(keys) } }
     return goes_on
   }
 
@@ -133,11 +129,7 @@ public final class Machine {
   /// `more` are the other fields of the call (`Host.Call` in static/home/lib/host.tl).
   public func call(_ path: String, _ data: String, n: Int, _ more: [String: Int] = [:]) {
     let act = (["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }
-    reading.async { self.shown(["act": act]) }
-  }
-  /// Sends `request` to the program that the app shows.
-  private func shown(_ request: [String: Any]) {
-    if let screen { ask(request.merging(["id": screen]) { $1 }) } else { early.append(request) }
+    reading.async { self.ask(act) }
   }
 
   /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
@@ -150,43 +142,33 @@ public final class Machine {
   public func stop(wait seconds: Double = 5) {
     guard started, !stopping else { stopping = true; return }
     stopping = true
-    reading.sync { shown(["eof": true]) }
+    // After the calls that came before this.
+    reading.sync { writing.async { [carrier] in carrier.close() } }
     if gone.wait(timeout: .now() + seconds) != .success { carrier.end(); _ = gone.wait(timeout: .now() + 2) }
   }
 
-  /// Sends a request. A pipe that is full would stop the windows, so another thread writes.
-  private func ask(_ request: [String: Any]) {
-    let line = Data((json(request) + "\n").utf8)
+  /// Sends a call to the program that the app shows. A pipe that is full would stop the windows, so another thread writes.
+  private func ask(_ act: [String: Any]) {
+    guard let screen else { return early.append(act) }
+    let line = Data((json(["id": screen, "act": act]) + "\n").utf8)
     writing.async { [carrier] in carrier.write(line) }
   }
 
   private func take(_ bytes: Data) {
-    var all: [Message] = [], wrong: [String] = [], exit: Int?, old = false
+    var all: [Message] = [], wrong: [String] = []
     for line in events.take(bytes) {
       let event: Event
       // The line itself is not shown, because it can have what the person wrote.
       do { event = try JSONDecoder().decode(Event.self, from: line) } catch { wrong.append("the app cannot read an event of the machine: \(error)"); continue }
-      if let error = event.error { wrong.append(error) }
-      if let code = event.exit { exit = code }
-      if let text = event.output, let bytes = Data(base64Encoded: text) {
-        let words = String(decoding: bytes, as: UTF8.self); wrong.append(words)
-        // A window program of an older version, which the person has changed, draws on its standard output.
-        if event.fd == 1, screen == nil, words.hasPrefix("{\"kind\":") { old = true }
-      }
-      guard let id = event.id else { continue }
       if let message = event.draw {
-        if screen == nil { screen = id; early.forEach(shown); early = [] }
-        if id == screen { all.append(message) }
-      } else if event.eof == true, id == screen { screen = nil }
+        if screen == nil { screen = event.id; early.forEach(ask); early = [] }
+        if event.id == screen { all.append(message) }
+      } else if event.eof == true, event.id == screen { screen = nil }
     }
     if let awaited, all.contains(where: { $0.kind == .did && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
-    // Without the window program the machine has nothing to do. It ends when its input ends.
-    if exit != nil { writing.async { [carrier] in carrier.close() } }
-    DispatchQueue.main.async { [all, wrong, exit, old] in
+    DispatchQueue.main.async { [all, wrong] in
       wrong.forEach { self.fault($0) }
       if !all.isEmpty { self.heard(all) }
-      if old { self.ended("~/apps/windows/main.tl is of an older version, whose messages this app does not know") }
-      if let exit { self.ended("the window program ended with status \(exit)") }
     }
   }
   private func fault(_ text: String) {

@@ -101,6 +101,7 @@ end
 
 --- Runs `does` with the variables that make an agent of OpenRouter use the model of the test. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
+--- The answer `fail this request` is an error of the service.
 function Model.serves(answers: function(said: string, role: string): string | Model.Call, does: function(env: {string: string}, model: Model))
   local model: Model = { told = {}, messages = 0, tools = "", system = "", images = {}, open = 0 }
   local troubles = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
@@ -124,6 +125,9 @@ function Model.serves(answers: function(said: string, role: string): string | Mo
     model.open = model.open + 1
     local answer = answers(said, role)
     model.open = model.open - 1
+    if answer == "fail this request" then
+      return { status = 400, headers = { ["content-type"] = "application/json" }, body = '{"error":{"message":"no"}}' }
+    end
     return { status = 200, headers = { ["content-type"] = "text/event-stream" }, body = streamed(answer) }
   end }, function(address: Net.Address)
     does({ OPENROUTER_BASE_URL = "http://127.0.0.1:" .. tostring(address.port) }, model)

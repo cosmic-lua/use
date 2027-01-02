@@ -21,7 +21,7 @@ local HEADERS <const> = Files.HEADERS .. [[
 https://cosmic-desktop.cosmic-as.workers.dev/*
   X-Robots-Tag: noindex
 ]]
-local PAGES <const>: {string} = { "/", "/index.html", "/~*", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
+local PAGES <const>: {string} = { "/", "/index.html", "/~*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
 
 --- The apps that can use the passkeys of this site, by the id of their team at Apple and their own. Apple's servers read this file, and give it to the Macs
 --- and iPhones that have the app.

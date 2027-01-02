@@ -126,7 +126,11 @@ local function test_an_answer_goes_on_without_the_window()
     desk:text("+Agent", "> slow one")
     desk:press("+Agent", "Del")
     desk:line("home.md", "Agent " .. id)
-    desk:text("+Agent", "heard SLOW ONE")
+    -- The first window keeps its name until the answer is there.
+    desk:wait("the answer in the next window", function(): true?
+      local part = desk:has("+Agent2") or desk:has("+Agent")
+      return if part ~= nil and part.body:find("heard SLOW ONE", 1, true) ~= nil then true else nil end
+    end)
   end)
 end
 

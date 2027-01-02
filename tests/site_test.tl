@@ -39,11 +39,8 @@ local function test_the_documentation()
 end
 
 local function test_addresses()
-  local home = select(2, got("/"))
-  for _, path in ipairs({ "/your/desk", "/invite", "/try/cosmic.csv.decode" }) do
-    local reply, text = got(path)
-    assert(reply.status == 200 and text == home, path)
-  end
+  local example, text = got("/try/cosmic.csv.decode")
+  assert(example.status == 200 and text == select(2, got("/")))
   assert(got("/nothing").status == 404 and got("/docs/nothing").status == 404)
   local reply = got("/docs/")
   assert(reply.status == 301 and reply.headers!["Location"] == "/docs")
