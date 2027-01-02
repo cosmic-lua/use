@@ -29,7 +29,7 @@ public final class Inside: Carrier {
       return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + first, at: places, parts: parts,
         variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer))
     }, keys: {
-      try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
+      try Inside(["keys", "serve", "--encrypted", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
     }, node: {
       // The programs of the machine can write to its folders, and the node holds private keys. So it has a folder of its own.
       let own = FileManager.default.temporaryDirectory.appendingPathComponent("tailnet")
