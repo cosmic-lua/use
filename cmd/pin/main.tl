@@ -1,5 +1,6 @@
 --- `bin/cosmic cmd/pin/main.tl` moves bin/cosmic.pin to the newest prerelease of cosmic if the tests pass with it. The workflow `pin` runs this after
---- each change that lands here, and by a schedule. It commits the pin to a branch `pin/COMMIT`, starts the workflows `site`, `mac` and `ios` there, and waits for them. If they pass, it merges the
+--- each change that lands here, and by a schedule. It commits the pin to a branch `pin/COMMIT`, merges each branch `for-cosmic/NUMBER` into it
+--- if the prerelease has the pull request NUMBER of cosmic, starts the workflows `site`, `mac` and `ios` there, and waits for them. If they pass, it merges the
 --- branch and starts `site` on main, because GitHub starts no workflow after a push with the token of a workflow. If one fails twice,
 --- this program fails and the branch stays, so the same prerelease is not tried again. After any other error it deletes the branch, and the next run
 --- tries again. It needs `gh` with a token that can write to the repository and start
@@ -15,6 +16,10 @@ local String = require("cosmic.string")
 
 local PIN <const> = "bin/cosmic.pin"
 local REPOSITORY <const> = "repos/{owner}/{repo}/"
+local COSMIC <const> = "repos/cosmic-lua/cosmic/"
+
+--- The changes that a pull request of cosmic needs here are on a branch with this name and the number of that pull request.
+local CHANGES <const> = "for-cosmic/"
 
 --- The workflows that test a cosmic, and the input that makes each one test and send nothing.
 local CHECKS <const>: {string:{string}} = {
@@ -57,6 +62,34 @@ local function make(name: string, pin: string, commit: string): string
     "-f", "content=" .. Codec.base64(pin), "--jq", ".commit.sha")
 end
 
+--- Returns the branches here with the changes for the pull requests that cosmic `commit` has.
+local function changes(commit: string): {string}
+  local found: mut {string} = {}
+  for ref in api(REPOSITORY .. "git/matching-refs/heads/" .. CHANGES, "--jq", ".[].ref"):gmatch("[^\n]+") do
+    local name = ref:sub(#"refs/heads/" + 1)
+    local number = name:sub(#CHANGES + 1)
+    assert(number:find("^%d+$") ~= nil, "the branch " .. name .. " ends with no number of a pull request of cosmic")
+    local landed = api(COSMIC .. "pulls/" .. number, "--jq", "select(.merged) | .merge_commit_sha")
+    if landed ~= "" then
+      local status = api(COSMIC .. "compare/" .. landed .. "..." .. commit, "--jq", ".status")
+      if status == "ahead" or status == "identical" then found[#found + 1] = name end
+    end
+  end
+  return found
+end
+
+--- Merges each branch of `names` into the branch `into`, whose newest commit is `head`. Returns the newest commit after that.
+local function merge(into: string, head: string, names: {string}): string
+  local newest = head
+  for _, name in ipairs(names) do
+    print("merging " .. name)
+    -- GitHub gives no commit if `into` has all of the branch already.
+    local merged = api("-X", "POST", REPOSITORY .. "merges", "-f", "base=" .. into, "-f", "head=" .. name, "--jq", ".sha")
+    if merged ~= "" then newest = merged end
+  end
+  return newest
+end
+
 --- Waits until the run of each workflow in [`CHECKS`] that tests the commit `head` has ended. Returns the addresses of those that did not pass.
 --- The jobs that failed run a second time, so that a test that fails only sometimes does not stop the move. If GitHub does not answer
 --- about the runs, it asks again after the pause.
@@ -83,9 +116,10 @@ local function wait(head: string): {string}
   end
 end
 
---- Tests `pin` on a new branch `branch`, and merges it if all tests pass. Returns the addresses of the runs that did not pass.
-local function try(branch: string, pin: string, commit: string): {string}
-  local head = make(branch, pin, commit)
+--- Tests `pin` with the changes of the branches `with` on a new branch `branch`, and merges it if all tests pass. Returns the addresses of the runs
+--- that did not pass.
+local function try(branch: string, pin: string, commit: string, with: {string}): {string}
+  local head = merge(branch, make(branch, pin, commit), with)
   for workflow, inputs in pairs(CHECKS) do
     start(workflow, branch, inputs)
   end
@@ -111,7 +145,8 @@ return function(argv: {string}): integer
     print("the branch " .. branch .. " exists already, so this prerelease was tried")
     return 0
   end
-  local tried, failed = pcall(try, branch, newest, commit)
+  local with = changes(commit)
+  local tried, failed = pcall(try, branch, newest, commit, with)
   if not tried then
     local deleted, _ = pcall(delete, branch)
     error(tostring(failed) .. (if deleted then "" else "\nThe branch " .. branch .. " is still there. Delete it, or this prerelease is not tried again." end), 0)
@@ -125,6 +160,14 @@ return function(argv: {string}): integer
   -- Those of earlier prereleases that failed have no more use.
   for name in api(REPOSITORY .. "git/matching-refs/heads/pin/", "--jq", ".[].ref"):gmatch("refs/heads/(%S+)") do
     delete(name)
+  end
+  for _, name in ipairs(with) do
+    -- A commit that came during the tests is not in main. The next move merges it.
+    if api(REPOSITORY .. "compare/main..." .. name, "--jq", ".ahead_by") == "0" then
+      delete(name)
+    else
+      print("the branch " .. name .. " has newer commits, so it stays")
+    end
   end
   print("the pin is now " .. commit)
   return 0

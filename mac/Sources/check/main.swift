@@ -137,7 +137,8 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
-page.ask("home.md", "ls ~/.cache/cosmic/standalone 2> /dev/null; echo no more")
+// Beside the compiled programs, cosmic keeps what the files of a program require (`.requires`), which a first start always writes.
+page.ask("home.md", "ls ~/.cache/cosmic/standalone/*.lua 2> /dev/null; echo no more")
 until("the app has all programs of a start compiled", page.text("+ls") ?? "") { page.text("+ls") == "no more\n" || page.text("+ls") == "no more" }
 page.press("Del", in: "+ls"); until("the window of the list closes") { page.tag("+ls") == nil }; page.clear("home.md")
 picture("1-start")
