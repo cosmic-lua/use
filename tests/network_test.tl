@@ -123,7 +123,7 @@ local function test_the_sign_in_to_github()
     ask("POST", "/repos/a/b/pulls")
     same(taken(), "POST /repos/a/b/pulls Bearer ghu_2")
     same(it:sh("echo $GITHUB_TOKEN"), "key:api.github.com")
-    same(it:sh("grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /home /tmp /use; echo none"), "none")
+    same(it:sh("grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /home /tmp /use 2> /dev/null; echo none"), "none")
     -- A program that asks the Worker for a token gets nothing.
     local said = it:sh("cosmic -e 'print(assert(require(\"cosmic.http\").request(\"POST\", \"https://cosmic-sign-in.cosmic-as.workers.dev/github.com/login/oauth/access_token\", { body = \"grant_type=refresh_token&refresh_token=ghr_2\", timeout_ns = 9000000000 })).status)'")
     same(said, "404")
