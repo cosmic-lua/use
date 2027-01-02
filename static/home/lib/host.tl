@@ -91,7 +91,7 @@ local record Host
     "html"
     --- The marked texts in the window `id`, in `marked`, for its text of `units` length. A host leaves out those for another text, as the next ones come.
     "marks"
-    --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
+    --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box`, `text` or `erase`. Without
     --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
     "drawing"
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
@@ -264,6 +264,8 @@ local record Host
     asks?: Ask
     --- Whether its source is Markdown, so that a host shows signs at its headings.
     markdown: boolean
+    --- The distance of the tab stops in its source, in letters. The program changes it with the text, so that columns line up.
+    tab: integer
   end
 
   --- A heading in a text, which goes from `at` to before `from`, and its section, which goes from there to before `to`. A section without a text has no sign.
@@ -281,6 +283,8 @@ local record Host
     "text"
     --- Only for lib/drawing.tl. The host gets comments apart from the marks, in `comments`.
     "comment"
+    --- Only a tool: a drag removes the marks that it crosses.
+    "erase"
   end
   --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
   record Spot

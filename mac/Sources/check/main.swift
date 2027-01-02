@@ -522,6 +522,13 @@ expect("long code breaks at a space or after a slash, and fills its lines", long
 
 // Only the parts that changed are drawn again.
 let changed_ = Page.changes(); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
+// The program finds the widest cell, and the tab stops fit it.
+page.line(nil, #"printf 'NAME\tLENGTH\nGo\tshort\nProgramming Language\tlong\n'"#); page.enter(); until("the columns of an output line up", (page.place("short", in: "+printf"), page.place("long", in: "+printf"))) {
+  guard let short = page.place("short", in: "+printf"), let long = page.place("long", in: "+printf"), let first = page.place("Programming Language", in: "+printf") else { return false }
+  return abs(short.minX - long.minX) < 0.5 && abs(long.minX - first.minX - first.width / 20 * 24) < 1
+}
+page.press("Del", in: "+printf"); until("+printf closes", page.names) { page.tag("+printf") == nil }
+
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
 open("folds.md"); page.insert("# Folds\n\n" + fold("one", "some [link](address)") + "\n" + fold("two", "outer words\n\n" + fold("three", "hidden words") + "\n" + fold("four", "other words")) + "\n" + fold("five", "last words") + "\nThe end.\n", in: "folds.md"); settle(); page.press("View", in: "folds.md")
@@ -739,6 +746,8 @@ page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("s
 // Pictures of the page and of windows, as programs get them.
 open("took.md"); page.insert("Some words\n" + String(repeating: "more\n", count: 300), in: "took.md"); settle(); page.press("Put", in: "took.md"); page.scroll("took.md", to: 0); page.press("Draw", in: "took.md"); until("the pen is there") { page.tool("took.md") == "pen" }
 page.press("Box", in: "took.md"); until("and the box") { page.tool("took.md") == "box" }; page.stroke("took.md", from: "Some", to: "words"); until("a mark is drawn") { page.marks("took.md").count == 1 }
+page.press("Erase", in: "took.md"); until("without a selected mark, Erase is a tool") { page.tool("took.md") == "erase" }; page.stroke("took.md", from: "Some", to: "words"); until("and a drag removes the marks that it crosses", page.marks("took.md")) { page.marks("took.md").isEmpty }
+page.press("Undo", in: "took.md"); until("Undo brings the mark back", page.marks("took.md")) { page.marks("took.md").count == 1 }
 page.press("Done", in: "took.md"); until("the drawing ends") { page.tool("took.md") == nil }; settle()
 let taken_ = page.taken("took.md"), owns_ = page.size("took.md") ?? []; expect("a picture of a window has one pixel for each point, and the marks", taken_?.size == owns_ && taken_?.marked == true, [taken_ as Any, owns_])
 map(); let small_ = page.taken("took.md"); expect("so has one in the map", small_?.size == page.size("took.md") && small_?.marked == true, [small_ as Any, page.size("took.md") as Any]); page.press("Map", in: nil); until("the map closes") { !page.maps }; settle()

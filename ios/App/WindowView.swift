@@ -133,6 +133,7 @@ final class WindowView: UIView, Owner {
   /// Another text would end the word that the keyboard composes. The program sends the text again after the next change.
   private var waits: Bool { if body.markedTextRange != nil { missed = true; return true }; return false }
   private func came() {
+    body.align()
     if let coming { outline(coming.sections, units: coming.units) }
     // The rendered text follows in its own message.
     ink.again(); groups.again(); if rendered { return }
@@ -152,7 +153,7 @@ final class WindowView: UIView, Owner {
     mark(marking); found(matches); ink.again(); groups.again(); page?.room()
   }
   func take(_ state: Message.State) {
-    let was = self.state; self.state = state
+    let was = self.state; self.state = state; body.tab = state.tab
     if was.asks != state.asks { ask(state.asks) }
     if was.input != state.input {
       writer.isHidden = !state.input; setNeedsLayout()

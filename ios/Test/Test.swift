@@ -60,7 +60,7 @@ final class Test: XCTestCase {
     b.buttons["Del"].tap(); XCTAssert(b.waitForNonExistence(timeout: 5), "the window did not close")
   }
 
-  /// The text views after random changes (ios/App/Trial.swift). The app has no machine then, so the disk stays new.
+  /// The text views after random changes, and the columns of a text (ios/App/Trial.swift). The app has no machine then, so the disk stays new.
   func testTrial() {
     app.launchArguments = ["trial"]; app.launch(); let says = app.staticTexts["trial"]; waits(says, 180); XCTAssertEqual(says.label, "no faults")
   }
