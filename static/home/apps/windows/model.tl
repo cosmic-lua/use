@@ -466,7 +466,7 @@ local going: Going = {
   returns = false, notes = function(_: Part, _: {string: Json.Value})
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
-  unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
+  unkept = false, full = false, stir = function() end, status = "", notice = function(_: string)
   end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)

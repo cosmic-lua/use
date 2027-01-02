@@ -104,7 +104,6 @@ public final class Page: NSView, Owner, Stage {
 
   public func start(plain: Bool = false) { session.start(plain: plain) }
   public func stop() { session.stop() }
-  public func close() { session.close() }
   public func blank(_ words: String) {
     failure?.removeFromSuperview(); failure = nil; map?.removeFromSuperview(); map = nil; lay([]); dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
     (chose, climbs) = (0, nil); status.pieces = []; tag_.put(words); tag_.words = []
@@ -120,7 +119,7 @@ public final class Page: NSView, Owner, Stage {
     case .starts: window?.title = named.isEmpty ? "cosmic" : "\(named) - cosmic"; speed.starting()
     case .confirmed(let seconds): speed.confirmed(seconds)
     case .runs: loads(); speed.running(); room()
-    case .ready(let resumed): speed.ready(resumed ? "resume" : "start")
+    case .ready: speed.ready()
     case .ends: speed.records.flush()
     case .switched: pictures = [:]
     }

@@ -16,10 +16,7 @@ private final class Ways {
 public final class Inside: Carrier {
   private let host: OpaquePointer, input: Pipe, output: Pipe, errors: Pipe
   private let lock = NSLock()
-  private var ended = false, saves = false
-  /// What the program had not read of its input when it was saved.
-  private var left = Data()
-  private let over = DispatchSemaphore(value: 0)
+  private var ended = false
   /// What the host asks for the connections of the programs, as long as it is there.
   private let ways: Ways?
 
@@ -80,9 +77,7 @@ public final class Inside: Carrier {
     for (pipe, took) in [(output, took), (errors, failed)] { rest.enter(); read(pipe, took, ended: rest.leave) }
     let thread = Thread { [self] in
       let end = cosmic_host_run(host)
-      let saves = lock.withLock { ended = true; return self.saves }
-      if saves { drain() }
-      over.signal()
+      lock.withLock { ended = true }
       // The readers above see the end only when nobody can write any more.
       try? output.fileHandleForWriting.close(); try? errors.fileHandleForWriting.close(); try? input.fileHandleForReading.close()
       rest.wait(); gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
@@ -92,22 +87,5 @@ public final class Inside: Carrier {
   public func write(_ bytes: Data) { try? input.fileHandleForWriting.write(contentsOf: bytes) }
   public func close() { try? input.fileHandleForWriting.close() }
   public func connect(_ port: Int) -> Int32 { cosmic_host_connect(host, Int32(port)) }
-  /// Reads the input that the program left, until nothing more comes.
-  private func drain() {
-    let file = input.fileHandleForReading; var one = pollfd(fd: file.fileDescriptor, events: Int16(POLLIN), revents: 0)
-    while poll(&one, 1, 20) > 0 { let more = file.availableData; if more.isEmpty { return }; lock.withLock { left += more } }
-  }
-  public func save(to file: URL, key: Data) -> Data? {
-    lock.withLock { saves = true }
-    let done = key.withUnsafeBytes { cosmic_host_save(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress) }
-    if !done { return nil }
-    over.wait(); return lock.withLock { left }
-  }
-  public func resume(from file: URL, key: Data) -> Bool {
-    var why: UnsafePointer<CChar>?
-    let goes_on = key.withUnsafeBytes { cosmic_host_resume(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress, &why) }
-    if !goes_on { NSLog("the saved machine cannot go on: %{public}@", why.map { String(cString: $0) } ?? "no reason") }
-    return goes_on
-  }
   public func end() { lock.withLock { if !ended { cosmic_host_signal(host, 9) } } }
 }

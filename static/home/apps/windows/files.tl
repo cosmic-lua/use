@@ -232,37 +232,6 @@ end
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had. `own` says that the program of the window draws it, so the person cannot undo that.
 function Files.write(path: string, data: string, person: boolean, own?: boolean, on?: integer, lines?: integer, cursor?: integer): (true) | (nil, Failure)
-  if person and path == "page/again" then
-    -- The page has loaded again and needs the whole state. An app has stored the running machine, and this program goes on in it.
-    -- If this program has changed, the page loads again and starts the new one.
-    if Own.source("windows") ~= going.source then
-      going.keep()
-      Model.tell({ kind = "restart" })
-      return true
-    end
-    local _ = going.dress(Own.text("theme.tl"))
-    going.strip()
-    going.signed = ""
-    Layout.laid(nil, true)
-    going.completing = nil
-    if going.picking ~= nil then
-      local _, _ = going.pick(parts[going.picking!.id], "gone", "person")
-    end
-    for _, part in pairs(parts) do
-      if part.waits ~= nil then continue end
-      -- The search is off in a new page.
-      part.finds, part.line = nil, nil
-      Layout.told(part)
-      if part.windows == nil then Model.told_status(part) end
-    end
-    Model.changed({ kind = "tag", id = "page", text = Model.page_tag })
-    Model.worded("page", Model.page_tag)
-    Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
-    going.keys()
-    Files.told_active()
-    Model.tell({ kind = "ready" })
-    return true
-  end
   if person and path == "page/room" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
