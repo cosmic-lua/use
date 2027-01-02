@@ -21,7 +21,7 @@ final class ColumnView: UIView, Owner {
   init(id: String, page: Page) {
     self.id = id; self.page = page; handle = Handle(look: page.look); above = Others(look: page.look); below = Others(look: page.look); super.init(frame: .zero); clipsToBounds = true
     handle.addAction(UIAction { [weak self] _ in if let self { self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
-    for one in [bar, handle, tag_, status, under, rows, above, below, side] { addSubview(one) }
+    for one in [rows, above, below, bar, handle, tag_, status, under, side] { addSubview(one) }
     for one in [above, below] { one.go = { [weak self] id in self?.page?.write("\(id)/ctl", "focus") } }
     status.follow = { [weak self] piece in if let press = piece.press { self?.tag_.press(press) } }
     rows.delegate = page; dress()
@@ -32,25 +32,31 @@ final class ColumnView: UIView, Owner {
   var active: Bool { true }
   private func right(_ width: CGFloat) -> CGFloat { min(status.wide, width * 0.5) }
   func barHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.height(in: max(width - right(width) - Handle.wide, 60)) + 1 }
+  /// The height above the windows: that of one row while the commands are open.
+  func restHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.rested(barHeight(in: width) - 1) + 1 }
   /// The height that the windows have, of `room` points.
-  func free(_ room: CGFloat, in width: CGFloat) -> CGFloat { max(room - barHeight(in: width) - above.high - below.high, 0) }
+  func free(_ room: CGFloat, in width: CGFloat) -> CGFloat { max(room - restHeight(in: width) - above.high - below.high, 0) }
   /// Puts the windows `all` below each other. `sizes` has their heights. In the map, all of them are in view, with the space `map` between them.
   func stand(_ all: [WindowView], _ sizes: [CGFloat], line: Bool, map: CGFloat? = nil) {
-    let high = barHeight(in: bounds.width - (line ? 1 : 0)), left = line ? 1.0 : 0, wide = bounds.width - left
+    let high = barHeight(in: bounds.width - (line ? 1 : 0)), rest = restHeight(in: bounds.width - (line ? 1 : 0)), left = line ? 1.0 : 0, wide = bounds.width - left
     for one in [bar, handle, tag_, status, under] { one.isHidden = small }; let right = right(wide)
     side.isHidden = !line; side.frame = CGRect(x: 0, y: 0, width: 1, height: bounds.height)
     bar.frame = CGRect(x: left, y: 0, width: wide, height: high); under.frame = CGRect(x: left, y: high - 1, width: wide, height: 1); handle.frame = CGRect(x: left, y: 0, width: Handle.wide, height: max(high - 1, 0)); tag_.frame = CGRect(x: left + Handle.wide, y: 0, width: max(wide - right - Handle.wide, 60), height: max(high - 1, 0))
     status.frame = CGRect(x: left + wide - right, y: 0, width: max(right - 8, 0), height: max(high - 1, 0))
     let top = map == nil ? above.high : 0, foot = map == nil ? below.high : 0
     above.isHidden = top == 0; below.isHidden = foot == 0
-    above.frame = CGRect(x: left, y: high, width: wide, height: top); below.frame = CGRect(x: left, y: bounds.height - foot, width: wide, height: foot)
-    let place = CGRect(x: left, y: high + top, width: wide, height: max(bounds.height - high - top - foot, 0))
+    above.frame = CGRect(x: left, y: rest, width: wide, height: top); below.frame = CGRect(x: left, y: bounds.height - foot, width: wide, height: foot)
+    let place = CGRect(x: left, y: rest + top, width: wide, height: max(bounds.height - rest - top - foot, 0))
     rows.stands { rows.frame = place; rows.contentSize = CGSize(width: wide, height: small && map == nil ? CGFloat(all.count) * place.height : place.height) }
     rows.isScrollEnabled = small && map == nil && all.count > 1
     var y = 0.0
     for (one, size) in zip(all, sizes) {
       if one.superview !== rows { rows.addSubview(one) }
-      one.frame = CGRect(x: 0, y: y.rounded(), width: wide, height: (y + size).rounded() - y.rounded()); y += size + (map ?? 0)
+      one.frame = CGRect(x: 0, y: y.rounded(), width: wide, height: (y + size).rounded() - y.rounded())
+      // The commands that a tap opened lie over the next window if their own one is too small.
+      one.more = 0
+      if map == nil, one.barHeight > one.restHeight { if one.barHeight > one.frame.height { one.more = one.barHeight - one.frame.height; one.frame.size.height = one.barHeight }; rows.bringSubviewToFront(one) }
+      y += size + (map ?? 0)
     }
     if map != nil { rows.stands { rows.contentOffset = .zero }; return }
     guard !rows.busy else { return }

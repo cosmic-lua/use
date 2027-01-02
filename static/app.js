@@ -89,7 +89,7 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = []; dim = []; choices = []; covers = 0;
+  words = []; dim = []; lit = []; rest; choices = []; covers = 0;
   /**
    * What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or undefined for a
    * line to run. The program says it.
@@ -100,8 +100,7 @@ class Tag {
   static mark() {
     for (const tag of Tag.all) tag.folds();
     button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
-    // `Put` says that a text is not saved, so it stands out in each window.
-    const lit = tag => tag.commands().filter(range => here(tag) || (tag.owner.kind === 'window' && range.toString() === 'Put'));
+    const lit = tag => tag.commands().filter(range => here(tag) || tag.lit.some(([from]) => from === range.startOffset));
     CSS.highlights?.set('command', new Highlight(...all.flatMap(lit))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands()))); CSS.highlights?.set('dim', new Highlight(...all.flatMap(tag => tag.commands(true))));
     if (CSS.highlights) CSS.highlights.get('command').priority = 1;
     CSS.highlights?.set('tool', new Highlight(...all.flatMap(tag => tag.owner.drawing?.tool ? tag.commands().filter(range => range.toString().toLowerCase() === tag.owner.drawing.tool) : [])));
@@ -218,16 +217,15 @@ class Tag {
   hover(hovers) { clearTimeout(this.waits); this.near = Boolean(hovers); if (hovers === Boolean(this.hovers)) return; this.hovers = hovers; if (hovers) this.opened = performance.now(); Tag.mark(); this.grows(); }
   /** Whether the commands just came under the mouse, so that a press was not for the one that is there now. */
   get fresh_open() { return !finger && performance.now() - (this.opened ?? -1000) < 250; }
-  /**
-   * At rest, a tag shows its name and the words after the bar. The commands between them show while the mouse is on them, or the cursor is in the tag. Then `…` stands for
-   * them, in the color of a command if the text is not saved. A text without a bar is what the page itself says, such as `Locked`, and stays.
-   */
+  /** At rest, `…` stands for the part `rest` of the tag, as the program says (`words` in home/lib/host.tl). All of it shows while the mouse is on it, or the cursor is in the tag. */
   folds() {
-    const {element, short, owner, hovers} = this, line = element.parentElement; if (!line) return;
-    line.classList.toggle('lined', Boolean(this.line) && !this.mode); const text = element.textContent, bar = text.indexOf('|'), left = (bar < 0 ? text : text.slice(0, bar)).trim(), named = owner.kind === 'window' ? owner.name && left.startsWith(owner.name) ? owner.name : /^\S*[./+]\S*/.exec(left)?.[0] ?? '' : '', more = left.length > named.length;
-    const rests = bar >= 0 && more && !hovers && !(document.activeElement === element) && !owner.drawing?.tool; if (!rests && !this.at_rest) return;
-    const put = this.words.some(([from, to]) => text.slice(from, to) === 'Put' && !this.dim.some(([one]) => one === from)), its = [named, `${text.slice(bar + 1)}`];
-    if (this.short_name.textContent !== its[0]) this.short_name.textContent = its[0]; this.short_more.textContent = '…'; this.short_more.classList.toggle('put', put); if (this.short_line.textContent !== `|${its[1]}`) this.short_line.textContent = `|${its[1]}`;
+    const {element, short, hovers, rest, lit} = this, line = element.parentElement; if (!line) return;
+    line.classList.toggle('lined', Boolean(this.line) && !this.mode); const text = element.textContent;
+    const rests = Boolean(rest) && text.indexOf('|', rest[1]) >= 0 && !hovers && document.activeElement !== element; if (!rests && !this.at_rest) return;
+    if (rests) {
+      const name = text.slice(0, rest[0]).trim(), last = text.slice(rest[1]).trimStart(); this.short_more.textContent = '…'; this.short_more.classList.toggle('lit', lit.length > 0);
+      if (this.short_name.textContent !== name) this.short_name.textContent = name; if (this.short_line.textContent !== last) this.short_line.textContent = last;
+    }
     this.at_rest = rests; line.classList.toggle('rests', rests);
   }
   /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
@@ -2395,7 +2393,7 @@ const heard = {
   signs({signs}) { view.signs = signs; view.draw(); for (const one of parts.values()) if (one.kind === 'window') view.signed(one.knob, one, '', HANDLE); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
-  words({name, prints, ranges, dim}, one) { if (one) { one.name = name; one.prints = prints; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
+  words({name, prints, ranges, dim, lit, rest}, one) { if (one) { Object.assign(one, {name, prints}); Object.assign(one.tag, {words: ranges, dim, lit, rest}); Tag.mark(); } },
   status({html, work, says}, one) {
     if (!one) return;
     // The time of a work changes each second, with the same width.

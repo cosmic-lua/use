@@ -44,9 +44,11 @@ public final class Mouse: Pointer {
   /// The last click asks the program for something.
   func asks(_ command: (id: String, name: String)? = nil) { click = place; self.command = command }
   func typed() { click = nil }
+  /// Whether the pointer is still at the click, and can go to its answer.
+  var goes: Bool { click.map { pointer.free && hypot($0.x - pointer.at.x, $0.y - pointer.at.y) < 4 } == true }
   /// Moves the pointer to `point` of the screen, if it is still at the click. `opens` is the id of the window that the click has opened.
   func follow(to point: NSPoint, opens: String? = nil) {
-    guard let click, pointer.free, hypot(click.x - pointer.at.x, click.y - pointer.at.y) < 4 else { return }
+    guard let click, goes else { return }
     if let opens { opened = (opens, click) }
     pointer.move(to: point); self.click = nil; moved = true
   }
