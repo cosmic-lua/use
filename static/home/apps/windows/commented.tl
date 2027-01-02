@@ -10,6 +10,7 @@ local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Quote = require("lib.quote")
 local Sheet = require("lib.sheet")
+local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 
@@ -46,7 +47,7 @@ function Commented.talk(window: Part, from: integer, past: integer, id?: string)
     local sheet = going.sheet(window)
     line = "Comments on '" .. assert(Json.encode_any({ path = sheet.path, on = Drawing.point(sheet.of, from, past) })):gsub("'", "'\\''") .. "'"
   end
-  Start.shell(its, line, "person")
+  Running.shell(its, line, "person")
   -- The person can type at once. The program gets what came before it has started.
   local _ = Model.console_field(its)
   its.input = true

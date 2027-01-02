@@ -13,6 +13,7 @@ local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Settings = require("lib.settings")
+local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local Words = require("lib.words")
 require("apps.windows.acts_of_windows")
@@ -42,7 +43,7 @@ local function start_in(part: Part, wanted: string, line: string, who: Acts.Who)
   if going.column(wanted) == nil and (at == nil or at < 1) then
     return nil, Failure.new("column: write the name or the number of a column, and then run LINE, such as column 3")
   end
-  Start.shell(part, line, who, true)
+  Running.shell(part, line, who, true)
   local window = assert(parts[going.begun])
   if window.waits == nil then
     -- The window of an earlier run of this line is on the page already.
@@ -176,7 +177,7 @@ Commands.does.column = {
 Commands.does.anywhere = {
   -- Runs a line of the shell in its own window, even if the program of this window takes typed lines.
   start = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    Start.shell(assert(part), rest, who, true)
+    Running.shell(assert(part), rest, who, true)
     return true
   end,
   -- `start-in N LINE` does the same, and the window appears in the column N.

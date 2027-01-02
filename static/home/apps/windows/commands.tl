@@ -15,6 +15,7 @@ local Own = require("lib.own")
 local Past = require("lib.past")
 local Poll = require("cosmic.poll")
 local Shown = require("lib.shown")
+local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Words = require("lib.words")
@@ -236,7 +237,7 @@ function Commands.runs(part: Part?, how: string, line: string, who: Acts.Who): (
     local last = Layout.in_view(#columns)
     if goes_to(rest, last, who) then return true end
     if is_file(rest, HOME .. "/") then return Start.open(Layout.active_column(), rest, who) end
-    Start.shell(last, rest, who)
+    Running.shell(last, rest, who)
     return true
   end
   -- While the person draws, some words are about the marks.
@@ -297,7 +298,7 @@ function Commands.runs(part: Part?, how: string, line: string, who: Acts.Who): (
   -- A line that the person executes does not take the place of a program that runs.
   local apart = if executes and part.running ~= nil then true else nil end
   if mine then
-    Start.shell(part, rest, who, apart, values)
+    Running.shell(part, rest, who, apart, values)
     return true
   end
   if sends and part.console ~= nil then
@@ -313,7 +314,7 @@ function Commands.runs(part: Part?, how: string, line: string, who: Acts.Who): (
     Edits.console_enters(part, rest, false, who)
     return true
   end
-  Start.shell(part, rest, who, apart, values)
+  Running.shell(part, rest, who, apart, values)
   return true
 end
 
@@ -440,7 +441,7 @@ going.came = function(text: string): (true) | (nil, Failure)
     if one.windows ~= nil then
       continue
     elseif apps[(one.ran or ""):match("^[%w_-]+") or ""] == true then
-      Start.again(one, Start.resumes(one.id) or { line = one.ran!, folder = one.folder or Start.folder_of(one) })
+      Running.again(one, Start.resumes(one.id) or { line = one.ran!, folder = one.folder or Start.folder_of(one) })
     elseif not one.changed and not Model.prints(one) and paths[Model.place(Model.name_of(one))] == true then
       local ok, unread = Start.get(one)
       if ok == nil then return nil, unread end

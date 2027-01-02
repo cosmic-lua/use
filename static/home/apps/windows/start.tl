@@ -1,13 +1,10 @@
---- The files of the windows, and the programs that run in them.
+--- The windows of files: what opens, reads, stores and closes one, and finds it by its name.
 
 local Acts = require("lib.acts")
 local Acme = require("lib.acme")
 local Bytes = require("lib.bytes")
-local Child = require("cosmic.child")
-local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Docs = require("lib.docs")
-local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
 local Fragment = require("lib.fragment")
@@ -18,15 +15,10 @@ local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
-local Proc = require("cosmic.proc")
 local Sheet = require("lib.sheet")
 local Pictures = require("lib.pictures")
 local Snarf = require("lib.snarf")
-local Speed = require("lib.speed")
-local State = require("lib.state")
 local String = require("cosmic.string")
-local Units = require("lib.units")
-local Apps = require("lib.apps")
 local sys = require("cosmic.sys")
 
 local type Part = Model.Part
@@ -38,7 +30,7 @@ local sizes <const> = Layout.sizes
 local places <const> = Layout.places
 local trail <const> = Layout.trail
 
---- What opens, stores and closes a window, and starts a program for it.
+--- What opens, stores and closes a window.
 local record Start
 end
 
@@ -46,7 +38,7 @@ end
 local RESUMES <const> = "/prog/resume/"
 
 --- Forgets how the program of the window `id` goes on, because it has ended for good.
-local function forget(id: string)
+function Start.forget(id: string)
   local _, _ = Fs.write(RESUMES .. id, "")
 end
 
@@ -71,7 +63,7 @@ end
 
 --- Finds the window `name`, such as `+ls`, of the folder `folder`. The search ignores case. If several windows have the name, the one whose program
 --- runs or takes lines is first.
-local function called_so(name: string, folder: string): Part?
+function Start.called_so(name: string, folder: string): Part?
   local path = Model.place(name, folder .. "/"):lower()
   local found: Part? = nil
   for _, one in pairs(parts) do
@@ -88,7 +80,7 @@ end
 --- Adds an error message to the window `+Errors` of the folder that `from` works in.
 function Start.trouble(from: Part, text: string)
   local folder = Start.folder_of(from)
-  local window = called_so("+Errors", folder) or
+  local window = Start.called_so("+Errors", folder) or
     Layout.new_window(Layout.output_column(from), Start.short(folder .. "/+Errors") .. " | ", from)
   Layout.appear(window)
   Model.add_output(window, text .. "\n")
@@ -297,7 +289,7 @@ function Start.close(window: Part)
   Model.console_ends(window, false)
   if window.waits == nil then Layout.take(assert(Layout.column_of(window).windows), window) end
   parts[window.id], sizes.windows[window.id] = nil, nil
-  if forgets then Poll.spawn(function() forget(window.id) end) end
+  if forgets then Poll.spawn(function() Start.forget(window.id) end) end
   going.log(window, "del")
   if window.away == true then Layout.listed() end
   for _, one in ipairs(window.followers) do
@@ -357,7 +349,7 @@ function Start.window_of(name: string, beside_name?: string): Part?
   local known = parts[name]
   if known ~= nil and known.windows == nil then return known end
   local path = Model.place(name, beside_name)
-  if Model.is_output(path) then return called_so(path, HOME) end
+  if Model.is_output(path) then return Start.called_so(path, HOME) end
   local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and Model.name_of(one) ~= "" and Model.place(Model.name_of(one)) == path then
@@ -425,105 +417,6 @@ local function show(window: Part, lines: string, fragment: string, who: Acts.Who
   Model.caught_up(window)
   Model.outline_open(window, from - 1)
   Model.tell({ kind = "show", id = window.id, from = Lines.units(body, from - 1), to = Lines.units(body, to), jump = who == "person" })
-end
-
---- Returns the kind of text in a window, which decides what a sentence is there.
-local function sort_of(window: Part): Units.Kind
-  local kind = Units.kind(Model.name_of(window))
-  return if window.rendered or (kind == "output" and (Model.is_free(window) or window.input == true)) then "prose" else kind end
-end
-
---- Returns the numbers in `rest`.
-function Start.numbers(rest: string): {integer}
-  local out: mut {integer} = {}
-  for word in rest:gmatch("%d+") do
-    out[#out + 1] = math.tointeger(tonumber(word)) or 0
-  end
-  return out
-end
-
---- Selects a part of a text on the page.
-function Start.selects(window: Part, unit: Units.Unit, who: Acts.Who)
-  Model.caught_up(window)
-  Model.outline_open(window, unit.from - 1)
-  if who == "person" then
-    -- The next tap can come before the page has the answer.
-    window.selected = { text = window.body:sub(unit.from, unit.past - 1), start = Lines.units(window.body, unit.from - 1), ["end"] = Lines.units(window.body, unit.past - 1) }
-  end
-  Model.tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = who == "person" })
-end
-
---- Stores `unit`, which COUNT clicks select, as the anchor of the next Shift-click.
-local function anchored(window: Part, unit: Units.Unit, count: integer)
-  window.anchor = { unit = unit, text = window.body:sub(unit.from, unit.past - 1), count = count }
-end
-
---- `reach AT` extends the selection from the anchor to the unit of the same kind at AT, and includes that unit.
-function Start.reach(window: Part, rest: string, who: Acts.Who)
-  local at = Start.numbers(rest)[1]!
-  local body, anchor, kind = window.body, window.anchor, sort_of(window)
-  local byte = Lines.byte(body, at) + 1
-  local unit: Units.Unit? = nil
-  -- The text can have changed since the anchor was set.
-  if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
-    unit = Units.reach(body, kind, anchor.unit, byte, anchor.count, window.rendered)
-  else
-    local count = if anchor ~= nil then anchor.count else 2 end
-    unit = Units.click(body, kind, byte, count, window.rendered)
-    if unit ~= nil then anchored(window, unit, count) end
-  end
-  if unit == nil then return end
-  window.grown = { unit }
-  Start.selects(window, unit, who)
-end
-
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in
---- UTF-16 units.
-function Start.click(window: Part, rest: string, who: Acts.Who)
-  local all = Start.numbers(rest)
-  local at, times, to = all[1]!, all[2], all[3]
-  local body, kind = window.body, sort_of(window)
-  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
-  if unit == nil then return end
-  anchored(window, unit, times or 2)
-  if to ~= nil then
-    unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
-  end
-  window.grown = { unit }
-  Start.selects(window, unit, who)
-end
-
---- `more START END` selects the next larger unit around the selection. `less` returns to the previous one. With `as_click`, the unit is the one that one
---- more click selects, and nothing stays selected if there is no larger one.
-function Start.larger(window: Part, rest: string, who: Acts.Who, as_click?: boolean)
-  local all = Start.numbers(rest)
-  local start, after = all[1]!, all[2]
-  local from, past = Lines.byte(window.body, start) + 1, Lines.byte(window.body, after or start) + 1
-  local grown: mut {Units.Unit} = {}
-  local last = if window.grown ~= nil then window.grown![#window.grown!] else nil end
-  if last ~= nil and last.from == from and last.past == past then
-    grown = { table.unpack(window.grown!) }
-  else
-    grown[1] = { from = from, past = past, level = 2 }
-  end
-  local unit = (if as_click == true then Units.wider else Units.larger end)(window.body, sort_of(window), from, past, window.rendered)
-  if unit == nil then
-    if as_click == true then Start.selects(window, { from = past, past = past, level = 2 }, who) end
-    return
-  end
-  grown[#grown + 1] = unit
-  window.grown = grown
-  anchored(window, unit, unit.level)
-  Start.selects(window, unit, who)
-end
-function Start.smaller(window: Part, who: Acts.Who)
-  local grown = { table.unpack(window.grown or {}) }
-  if #grown < 2 then return end
-  table.remove(grown)
-  window.grown = grown
-  local unit = assert(grown[#grown])
-  anchored(window, unit, unit.level)
-  Start.selects(window, unit, who)
 end
 
 --- Opens `address` in a window beside `from`, or shows the window that already has it. An address is a name, a name with lines such as `home.md:5,7`,
@@ -689,80 +582,6 @@ function Start.dropped(text: string): (true) | (nil, Failure)
   return true
 end
 
---- Returns `name`, with a number if a program runs in another window with that name, or takes lines there. So each program has a different name.
-local function free_name(name: string): string
-  local free, count = name, 1
-  while true do
-    local there = called_so(free, HOME)
-    if there == nil or (there.input ~= true and there.console == nil and there.running == nil) then
-      return free
-    end
-    count = count + 1
-    free = name .. tostring(count)
-  end
-end
-
---- Returns the variables of a line of the shell in the folder `cwd`, for the window `id`.
-function Start.shell_env(cwd: string, id: string, from: string): mut {string: string}
-  local env = Env.all()
-  env["PWD"], env["winid"], env["FROMID"], env["COMMANDS"] = cwd, id, from, Apps.functions()
-  return env
-end
-
---- Returns what the shell with the variables `env` runs before its line: the functions for the apps, then `binds`. The line does not run without these,
---- because it would use other files than the person wants. If `waits` is true, the shell tries each second until these work: after the page loads again, a
---- service can come later.
-function Start.before(env: {string: string}, binds: string, waits?: boolean): string
-  local line = Apps.bound(binds)
-  if line == "" then return assert(env["COMMANDS"]) end
-  return assert(env["COMMANDS"]) .. (if waits == true then "(" .. line .. ") || until (" .. line .. ") 2> /dev/null; do sleep 1; done; " else "" end) ..
-    "{ " .. line .. "; } || exit; "
-end
-
---- Keeps the time in the tag of a window right while its program works.
-local function clocked(window: Part)
-  local now = window.report
-  local since = if now ~= nil then now.since else nil end
-  if since == nil then return end
-  -- A task can sleep for an hour, so each work gets its own.
-  local all = window.clocked or {}
-  if all[since] == true then return end
-  window.clocked, all[since] = all, true
-  Poll.spawn(function()
-    local woke = false
-    while parts[window.id] == window do
-      local first = window.report
-      if first == nil or first.since ~= since then break end
-      if woke then Model.told_status(window) end
-      woke = true
-      local text, left = State.worked(first, Clock.now_ns())
-      if text == nil or Clock.sleep(left) == nil then break end
-    end
-    all[since] = nil
-  end)
-end
-
-going.stated = function(window: Part)
-  local first = window.report
-  Model.told_status(window)
-  clocked(window)
-  going.log(window, "state")
-  Start.happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
-end
-
-going.reported = function(window: Part, report: State.Report)
-  window.report = report
-  -- A program that waits for the person needs a place on the page. So does one that failed after the person closed its window.
-  if report.state == "waits" or (window.leaving == true and report.state == "failed") then
-    Layout.appear(window)
-  end
-  if window.leaving == true and report.state ~= "works" then
-    Start.close(window)
-    return
-  end
-  going.stated(window)
-end
-
 --- Returns how the program of the window `id` goes on, or nil if it has not said so (/prog/README).
 function Start.resumes(id: string): Model.Resumes?
   local text, _ = Fs.read(RESUMES .. id)
@@ -777,252 +596,5 @@ function Start.resumes(id: string): Model.Resumes?
   end
   return { line = table.concat(out, " "), folder = folder }
 end
-
---- Starts the program of `window` again there, as `its` says.
-function Start.again(window: Part, its: Model.Resumes)
-  window.resumes = nil
-  -- A program that ran in a shell goes on in one.
-  local inner = (window.ran or ""):match("^%S+") == "win" and not Apps.has(its.line:match("^%S+") or "")
-  if not inner then
-    Start.shell(window, window.ran or its.line, "program", nil, nil, nil, its)
-    return
-  end
-  -- What the program had bound is not for the shell around it.
-  local all, own = window.rebinds or "", window.binds or ""
-  local more = if all == own then "" elseif own ~= "" and String.starts_with(all, own .. " && ") then all:sub(#own + 5) else all end
-  -- The service of a mount can come later.
-  local line = if more ~= "" then "(until { " .. Apps.bound(more) .. "; } 2> /dev/null; do sleep 1; done; " .. its.line .. ")" else its.line end
-  Start.shell(window, window.ran or its.line, "program", nil, nil, nil, { line = "win", folder = its.folder, inner = line, binds = own })
-end
-
---- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
----
---- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the
---- program of the window `from` starts again there by that line, and `typed` stays the line of the window. The shell first binds what
---- `going.binds` says, or else what the window `from` has bound.
-function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: Model.Resumes)
-  local line, cwd_before = typed, from.folder or Start.folder_of(from)
-  local cwd = if again ~= nil then again.folder else cwd_before end
-  while again == nil do
-    local to, rest = Lines.moved(line)
-    if to == nil then break end
-    local path = Lines.path(Model.place(to, cwd .. "/"))
-    local there, _ = Fs.status(path)
-    -- The shell reports a folder that is missing.
-    if there == nil or not there.is_dir then break end
-    line, cwd_before, cwd = rest, cwd, path
-  end
-  local bound = (if again ~= nil then again.binds or from.rebinds else going.binds end) or from.binds or ""
-  local moves = cwd ~= (from.folder or Start.folder_of(from))
-  -- A word needs no window, unless it prints something.
-  local quiet = Apps.quiet(line:match("^%S+") or "")
-  local called = Start.short(((if cwd:find("[%s|]") ~= nil then Start.folder_of(from) else cwd end):gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
-  -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
-  local known: Part? = nil
-  for _, one in pairs(parts) do
-    if Model.name_of(one) ~= called or not Start.is_over(one) then
-      continue
-    end
-    if one.ran == line then
-      known = one
-      break
-    elseif apart ~= true then
-      known = one
-    end
-  end
-  local window = if again ~= nil then from
-    elseif from.windows == nil and Model.prints(from) and apart ~= true and not moves and not quiet then from
-    elseif known ~= nil then known
-    else Layout.made_window(free_name(called) .. " | ") end
-  if window ~= from and window ~= known then window.waits = from.waits or from.id end
-  local was = window.ran
-  --- Gives the window the name of its new line when the first output comes, if its name came from the last line. A line without output, such as one
-  --- that opens a file here, leaves the name.
-  local function rename()
-    if window ~= from or was == nil or was == line or Model.name_of(window) == called then
-      return
-    end
-    local old, base = "+" .. (was:match("^[%w_.-]+") or "sh"), Fs.basename(Model.name_of(window))
-    if base ~= old and not (String.starts_with(base, old) and base:sub(#old + 1):find("^%d+$") ~= nil) then
-      return
-    end
-    if "+" .. (line:match("^[%w_.-]+") or "sh") == old then return end
-    local name, count = called, 1
-    while called_so(name, HOME) ~= nil do
-      count = count + 1
-      name = called .. tostring(count)
-    end
-    window.tag = window.tag:gsub("^%s*%S+", (name:gsub("%%", "%%%%")), 1)
-    Model.tagged(window)
-  end
-  if again == nil then going.ran(window, if window == from then typed else line end) end
-  if window ~= from then from.output = window.id end
-  if window.running ~= nil then Start.stop(window) end
-  going.begun = window.id
-  -- If the person ran the line and output follows soon, the page scrolls to it.
-  if who == "person" then going.spoke = Clock.monotonic_ns() end
-  if who == "person" and window ~= from then
-    window.goes = Clock.monotonic_ns()
-    window.led = if going.asked == going.acts then going.acts else nil end
-    if window.waits == nil then Model.tell({ kind = "came", id = window.id }) end
-  end
-  -- A line that starts again keeps the window where the person ran it.
-  window.asker = if again ~= nil then window.asker or from.id elseif from.windows == nil then from.id else "" end
-  if again == nil then window.binds, window.rebinds = bound, nil end
-  local env = Start.shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else from.id end)
-  env["COSMIC_RESUME"] = window.id
-  -- A shell that starts for a line of the person shows no prompt below that line.
-  if again ~= nil and again.line == "win" then
-    if again.inner ~= nil then env["INNER"] = again.inner! end
-    if window.cons ~= nil and #window.cons!.sent > 0 then env["TYPED"] = "1" end
-  end
-  if line ~= typed then env["OLDPWD"] = cwd_before end
-  -- The values of the window's forms are variables of the shell.
-  for name, value in pairs(values or {}) do
-    local word = name:gsub("[^%w_]", "_")
-    if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
-  end
-  -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
-  local argv, there: mut {string}, string = { assert(Proc.executable()) }, cwd
-  local runs = if again ~= nil then again.line else line end
-  local plain = Apps.plain(runs)
-  -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
-  if plain ~= nil and (quiet or bound == "") and (quiet or Fs.stat(cwd) ~= nil) then
-    there = Own.CAME
-    for _, one in ipairs(Apps.run(plain[1]!)) do
-      argv[#argv + 1] = one
-    end
-    for i = 2, #plain do
-      argv[#argv + 1] = plain[i]!
-    end
-    env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
-  else
-    argv = { argv[1]!, "sh", "-c", Start.before(env, bound, again ~= nil) .. Lines.listing(runs) }
-  end
-  if again == nil and (window.running ~= nil or window.resumes ~= nil) then forget(window.id) end
-  window.resumes = nil
-  local started = Clock.monotonic_ns()
-  local handle, why = Child.start(argv,
-    { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", ends_with_parent = true, timeout_ns = Child.FOREVER })
-  -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  Model.console_ends(window, again ~= nil or window.ran == line)
-  if window.ran ~= line then window.folder = nil end
-  if window.console == nil then
-    window.folder = if cwd:find("[%s|]") ~= nil then cwd else nil end
-  end
-  window.ran = line
-  if window.input ~= true and window.console == nil then
-    window.steps, window.undone = nil, nil
-    if window.rendered or window.body == "" then
-      Model.set_body(window, "")
-    else
-      window.old = true
-    end
-  end
-  if handle == nil then
-    Layout.appear(window)
-    Model.add_output(window, tostring(why) .. "\n")
-    return
-  end
-  going.children[handle.pid] = true
-  window.running, window.rendered, window.begins = handle, false, true
-  if window.report ~= nil then
-    window.report = nil
-    Model.told_status(window)
-  end
-  Model.stated(window)
-  Layout.listed()
-  going.log(window, "state")
-  Poll.spawn(function()
-    if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
-      window.begins = nil
-      if parts[window.id] == window then Model.stated(window) end
-      -- The old text does not stay under a program that works for longer.
-      if Clock.sleep(Clock.ms(700)) ~= nil and window.running == handle and window.old == true then
-        Model.set_body(window, "")
-      end
-    end
-  end)
-  -- The window of a running command stays hidden, but the person can find it in List and stop it. The window appears when the command prints or
-  -- draws something.
-  Poll.spawn(function()
-    if Clock.sleep(Clock.seconds(1)) ~= nil and window.running == handle and window.waits ~= nil and window.away ~= true then
-      Start.hide(window, true)
-    end
-  end)
-  Poll.spawn(function()
-    local out = assert(handle.stdout_stream)
-    local first, came = true, false
-    while true do
-      local data = out:read(65536)
-      if data == nil or data == false then break end
-      if not came then
-        came = true
-        Speed.took("output", line, started, false)
-      end
-      if parts[window.id] ~= nil and window.running == handle then
-        if first then rename() end
-        first = false
-        if window.away ~= true or window.quiet == true then Layout.appear(window) end
-        Model.add_output(window, data)
-        going.leads(window)
-      end
-    end
-    local result = handle:wait()
-    going.children[handle.pid] = nil
-    -- A program that `Stop` or `Del` ended (130), or that ends with this one, has not failed.
-    local status = if result ~= nil then Child.shell_status(result) else 1 end
-    Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
-    -- What goes on after the next start of this program stays as it is.
-    if going.over or window.running ~= handle then return end
-    -- After a failure, and after `Stop`, a program that takes texts goes on with the next one.
-    local takes = window.input == true or window.console ~= nil
-    if takes and status ~= 0 then
-      window.wakes = nil
-      local its = Start.resumes(window.id)
-      if going.over or window.running ~= handle then return end
-      window.resumes = its
-    else
-      -- The window must not wait for this: the next line of the person can already come.
-      Poll.spawn(function() forget(window.id) end)
-    end
-    window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
-    Model.console_ends(window, window.resumes ~= nil)
-    if parts[window.id] == nil then return end
-    if window.old == true then Model.set_body(window, "") end
-    local reported = window.report ~= nil
-    -- A result stays until the person has seen it, so its window stays too.
-    local left = State.is_result(window.report)
-    if left then Layout.appear(window) else window.report = nil end
-    if window.status ~= nil or reported then
-      window.status = nil
-      Model.told_status(window)
-    end
-    Start.happened(window, { kind = "ended" })
-    if status ~= 0 and not (takes and status == 130) then
-      Layout.appear(window)
-      Model.add_output(window, "exit " .. tostring(status) .. "\n")
-    end
-    if window.waits ~= nil then
-      -- The command had no output, so remove its hidden window.
-      if window.resumes ~= nil then forget(window.id) end
-      parts[window.id] = nil
-      if window.away == true then Layout.listed() end
-      going.unkept = true
-      going.stir()
-      return
-    end
-    if window ~= from and window.body == "" and status == 0 and window.input ~= true and window.console == nil and #window.followers == 0 and not left then
-      -- The old output is removed, and there is no new output.
-      Start.close(window)
-      return
-    end
-    Model.stated(window)
-    -- A text can have come while the program ended.
-    if window.wakes == true then Model.console_wakes(window) end
-  end)
-end
-
-going.starts = Start.again
 
 return Start
