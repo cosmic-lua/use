@@ -76,6 +76,8 @@ For a longer task, the agent writes a list of steps, and its actions are below t
 
 The last line of each answer says when it ended and how long it took. Click the time to see the date.
 
+If you paste or drop an image in the window of an agent, its name goes into your next message, and the agent can look at it. It can also look at a window or at the page, for example after it changed an app: ask it to.
+
 You can select words in the transcript and comment on them too. The next `Work` gives them to this agent.
 
 The box with the letter, at the left of the tag, shows the state. It is gray while the agent works, blue when an answer is ready, and orange when the agent needs you. The right side of the tag shows how many steps are done and how long the agent works, such as `2/3 54s`. If it does not work, that place shows how full its context is, from 10% on. Click it to see that after each answer, with the tokens and the price. You can also type `Context` in any tag, with the id of a conversation.

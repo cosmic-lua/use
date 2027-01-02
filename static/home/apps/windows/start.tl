@@ -657,7 +657,7 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
   return true
 end
 
---- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
+--- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window or names it in the next message for an agent. `text` is JSON with the `name`, the `data`
 --- in base64, the id of the `window`, and of a pasted file its `type`. The history of the clipboard keeps a pasted image.
 function Start.dropped(text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
@@ -692,6 +692,13 @@ function Start.dropped(text: string): (true) | (nil, Failure)
   if path == nil then
     Start.trouble(from, tostring(unstored))
     return nil, unstored
+  end
+  -- An agent or another program that takes messages gets the name of an image in the next one, which the person can still change.
+  if from.input == true and from.windows == nil and Model.kind_of(path) == "image" then
+    local draft = (from.draft or ""):gsub("([^%s])$", "%1 ") .. path .. " "
+    from.draft = draft
+    Model.tell({ kind = "draft", id = from.id, text = draft })
+    return true
   end
   local ok, unopened = Start.open(from, path)
   if ok == nil then

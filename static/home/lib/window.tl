@@ -176,9 +176,15 @@ function Window.selected(name: string): string
   return text
 end
 
---- Shows the model a picture of the window `name`, or of the whole page without a name, as the person sees it.
+--- Shows the model a picture of the window `name`, or of the whole page without a name, as the person sees it. Without such a window, `name` is an image
+--- file, such as one that the person names in a message.
 function Window.picture(name?: string)
-  local data, why = Fs.read(if name ~= nil then Win.AT .. "/" .. id_of(name) .. "/window" else "/dev/screen" end)
+  local file = "/dev/screen"
+  if name ~= nil then
+    local one = Win.find(name)
+    file = if one ~= nil then Win.AT .. "/" .. one.id .. "/window" else path(name) end
+  end
+  local data, why = Fs.read(file)
   if data == nil then error(tostring(why), 2) end
   Host.show(data)
 end
