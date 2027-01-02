@@ -46,12 +46,8 @@ public final class Session {
   public let folders: Folders
   private let environment: (_ name: String) -> Environment, seal: Seal, able: [String]
   public private(set) var machine: Machine?
-  /// The way of its programs to a tailnet.
-  private var tailnet: Tailnet?
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
-  /// Whether iOS can have stopped the app in the background.
-  private var asleep = false
   /// Whether the program has sent its first state.
   public private(set) var ready = false
   /// How many starts there were.
@@ -73,7 +69,7 @@ public final class Session {
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    starts += 1; (writing, calls, seen, ready, asleep) = ([:], 0, 0, false, false); stage?.passes(.starts); stage?.blank("Loading cosmic")
+    starts += 1; (writing, calls, seen, ready) = ([:], 0, 0, false); stage?.passes(.starts); stage?.blank("Loading cosmic")
     let start = starts, found = Result { try vault.record }
     if case .failure(let error) = found { return failed("The app cannot read locked.json", error.localizedDescription) }
     guard case .success(let record?) = found, key == nil else { return run(plain) }
@@ -91,10 +87,9 @@ public final class Session {
   private func run(_ plain: Bool) {
     if let computer = opened.computer { Task { await computer.look() } }
     ready = false; stage?.passes(.runs)
-    leaves(); let tailnet = Tailnet(factotum); self.tailnet = tailnet
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
-      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer], tailnet), disk: key, keys: try factotum.key()); self.machine = machine
+      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), disk: key, keys: try factotum.key()); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }
@@ -107,13 +102,9 @@ public final class Session {
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
-  public func stop() { stage?.passes(.ends); let machine = machine; self.machine = nil; machine?.stop(); leaves() }
-  /// Ends the node of the tailnet, which is for one machine.
-  private func leaves() { tailnet?.stop(); tailnet = nil }
+  public func stop() { stage?.passes(.ends); let machine = machine; self.machine = nil; machine?.stop() }
   /// The app is in the background, where iOS can stop it, or end it without a word. So the programs store their state now.
-  public func sleeps() { if let machine { calls += 1; machine.stores(n: calls); asleep = true } }
-  /// Goes on after `sleeps`. The connections of the node can be gone, so a new one starts.
-  public func wakes() { if asleep { asleep = false; tailnet?.again() } }
+  public func sleeps() { if let machine { calls += 1; machine.stores(n: calls) } }
   /// Closes this environment, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
   private func opens(_ name: String) {
     if name == opened.name { return say("This environment is open already") }
@@ -125,7 +116,7 @@ public final class Session {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")], [Piece(text: " Your files stay in ~/")])
   }
-  private func ended(_ why: String, _ faults: String, _ ways: [Piece], _ note: [Piece] = []) { machine = nil; leaves(); stage?.ended(why, faults, ways + folders.others(than: opened.name) + note) }
+  private func ended(_ why: String, _ faults: String, _ ways: [Piece], _ note: [Piece] = []) { machine = nil; stage?.ended(why, faults, ways + folders.others(than: opened.name) + note) }
   /// Follows one of the `ways` of `Stage.ended`.
   public func goes(_ link: String?) { if let name = Folders.name(in: link) { opens(name) } else { start(plain: link == "!plain") } }
 
@@ -199,7 +190,7 @@ public final class Session {
   }
   /// Answers the question `info`. `app` is the name of the app, and `size` that of its page in points.
   public func tells(_ it: Message, _ app: String, size: CGSize, scale: Double?) {
-    answer(it) { ["facts": Facts.all(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, tailnet: tailnet?.on, name: opened.name, folders: folders)] }
+    answer(it) { ["facts": Facts.all(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, name: opened.name, folders: folders)] }
   }
   /// Does what belongs to the machine, and gives the rest to the app.
   private func heard(_ it: Message) {
@@ -209,7 +200,7 @@ public final class Session {
     case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
-    case .ready: ready = true; tailnet?.wakes(); folders.ran(opened.name); stage?.passes(.ready)
+    case .ready: ready = true; folders.ran(opened.name); stage?.passes(.ready)
     case .restart: stop(); return start()
     case .switch: return opens(it.name ?? "")
     // The key of this app is in the Secure Enclave, so there is no passkey to make.

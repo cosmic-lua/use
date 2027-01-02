@@ -15,9 +15,9 @@ end
 --- The modules of cosmic that the programs of a start use, beside its main module. A browser loads them, with what they require, before the start and
 --- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/start_test.tl counts those waits.
 local FIRST <const>: {string} = {
-  "cmd.cosmic.machine", "cmd.cosmic.sh", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.agent.models", "cosmic.directory", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
-  "cosmic.removed", "cosmic.shape", "cosmic.time", "cosmic.volume.srv", "cosmic.watch", "cosmic.xml", "internal.build.clock", "internal.build.code_identity", "internal.build.exit_status", "internal.build.fresh_tool", "internal.build.help_source", "internal.build.link_index", "internal.build.load_module", "internal.build.page_tool",
-  "internal.build.program_folder", "internal.build.run_stamp", "internal.build.standalone", "internal.build.stale_reason", "internal.build.tree", "internal.build.work", "internal.cosmic.machine_services", "internal.cosmic.measure_tables", "internal.cosmic.volume_server", "internal.shell.commands_files", "internal.shell.session",
+  "cmd.cosmic.machine", "cmd.cosmic.sh", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.agent.models", "cosmic.directory", "cosmic.factotum.page", "cosmic.factotum.srv", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.net.srv", "cosmic.regex",
+  "cosmic.removed", "cosmic.shape", "cosmic.tailnet.member", "cosmic.time", "cosmic.volume.srv", "cosmic.watch", "cosmic.xml", "internal.build.clock", "internal.build.code_identity", "internal.build.exit_status", "internal.build.fresh_tool", "internal.build.help_source", "internal.build.link_index", "internal.build.load_module", "internal.build.page_tool",
+  "internal.build.program_folder", "internal.build.run_stamp", "internal.build.standalone", "internal.build.stale_reason", "internal.build.tree", "internal.build.work", "internal.cosmic.machine_keys", "internal.cosmic.machine_services", "internal.cosmic.measure_tables", "internal.cosmic.volume_server", "internal.shell.commands_files", "internal.shell.session",
   "lang.chunk_requires",
 }
 --- The file that says from what [`Files.OUT`] was made.

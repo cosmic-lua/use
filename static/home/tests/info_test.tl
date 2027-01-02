@@ -11,7 +11,7 @@ local function test_info_shows_what_the_host_tells()
     desk:drawn("+Info", "<h1>Info</h1>")
     local body = desk:over("+Info").body
     for _, text in ipairs({ "**App**: test\n", "**Version**: [abababababab](https://github.com/cosmic-lua/use/commit/abab", "**cosmic**: ", "**Environment**: `home`\n", "**Window**: 1000 × 700\n",
-        "**Disk**: 2.5 MB used, not locked\n", "**Keys**: api.example.com\n", "**Tailnet**: off\n", "**Your own versions of apps**: 1\n" }) do
+        "**Disk**: 2.5 MB used, not locked\n", "**Keys**: api.example.com\n", "**Your own versions of apps**: 1\n" }) do
       assert(body:find(text, 1, true) ~= nil, text .. " is not in: " .. body)
     end
     assert(body:find("**cosmic**: unknown", 1, true) == nil, body)

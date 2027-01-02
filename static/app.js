@@ -2369,7 +2369,7 @@ let offer;
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   sel(its, one) { answer(its, () => { if (!one) throw new Error(AWAY); return {dot: one.dot, on: one.on}; }); },
-  info(its) { answer(its, async () => ({facts: {...await facts(), tailnet: its.tailnet}})); },
+  info(its) { answer(its, async () => ({facts: await facts()})); },
   snarf(its) { answer(its, () => clipboard(its, button => page.status.before(button))); },
   screen(its, one) { answer(its, async () => { if (its.id && !one?.element.isConnected) throw new Error(AWAY); return {data: await photo(one?.element)}; }); },
   restart() { ends_first = false; location.reload(); },

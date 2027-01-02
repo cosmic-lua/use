@@ -1,18 +1,20 @@
 // The disk of the machine in the storage of the browser, and its lock. The storage `disk` has the disk as it is. That in the storage `disk-locked` is encrypted. Its
 // key comes from a passkey and is not stored. The file `locked.json` contains the id of the passkey. Its presence means that `disk-locked` is valid, and any rest
-// of the other storage is then deleted. The storages `keys` and `keys-locked` have the person's keys (keys.mjs), and the same holds for them. At `/~NAME`, each of
-// these names ends with `~NAME`.
+// of the other storage is then deleted. The storages `keys-own` and `keys-locked` have the person's keys, and the same holds for them. Both are encrypted, because programs
+// can read the files: the first with the key in the file `keys-own.key`, which no program reaches. At `/~NAME`, each of these names ends with `~NAME`.
 import {Disk} from './disk.mjs';
 import {Host} from './host.mjs';
+import {Keys} from './keys.mjs';
 
 /** The name of the environment, from the address `/~NAME` of the page, or `` at `/`. The name of this worker is the address. */
 export const NAMED = /^\/~([\w.-]+)/.exec(name)?.[1] ?? '';
 /** Returns the name of `what` in the browser's storage. Each environment has its own disk, keys and lock. */
 export const own = what => NAMED ? `${what}~${NAMED}` : what;
-export const KEYS = own('keys'), LOCKED_KEYS = own('keys-locked');
-const OPEN = own('disk'), LOCKED = own('disk-locked'), MARK = own('locked.json');
+const OPEN = own('disk'), LOCKED = own('disk-locked'), MARK = own('locked.json'), KEYS = own('keys-own'), KEYS_KEY = own('keys-own.key'), LOCKED_KEYS = own('keys-locked');
+/** The keys as the page kept them before its machine had them: not encrypted. */
+const BEFORE = own('keys');
 /** What a locked machine does not have. */
-const UNLOCKED = [OPEN, KEYS], root = () => navigator.storage.getDirectory();
+const UNLOCKED = [OPEN, KEYS, KEYS_KEY, BEFORE], root = () => navigator.storage.getDirectory();
 
 /** Returns the result of `look`, or null if the file does not exist. */
 const there = async look => { try { return await look(); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; } };
@@ -25,10 +27,10 @@ export async function gone(names) {
   }
 }
 
-/** Writes `text` to the file `name` of `directory`, and returns once the browser keeps it. */
-async function keep(directory, name, text) {
+/** Writes `bytes` to the file `name` of `directory`, and returns once the browser keeps it. */
+async function keep(directory, name, bytes) {
   const held = await directory.getFileHandle(name, {create: true}), file = await held.createSyncAccessHandle();
-  try { file.write(new TextEncoder().encode(text)); file.flush(); } finally { file.close(); }
+  try { file.write(bytes); file.flush(); } finally { file.close(); }
 }
 
 /** Reserves the files for this tab until this worker ends. */
@@ -47,6 +49,30 @@ export async function passkey() {
   const id = text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined;
   await gone(UNLOCKED);
   return {id};
+}
+
+/**
+ * Opens the storage of the keys, and returns it as `disk` with the 32 bytes `key` that open it (`derived` in keys.mjs). `key` is that of a locked machine. `parts` are as in `copied`.
+ */
+export async function openedKeys(key, parts) {
+  if (key) return {disk: await Disk.open(LOCKED_KEYS, {wait: 5000}), key};
+  const all = await root(), file = await there(() => all.getFileHandle(KEYS_KEY));
+  let its = file && new Uint8Array(await (await file.getFile()).arrayBuffer());
+  if (its?.length !== 32) {
+    // No key opens what is there.
+    await gone([KEYS]);
+    its = crypto.getRandomValues(new Uint8Array(32));
+    if (await there(() => all.getDirectoryHandle(BEFORE))) await copiedKeys(BEFORE, undefined, KEYS, its, parts);
+    await keep(all, KEYS_KEY, its);
+  }
+  await gone([BEFORE]);
+  return {disk: await Disk.open(KEYS, {wait: 5000}), key: its};
+}
+
+/** Copies the keys in the storage `from`, which `key` opens, to the new storage `to` with the key `its`. */
+async function copiedKeys(from, key, to, its, {module, cosmic}) {
+  const keys = await Keys.open(from, {module, cosmic, key, wait: 5000});
+  try { if (!keys.empty) await keys.copy(to, its); } finally { await keys.close(); }
 }
 
 /** The key of the disk, which is its own, as the key of the passkey opens the keys too. */
@@ -73,15 +99,15 @@ async function copied(from, name, key, {module, cosmic, locks}) {
 
 /**
  * Locks the machine with the passkey `id` and its `key`. The programs of the machine must have ended, and `disk` is its disk. Makes encrypted copies of it and of the
- * person's `keys`, and only then makes the copies valid.
+ * person's `keys` (`openedKeys`), and only then makes the copies valid.
  */
 export async function lock(disk, keys, {id, key}, parts) {
   await gone([LOCKED, LOCKED_KEYS]);
   await copied(disk, LOCKED, key, parts);
-  if (!keys.empty) await keys.copy(LOCKED_KEYS, key);
-  await keys.close();
+  keys.disk.close();
+  await copiedKeys(KEYS, keys.key, LOCKED_KEYS, key, parts);
   // The mark must be on the disk before anything is deleted.
-  await keep(await root(), MARK, JSON.stringify({id: id.toBase64()}));
+  await keep(await root(), MARK, new TextEncoder().encode(JSON.stringify({id: id.toBase64()})));
   // The next start completes any step that fails here.
   disk.close(); await gone(UNLOCKED).catch(error => console.warn(error));
 }

@@ -104,7 +104,11 @@ say("Disk", list(if facts.used ~= nil then size(facts.used!) .. " used" else nil
   if facts.locked ~= nil then (if facts.locked == true then "locked with a key" else "not locked" end) else nil end))
 local hosts, unlisted = Own.hosts()
 say("Keys", if hosts == nil then "the list cannot be read: " .. unlisted.message elseif #hosts > 0 then table.concat(hosts, ", ") else "none" end)
-if facts.tailnet ~= nil then say("Tailnet", if facts.tailnet == true then "on" else "off" end) end
+local node, _ = Fs.read("/net/tailnet/status")
+if node ~= nil then
+  local status, _ = Json.decode_object(node)
+  if status ~= nil then say("Tailnet", if status["state"] ~= "Stopped" then "on" else "off" end) end
+end
 say("Services", services())
 local own = #Own.own()
 say("Your own versions of apps", if own > 0 then tostring(own) else "none" end)

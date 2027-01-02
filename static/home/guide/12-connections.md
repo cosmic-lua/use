@@ -23,7 +23,7 @@ Other people write these texts, so a button in one of these files shows only as 
 
 ## keys
 
-The browser stores each key outside the machine. In the apps for the Mac, the iPhone and the iPad, the app does this. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
+The machine keeps your keys in an encrypted file. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
 
 [Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. In the page, while the window is open, a request that needs a missing key waits, and the window asks you for the key. In the apps such a request does not wait: type `Keys api.example.com` in a tag first, with the host that needs the key.
 
@@ -43,9 +43,9 @@ It has the host, the start of a key, and the words in the field. `FROMID` is the
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 
-`/net.alt/tcp` has the same network as files, as Plan 9 has it. `bind /net.alt/tcp /net/tcp` makes programs connect by these files, or by those of another network that you mounted. In `( )` with a command, only that command uses them: `(bind /net.alt/tcp /net/tcp; cosmic fetch http://NAME)`. Requests by https do not use them, and `mount tcp://HOST:PORT` does not work after such a `bind`.
+`/net.alt/tcp` has the same network as files, as Plan 9 has it. `bind /net.alt/tcp /net/tcp` makes programs connect by these files, or by those of another network that you mounted. In `( )` with a command, only that command uses them: `(bind /net.alt/tcp /net/tcp; http_proxy= cosmic fetch http://NAME)`. The empty `http_proxy` is necessary, because requests go through the store of your keys if it is set, and the store connects by its own network. Requests by https do not use them, and `mount tcp://HOST:PORT` does not work after such a `bind`.
 
-Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
+Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. `cat /net/tailnet/peers/NAME` shows the way to one. If one of them is an exit node, programs can reach all sites through it.
 
 ## your computer
 

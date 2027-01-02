@@ -27,8 +27,7 @@ assert(Fs.mkdirs(CACHE))
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
--- A machine mounts no service by itself. Those of its host are at /dev/machine: of `cosmic machine`, and of the page (worker.js) or the app. That of the keys in a
--- page (keys.mjs) and the node of the tailnet (tailnet.js, mac/Sources/Host/Tailnet.swift) start when a program uses them. The network of the node is not at
+-- A machine mounts no service by itself. Those of its host are at /dev/machine, most of them those of `cosmic machine`. The network of its node in a tailnet is not at
 -- /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection (`mount tcp://HOST:PORT`). A person can bind it there.
 -- TODO: remove `keys` once bin/cosmic.pin has a release whose `cosmic machine` has the keys as `factotum`.
 local PLACES <const>: {string: string} = {

@@ -151,10 +151,10 @@ final class Test: XCTestCase {
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
     app.terminate(); app.launch(); waits(work, 60)
     runs("Switch"); waits(app.otherElements["window +Switch"]); stands(); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
-    // The person gives a key in a field. It is outside of the machine, whose programs see only its name, and it stays after a lock.
+    // The person gives a key in a field. The programs see only its name, and it stays after a lock.
     runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
     XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); stands(); picture("20g key"); presses("Del", keys); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
-    // The node of a tailnet runs beside the machine. It is on none here.
+    // The node of the machine is on no tailnet here.
     runs("cat /net/tailnet/status"); let state = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(state, 30)
     let stopped = expectation(for: NSPredicate { _, _ in (state.textViews.element(boundBy: 1).value as? String ?? "").contains("Stopped") }, evaluatedWith: nil); wait(for: [stopped], timeout: 30)
     presses("Del", state); XCTAssert(state.waitForNonExistence(timeout: 5), "cat did not close")

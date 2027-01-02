@@ -603,7 +603,7 @@ Poll.run(function()
           asks = its
           assert(Win.write(own .. "/ctl", "hidden " .. host .. " " .. (Own.BEGINS[its] or "") .. " Type a key of " .. called .. " and press Enter"))
         end
-        return missing("needs a key", "**" .. model .. "** needs a key of " .. called .. ". The key is stored outside of the machine and goes only to " .. host .. ". No program or agent can read it.")
+        return missing("needs a key", "**" .. model .. "** needs a key of " .. called .. ". The key is stored out of reach of all programs and agents, and goes only to " .. host .. ".")
       elseif on == nil then
         asks_no_more()
         return missing("needs another model", "**" .. model .. "** cannot answer: " .. tostring(why))

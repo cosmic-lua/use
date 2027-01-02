@@ -25,9 +25,9 @@ Only to clone from GitHub, push and open pull requests, use `Window.sh("cosmic g
 
 ## Keys and the network
 
-This machine contains only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the browser replaces the name with the key when the request leaves the machine. /use/guide/12-connections.md describes how a program asks for a key. If /mnt/factotum exists, its README says how to list and add keys. Only the person can delete one, with the program `Keys`.
+Your programs see only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the machine replaces the name with the key when the request leaves it. /use/guide/12-connections.md describes how a program asks for a key. If /mnt/factotum exists, its README says how to list and add keys. Only the person can delete one, with the program `Keys`.
 
-The page can be a machine of the person's tailnet. `Fs.list("/net/tailnet/peers")!` lists the machines there, and your programs reach them by name, such as `Http.fetch("http://NAME")!`. If the page is not on a tailnet and the person wants it to be, use `Window.try("Tailnet", { "up" })` and give them the address that it prints. The state is in the files of `/net/tailnet`, which `Tailnet --help` explains. A connection that fails says only `Connection refused`, also if the name is unknown.
+The page can be a machine of the person's tailnet. `Fs.list("/net/tailnet/peers")!` lists the machines there, and your programs reach them by name, such as `Http.fetch("http://NAME")!`. If the page is not on a tailnet and the person wants it to be, use `Window.try("Tailnet", { "up" })` and give them the address that it prints. The state is in the files of `/net/tailnet`, which `Tailnet --help` explains. If a connection fails, `Fs.read("/net/tailnet/status")!` says whether the page is on its tailnet, and the file `/net/tailnet/peers/NAME` whether the other machine is there.
 
 ## What the machine records
 

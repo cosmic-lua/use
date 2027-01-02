@@ -1,5 +1,5 @@
 --- Signs in to GitHub: run `GitHub` in any tag. It shows a code, and you enter it at github.com. Programs then send `key:api.github.com` in place of the
---- token, which is outside the machine. It is the value of `GITHUB_TOKEN`.
+--- token, which no program can read. It is the value of `GITHUB_TOKEN`.
 
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
