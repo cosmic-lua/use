@@ -43,6 +43,8 @@ It has the host, the start of a key, and the words in the field. `FROMID` is the
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 
+`/net.alt/tcp` has the same network as files, as Plan 9 has it. `bind /net.alt/tcp /net/tcp` makes programs connect by these files, or by those of another network that you mounted. In `( )` with a command, only that command uses them: `(bind /net.alt/tcp /net/tcp; cosmic fetch http://NAME)`. Requests by https do not use them, and `mount tcp://HOST:PORT` does not work after such a `bind`.
+
 Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
 
 ## your computer

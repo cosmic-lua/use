@@ -25,8 +25,8 @@ local function free(): string
 end
 
 --- Runs the node, and `body` with the path of its files. `answer` gets each state to keep, and returns what the page says of it. `earlier` is the state that an
---- earlier page kept.
-local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string, net: string), earlier?: string)
+--- earlier page kept. With `computer` the node is that of an app.
+local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string, net: string), earlier?: string, computer?: boolean)
   local port, net = free(), free()
   local source = assert(Fs.read("static/tailnet.tl"))
   local function replaces(from: string, to: string)
@@ -41,7 +41,7 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
   replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
   assert(Fs.write(tmp .. "/node.tl", source))
   Poll.run(function()
-    local started = Test.cosmic({ tmp .. "/node.tl" }, { stdin = "stream", stdout = "stream", stderr = "null",
+    local started = Test.cosmic({ tmp .. "/node.tl", if computer == true then "computer" else "page" end }, { stdin = "stream", stdout = "stream", stderr = "null",
       ends_with_parent = true, timeout_ns = Child.FOREVER,
       env = { PATH = Env.get("PATH") or "", HOME = Env.get("HOME") or "" } })
     local node = assert(Child.start(started.argv, started.options))
@@ -167,6 +167,37 @@ local function test_a_dial_by_the_files_of_net(tmp: string)
     end
     assert(Fs.write(at .. "/ctl", "logout"))
   end)
+end
+
+--- In an app, what is not in the tailnet goes by the network of the computer, also while the app is on a tailnet.
+local function test_a_dial_by_the_files_of_net_in_an_app(tmp: string)
+  with_node(tmp, function(_: Object): string? return nil end, function(at: string, net: string)
+    local _ <close> = assert(Directory.mount("/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(net))))))
+    --- Returns why a dial failed. The tests have no network, so each does.
+    local function why(host: string): string
+      local conn, lost = Net.dial(host, 80)
+      assert(conn == nil, host)
+      return lost.message
+    end
+    local function outside(host: string)
+      local said = why(host)
+      assert(said:find("tailnet", 1, true) == nil and said:find("a page", 1, true) == nil, said)
+    end
+    for _, host in ipairs({ "mack", "no.such.invalid" }) do
+      outside(host)
+    end
+    assert(assert(Fs.read("/net/iproute")) == "0.0.0.0/0 the system's network\n")
+    local _, _ = Fs.write(at .. "/ctl", UP)
+    outside("no.such.invalid")
+    for _, host in ipairs({ "mack", "mack.example.ts.net", "100.64.0.9" }) do
+      local began = Clock.monotonic_ns()
+      local said = why(host)
+      assert(said:find("has not joined its tailnet yet", 1, true) ~= nil, said)
+      assert(Clock.monotonic_ns() - began < Clock.ms(3800), host .. " waits twice")
+    end
+    assert(Fs.write(at .. "/ctl", "logout"))
+    outside("mack")
+  end, nil, true)
 end
 
 --- The node goes on with the state of an earlier page: it tries to join again, by the name that the person chose.

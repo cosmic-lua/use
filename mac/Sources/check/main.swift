@@ -354,7 +354,13 @@ let again = prints("cat /net/tailnet/status"); expect("the node starts again wit
 // The node waits 20 s for the join before it refuses such a name.
 let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
 expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+// Only the node itself gives this answer, so the connection went by its files.
+let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
+expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
+// A person can make programs connect by the files of the node, also while the machine is on no tailnet.
+let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
+expect("the files of the node lead to the network of this computer", boundNet.hasPrefix("clone\n") && !boundNet.contains("refused") && !boundNet.contains("tailnet") && boundNet.contains("no.such.invalid") && boundNet.contains("then\nover"), boundNet)
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
