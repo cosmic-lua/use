@@ -168,46 +168,56 @@ local function show(known: string, new?: Pins.New)
     end
   end)
   Poll.spawn(function() Pins.follow(soon) end)
+  -- A text that is stored now comes before the press that closes the comment.
+  local turns = Poll.lock("the window of a comment takes a text outside of a task")
+  local function in_turn(does: function())
+    local turn, _ = turns:acquire()
+    if turn == nil then return end
+    does()
+    turns:release()
+  end
+  local handed = ""
+  local function presses(word: string, draft: string)
+    if word == "Open" and id ~= "" then
+      local _, _ = Pins.set(id, "open")
+      draw()
+    end
+    if word ~= "Close" and (word ~= "Apply" or id == "") then return end
+    -- What the person has typed and not sent belongs to the comment too. It stays in the field if the press fails after this.
+    if draft ~= "" and draft ~= handed then
+      if not says(draft) then
+        draw()
+        return
+      end
+      handed = draft
+    end
+    local ok, why: true?, Failure? = true, nil
+    if word == "Apply" then ok, why = Win.act("page", "apply " .. id) end
+    if ok ~= nil and id ~= "" then ok, why = Pins.set(id, "closed") end
+    if ok == nil then
+      note = tostring(why)
+      draw()
+      return
+    end
+    assert(Win.write(own .. "/ctl", "del"))
+  end
   Poll.spawn(function()
     for event in events do
       if event["kind"] ~= "press" then continue end
-      local word = String.trim(Json.string_of(event["text"]) or "")
-      -- What the person has typed and not sent belongs to the comment too.
-      local draft = String.trim(Json.string_of(event["draft"]) or "")
-      if word == "Apply" and id ~= "" then
-        local ok, why = Win.act("page", "apply " .. id)
-        if ok == nil then
-          note = tostring(why)
-          draw()
-          continue
-        end
-        word = "Close"
-      end
-      if word == "Close" then
-        if draft ~= "" and not says(draft) then
-          draw()
-          continue
-        end
-        if id ~= "" then
-          local ok, why = Pins.set(id, "closed")
-          if ok == nil then
-            note = tostring(why)
-            draw()
-            continue
-          end
-        end
-        assert(Win.write(own .. "/ctl", "del"))
-      elseif word == "Open" and id ~= "" then
-        local _, _ = Pins.set(id, "open")
-        draw()
-      end
+      -- A text that the person sent just before comes by another file, perhaps a moment later.
+      assert(Clock.sleep(Clock.ms(50)))
+      in_turn(function()
+        presses(String.trim(Json.string_of(event["text"]) or ""), String.trim(Json.string_of(event["draft"]) or ""))
+      end)
     end
   end)
   for given in Win.texts() do
     local name_of, _, message = Win.sender(given)
     local text = String.trim(message or given)
-    if text ~= "" then local _ = says(text, name_of) end
-    draw()
+    in_turn(function()
+      if text ~= "" then local _ = says(text, name_of) end
+      draw()
+    end)
   end
 end
 

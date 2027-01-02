@@ -1291,13 +1291,15 @@ going.comments = function(id: string): (true) | (nil, Failure)
   return show(window, id)
 end
 
+--- The bytes of a word that count: a text in Japanese has no spaces.
+local WORD <const> = 24
 --- Returns the last word of `text`, or "".
 local function last_word(text: string): string
-  return text:match("([%w\128-\255]+)[^%w\128-\255]*$") or ""
+  return (text:match("([%w\128-\255]+)[^%w\128-\255]*$") or ""):sub(-WORD)
 end
 --- Returns the first word of `text`, or "".
 local function first_word(text: string): string
-  return text:match("^[^%w\128-\255]*([%w\128-\255]+)") or ""
+  return (text:match("^[^%w\128-\255]*([%w\128-\255]+)") or ""):sub(1, WORD)
 end
 
 --- Makes the edit that the comment `id` suggests in the text that it is on, in one step for `Undo`.

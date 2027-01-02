@@ -51,7 +51,7 @@ Edits.presses = nil
 function Edits.plumb(from: Part, rest: string, at?: integer, line?: string, click?: integer)
   if String.trim(rest) == "" then return end
   -- The name of the window of a comment begins with the address of its words.
-  local words, comments = rest:gsub("(:%d[%d,]*)%+Comment$", "%1")
+  local words, comments = rest:gsub("(:%d[%d,]*)%+Comment%d*$", "%1")
   if comments > 0 then
     -- The window knows its comment, so it finds the words themselves.
     if from.talks ~= nil and going.comments(from.talks!) ~= nil then return end

@@ -18,7 +18,7 @@ This works in the source of a text too. If nothing is selected, Cmd+Option+M ope
 
 To ask an agent, name it in the window of the comment: `+Claude is this still true?` sends the comment to the agent in the window `+Claude`, and its answer comes to the window of the comment. Without such a name, a comment is only a note.
 
-A comment can suggest an edit, for example one from an agent. Its window shows the words that should stand there instead. `Apply` in its tag changes the text and closes the comment, and `Undo` in the window of the text takes the change back. If you have changed the words or the text beside them since, `Apply` does nothing and says so.
+A comment can suggest an edit, for example one from an agent. Its window shows the words that should stand there instead. `Apply` in its tag changes the text and closes the comment, and `Undo` in the window of the text takes the change back. If you have changed the words, or the text on both sides of them, since, `Apply` does nothing and says so.
 
 A comment shows how long ago its last text was written. Point at that time, or click it, to see the time in full.
 
