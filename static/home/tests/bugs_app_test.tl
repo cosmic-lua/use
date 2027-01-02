@@ -51,7 +51,7 @@ local function test_only_the_buttons_of_the_app_work()
     desk:text("+Bugs", "1 open bug.")
     local html = desk:drawn("+Bugs", "[notes]").html
     local buttons: mut {string} = {}
-    for line in html:gmatch('data%-press="(%l+)') do
+    for line in html:gmatch('data%-press="(%S+)') do
       buttons[#buttons + 1] = line
     end
     assert(table.concat(buttons, " ") == "close attach", html)
@@ -103,6 +103,8 @@ local function test_the_services_of_another_machine()
       desk:text("+Bugs", "1 open bug.")
       desk:text("+Bugs", "> It doesn't fit")
       assert(desk:commented("s.txt", "which?") == "beans")
+      -- The path is one of the other machine, so it is no link here.
+      assert(desk:drawn("+Bugs", "<code>/").html:find("data-open=\"" .. desk.home .. "/home.md", 1, true) == nil)
       desk:line("home.md", "ls $XDG_STATE_HOME/cosmic/; echo listed")
       local all = desk:text("+ls", "listed").body
       assert(all:find("bugs.db", 1, true) == nil and all:find("marks.db", 1, true) == nil, all)

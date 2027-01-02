@@ -187,9 +187,19 @@ local function plain(text: string): string
   return (text:gsub("%c", " "):gsub("[\\`*_~%[%]<>|&!]", "\\%0"))
 end
 
+--- Returns `text` as code in a line of Markdown, where an address is no link.
+local function code(text: string): string
+  local fence = "`"
+  for marks in text:gmatch("`+") do
+    if #marks >= #fence then fence = marks .. "`" end
+  end
+  local space = if fence == "`" then "" else " " end
+  return fence .. space .. text:gsub("%c", " ") .. space .. fence
+end
+
 --- Returns a link to the file `path`, which shows as `name`.
 local function link(name: string, path: string): string
-  return "[" .. plain(name) .. "](<" .. path:gsub("[%c%%<>|\\&]", function(sign: string): string return ("%%%02X"):format(sign:byte()!) end) .. ">)"
+  return "[" .. plain(name) .. "](<" .. path:gsub("[%c%%<>|\\&#]", function(sign: string): string return ("%%%02X"):format(sign:byte()!) end) .. ">)"
 end
 
 --- Returns the text of the window. With `all`, it has the closed bugs too.
@@ -210,7 +220,7 @@ local function page(open: {Bugs.Bug}, closed: {Bugs.Bug}, all: boolean): string
     for _, one in ipairs(bug.about) do
       local words = if one.on ~= nil then one.on!.quote else nil end
       -- A path of another machine can be another file here.
-      out[#out + 1] = (if AWAY or one.from ~= nil then plain(address(one) .. (if one.from ~= nil then " of " .. one.from! else "" end)) else link(address(one), address(one)) end) .. "\n" .. (if words ~= nil then "\n" .. Pulls.said(words, "> ") else "" end)
+      out[#out + 1] = (if AWAY or one.from ~= nil then code(address(one)) .. (if one.from ~= nil then " of " .. plain(one.from!) else "" end) else link(address(one), address(one)) end) .. "\n" .. (if words ~= nil then "\n" .. Pulls.said(words, "> ") else "" end)
     end
     for _, said in ipairs(bug.said) do
       out[#out + 1] = "**" .. plain(said.by or (if AWAY then "the person there" else "you" end)) .. "** " .. plain(said.at) .. "\n\n" .. Pulls.said(said.text, "> ")
