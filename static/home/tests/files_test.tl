@@ -238,6 +238,29 @@ end
 
 local SVG <const> = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="40"></svg>\n'
 
+--- The page asks for a picture by a line of `ctl`, so one with a line break in its name shows as a link.
+local function test_a_picture_has_a_name_of_one_line()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb r.md")
+    desk:drawn("r.md", "a b.png\"")
+    local html = desk:window("r.md").html
+    assert(html:find("data-file", 1, true) ~= nil and html:find("c%0A", 1, true) ~= nil, html)
+    for file in html:gmatch('data%-file="([^"]*)"') do
+      assert(file:find("\n", 1, true) == nil, file)
+    end
+  end, { files = { ["r.md"] = "![x](a%20b.png)\n\n![y](c%0Ad.png)\n", ["a b.png"] = "x", ["c\nd.png"] = "x" } })
+end
+
+--- A program opens a file by a line of `ctl` too. The second line of a name is no command there.
+local function test_a_program_opens_no_file_with_a_line_break_in_its_name()
+  Desk.run(function(desk)
+    desk:line("home.md", "Opens")
+    desk:text("+Opens", "no window can have a name with a line break")
+    assert(desk:has("+echo") == nil)
+    desk:text("10:30.md", "noon")
+  end, { files = { ["apps/Opens/main.tl"] = 'local Win = require("lib.win")\nlocal _, why = Win.open("s.txt\\nrun echo b")\nrequire("lib.window").write("10:30.md", "noon")\nprint(why)\n', ["s.txt"] = "x" } })
+end
+
 local function test_the_file_kinds_says_how_a_file_shows()
   Desk.run(function(desk)
     desk:line("home.md", "plumb a.svg")

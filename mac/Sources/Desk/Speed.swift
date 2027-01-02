@@ -46,7 +46,7 @@ import Host
   /// The machine starts now.
   func running() { began = Date() }
   /// The program of the windows has sent its first state.
-  func ready(_ how: String) { records.add("machine", how, -began.timeIntervalSinceNow * 1000, at: began); shows = true }
+  func ready() { records.add("machine", "start", -began.timeIntervalSinceNow * 1000, at: began); shows = true }
 
   // MARK: The work
 

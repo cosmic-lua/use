@@ -142,11 +142,11 @@ local function shown(text: string): string
   return table.concat(out) .. text:sub(at)
 end
 
---- Returns the Markdown `text` that someone wrote at GitHub for a page with other texts, with `mark` before each line, such as `> `. It shows as its source
+--- Returns the Markdown `text` that someone else wrote for a page with other texts, with `mark` before each line, such as `> `. It shows as its source
 --- if it would change what the page means: if it has a button, which would press a word of this program, or if it does not end, so that what follows would be
 --- a part of it.
-function Pulls.quoted(text: string, mark: string): string
-  local words = (shown((text:gsub("\r\n?", "\n"))):gsub("^%s*\n", ""):gsub("%s+$", ""))
+function Pulls.said(text: string, mark: string): string
+  local words = text:gsub("\r\n?", "\n"):gsub("^%s*\n", ""):gsub("%s+$", "")
   if words == "" then return "" end
   local function marked(lines: string): string return mark .. lines:gsub("\n", "\n" .. mark) end
   -- The mark can change what a line means, so it is there already.
@@ -158,6 +158,11 @@ function Pulls.quoted(text: string, mark: string): string
     whole = whole and not presses(one.node)
   end
   return (if whole then page else marked((Pulls.block("text", words):gsub("\n$", ""))) end) .. "\n"
+end
+
+--- Returns the same for a text from GitHub, which does not show the comments of HTML.
+function Pulls.quoted(text: string, mark: string): string
+  return Pulls.said(shown((text:gsub("\r\n?", "\n"))), mark)
 end
 
 --- Returns `text` as words in a line of Markdown, in which no character has a meaning. A `|` means something only in a table, and [`Table.text`] sees to it.
