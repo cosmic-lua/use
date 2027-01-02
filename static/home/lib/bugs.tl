@@ -7,6 +7,7 @@
 
 local Clock = require("cosmic.clock")
 local Directory = require("cosmic.directory")
+local Dumps = require("lib.dumps")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -432,6 +433,19 @@ function Bugs.open(path: string, keep?: function(path: string): (string) | (nil,
     end,
     close = function(): (true) | (nil, Failure) return db:close() end,
   }
+end
+
+--- Serves them as the service `bugs` until a signal comes ([`Service.run`]), from the database in the folder of the machine's state.
+function Bugs.run(): (true) | (nil, Failure)
+  local open: Bugs.Open? = nil
+  return Service.run("bugs", function(): (Service.At) | (nil, Failure)
+    local opened, why = Bugs.open(assert(Fs.state_dir("cosmic")) .. "/bugs.db", Dumps.keep)
+    if opened == nil then return nil, why end
+    open = opened
+    return opened.at
+  end, function()
+    if open ~= nil then local _, _ = open!.close() end
+  end)
 end
 
 return Bugs
