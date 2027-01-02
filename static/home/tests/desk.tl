@@ -25,13 +25,14 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Programs = require("cosmic.proc.srv")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
+local sys = require("cosmic.sys")
 local Test = require("cosmic.test")
-local Volume = require("cosmic.volume")
 
 --- A selection, as the page sends it.
 local type Held = {string: Json.Value}
@@ -806,11 +807,15 @@ end
 function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local its = options or {}
   local root <const> = assert(Fs.mkdtemp("desk-"))
-  local disk: Volume.Open? = nil
+  -- A program has the disk from the machine that owns it.
+  local machine: Machine.Open? = nil
   if its.disk == true then
-    local volume = assert(Volume.open(root .. "/machine.db"))
-    assert(volume:mount(root .. "/home"))
-    disk = volume
+    local here = assert(sys.getcwd())
+    local opened = assert(Machine.open({ disk = root .. "/machine.db", keys = root .. "/keys.db" }))
+    -- The files of `came` are found from here.
+    assert(sys.chdir(here))
+    assert(Directory.bind("/machine", root .. "/home"))
+    machine = opened
   end
   for _, name in ipairs({ "home", "came", "tmp", "docs", "factotum" }) do
     assert(Fs.mkdirs(root .. "/" .. name))
@@ -847,15 +852,15 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
     assert(Directory.bind(root .. "/home/" .. folder, "/use/" .. folder, { order = "before", creates = true }))
   end
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
-  -- As `cosmic machine` serves them.
-  local dump = if disk ~= nil then assert(Dump.open(root .. "/home", { without = { "/.cache" } })) else nil end
+  -- As `cosmic machine` serves them, but with the paths of this home folder.
+  local dump = if machine ~= nil then assert(Dump.open(root .. "/home", { without = { "/.cache" } })) else nil end
   local past = if dump ~= nil then assert(Directory.serve("/n/dump", dump.at)) else nil end
   local desk = start(root .. "/home", its)
   does(desk)
   desk:finish()
   if past ~= nil then past:close() end
   if dump ~= nil then dump.close() end
-  if disk ~= nil then assert(disk:close()) end
+  if machine ~= nil then assert(machine:close()) end
 end
 
 --- Runs `does` with a desk that has just started.

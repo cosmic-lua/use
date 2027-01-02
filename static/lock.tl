@@ -58,9 +58,9 @@ return function(argv: {string}): integer
   local key = read(32)
   assert(#key == 32, "the standard input has no key")
   do
-    local old <close> = assert(Volume.open(from, { exclusive = true }))
+    local old <close> = assert(Volume.open(from))
     assert(old:copy(to, { key = key }))
-    local new <close> = assert(Volume.open(to, { key = key, exclusive = true }))
+    local new <close> = assert(Volume.open(to, { key = key }))
     assert(old:mount(OLD))
     assert(new:mount(NEW))
     compare("")
