@@ -263,7 +263,11 @@ Poll.run(function()
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
   if Fs.read("/prog/self/resume") == nil then words_in_tag() end
-  Win.resumes()
+  if id ~= "" and far ~= "" and not elsewhere then
+    Win.resumes({ "claude", id, company })
+  else
+    Win.resumes()
+  end
 
   local told = Told.new()
   --- What this window says itself, below the transcript, and what it waits for.
@@ -621,13 +625,13 @@ Poll.run(function()
   local function change(name: string, value: string)
     -- Another window can have changed it.
     look()
-    if name == "model" and id ~= "" and not kept and not elsewhere and (Talks.company(value) == nil) ~= (far ~= "") then
-      -- The conversation has no text yet, and its folder has no agent for this model. So the window begins one in the other folder.
+    if name == "model" and id ~= "" and not elsewhere and (Talks.company(value) == nil) ~= (far ~= "") and waiting == 0 and Fs.read(talk() .. "/log") == "" then
+      -- The conversation has no text yet, also not from another window, and its folder has no agent for this model. So the window begins one in the other folder.
       if company == "any" then local _, _ = Settings.set("agent", name, value) end
       local _, _ = Fs.remove_tree(talk())
       local env = Env.all()
       if #held > 0 then env["AGENT_WAITS"] = assert(Json.encode(held)) end
-      note = tostring(Proc.exec({ assert(Proc.executable()), "sh", "-c", Apps.functions() .. 'Agent "$@"', "sh", "any", value, effort }, { env = env }))
+      note = tostring(Proc.exec({ assert(Proc.executable()), "sh", "-c", Apps.functions() .. 'Agent "$@"', "sh", if company == "any" then "any" else Talks.company(value) or "claude" end, value, effort }, { env = env }))
       return
     end
     if id ~= "" and value ~= (if name == "model" then model else effort end) then
