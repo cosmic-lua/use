@@ -19,7 +19,7 @@ public protocol Stage: AnyObject {
   func passes(_ step: Session.Step)
 }
 
-/// The machine of the open environment, from its start to its end: locked, and started again. This is the same for each app, and an
+/// The machine of the open environment, which it starts, locks, ends and starts again. This is the same for each app, and an
 /// app only draws what its `Stage` gets. All functions run on the main thread.
 public final class Session {
   public enum Step {
