@@ -8,7 +8,7 @@
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
 --- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
---- - `NET` serves the files of [`cosmic.net.srv`], of which boot.tl mounts `/net/tcp`, by which [`Net.dial`] of a program makes its connections over TCP.
+--- - `NET` serves the files of [`cosmic.net.srv`], of which boot.tl mounts `/net.alt/tcp`. Once a person binds that to `/net/tcp`, [`Net.dial`] of a program makes its connections by it.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
 --- The service of the keys (keys.mjs) keeps the state for the next page, and has the auth key of the person. Programs can read neither. Each line of
@@ -46,6 +46,8 @@ local Url = require("cosmic.url")
 local type Object = {string: Json.Value}
 
 local WAYS <const>, ASKS <const>, FILES <const>, NET <const> = 1, 2, 3, 4
+--- Whether this node can use the network of a computer: an app tells that by the word `computer`. A page has no such network.
+local COMPUTER <const> = arg[1] == "computer"
 local CONTROL <const> = "https://controlplane.tailscale.com"
 --- The time that a connection waits for the node to start, and then for the other machine.
 local WAIT <const> = Clock.seconds(20)
@@ -299,26 +301,32 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
 end
 
 --- The tailnet of the page as the one network of /net. The page can join and leave while programs use the files, so each question goes to the network
---- that is there at that time.
+--- that is there at that time. In an app, [`NetFiles.tree`] leads what this does not claim to the network of the computer.
 local class Present is Router.Network
   --- Returns the network that is there now.
   function now(self): Router.Network?
     return router().networks[1]
   end
 
-  --- It takes each host, because a page has no other network, and `dial` tells why a host is not reached.
-  function claims(self, _: string): boolean
-    return true
+  --- In a page it takes each host, because there is no other network, and `dial` tells why a host is not reached.
+  function claims(self, host: string): boolean
+    if not COMPUTER then return true end
+    if self:now() == nil then return false end
+    -- A name without a dot is meant for the tailnet, and nobody else should hear it.
+    return router():way(host).network ~= nil or host:find("[.:]") == nil
   end
 
   function lookup(self, host: string): string?
     joins(host)
+    -- An address that the node does not reach is none, so that `claims` is asked for the name.
+    if COMPUTER and router():way(host).network == nil then return nil end
     local network = self:now()
     return if network ~= nil then network:lookup(host) else nil end
   end
 
   function carries_rest(self): boolean
-    return true
+    local network = self:now()
+    return not COMPUTER or (network ~= nil and network:carries_rest())
   end
 
   function ranges(self): {string}

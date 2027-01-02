@@ -962,6 +962,11 @@ Does.window = {
     going.unkept = true
     return true
   end,
+  -- `binds LINE` is what the shell binds before the program of this window goes on.
+  binds = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.rebinds, going.unkept = rest, true
+    return true
+  end,
   change = change,
   focus = function(window: Part): (true) | (nil, Failure)
     Model.tell({ kind = "focus", id = window.id })

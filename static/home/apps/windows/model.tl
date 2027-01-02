@@ -120,6 +120,10 @@ local record Part
   mut wakes?: boolean
   --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
+  --- What the shell binds before each line of this window, such as `bind /n/other /mnt/agent`.
+  mut binds?: string
+  --- The same for its program when it goes on after the page loads again. The line itself can have bound more, such as `(bind two one; Counter)`.
+  mut rebinds?: string
   mut asker?: string
   --- The lines that ran from the bar of the tag. In a window of output, the oldest one is the line that made it.
   mut past?: Past.Lines
@@ -217,6 +221,8 @@ local record Resumes
   line: string
   folder: string
   inner?: string
+  --- What the shell binds first, if it is not what the window has.
+  binds?: string
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -253,6 +259,8 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
+  --- What `binds` in `new/ctl` said for the line that starts now.
+  mut binds?: string
   --- Moves the cursor to a window that has its first output.
   mut leads: function(window: Part)
   --- The number of things that the person has done, and that number when they last ran a line in a tag.
