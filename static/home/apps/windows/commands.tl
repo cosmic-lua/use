@@ -828,7 +828,7 @@ Does.window = {
   divide = function(window: Part, rest: string): (true) | (nil, Failure)
     return going.drags(window, "divide " .. rest)
   end,
-  -- `try ACT` shows what a drag would do now, `drop` or `divide`, and changes nothing. Without an act, the page shows the present layout again.
+  -- `try ACT` shows what `drop` or `divide` would do now, or for a column also `next` and `previous`, and changes nothing. Without an act, the page shows the present layout again.
   ["try"] = function(window: Part, rest: string): (true) | (nil, Failure)
     return going.tries(window, rest)
   end,

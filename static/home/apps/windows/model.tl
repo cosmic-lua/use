@@ -318,9 +318,8 @@ local record Going
   mut follow: function()
   mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
-  --- `size` of `ctl`, and what `next` and `previous` do with the window.
+  --- `size` of `ctl`.
   mut sized: function(window: Part, how?: string)
-  mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
   mut rank: function(all: mut {Part}, one: Part, at: integer)
@@ -328,7 +327,7 @@ local record Going
   mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
   --- Does the line `act` of a drag: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
   mut drags: function(part: Part, act: string): (true) | (nil, Failure)
-  --- Sends the page the layout that it has after such an act, or without an act the present one, and changes nothing.
+  --- Sends the page the layout that it has after such an act, after `next` or `previous` for a column, or without an act the present one, and changes nothing.
   mut tries: function(part: Part, act: string): (true) | (nil, Failure)
   mut swaps: function(column: Part, name: string): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
@@ -486,7 +485,6 @@ local going: Going = {
   end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}
     return {}
   end, sized = function(_: Part, _?: string)
-  end, raised = function(_: Part)
   end, put_at = function(_: Part, _: Part, _: integer)
   end,
   puts = function(_: mut {Part}, _: integer, _: Part)
