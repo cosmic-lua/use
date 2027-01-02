@@ -756,7 +756,7 @@ Poll.run(function()
     if what == "model" or what == "effort" or (what == "key" and value == "") then
       return setting(what, value or "")
     end
-    hears(if text == "" then "" else text .. pressed_values(event) end)
+    hears(if text == "" or text == "Context" then text else text .. pressed_values(event) end)
   end
 
   --- Ends the answer that runs, so that `text` comes next. The text comes by `cons` too, before this or after it.
