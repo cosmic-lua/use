@@ -83,7 +83,13 @@ local record Host
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
     --- `prints` is true if the window shows the output of a line, and not a file. The host then follows the end of its text.
-    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
+    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing. `lit` has those that stand out
+    --- also in a window that is not active: `Put`, if the text is not saved.
+    ---
+    --- `rest` is the part of the tag that is not in sight while nobody uses the tag, as a pair of positions: the commands. Without it, all of the tag shows. A host
+    --- shows `…` in its place, in the color of a command if `lit` has one. It shows all while the cursor is in the tag, or after the mouse has rested on
+    --- the name or on `…`. On a touch screen, a tap there does that, and the next tap outside ends it. Such a press runs no command. The rows that the tag then has
+    --- more lie over the text, and the host does not report their height.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and what it says about that, `says`.
     "status"
@@ -581,6 +587,8 @@ local record Host
     name?: string
     ranges?: {{integer}}
     dim?: {{integer}}
+    lit?: {{integer}}
+    rest?: {integer}
     from?: integer
     to?: integer
     jump?: boolean

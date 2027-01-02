@@ -55,7 +55,7 @@ final class WindowView: UIView, Owner {
     body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look); handle = Handle(look: page.look)
     super.init(frame: .zero)
     body.owner = self; sheet.owner = self; clipsToBounds = true
-    for one in [bar, handle, tag_, says, status, body, sheet, ink, writer, under] { addSubview(one) }
+    for one in [body, sheet, ink, writer, bar, handle, tag_, says, status, under] { addSubview(one) }
     writer.isHidden = true
     handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
     sheet.isHidden = true
@@ -82,13 +82,18 @@ final class WindowView: UIView, Owner {
   private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - free - Handle.wide, 60)) + 1 + foot }
+  /// The height that the window has for now over what the layout gives it, for a tag in use.
+  var more: CGFloat = 0
+  /// The height that the text leaves free for the tag: that of the tag at rest.
+  var restHeight: CGFloat { tag_.rested(barHeight - 1 - foot) + 1 + foot }
+  private var told: CGFloat = 0
   /// The space at the end of the screen, and the part of it that a tag below the text takes.
   private var floor = 0.0
   private var foot: CGFloat { page?.look.style.tags == "bottom" ? floor : 0 }
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
-  var most: CGFloat { how == "tag" ? barHeight : state.fits && how == nil ? barHeight + max(textHeight, 76) + 1 : .infinity }
+  var most: CGFloat { how == "tag" ? restHeight : state.fits && how == nil ? restHeight + max(textHeight, 76) + 1 : .infinity }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { frame.size = CGSize(width: width, height: max(bounds.height, Strip.lowest)); layoutSubviews() } }
   /// Does `then` while the window has the size `size` and is not hidden, and puts it back after that. iOS draws nothing in between.
@@ -104,16 +109,16 @@ final class WindowView: UIView, Owner {
   }
   override func layoutSubviews() {
     super.layoutSubviews()
-    let high = barHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
+    let high = barHeight, rest = restHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
     // The program needs the new height of a tag for a window of a fixed height.
-    if bar.frame.height != high { page?.room() }
+    if told != rest { told = rest; page?.room() }
     bar.frame = CGRect(x: 0, y: top, width: wide, height: high); under.frame = CGRect(x: 0, y: below ? top : high - 1, width: wide, height: 1)
     handle.frame = CGRect(x: 0, y: top + line, width: Handle.wide, height: row); tag_.frame = CGRect(x: Handle.wide, y: top + line, width: max(wide - right - middle - Handle.wide, 60), height: row)
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
-    let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
+    let gap = secret == nil ? 0 : 54.0, start = below ? 0 : rest; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
     // The field for messages stands above the space at the end of the screen, or above the tag there.
     let last = state.input ? writer.high(in: wide, of: bounds.height) + (below ? 0 : floor) : 0
-    let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap - last, 0))
+    let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - rest - gap - last, 0))
     if state.input { writer.floor = below ? 0 : floor; writer.frame = CGRect(x: 0, y: place.maxY, width: wide, height: last) }
     for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; if wide { one.renewed() }; one.widened(); if wide { page?.full?.removeFromSuperview() } }
     groups.place(); followEnd(); ink.frame = place; ink.again()
@@ -365,7 +370,7 @@ final class WindowView: UIView, Owner {
       secret.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit); secret.addAction(UIAction { [weak self] _ in self?.page?.rests() }, for: .editingDidEnd); field = secret
     }
     field.accessibilityIdentifier = "key"
-    addSubview(field); secret = field
+    insertSubview(field, belowSubview: bar); secret = field
   }
   private func given() {
     guard let asks = state.asks else { return }

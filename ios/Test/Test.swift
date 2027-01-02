@@ -23,6 +23,12 @@ final class Test: XCTestCase {
   }
   private var page: XCUIElement { app.textViews["tag page"] }
 
+  /// Taps a command in the tag of a window, or of the page. A tag at rest hides its commands, and a tap on its sign `…` shows them.
+  private func presses(_ command: String, _ window: XCUIElement? = nil, _ line: UInt = #line) {
+    let all = window ?? app, dots = window == nil ? app.buttons["commands page"] : all.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands '")).firstMatch, one = all.buttons[command].firstMatch
+    // XCTest finds the sign also while it is hidden, and a tap there is one for the text.
+    if !one.exists { dots.tap() }; waits(one, 20, line); one.tap()
+  }
   /// Puts the cursor at the end of the tag of the page. On a phone, a swipe first brings the end into view.
   private func end() {
     let y = page.frame.midY, at = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
@@ -68,7 +74,7 @@ final class Test: XCTestCase {
     beside(on(app.otherElements[here()]), [-100]); picture("14b window below"); XCTAssertEqual(here(), "window b.txt")
     XCTAssertFalse(app.buttons["map b.txt"].exists, "the fingers opened the map")
     // The other tests need the space.
-    b.buttons["Del"].tap(); XCTAssert(b.waitForNonExistence(timeout: 5), "the window did not close")
+    presses("Del", b); XCTAssert(b.waitForNonExistence(timeout: 5), "the window did not close")
   }
 
   /// The text views after random changes, and the columns of a text (ios/App/Trial.swift). The app has no machine then, so the disk stays new.
@@ -94,10 +100,11 @@ final class Test: XCTestCase {
     let text = shell.textViews.element(boundBy: 1); text.tap(); text.typeText("echo $((6 * 7))\n"); says(text, "42"); picture("8 answer")
     // Empty columns have a tag of their own, with the command that closes them.
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
-    for n in 1...4 { app.buttons["Newcol"].tap(); waits(app.buttons["column \(count + n)"]) }
+    for n in 1...4 { presses("Newcol"); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
     XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
     for n in (1...4).reversed() {
+      let column = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands ' AND identifier != 'commands page'")).allElementsBoundByIndex.last { $0.isHittable }; column?.tap()
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
     }
@@ -122,7 +129,7 @@ final class Test: XCTestCase {
     waits(guide); waits(signs.firstMatch); stands(); picture("15 sections")
     let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
     signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")
-    guide.buttons["Source"].firstMatch.tap(); stands(); waits(closed.firstMatch); picture("17 source closed")
+    presses("Source", guide); stands(); waits(closed.firstMatch); picture("17 source closed")
     closed.firstMatch.tap(); XCTAssert(closed.firstMatch.waitForNonExistence(timeout: 10), "the section did not open"); picture("18 source open")
     // A tap on a short time shows it in full.
     runs("echo 2026-12-01T10:00:00Z > ~/time.md", "~/time.md")
@@ -138,7 +145,7 @@ final class Test: XCTestCase {
       waits(shell, 60); stands(); picture("20 back \(how)"); typed.tap(); typed.typeText("echo $x-\(how)\n"); says(typed, "\n\(x)-\(how)"); picture("20 goes on \(how)")
     }
     back("waited", "kept"); back("ended", "")
-    shell.buttons["Del"].tap(); XCTAssert(shell.waitForNonExistence(timeout: 5), "the shell did not close")
+    presses("Del", shell); XCTAssert(shell.waitForNonExistence(timeout: 5), "the shell did not close")
     // An environment has other files, and the app opens it again at its next start.
     let work = app.descendants(matching: .any)["ready work"]
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
@@ -146,27 +153,27 @@ final class Test: XCTestCase {
     runs("Switch"); waits(app.otherElements["window +Switch"]); stands(); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
     // The person gives a key in a field. The programs see only its name, and it stays after a lock.
     runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
-    XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); stands(); picture("20g key"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
+    XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); stands(); picture("20g key"); presses("Del", keys); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The node of the machine is on no tailnet here.
     runs("cat /net/tailnet/status"); let state = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(state, 30)
     let stopped = expectation(for: NSPredicate { _, _ in (state.textViews.element(boundBy: 1).value as? String ?? "").contains("Stopped") }, evaluatedWith: nil); wait(for: [stopped], timeout: 30)
-    state.buttons["Del"].tap(); XCTAssert(state.waitForNonExistence(timeout: 5), "cat did not close")
-    runs("Tailnet"); let tailnet = app.otherElements["window +Tailnet"]; waits(tailnet); stands(); picture("20j tailnet"); tailnet.buttons["Del"].tap(); XCTAssert(tailnet.waitForNonExistence(timeout: 5), "Tailnet did not close")
+    presses("Del", state); XCTAssert(state.waitForNonExistence(timeout: 5), "cat did not close")
+    runs("Tailnet"); let tailnet = app.otherElements["window +Tailnet"]; waits(tailnet); stands(); picture("20j tailnet"); presses("Del", tailnet); XCTAssert(tailnet.waitForNonExistence(timeout: 5), "Tailnet did not close")
     // The lock encrypts the disk. The app then asks for the key at its next start, and a second `Lock` closes the machine.
     let open = app.descendants(matching: .any)["ready"]
     runs("echo 'hidden words' > ~/hidden.md", "Lock"); waits(open, 120); stands(); picture("20d locked")
     app.terminate(); app.launch(); waits(open, 60); runs("cat ~/hidden.md /mnt/factotum/ctl; ls /disk; echo over"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands(); picture("20e opened")
     says(listed.textViews.element(boundBy: 1), "\nover"); let text = listed.textViews.element(boundBy: 1).value as? String ?? ""; XCTAssert(text.contains("hidden words") && text.contains("locked.db") && text.contains("api.example.com") && !text.contains("a-key-of-mine") && !text.contains("machine.db"), text)
-    listed.buttons["Del"].tap(); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); stands()
+    presses("Del", listed); runs("Lock"); let unlock = app.buttons["Unlock"]; waits(unlock); picture("20f closed"); unlock.tap(); waits(open, 60); stands()
     // Only the person deletes a key, by a button that names the host.
     runs("Keys"); waits(keys); runs("echo forget api.example.com > $(grep -l Keys /mnt/acme/*/tag | head -n 1 | sed 's/tag$/ctl/')"); let delete = keys.buttons["key"]; waits(delete); picture("20h delete"); XCTAssert(delete.label.contains("api.example.com"), delete.label)
-    delete.tap(); XCTAssert(delete.waitForNonExistence(timeout: 20), "the key was not deleted"); picture("20i deleted"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
+    delete.tap(); XCTAssert(delete.waitForNonExistence(timeout: 20), "the key was not deleted"); picture("20i deleted"); presses("Del", keys); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
-    app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
+    presses("Map"); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
     small.tap(); XCTAssert(small.waitForNonExistence(timeout: 5), "the map is still there"); waits(home); picture("22 from map"); XCTAssert(home.isHittable, "not at the window")
     // A drag moves a window to the first column.
-    app.buttons["Map"].firstMatch.tap(); waits(small); let other = app.buttons["map time.md"]; waits(other)
+    presses("Map"); waits(small); let other = app.buttons["map time.md"]; waits(other)
     other.press(forDuration: 0.1, thenDragTo: small); stands(); picture("23 map moved")
     let moved = expectation(for: NSPredicate { _, _ in abs(other.frame.midX - small.frame.midX) < 5 }, evaluatedWith: nil); wait(for: [moved], timeout: 10)
     app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map"); picture("24 pinched open")
@@ -197,17 +204,17 @@ final class Test: XCTestCase {
     answer.tap(); waits(app.keyboards.firstMatch); stands(); answer.typeText("only ten"); picture("31 answer"); XCTAssert(answer.isHittable, "the keyboard is over the field")
     one.buttons["Answer"].tap(); waits(said("only ten")); picture("32 answered")
     sign.tap(); XCTAssert(answer.waitForNonExistence(timeout: 10), "the group did not fold"); picture("33 folded"); sign.tap(); waits(answer)
-    one.buttons["Source"].firstMatch.tap(); stands(); waits(answer); picture("34 source")
+    presses("Source", one); stands(); waits(answer); picture("34 source")
     let text = one.textViews.matching(NSPredicate(format: "value CONTAINS 'last line'")).firstMatch; XCTAssert(answer.frame.minY > text.frame.minY && answer.frame.maxY < text.frame.maxY, "the group is not in the text")
-    one.buttons["View"].firstMatch.tap(); stands(); waits(answer)
+    presses("View", one); stands(); waits(answer)
     one.buttons["Close"].tap(); XCTAssert(sign.waitForNonExistence(timeout: 10), "the comment did not close")
     // One finger draws a box around words, moves it, and writes a text.
-    app.buttons["Draw"].firstMatch.tap(); let paper = one.otherElements["drawing"]; waits(one.buttons["Box"]); waits(paper)
+    presses("Draw"); let paper = one.otherElements["drawing"]; waits(one.buttons["Box"]); waits(paper)
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
-    one.buttons["Box"].tap(); stands(); at(14, 10).press(forDuration: 0.1, thenDragTo: at(110, 44)); stands(); picture("35 box")
+    presses("Box", one); stands(); at(14, 10).press(forDuration: 0.1, thenDragTo: at(110, 44)); stands(); picture("35 box")
     at(14, 27).tap(); stands(); picture("36 chosen"); at(110, 27).press(forDuration: 0.1, thenDragTo: at(150, 60)); stands(); picture("37 moved")
-    one.buttons["Text"].tap(); stands(); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
-    one.buttons["Done"].tap(); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
+    presses("Text", one); stands(); at(60, 160).tap(); let field = app.textFields["text on the window"]; waits(field); field.typeText("buy\n"); XCTAssert(field.waitForNonExistence(timeout: 5), "the field did not close"); stands(); picture("38 text")
+    presses("Done", one); XCTAssert(one.buttons["Box"].waitForNonExistence(timeout: 5), "the drawing did not end"); picture("39 done")
     runs("cat /mnt/marks/index"); let listed = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(listed); stands()
     says(listed.textViews.element(boundBy: 1), "\"buy\""); let marks = listed.textViews.element(boundBy: 1).value as? String ?? ""; picture("40 marks"); XCTAssert(marks.contains("\"buy\""), marks)
     // Programs take pictures of the page and of the window with the marks.
@@ -240,7 +247,7 @@ final class Test: XCTestCase {
     away.tap(); stands(); picture("t10 away")
     word.doubleTap(); word.tap(); stands(); picture("t11 quick taps")
     // The same in the source.
-    away.tap(); app.buttons.matching(identifier: "Source").allElementsBoundByIndex.first { $0.isHittable }?.tap(); stands()
+    away.tap(); presses("Source", one); stands()
     // The second tap of XCTest begins at the moment when the first one ends. While that one opens the keyboard, iOS at times never sends the second to the
     // app (3 of 22 times in a trace of all touches), so the test then taps again.
     word.doubleTap(); if !copy.waitForExistence(timeout: 5) { picture("t12 lost tap"); word.doubleTap() }

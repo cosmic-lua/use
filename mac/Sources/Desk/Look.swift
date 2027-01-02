@@ -86,3 +86,15 @@ class Plain: NSView {
   /// Gives a box that lies over the page its shadow, as in static/style.css.
   func floats() { let one = NSShadow(); one.shadowColor = NSColor.black.withAlphaComponent(0.27); one.shadowOffset = NSSize(width: 0, height: -6); one.shadowBlurRadius = 20; wantsLayer = true; shadow = one }
 }
+
+extension NSView {
+  /// Puts `tops`, which are in this view, over its other parts. They stay in the window meanwhile, so that none loses the cursor.
+  func lift(_ tops: [NSView]) {
+    if subviews.suffix(tops.count).elementsEqual(tops, by: ===) { return }
+    let order = NSMutableDictionary(); for (n, one) in (subviews.filter { part in !tops.contains { $0 === part } } + tops).enumerated() { order[NSValue(nonretainedObject: one)] = n }
+    sortSubviews({ a, b, order in
+      let order = Unmanaged<NSMutableDictionary>.fromOpaque(order!).takeUnretainedValue(), place = { (one: NSView) in order[NSValue(nonretainedObject: one)] as? Int ?? 0 }
+      return place(a) < place(b) ? .orderedAscending : place(a) > place(b) ? .orderedDescending : .orderedSame
+    }, context: Unmanaged.passUnretained(order).toOpaque())
+  }
+}
