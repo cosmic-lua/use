@@ -44,6 +44,12 @@ body { user-select: none; -webkit-user-select: none; }
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid transparent; border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+/* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
+.short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.put { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
+.line { position: relative; } .line.rests > .short { display: block; flex: 1 1 auto; } .line.rests > .tag { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.page > .line > .short { padding-left: var(--pad); }
+/* A finger has no Option, so a line after the bar gets a sign that executes it. */
+.go { display: none; flex: none; align-self: flex-start; min-width: 34px; padding: 6px 8px; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); } @media (pointer: coarse) { .line.lined > .go { display: block; } }
 /* The box at the left of a tag, which drags its window or column. */
 .handle { flex: none; height: 21px; margin: calc(6px + (var(--mono-size)*1.5 - 21px)/2) 0 0 12px; padding: 0; border: 1px solid var(--frame); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
 /* The handle has the number of the column or the letter of the window. */
@@ -174,8 +180,6 @@ time { font-size: 0; cursor: default; outline: 0; } time::after { content: attr(
 blockquote { margin: calc(var(--rendered-paragraph)*1em) 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
 /* In the transcript of an agent, a quote contains the words of the person. */
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: calc(var(--rendered-section)*1em); }
-/* The time is at the right of the first line of the quote. */
-.body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
 /* A table has a line above, a line below and a thinner one under its heading. If it is wider than the text, it scrolls sideways between them. */
 table { display: block; width: fit-content; overflow-x: auto; border: solid var(--line); border-width: 2px 0; border-collapse: collapse; } .body table { max-width: min(100%, var(--width)); }
 th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: baseline; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
@@ -202,10 +206,18 @@ progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 1
 .block .stack:has(> .step) { gap: 2px; }
 .fold { color: var(--soft); font-size: calc(var(--rendered-fold)*1em); line-height: var(--rendered-fold-line); } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
 summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
-details > summary, div.fold { position: relative; padding-left: 16px; } details > summary::before, div.fold::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } div.fold::before { content: '·'; left: 4px; } details[open] > summary::before { content: '▾'; }
-.fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
-/* While the program works, the last such line shows its current action. */
-.fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
+details > summary { position: relative; padding-left: 16px; } details > summary::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } details[open] > summary::before { content: '▾'; }
+/* A line has its words and, at the right edge, how long it took. */
+.fold > summary, div.fold, .act { display: flex; gap: 0 8px; align-items: baseline; } .fold .what { flex: 0 1 auto; min-width: 0; } .fold > summary > .what, div.fold > .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .took { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; } .fold > summary:hover { color: var(--ink); }
+.fold, .act, .stack.in, .quiet { max-width: var(--width); } .block > .act, .block > .stack > .act, .block > .stack.in { color: var(--soft); font-size: calc(var(--rendered-fold)*1em); line-height: var(--rendered-fold-line); }
+.block .fold .stack, .block .stack.in { gap: 2px; } .fold > .stack { margin: 4px 0 0; padding-left: 16px; } .stack.in { padding-left: calc(1.1em + 8px); } .fold .fold { font-size: inherit; }
+/* The sign of a state is no input. With a link, it opens what is behind it. */
+.state { flex: none; width: 1.1em; text-align: center; color: var(--soft); } .state[data-state=working], .state[data-state=blocked] { color: var(--link); } .state[data-state=failed] { color: var(--gone); }
+.block .state > a[href^="!"], .quiet a[href^="!"], .fold a[href^="!"] { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; } .state > a[href^="!"]:hover { color: var(--link); } .quiet a[href^="!"] { color: var(--link); }
+.quiet, .quiet time::after { color: var(--soft); font-size: calc(var(--size)*var(--rendered-time)); } .quiet { line-height: 1.5; font-variant-numeric: tabular-nums; }
+.space { flex: 1; } .space.ruled { border-top: 1px solid var(--line); }
+/* The line above the field for messages. */
+.message > .above { flex: 1 0 100%; max-width: var(--width); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: .9em; } .message:has(> .above:not([hidden])) { flex-wrap: wrap; gap: 4px 12px; }
 .fault { color: var(--gone); white-space: pre-wrap; }
 /* The map: all windows, small, each with its name (app.js). */
 .map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; background: none; }
@@ -222,10 +234,10 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   :is(.numbers, .others) > button { min-width: 30px; padding-block: 7px; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=works], [data-state=done], [data-state=failed], [data-state=waits])), .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
+  :is(.tag, .short) { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   /* One window fills the page, so there is nowhere to drag it. */
   .handle { margin: calc(9px + (var(--mono-size)*1.7 - 21px)/2) 0 0 var(--pad); pointer-events: none; }
-  .page > .line > :is(.tag, .status) { padding-block: 6px; }
+  .page > .line > :is(.tag, .short, .status) { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
 /* In an app on a phone, the edges of the screen that the phone uses stay free. */

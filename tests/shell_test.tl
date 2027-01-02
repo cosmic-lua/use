@@ -50,7 +50,7 @@ local function test_type_in_a_shell()
     it:is("Stop gives a prompt", "/\\nruns\\n[^]*\\$ $/.test(its.field('+win').value)", true)
     -- Output does not break the word of an input method.
     it:click(it:part("+win", "textarea"))
-    it:press("Control+End")
+    it:js("(it => it.setSelectionRange(it.value.length, it.value.length))(its.field('+win'))")
     it:type("sleep 1; echo came")
     it:press("Enter")
     it:is("the line runs", "its.field('+win').value.endsWith('echo came\\n')", true)

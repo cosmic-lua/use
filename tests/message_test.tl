@@ -22,6 +22,11 @@ local function test_type_a_message_with_several_lines()
     it:put("apps/Echo/main.tl", ECHO)
     it:line("home.md", "Echo")
     it:text("+Echo", "ready")
+    it:is("the cursor is in its field at once", DRAFT, { "", "draft" })
+    -- Another one too, although the first one had it.
+    it:line("home.md", "Echo again")
+    it:is("the cursor is in the field of the second one", "[its.all('.draft').filter(one => one.checkVisibility()).length, document.activeElement.className, its.current() !== '+Echo']", { 2, "draft", true })
+    it:command(tostring(it:get("its.current()")), "Del")
     -- Letters without a field go to it.
     it:click(it:part("+Echo", ".body"))
     it:type("one")
