@@ -24,7 +24,7 @@ If your computer has Claude Code, it can be the agent. Then you need no key here
 For this, start two programs on your own computer, each in its own terminal, and open the address that the second one prints:
 
 ```
-cosmic -e 'require("cosmic.agent.claude_code.srv").run()!'
+cosmic serve claude
 cosmic machine --page 8100 --service claude
 ```
 
@@ -35,25 +35,23 @@ Both kinds of agent have the same tools: they work in this machine and not on th
 
 Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
-## use an agent on another computer
+## have the same agents on all your machines
 
-An agent can also live on another computer of your [tailnet](12-connections.md), such as `mack`, and you visit it from here. Run this on that computer. Add `cosmic agent serve` in a second terminal if Claude Code is to answer too:
-
-```sh
-cosmic agent serve agent --port 5641
-```
-
-Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), and load the page again:
+One computer of your [tailnet](12-connections.md) can serve the conversations for all your machines. Run this there. It joins the tailnet as a machine of its own with the name `agent`, and prints where you sign it in the first time, and its address. If the tailnet has another machine with that name, the address has a name such as `agent-1`:
 
 ```sh
-mount tcp://mack:5641 /n/mack/mnt/agent
+cosmic serve agent --hostname agent
 ```
 
-`Agents` now lists your conversations and those of `mack` together. Click one to show it. `Agent k3x9a7bq` shows one at once, on any computer. `Agent mack` lists only those of `mack`, with the models for a new one there, and `Agent mack claude/opus` begins one.
+If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
-To try it in one window without the file, put the mount in the line: `mount tcp://mack:5641 /n/mack/mnt/agent; Agent mack`.
+```sh
+mount tcp://agent:564 /mnt/agent
+```
 
-If you close the window, the agent works on, and the next window shows what it did. It uses the keys and the Claude Code of `mack`, and this page needs none. A Claude Code that you begin in this way works with the files of `mack`, and while a window here shows it, also with this page.
+`Agents` and `Agent` now work with those conversations, and this page serves none of its own. The agents use the keys and the Claude Code of the computer that serves, and this page needs none. If you close the window, the agent works on, and the next window shows what it did, on any machine.
+
+An agent that you begin here works with the files of the computer that serves, and while a window here shows it, also with this page. A program there runs for it only if that computer serves with `--commands`.
 
 ## give it work
 
@@ -91,7 +89,7 @@ The machine stores each conversation, also after you close the window. The first
 - `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
 - `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
-Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. Type these lines after the bar of the tag of `plan.md`:
+Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. If another computer serves the conversations, its database has them. Type these lines after the bar of the tag of `plan.md`:
 
 - `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`. Those of Claude Code are sessions of the home folder.
 - `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.

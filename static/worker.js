@@ -154,7 +154,7 @@ try {
   const parts = {module, cosmic: bytes, locks}, {disk, sealed} = await opens(parts, {services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
   tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
   reached('disk');
-  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', ...sealed ? ['--encrypted'] : [], DISK, ...FIRST], workers: crossOriginIsolated,
+  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--screen', ...sealed ? ['--encrypted'] : [], DISK, ...FIRST], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
     env: {PATH: '/bin', TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...address && {COMPUTER: address}, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed()), {'/srv/factotum': keys.files()}), out: (fd, bytes) => (fd === 1 ? happened : troubled)(bytes)});
   // A service of this machine keeps its name (home/lib/served.tl, tailnet.js), and so does a program that listens there.
