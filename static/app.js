@@ -519,7 +519,7 @@ class Parts {
     if (this.across) view.lay(); else this.draw();
   }
   /**
-   * Draws the letters of the windows in the tag of the column, if some are out of view. One frame is around those in view. If the line is too short, the
+   * Draws the letters of the windows in the tag of the column, if some are out of view. Two lines mark those in view. If the line is too short, the
    * commands of the tag give way first, and then `…` takes the place of the letters at the ends. It shows if a window behind it needs the person.
    */
   draw() {
@@ -587,7 +587,7 @@ class Parts {
   }
 }
 
-/** Puts the frame of `bar` around its buttons from `first` to `last`, which are those in view. It moves with the view. */
+/** Puts the two lines of `bar` above and below its buttons from `first` to `last`, which are those in view. They move with the view. */
 function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
 /** Ends the sizes that `size` gave: the person has set other ones. */
 function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
@@ -871,7 +871,7 @@ const view = {
     this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
   },
-  /** Puts one frame around the numbers in view. It moves with the columns. */
+  /** Puts two lines above and below the numbers in view. They move with the columns. */
   frame() {
     const {numbers, at, seen} = this; framed(numbers, numbers.children[at], numbers.children[at + seen.length - 1]);
   },

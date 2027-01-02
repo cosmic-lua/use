@@ -196,7 +196,7 @@ local record Host
     --- Its share of the height of the windows in view. A window out of view keeps the share that it had.
     size: number
     --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each. The page has the letters of all at the right of the
-    --- tag of the column, with a frame around those in view.
+    --- tag of the column, with two lines that mark those in view.
     seen: boolean
     --- The letter of its handle, by its place in the column: a to z, then aa, ab and so on.
     letter: string
