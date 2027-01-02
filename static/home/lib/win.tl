@@ -272,7 +272,8 @@ function Win.open(address: string): (string) | (nil, Failure)
   if address:find("\n", 1, true) ~= nil then return nil, Failure.new("no window can have a name with a line break", address) end
   local ok, why = Win.write(Win.opener() .. "/ctl", "open " .. address .. "\n")
   if ok == nil then return nil, why end
-  local its = Win.find((address:gsub(":%d[%d,]*.*$", "")))
+  -- The name itself can contain colons.
+  local its = Win.find(address) or Win.find((address:gsub(":%d[%d,]*.*$", "")))
   if its == nil then return nil, Failure.new(address .. ": its window has closed") end
   return its.id
 end

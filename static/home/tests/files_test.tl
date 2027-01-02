@@ -257,7 +257,8 @@ local function test_a_program_opens_no_file_with_a_line_break_in_its_name()
     desk:line("home.md", "Opens")
     desk:text("+Opens", "no window can have a name with a line break")
     assert(desk:has("+echo") == nil)
-  end, { files = { ["apps/Opens/main.tl"] = 'local Win = require("lib.win")\nlocal _, why = Win.open("s.txt\\nrun echo b")\nprint(why)\n', ["s.txt"] = "x" } })
+    desk:text("10:30.md", "noon")
+  end, { files = { ["apps/Opens/main.tl"] = 'local Win = require("lib.win")\nlocal _, why = Win.open("s.txt\\nrun echo b")\nrequire("lib.window").write("10:30.md", "noon")\nprint(why)\n', ["s.txt"] = "x" } })
 end
 
 local function test_the_file_kinds_says_how_a_file_shows()
