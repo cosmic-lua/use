@@ -18,6 +18,7 @@ end
 
 local enum Name
   "above"
+  "apply"
   "back"
   "binds"
   "change"
@@ -101,9 +102,12 @@ local enum Name
   "swap"
   "switch"
   "tag"
+  "talk"
+  "talks"
   "tap"
   "tidy"
   "top"
+  "try"
   "turn"
   "typed"
   "undo"
@@ -224,6 +228,9 @@ Acts.ALL = {
   { name = "picture", on = { "page" }, like = "picture sky.png" },
   -- Comments and drawings.
   { name = "comment", on = { "window", "page" }, like = "comment {\"text\":\"old\",\"words\":\"Why?\"}" },
+  { name = "apply", on = { "page" }, like = "apply k3x9a7bq", about = "makes the edit that a comment suggests" },
+  { name = "talk", on = { "window" }, like = "talk k3x9a7bq" },
+  { name = "talks", on = { "window" } },
   { name = "draw", on = ANY, needs = "Draw", example = "draw pen", about = "starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it" },
   { name = "stroke", on = { "window" } },
   { name = "erase", on = { "window" }, like = "erase k3x9a7bq", about = "removes a mark" },
@@ -235,8 +242,9 @@ Acts.ALL = {
   { name = "focus", on = { "window" }, moves = true },
   { name = "move", on = PARTS, like = "move 3", stays = true, about = "moves a window to a column. `move b` and `move 3b` name the place too, and `move work 1` the column and the place. For a column, it is the new number of the column" },
   { name = "swap", on = PARTS, like = "swap 3", about = "swaps two columns, or with `swap 3b` two windows" },
-  { name = "drop", on = { "window" }, like = "drop k3f9a2xq 120", stays = true },
+  { name = "drop", on = PARTS, like = "drop k3f9a2xq 120", stays = true },
   { name = "divide", on = PARTS, like = "divide 120", number = true, stays = true },
+  { name = "try", on = PARTS, example = "try divide 120", stays = true },
   { name = "name", on = PARTS, like = "name plan.md", about = "gives the window or the column another name" },
   { name = "tag", on = { "window" }, like = "tag plan.md Get Del make |", about = "sets the whole tag. The words become commands. Without the bar, what comes after it stays" },
   { name = "cleartag", on = { "window" }, about = "removes what comes after the bar" },

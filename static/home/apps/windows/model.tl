@@ -77,6 +77,8 @@ local record Part
   mut tag: string
   --- The share of the space.
   mut size: number
+  --- Whether the person gave the window its height by a drag of a line. It can then be higher than its text.
+  mut own?: boolean
   --- The commands that were last added to the tag.
   mut offered: string
   --- The commands in the tag that have nothing to do now, with a space between them.
@@ -96,6 +98,8 @@ local record Part
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
+  --- The comment that the window shows (apps/Comment).
+  mut talks?: string
   --- The line above that field, as Markdown.
   mut above?: string
   mut waiting?: mut {string}
@@ -322,10 +326,10 @@ local record Going
   mut rank: function(all: mut {Part}, one: Part, at: integer)
   --- Moves a window to a place among the other windows of `column`.
   mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
-  --- Puts a window into `column` where the person dropped it, `y` points below the first window in view.
-  mut dropped: function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
-  --- Gives the window before `window`, or the column before a column, the size `size`. Both keep their space.
-  mut divided: function(part: Part, size: number): (true) | (nil, Failure)
+  --- Does the line `act` of a drag: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
+  mut drags: function(part: Part, act: string): (true) | (nil, Failure)
+  --- Sends the page the layout that it has after such an act, or without an act the present one, and changes nothing.
+  mut tries: function(part: Part, act: string): (true) | (nil, Failure)
   mut swaps: function(column: Part, name: string): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
@@ -356,6 +360,9 @@ local record Going
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
   --- Shows a comment in the window of its text.
   mut comments: function(id: string, who: Acts.Who): (true) | (nil, Failure)
+  mut applies: function(id: string, who: Acts.Who): (true) | (nil, Failure)
+  --- Writes a text to a path of a window, as a program does (files.tl).
+  mut writes: function(path: string, data: string): (true) | (nil, Failure)
   --- Makes or changes a comment.
   mut comment: function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
@@ -486,7 +493,7 @@ local going: Going = {
   end,
   rank = function(_: mut {Part}, _: Part, _: integer)
   end, placed = function(_: Part, _: Part?, _: integer): (true) | (nil, Failure) return true end,
-  dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure)
+  drags = function(_: Part, _: string): (true) | (nil, Failure) return true end, tries = function(_: Part, _: string): (true) | (nil, Failure)
     return true
   end,
   swaps = function(_: Part, _: string): (true) | (nil, Failure) return true end,
@@ -500,7 +507,9 @@ local going: Going = {
   end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
+  comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, applies = function(_: string, _: Acts.Who): (true) | (nil, Failure)
+    return true
+  end, writes = function(_: string, _: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, enters = function(_: Part, _: Acts.Who)
@@ -582,8 +591,12 @@ function Model.name_of(part: Part): string
 end
 
 --- Returns true if the window shows the output of a line and not a file.
-function Model.prints(window: Part): boolean
-  return Model.name_of(window):match("^%+") ~= nil or Model.name_of(window):match("/%+[^/]*$") ~= nil
+function Model.prints(window: Part): boolean return Model.is_output(Model.name_of(window)) end
+
+--- Returns whether `name` is that of no file: `+ls`, `practice/+ls`, or `plan.md:4+Comment` for the comment on a line.
+function Model.is_output(name: string): boolean
+  local last = Fs.basename(name)
+  return last:sub(1, 1) == "+" or last:find(":%d[%d,]*%+%w+$") ~= nil
 end
 
 --- Returns the index of a word in `words`, or nil.

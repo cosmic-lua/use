@@ -51,6 +51,13 @@ Edits.presses = nil
 --- `line` is the whole line that was clicked, in the output of a program. `click` is the number of bytes of `rest` before the click, if the rules choose the part of it.
 function Edits.plumb(from: Part, rest: string, who: Acts.Who, at?: integer, line?: string, click?: integer)
   if String.trim(rest) == "" then return end
+  -- The name of the window of a comment begins with the address of its words.
+  local words, comments = rest:gsub("(:%d[%d,]*)%+Comment%d*$", "%1")
+  if comments > 0 then
+    -- The window knows its comment, so it finds the words themselves.
+    if from.talks ~= nil and going.comments(from.talks!, who) ~= nil then return end
+    rest = words
+  end
   local its = parts[from.waits or from.id] or from
   local message: mut {string: Json.Value} = { data = rest, src = its.id, from = Model.name_of(its), wdir = from.folder or Start.folder_of(from), quiet = who == "program" }
   if at ~= nil then message["at"] = at end

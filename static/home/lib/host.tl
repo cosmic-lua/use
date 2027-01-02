@@ -64,9 +64,15 @@ local record Host
     --- the host has moved itself, `size` for a click on the handle of a column or a window, `focus` for a window that
     --- is out of view, and `next` or `previous` after a scroll over a column to the window below or above. After a drag in the map, `ID/ctl` has
     --- `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the others there. After a drag of a window by its handle, it
-    --- has `drop COLUMN Y`: into that column, Y points below the first window in view there. After one of a line, it has `divide SIZE`, the new size of the
-    --- window above `ID` or of the column at its left, in points. A layout is always the answer to such an act. A host shows what the person dragged at
-    --- its new place until the next layout comes. For each window, `page/room` has the height of its tag,
+    --- has `drop COLUMN Y`: into that column, Y points below the first window in view there. A column has `drop X`, X points from the left side of the page.
+    --- After one of a line, `ID/ctl` has `divide SIZE`, the new size of the window above `ID` or of the column at its left, in points. A layout is always
+    --- the answer to such an act.
+    ---
+    --- During the drag, `try` and the same act, such as `try divide 300`, gets the layout that the act would give. It has `tries`, and nothing else changes.
+    --- `try` alone gets the present layout in this way. A host sends the next one only after it has drawn the answer to the last one, and then only the
+    --- newest. A layout without `tries` that comes meanwhile is a change by something else, so the host sends the heights in `page/room` and then its act
+    --- again, or ends the drag. What a host reports in `page/room` must be from a layout without `tries`. After a drag in the map, a host shows what the person dragged
+    --- at its new place until the next layout comes. For each window, `page/room` has the height of its tag,
     --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
     --- How many windows a column shows, in `rows`.
@@ -210,7 +216,8 @@ local record Host
     seen: boolean
     --- The letter of its handle, by its place in the column: a to z, then aa, ab and so on.
     letter: string
-    --- `all` if the window has all the space, also more than its text needs, or `tag` if only its tag shows.
+    --- `all` if the window has all the space, also more than its text needs, `own` if it has the height that the person gave it, also more than its text
+    --- needs, or `tag` if only its tag shows.
     how?: string
   end
   record Column
@@ -358,6 +365,8 @@ local record Host
     id: string
     on: Spot
     says: {Said}
+    --- The last text in one line after its writer, such as `you: is this still true?`, and how many there are if there are more.
+    line: string
     --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
     folded?: boolean
@@ -578,6 +587,7 @@ local record Host
     jump?: boolean
     mine?: boolean
     columns?: {Column}
+    tries?: boolean
     rows?: integer
     signs?: {string: Sign}
     state?: State

@@ -8,14 +8,19 @@ final class Trial: UIViewController {
   static let asked = CommandLine.arguments.contains("trial")
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    let says = UILabel(frame: view.bounds); says.numberOfLines = 0; says.accessibilityIdentifier = "trial"; says.text = [changes(), columns()].compactMap { $0 }.joined(separator: "\n"); if says.text == "" { says.text = "no faults" }
-    view.backgroundColor = .systemBackground; view.addSubview(says)
+    view.backgroundColor = .systemBackground; tries(1, columns())
+  }
+  /// Makes the random changes of `seed` and the later ones, and then shows the faults. The main thread is free between two of them: the test outside asks for what
+  /// shows, and gives up if the app does not answer for a minute.
+  private func tries(_ seed: Int, _ faults: String?) {
+    if seed <= 8 { return DispatchQueue.main.async { self.tries(seed + 1, faults ?? self.changes(seed)) } }
+    let says = UILabel(frame: view.bounds); says.numberOfLines = 0; says.accessibilityIdentifier = "trial"; says.text = faults ?? "no faults"; view.addSubview(says)
   }
   private let look = Look(Style(), dark: false), size = CGRect(x: 0, y: 0, width: 390, height: 600)
   /// After random changes, a rendered text looks as if it was drawn anew.
-  private func changes() -> String? {
+  private func changes(_ seed: Int) -> String? {
     let one = Sheet(look: look); one.frame = size; one.layoutIfNeeded()
-    return Changes.fault(1...3, steps: 200, take: { one.draw($0, []) }, turn: one.turn, has: { one.looks }, wants: { [look, size] all, open in
+    return Changes.fault(seed...seed, steps: 75, take: { one.draw($0, []) }, turn: one.turn, has: { one.looks }, wants: { [look, size] all, open in
       let new = Sheet(look: look); new.frame = size; new.layoutIfNeeded(); open.forEach(new.turn); new.draw(all, []); return new.looks
     })
   }

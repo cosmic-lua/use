@@ -70,6 +70,15 @@ local function first_with(all: {string}, top: string?, rows: integer, id: string
   return if n < first then n elseif n > last then first + n - last else first end
 end
 
+--- Returns a copy of `all`.
+local function copy<V>(all: {string: V}): mut {string: V}
+  local out: mut {string: V} = {}
+  for key, one in pairs(all) do
+    out[key] = one
+  end
+  return out
+end
+
 --- What a click on the handle of a window did, for the next one.
 local record Given
   id: string
@@ -99,14 +108,14 @@ local class View
   mut columns: {string}
   mut first: string
   --- The shares of the places, for each number of places that a person has divided.
-  shares: mut {string: {number}}
+  mut shares: mut {string: {number}}
   --- The number of windows that the person wants to see in each column, and in those that have a number of their own, by column.
   mut rows: integer
   mut own: mut {string: integer}
   --- The ids of the windows of each column, and of the first one in view, by column.
   mut windows: {string: {string}}
   mut tops: mut {string: string}
-  given: mut {string: Given}
+  mut given: mut {string: Given}
 
   --- Returns how many columns the host shows.
   function fits(self): integer
@@ -164,6 +173,25 @@ local class View
   function width_of(self, n: integer): number
     local widths = self:widths()
     return widths[turned(n - self:at(), #widths) + 1] or 1
+  end
+
+  --- Returns the number of the column that is at `x` points from the left side of the page. A column that is dropped there gets this number.
+  function place_at(self, x: number): integer
+    local widths, n, side = self:widths(), 1, 0.0
+    while n < #widths and x >= side + widths[n]! * self.width do
+      side, n = side + widths[n]! * self.width, n + 1
+    end
+    return self:at() + n - 1
+  end
+
+  --- Returns a function that makes the view again what it is now.
+  function kept(self): function()
+    local first, columns, windows, shares = self.first, self.columns, self.windows, copy(self.shares)
+    local tops, own, given = copy(self.tops), copy(self.own), copy(self.given)
+    return function()
+      self.first, self.columns, self.windows, self.shares = first, columns, windows, shares
+      self.tops, self.own, self.given = tops, own, given
+    end
   end
 
   --- Returns how many windows `column` shows.
