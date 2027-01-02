@@ -25,15 +25,15 @@ local function free(): string
 end
 
 --- Runs the node, and `body` with the path of its files. `answer` gets each state to keep, and returns what the page says of it.
-local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string))
-  local port = free()
+local function with_node(tmp: string, answer: function(keep: Object): string?, body: function(at: string, net: string))
+  local port, net = free(), free()
   local source = assert(Fs.read("static/tailnet.tl"))
   local function replaces(from: string, to: string)
     local at, last = source:find(from, 1, true)
     assert(at ~= nil and last ~= nil, from)
     source = source:sub(1, at - 1) .. to .. source:sub(last + 1)
   end
-  replaces("= 1, 2, 3\n", "= " .. free() .. ", " .. free() .. ", " .. port .. "\n")
+  replaces("= 1, 2, 3, 4\n", "= " .. free() .. ", " .. free() .. ", " .. port .. ", " .. net .. "\n")
   replaces('Fs.read("/kept.json")', "Fs.read(" .. Json.quote(tmp .. "/kept.json") .. ")")
   -- No read blocks in a page. Here a pipe does, unless it is told not to.
   replaces("local lent: Lent =", 'assert(require("cosmic.sys").set_nonblocking(0, true))\nlocal lent: Lent =')
@@ -60,7 +60,7 @@ local function with_node(tmp: string, answer: function(keep: Object): string?, b
     while not ready do assert(Clock.sleep(Clock.ms(10))) end
     do
       local _ <close> = assert(Directory.mount(tmp .. "/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(port))))))
-      body(tmp .. "/net")
+      body(tmp .. "/net", net)
     end
     page:kill()
     assert(node:stop())
@@ -134,5 +134,27 @@ local function test_the_choice_of_no_key_is_kept(tmp: string)
       assert(kept[first]!["page.keyless"] == case[2], assert(Json.encode(kept[first]!)))
       assert(Fs.write(at .. "/ctl", "down"))
     end
+  end)
+end
+
+--- `Net.dial` goes to the node by /net, and hears why there is no connection.
+local function test_a_dial_by_the_files_of_net(tmp: string)
+  with_node(tmp, function(_: Object): string? return nil end, function(at: string, net: string)
+    local _ <close> = assert(Directory.mount("/net", Net.tcp("127.0.0.1", assert(math.tointeger(tonumber(net))))))
+    local function why(host: string): string
+      local conn, lost = Net.dial(host, 80, { timeout_ns = Clock.seconds(5) })
+      assert(conn == nil, host)
+      return lost.message
+    end
+    for _, host in ipairs({ "mack", "mack.example.ts.net", "10.1.2.3", "example.com" }) do
+      assert(why(host) == host .. ":80: a page reaches such an address only by a tailnet: run Tailnet", why(host))
+    end
+    assert(assert(Fs.read("/net/iproute")) == "0.0.0.0/0 the tailnet\n")
+    local _, _ = Fs.write(at .. "/ctl", UP)
+    -- The node cannot join, and a dial does not wait for it longer than it was told to.
+    local began = Clock.monotonic_ns()
+    assert(why("mack"):find("^mack:80: ") ~= nil, why("mack"))
+    assert(Clock.monotonic_ns() - began < Clock.seconds(15))
+    assert(Fs.write(at .. "/ctl", "logout"))
   end)
 end

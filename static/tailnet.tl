@@ -1,12 +1,13 @@
 --- The node of this page on a tailnet: the page is then one of its machines. It runs beside the machine of the page and not in it, so the keys of the
 --- node are out of reach of every program there, and all programs use the one node. tailnet.js starts it and leads connections to it.
 ---
---- It listens at three ports, which only tailnet.js reaches:
+--- It listens at four ports, which only tailnet.js reaches:
 ---
 --- - `WAYS` takes a connection of a program. The first line names where it goes: `ID tcp HOST PORT`, or `ID tls HOST PORT` for one whose TLS is this
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
 --- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
+--- - `NET` serves the files of `/net` ([`cosmic.net.srv`]), by which `Net.dial` of a program makes its connections over TCP.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
 --- /kept.json holds the state of an earlier page. The service of the keys (keys.mjs) keeps the state, and the auth key of the person. Programs can read
@@ -28,6 +29,7 @@ local HostName = require("cosmic.net.host_name")
 local Json = require("cosmic.json")
 local type Key = require("cosmic.key")
 local Net = require("cosmic.net")
+local NetFiles = require("cosmic.net.srv")
 local Poll = require("cosmic.poll")
 local Router = require("cosmic.net.router")
 local Server = require("cosmic.http.server")
@@ -41,7 +43,7 @@ local Url = require("cosmic.url")
 
 local type Object = {string: Json.Value}
 
-local WAYS <const>, ASKS <const>, FILES <const> = 1, 2, 3
+local WAYS <const>, ASKS <const>, FILES <const>, NET <const> = 1, 2, 3, 4
 local CONTROL <const> = "https://controlplane.tailscale.com"
 --- The time that a connection waits for the node to start, and then for the other machine.
 local WAIT <const> = Clock.seconds(20)
@@ -250,6 +252,14 @@ local function router(): Router
   return Router.new({ Router.tailnet{ node = if joined then node else nil end, suffix = kept:chosen("suffix"), away = away, exit = kept:chosen("exit") ~= "" } })
 end
 
+--- Waits while the node joins, for a moment. The node knows the names of its tailnet only after that.
+local function joins()
+  local deadline = Clock.monotonic_ns() + WAIT
+  while node ~= nil and not joined and login == "" and Clock.monotonic_ns() < deadline do
+    if Clock.sleep(Clock.ms(50)) == nil then break end
+  end
+end
+
 --- Connects to `host` for a program. Returns `false` if the tailnet does not lead there.
 local function reach(scheme: string, host: string, port: integer, any: boolean): (Net.Conn | false) | (nil, Failure)
   local function led(): boolean, boolean
@@ -257,11 +267,7 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
     return way.network ~= nil, way.own
   end
   local taken, own = led()
-  -- The node knows the names of its tailnet only after it has joined, which can take a moment at the start of a page.
-  local deadline = Clock.monotonic_ns() + WAIT
-  while taken and node ~= nil and not joined and login == "" and Clock.monotonic_ns() < deadline do
-    if Clock.sleep(Clock.ms(50)) == nil then break end
-  end
+  if taken then joins() end
   taken, own = led()
   if not taken then
     -- Such a name is meant for the tailnet, and nobody else should hear it.
@@ -290,6 +296,48 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
   end
   conn:set_timeout(nil)
   return conn
+end
+
+--- The tailnet of the page as the one network of /net. The page can join and leave while programs use the files, so each question goes to the network
+--- that is there at that time.
+local class Present is Router.Network
+  --- Returns the network that is there now.
+  function now(self): Router.Network?
+    return router().networks[1]
+  end
+
+  --- It takes each host, because a page has no other network, and `dial` tells why a host is not reached.
+  function claims(self, _: string): boolean
+    return true
+  end
+
+  function lookup(self, host: string): string?
+    joins()
+    local network = self:now()
+    return if network ~= nil then network:lookup(host) else nil end
+  end
+
+  function carries_rest(self): boolean
+    return true
+  end
+
+  function ranges(self): {string}
+    local network = self:now()
+    return if network ~= nil then network:ranges() else {} end
+  end
+
+  function dial(self, host: string, port: integer, timeout_ns: integer): (Net.Conn) | (nil, Failure)
+    if self:now() == nil then
+      return nil, Failure.new("a page reaches such an address only by a tailnet: run Tailnet")
+    end
+    -- The lookup of a name has waited for that, but an address has none.
+    joins()
+    if router():way(host).network == nil then
+      return nil, Failure.new(if host:find("[.:]") == nil then "no machine of the tailnet is named " .. host
+        else "a page reaches the public internet only by https, unless its tailnet has an exit node" end)
+    end
+    return router():dial(host, port, timeout_ns)
+  end
 end
 
 --- Copies what `from` sends to `to`, until one of them ends. Returns whether `from` came to its end, and was not cut.
@@ -544,6 +592,8 @@ local function begin()
   end)
   local page: Page = {}
   local _ = assert(Directory.listen(Net.tcp("127.0.0.1", FILES), Files.tree(page)))
+  local tailnet: Present = { name = "the tailnet", asks = false }
+  local _ = assert(Directory.listen(Net.tcp("127.0.0.1", NET), NetFiles.tree(Router.new({ tailnet }))))
   assert(Fs.stdout:write('{"ready":true}\n'))
 end
 
