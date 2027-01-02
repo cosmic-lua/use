@@ -13,8 +13,9 @@
 --- they show what another program sends too. Nothing is lost with a window. What another program prints here is no part of the conversation: it goes
 --- with the next line of it.
 ---
---- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. If another computer has the
---- conversations (a line of the file `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
+--- The agent works on without its window: services/agent.tl runs its programs (lib/loops.tl). This program only says which window they belong to, in the file
+--- `files/window` of the conversation. If two windows show one conversation, that is the one that sent the last text. If another computer has the conversations
+--- (a line of the file `namespace` mounts /mnt/agent from it), this program runs those of its agents, which can so use the windows and files here while it shows them.
 ---
 --- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
 --- Its agent has only the tools that it brings.
@@ -31,7 +32,6 @@ local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Loops = require("lib.loops")
 local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
@@ -278,8 +278,8 @@ Poll.run(function()
   local caught = id == ""
   --- Whether the other computer does not answer now, and whether a text that waits is to go once it answers.
   local away, resend = false, false
-  --- Whether the conversation is to begin once the other computer answers.
-  local begins = false
+  --- Whether the conversation is to begin once the other computer answers, and whether a program runs those of the agent now.
+  local begins, looped = false, false
   --- The text that goes to another computer now, or whose write failed, and whether the log has shown it since: that computer can have taken it all the same.
   local sending: string? = nil
   local came = false
@@ -310,6 +310,7 @@ Poll.run(function()
     local said, _ = Fs.read(talk() .. "/status")
     local status = Json.decode_object(said or "")
     waiting = if status ~= nil then Json.integer_of(status["waiting"]) or 0 else 0 end
+    looped = status ~= nil and status["loop"] == true
   end
 
   --- Gives `told` the lists of steps that are new. Returns whether there were any.
@@ -366,32 +367,43 @@ Poll.run(function()
     before = now
   end
 
-  --- Whether this program gives the agent its tools.
+  --- Whether this program runs those of an agent of another computer.
   local holding = false
-  --- How often to try yet to take the tools from a program that had it for one answer: it can be there for a moment after the end.
-  local tries = 0
   local holds = Poll.lock("the window gives the tools outside of a task")
-  --- Has this program give the agent its tools, unless another one does.
-  local function hold()
+  --- Gives the agent the tools of this machine: says that its programs belong to this window, or runs them itself if another computer has the conversation and
+  --- no other program runs them.
+  local function gives()
+    if id == "" or Talks.alone() then return end
+    if far == "" then
+      -- If this fails, so does the next text.
+      local _, _ = Talks.belongs(id, { window = own, folder = folder, binds = Env.get("BINDS") or "" })
+      return
+    end
     -- One at a time: a text must not go before this is done.
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
-    if holding or id == "" or Talks.alone() then return end
+    if holding then return end
     -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
-    if far ~= "" and Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
+    if Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
       return
     end
     holding = true
     local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
     Poll.spawn(function()
-      local _, _ = Loops.hold(id, folder, false, function()
-        -- If /mnt/agent goes and comes back, this can end after the files are there again.
-        tries = 2
+      local had = false
+      -- Here, because few windows need it.
+      local Loops = require("lib.loops")
+      local _, _ = Loops.hold(id, folder, function(_: function())
+        had = true
         local _, _ = known:try_send(true)
       end)
       holding = false
       known:close()
+      if not had then return end
+      -- If /mnt/agent goes and comes back, this can end after the files are there again.
+      look()
+      if not looped then gives() end
     end)
     local _, _ = known:receive()
   end
@@ -430,7 +442,12 @@ Poll.run(function()
         look()
       end
       done = not told.works and (done or (caught and lines:find('"kind":"end"', 1, true) ~= nil))
-      if lines:find('"kind":"end"', 1, true) ~= nil then tries = 2 end
+      if lines:find('"kind":"call"', 1, true) ~= nil then
+        -- An action that goes on for a second gets its sign.
+        Poll.spawn(function()
+          if Clock.sleep(Clock.seconds(1)) ~= nil then ring() end
+        end)
+      end
       ready, caught, away = true, true, false
       if resend then
         resend = false
@@ -452,7 +469,7 @@ Poll.run(function()
       resend = far ~= "" and log ~= nil and #held > 0
       if event ~= nil and log ~= nil then
         -- Also after /mnt/agent was away.
-        hold()
+        gives()
         local rest = ""
         while true do
           local more, _ = sys.pread(log, 65536, at + #rest)
@@ -461,8 +478,12 @@ Poll.run(function()
           -- A first read shows all that is there at once: no old question or old failure comes as if it were new.
           if more == "" then
             rest = takes(rest)
-            local grown, _ = sys.read(event, 4096)
+            local grown, _ = sys.read(event, 65536)
             if grown == nil or grown == "" then break end
+            if grown:find('"status"', 1, true) ~= nil then
+              look()
+              if far ~= "" and not looped then gives() end
+            end
           end
         end
       end
@@ -559,7 +580,19 @@ Poll.run(function()
         begun, why = begin()
       end
       if begun == nil and far ~= "" and not Talks.answers() then
-        begins, away = true, true
+        away = true
+        if not begins then
+          begins = true
+          -- No file can tell that /mnt/agent is there again.
+          Poll.spawn(function()
+            repeat
+              if Clock.sleep(Clock.seconds(1)) == nil then return end
+            until Talks.answers()
+            in_turn(function()
+              if begins then local _ = settle() end
+            end)
+          end)
+        end
         return missing("needs " .. Talks.AT, "")
       end
       begins, away = false, false
@@ -567,7 +600,7 @@ Poll.run(function()
         return missing("needs " .. Talks.AT, "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
     end
-    hold()
+    gives()
     while #held > 0 do
       if came then
         table.remove(held, 1)
@@ -795,25 +828,6 @@ Poll.run(function()
   end
 
   if id ~= "" then Poll.spawn(follow) end
-  -- The log has no line when a program of the agent writes the list of steps, and an action that goes on for a second gets its sign.
-  Poll.spawn(function()
-    while Clock.sleep(Clock.seconds(1)) ~= nil do
-      -- Another computer does not say when its own loop ends, or that it has lost the last connection of this window.
-      if not holding and not away and (tries > 0 or (far ~= "" and caught)) then
-        tries = math.max(tries - 1, 0)
-        hold()
-      end
-      if begins and Talks.answers() then
-        in_turn(function()
-          if begins then local _ = settle() end
-        end)
-      end
-      if told.works and ready then
-        local _ = lists()
-        ring()
-      end
-    end
-  end)
   if far == "" then
     local _ = settle()
   else

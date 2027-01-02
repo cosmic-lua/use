@@ -303,6 +303,39 @@ local function test_an_agent_keeps_its_tools_without_its_window()
   end)
 end
 
+--- A window that closes at once, in the middle of an action, takes nothing from the agent.
+local function test_an_agent_works_on_when_its_window_closes_at_once()
+  Model.run(function(said, role)
+    if role == "tool" then return "It " .. said end
+    return Model.sh("echo > begun; while [ ! -e over ]; do sleep 0.1; done; echo went on")
+  end, function(desk)
+    desk:line("+OpenRouter", "go")
+    local id = talk_of(desk, "+OpenRouter")
+    local window = desk:window("+OpenRouter").id
+    desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo del > /mnt/acme/" .. window .. "/ctl; until ! [ -e /mnt/acme/" .. window .. " ]; do sleep 0.1; done; echo > over; cat /mnt/agent/" .. id .. "/cons; echo it ended")
+    desk:text("+until", "it ended")
+    assert(desk:window("+until").body:find("It went on", 1, true) ~= nil, desk:window("+until").body)
+  end)
+end
+
+--- The programs of an agent have what the shell of its window has bound, also after that window is gone.
+local function test_an_agent_has_the_binds_of_its_window()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return Model.sh("cat one/who.txt")
+  end, function(desk)
+    desk:line("home.md", "mkdir -p one two; echo first > one/who.txt; echo second > two/who.txt; (bind two one && OpenRouter maker/played)")
+    desk:text("+mkdir", "answers here")
+    desk:say("+mkdir", "who")
+    desk:text("+mkdir", "It is second")
+    local id = talk_of(desk, "+mkdir")
+    desk:press("+mkdir", "Del")
+    desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
+    desk:text("+echo", "over")
+    assert(desk:window("+echo").body:find("It is second", 1, true) ~= nil, desk:window("+echo").body)
+  end)
+end
+
 --- The window of an agent that fails comes back, also after the page started again.
 local function test_an_agent_that_fails_brings_its_window_back()
   Model.run(function(_, role)
@@ -879,9 +912,9 @@ local function test_a_conversation_without_a_window()
     -- The same conversation after its window is gone.
     local id = talk_of(desk, "+OpenRouter")
     desk:press("+OpenRouter", "Del")
-    desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
-    desk:text("+echo", "over")
-    assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
+    desk:line("home.md", "while grep -q loop /mnt/agent/" .. id .. "/status; do sleep 0.02; done; echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
+    desk:text("+while", "over")
+    assert(desk:window("+while").body:find("It is []", 1, true) ~= nil, desk:window("+while").body)
   end)
 end
 
