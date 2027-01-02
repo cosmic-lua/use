@@ -164,7 +164,7 @@ local function bundle(app: string, number: string, rights: string, all?: boolean
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
 
---- Starts `cosmic machine --page` as a person does, and the agent service of Claude Code, which is the program in
+--- Starts `cosmic machine --page` as a person does, and the agent service with Claude Code, which is the program in
 --- tests/computer. Returns both processes, and the address that the first one prints, with its code.
 --- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
 local function computer(): (Child.Handle, Child.Handle, string)
@@ -179,8 +179,8 @@ local function computer(): (Child.Handle, Child.Handle, string)
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }
-  local claude = assert(Child.start({ cosmic, "serve", "claude" }, options))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/services/notes.sock" }, options))
+  local claude = assert(Child.start({ cosmic, "serve", "agent" }, options))
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "agent", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, claude, line
   end

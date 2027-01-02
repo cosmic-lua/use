@@ -3,8 +3,8 @@
 ---     services/agent.tl [ID]
 ---
 --- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]), which this program asks. The window that shows a
---- conversation gives the agent its tools (lib/loops.tl). If there is none, this program starts itself again with the id for that. A service of
---- the computer (`cosmic machine --page --service NAME`), at /n/NAME, can be an agent service too.
+--- conversation gives the agent its tools (lib/loops.tl). If there is none, this program starts itself again with the id for that. Claude Code is at the computer,
+--- whose own conversations are at [`Talks.COMPUTER`].
 
 local type Agent = require("cosmic.agent")
 local Child = require("cosmic.child")
@@ -54,15 +54,6 @@ local function loop(talk: string): (true) | (nil, Failure)
   return true
 end
 
---- Returns the folder with the files of the agent service `name`.
-local function service(name: string): (string) | (nil, Failure)
-  local folder <const> = "/n/" .. name
-  if Fs.stat(folder) == nil then
-    return nil, Failure.new("there is no agent service " .. name .. " at this machine: start one on the computer, and open the page of `cosmic machine --page 8100 --service " .. name .. "`")
-  end
-  return folder
-end
-
 --- Returns how to ask the model `model` for the conversation `talk`, which works in the folder `dir`.
 local function api(talk: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
   local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
@@ -80,7 +71,7 @@ local agents: Files.Set? = nil
 assert(Service.run("agent", function(): (Service.At) | (nil, Failure)
   local db, unopened = database()
   if db == nil then return nil, unopened end
-  local set, why = Files.open({ db = db, cwd = Own.HOME, loop = loop, api = api, service = service })
+  local set, why = Files.open({ db = db, cwd = Own.HOME, loop = loop, api = api })
   if set == nil then return nil, why end
   agents = set
   return set.at

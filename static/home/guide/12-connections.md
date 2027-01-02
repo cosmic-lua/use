@@ -77,13 +77,13 @@ mount tcp://mack:5642 /mnt/bugs
 
 To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
 
-A window that you open from a shell has what `mount` and `bind` put there too. In parentheses, `mount` and `bind` count for that line alone. This opens an `Agent` window that speaks with the agent service `claude` of your computer in place of the conversations of this page:
+A window that you open from a shell has what `mount` and `bind` put there too. In parentheses, `mount` and `bind` count for that line alone. This opens an `Agent` window with the conversations, the keys and the Claude Code of your computer in place of those of this page:
 
 ```sh
-(bind /n/claude /mnt/agent && Agent)
+(bind /n/agent /mnt/agent && Agent)
 ```
 
-The window keeps this after the page loads again. Such an agent has only its own tools. To give it those of this page, type `Agent claude/opus` instead.
+The window keeps this after the page loads again. Such an agent works with the files of your computer, and while the window is open, also with this page. An agent that you start with `Claude` works with this page alone.
 
 Each machine that the policy of your tailnet lets through can do all that the files of the service allow. A service knows only the files of its own machine: if it points at a text, as the marks do, it cannot look into yours.
 
