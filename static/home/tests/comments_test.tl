@@ -291,13 +291,13 @@ local function test_the_commands_know_whether_words_are_a_comment()
       -- After a comment, nothing is selected.
       desk:select("s.md", "two cups")
       local after = #desk.said
-      desk:ctl("s.md", "key Comment" .. away)
+      desk:ctl("s.md", "do Comment" .. away)
       desk:heard("mode", function(said): boolean
         return said.how == "comment" and said.jump == true
       end, after)
       local id, words = desk:window("s.md").id, "number " .. tostring(i)
       desk:write(id .. "/tag", "s.md Source Get Del | " .. words)
-      desk:ctl("s.md", "key " .. word .. ' {"here":true,"fresh":true}')
+      desk:ctl("s.md", "do " .. word .. ' {"here":true,"fresh":true}')
       assert(desk:commented("s.md", words) == "two cups")
     end
     desk:select("s.md", "two cups")
@@ -310,14 +310,14 @@ local function test_the_commands_know_whether_words_are_a_comment()
     -- Without a selection, it shows the next one, or says what to do.
     desk:select("s.md", "")
     local shown = #desk.said
-    desk:ctl("s.md", "key Comment" .. away)
+    desk:ctl("s.md", "do Comment" .. away)
     local first = id_of(desk, "s.md", 1, "you: number 1\nyou: number 2\nyou: number 3\nyou: Edit this")
     desk:heard("answer", function(said): boolean return said.how == first end, shown)
-    desk:ctl("home.md", "key Comment" .. away)
+    desk:ctl("home.md", "do Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
     local after = #desk.said
-    desk:ctl("home.md", 'key Comment {"here":true,"fresh":true}')
+    desk:ctl("home.md", 'do Comment {"here":true,"fresh":true}')
     for i = after + 1, #desk.said do
       assert(desk.said[i]!.how ~= "comment", "the words are gone")
     end

@@ -37,7 +37,7 @@ public final class Inside: Carrier {
     }, node: {
       // The programs of the machine can write to its folders, and the node holds private keys. So it has a folder of its own.
       let own = FileManager.default.temporaryDirectory.appendingPathComponent("tailnet")
-      return try Inside(["/node/tailnet.tl"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))])
+      return try Inside(["/node/tailnet.tl", "computer"], at: Places(disk: own.appendingPathComponent("disk"), root: own), parts: parts, variables: ["PWD=/"], more: [("/node", parts.appendingPathComponent("node"))])
     }, lock: { try lock(places, parts: parts, copy: $0) })
   }
   /// A line of services.json: a service that a person can sign in to, whose token programs send by its name.

@@ -1,5 +1,6 @@
 --- Finds what a person means with a few letters: the list below `Go` and `Do` in a tag.
 
+local Apps = require("lib.apps")
 local Fs = require("cosmic.fs")
 local Own = require("lib.own")
 local String = require("cosmic.string")
@@ -116,16 +117,15 @@ function Palette.files(folder: string): {string}
   return out
 end
 
---- Returns the first sentence of what the program at `path` says about itself, or "".
-local function about(path: string): string
-  local text, _ = Fs.read(path)
-  local first = (text or ""):match("^%-%-%- ([^\n]*)") or ""
+--- Returns the first sentence of the help of the command `name`, or "".
+local function about(name: string): string
+  local first = (Apps.help(name) or ""):match("^[^\n]*")!
   return first:match("^(.-)[.:]%s") or first:match("^(.-)[.:]?$") or ""
 end
 
---- Returns the commands: those in the tags `near`, all words of the tags, the columns, and the programs `apps`, of which `path` returns the path. `keys`
+--- Returns the commands: those in the tags `near`, all words of the tags, the columns, and the apps. `keys`
 --- has the line of each key.
-function Palette.commands(near: {Palette.Near}, apps: {string}, path: function(name: string): string, keys: {string: string}, columns: integer): {Palette.Item}
+function Palette.commands(near: {Palette.Near}, keys: {string: string}, columns: integer): {Palette.Item}
   local key_of: mut {string: string} = {}
   for key, line in pairs(keys) do
     local shown = key:gsub(" $", "space"):gsub("%a+", function(one: string): string
@@ -140,7 +140,7 @@ function Palette.commands(near: {Palette.Near}, apps: {string}, path: function(n
   local function add(line: string, name: string, on?: string)
     if Able.lacks(line) then return end
     known[line] = true
-    local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(path(name)) end), does = line, on = on }
+    local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(name) end), does = line, on = on }
     out[#out + 1] = item
   end
   for _, one in ipairs(near) do
@@ -149,7 +149,7 @@ function Palette.commands(near: {Palette.Near}, apps: {string}, path: function(n
     end
   end
   for _, word in ipairs(Words.ALL) do
-    if word.takes ~= "must" and known[word.name] ~= true then add(word.name, word.name) end
+    if word.reads == nil and known[word.name] ~= true then add(word.name, word.name) end
   end
   for n = 1, columns do
     add("Column " .. tostring(n), "Column")
@@ -172,9 +172,11 @@ function Palette.commands(near: {Palette.Near}, apps: {string}, path: function(n
   for _, line in ipairs(lines) do
     add(line, "")
   end
-  for _, name in ipairs(apps) do
+  for _, name in ipairs(Apps.all()) do
     -- Words such as `Column` need a number.
-    if known[name] ~= true and name ~= "windows" and not Words.has(name) then add(name, name) end
+    if known[name] ~= true and name ~= "windows" and name ~= "word" and not Words.has(name) then
+      add(name, name)
+    end
   end
   return out
 end

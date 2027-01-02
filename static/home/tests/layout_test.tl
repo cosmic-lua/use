@@ -371,7 +371,7 @@ local function test_the_words_for_windows_in_view()
     end)
     assert(desk:shown() == "home.md", desk:shown())
     desk:line("a.txt", "Window x")
-    desk:text("+Errors", "write the letter of a window")
+    desk:text("+Errors", "there is no window x")
     -- Another line with such a word is a line of the shell.
     assert(Words.of("Show the file") == nil and Words.of("Move the file") == nil and Words.of("Move 3 up") == nil and Words.of("Swap before it") == nil and Words.of("Move 3 before b") ~= nil and Words.of("Window is") == nil)
     desk:line("home.md", "Maximize")

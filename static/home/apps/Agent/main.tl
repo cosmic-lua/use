@@ -16,6 +16,9 @@
 --- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. If another computer has the
 --- conversations (a line of the file `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
 ---
+--- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
+--- Its agent has only the tools that it brings.
+---
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Work` gives the open comments on the windows to the agent, and `Work practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
@@ -53,18 +56,29 @@ local function word(event: Event, name: string): string return Json.string_of(ev
 --- Ends this program, because its words name nothing that is there.
 local function refuses(why: string): never
   -- The next line in this window is a command again, and no text for this program. Without /mnt/agent, the next text tries again.
-  if Fs.stat(Talks.AT .. "/index") ~= nil then assert(Win.write(own .. "/consctl", "fieldoff")) end
+  if Talks.answers() then assert(Win.write(own .. "/consctl", "fieldoff")) end
   local _, _ = Fs.stderr:write(why .. "\n")
   Proc.exit(1)
 end
 
---- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or "" for this machine.
+--- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or the service that the
+--- shell has bound there, or "" for this machine.
 --- It asks the models, with its own keys.
 local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+$", "")
 
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
+  if far ~= "" and Talks.alone() then
+    -- The apps, such as Claude, give their company first.
+    local name, more = first, second
+    if first == "any" or first == "claude" or first == far or Talks.COMPANIES[first] ~= nil then
+      name, more = second, third
+    end
+    local its = Talks.settings(name)
+    if its ~= nil then return name, "any", its["model"] or "", its["effort"] or "" end
+    return "", "any", name, more
+  end
   -- The other computer can answer later, as after the page loads again. So this does not ask it.
   local id = if Talks.is_id(second) then second else first end
   if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil then
@@ -236,13 +250,15 @@ Poll.run(function()
   local id, company, model, effort = given()
   if id == "" then
     local last = Settings.now().agent!
-    local known = Talks.model(last.model!)
+    -- The last model can be one of another agent.
+    if far ~= "" and Talks.alone() then last = {} end
+    local known = Talks.model(last.model or "")
     if model == "" and known ~= nil and (company == "any" or company == (Talks.company(known) or known:match("^[^/]+"))) then
       model = known
     elseif model == "" and company ~= "any" then
       model = if company == "openrouter" then "openrouter/" .. Models.FIRST[company]! else Models.FIRST[company] or company end
     end
-    if effort == "" and company == "any" then effort = last.effort! end
+    if effort == "" and company == "any" then effort = last.effort or "" end
   end
   assert(Win.write(own .. "/ctl", "stops\nview"))
   if Fs.read("/prog/self/resume") == nil then words_in_tag() end
@@ -361,7 +377,7 @@ Poll.run(function()
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
-    if holding or id == "" then return end
+    if holding or id == "" or Talks.alone() then return end
     -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
     if far ~= "" and Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
       return
@@ -468,6 +484,7 @@ Poll.run(function()
   --- Returns the lines of `ctl` for the tools and the folder of an agent with the model `name`. An agent of a service gets the tools of this machine, and none of its own computer: `echo tools own machine >
   --- /mnt/agent/ID/ctl` gives it both. An agent of another computer has both from the start, and works in the folder of its service.
   local function tools_for(name: string): string
+    if Talks.alone() then return "" end
     if far ~= "" then return "tools own machine\n" end
     if Talks.company(name) ~= nil then return "tools machine\ndir " .. folder .. "\n" end
     -- The folder of a service is one of its own computer.
@@ -484,7 +501,7 @@ Poll.run(function()
       local _, _ = sys.close(ctl)
       return nil, if said == nil then Failure.of_errno(lost, unread, Talks.AT) else Failure.new(Talks.AT .. " gives no id") end
     end
-    local wrote, unwrote, code = sys.write(ctl, "model " .. model .. "\n" .. tools_for(model) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
+    local wrote, unwrote, code = sys.write(ctl, (if model ~= "" then "model " .. model .. "\n" else "" end) .. tools_for(model) .. (if effort ~= "" then "effort " .. effort .. "\n" else "" end))
     local closed, unclosed, number = sys.close(ctl)
     if wrote == nil then return nil, Failure.of_errno(code, unwrote) end
     if not closed then return nil, Failure.of_errno(number, unclosed) end
@@ -506,7 +523,7 @@ Poll.run(function()
       needs, note = msg, why
       return false
     end
-    if model == "" and (far == "" or id == "") then
+    if model == "" and (far == "" or (id == "" and not Talks.alone())) then
       choosing = true
       return missing("needs a model", menu(company))
     end
@@ -537,11 +554,11 @@ Poll.run(function()
     choosing, needs, note = false, nil, ""
     if id == "" then
       local begun, why = begin()
-      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") ~= nil then
+      if begun == nil and far ~= "" and Talks.answers() then
         -- It was gone without a word, and is back.
         begun, why = begin()
       end
-      if begun == nil and far ~= "" and Fs.stat(Talks.AT .. "/index") == nil then
+      if begun == nil and far ~= "" and not Talks.answers() then
         begins, away = true, true
         return missing("needs " .. Talks.AT, "")
       end
@@ -601,7 +618,7 @@ Poll.run(function()
     end
     if name == "model" then model = value else effort = value end
     local ok = settle()
-    if company ~= "any" then return end
+    if company ~= "any" or Talks.alone() then return end
     local kept_it, why = Settings.set("agent", name, value)
     if kept_it == nil and ok then
       note = "The next agent does not start with it: " .. tostring(why)
@@ -628,6 +645,11 @@ Poll.run(function()
       end
       local _ = settle()
     elseif what == "model" then
+      if Talks.alone() then
+        if value ~= "" then return change("model", value) end
+        note = "**Which model?** Type `Model NAME`, with a name that " .. far .. " knows."
+        return
+      end
       local known = if value ~= "" then Talks.model(value) else nil end
       if known ~= nil then return change("model", known) end
       choosing = true
@@ -649,7 +671,7 @@ Poll.run(function()
     -- `Model NAME` and `Effort NAME` are commands only if there is such a model or effort.
     local what, value = line:match("^(%u%l+)%s+(%S+)$")
     if value == nil then return false end
-    local fits = what == "Model" and Talks.model(value) ~= nil
+    local fits = what == "Model" and (Talks.alone() or Talks.model(value) ~= nil)
     for _, one in ipairs(EFFORTS) do
       fits = fits or (what == "Effort" and one == value)
     end
@@ -781,7 +803,7 @@ Poll.run(function()
         tries = math.max(tries - 1, 0)
         hold()
       end
-      if begins and Fs.stat(Talks.AT .. "/index") ~= nil then
+      if begins and Talks.answers() then
         in_turn(function()
           if begins then local _ = settle() end
         end)

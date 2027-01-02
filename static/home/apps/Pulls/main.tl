@@ -57,7 +57,7 @@ for _, one in ipairs(assert(Win.all())) do
     assert(Win.act(one.id, "show"))
     return
   end
-  assert(Win.write(one.id .. "/ctl", "delete"))
+  assert(Win.write(one.id .. "/ctl", "del"))
 end
 
 --- Waits for the service, which starts after the windows.
