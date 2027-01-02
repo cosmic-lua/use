@@ -316,7 +316,7 @@ local record Going
   mut follow: function()
   mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
-  --- `size` of `ctl`, and what `next` and `previous` do with the window.
+  --- `size` of `ctl`.
   mut sized: function(window: Part, how?: string)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)

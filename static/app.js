@@ -494,8 +494,6 @@ class Parts {
   get at() { return Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - this.fits)); }
   get fits() { return this.whole ? this.all.length : Math.min(this.all.length, this.rows ?? view.rows); }
   get whole() { return small.matches || document.documentElement.classList.contains('map'); }
-  /** Returns the place of the view that has the window `one`. The view moves as little as possible. */
-  to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
   /** Returns the start of the parts and their total space, in pixels. */
   get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
   /** Places the parts in the order of `all`. The `size` of each part is its share. */
@@ -540,11 +538,11 @@ class Parts {
     });
     framed(bar, bar.querySelector('.seen'), [...bar.querySelectorAll('.seen')].at(-1));
   }
-  /** Sets each size to the current size in pixels. The sizes of the windows out of view keep their relation to the others. */
+  /** Sets the size of each window to its current height in pixels. The sizes of the windows out of view keep their relation to the others. */
   measure() {
     const {seen, all} = this, sum = parts => parts.reduce((sum, one) => sum + one.size, 0), was = sum(seen);
-    for (const part of this.across ? all : seen) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; }
-    if (!this.across && was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
+    for (const part of seen) part.size = part.element.getBoundingClientRect().height;
+    if (was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
   }
   /** Returns a way of the windows from their present heights to those of `rows`, which the program has sent. The page goes only a part of it, while a scroll meets resistance. */
   toward(rows) {
@@ -566,19 +564,19 @@ class Parts {
 function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
 /** Returns the column with the windows `parts`. */
 const column_of = parts => columns.all.find(({windows}) => windows === parts);
-/** The drag of a handle or a line that goes on now ([`Drag`]). */
-let dragged;
+/** The drag of a handle or a line that goes on now ([`Drag`]), and the number of the call that ended the last one. */
+let dragged, settled = 0;
 /**
  * A drag of a handle or a line of `part`. The page draws what the program answers (`try` in home/lib/host.tl). `act(event)` returns the act for the
- * place of the pointer. It gets true after a change of the layout by something else. The next one waits until the page draws the last answer, and only the newest counts.
+ * place of the pointer. The next one waits until the page draws the last answer, and only the newest counts.
  */
 class Drag {
   constructor(part, {far, act, ends}) {
     const signal = (this.over = new AbortController()).signal; Object.assign(this, {part, act, ends, moved: false});
     const last = dragged; last?.stop(); last?.ends(); dragged = this;
     addEventListener('pointermove', event => { this.last = event; if (!this.moved && !far(event)) return; if (!this.moved) { this.moved = true; report(); } this.shows(act(event)); }, {signal});
-    addEventListener('pointerup', () => { this.stop(); if (this.moved && this.wants) write(`${part.id}/ctl`, this.wants); else if (this.moved) write(`${part.id}/ctl`, 'try'); ends(this.moved); }, {signal});
-    addEventListener('pointercancel', () => { this.stop(); if (this.moved) write(`${part.id}/ctl`, 'try'); ends(); }, {signal});
+    addEventListener('pointerup', () => { this.stop(); if (this.moved) settled = write(`${part.id}/ctl`, this.wants || 'try'); ends(this.moved); }, {signal});
+    addEventListener('pointercancel', () => { this.stop(); if (this.moved) settled = write(`${part.id}/ctl`, 'try'); ends(); }, {signal});
   }
   shows(act) { this.wants = act; if (this.waits === undefined && act !== this.sent) { this.sent = act; this.waits = write(`${this.part.id}/ctl`, `try ${act}`); } }
   /** The program has done the call `n`, and the page has its answer. */
@@ -714,8 +712,6 @@ const view = {
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${columns.all[n - 1].id}`); },
-  /** Returns the window of `column` where the person was last. A scroll shows it before the program does. */
-  last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
   /** After a scroll by the person, the column at the left side of the page is the first one. */
   settle() {
     const {all} = columns, wide = this.widths(), strip = columns.element;
@@ -750,6 +746,8 @@ const view = {
   },
   /** A scroll up or down with Cmd, as `pull` is for one to a side. `rises` is the one that waits for the sizes of the program. */
   climb: undefined, rises: undefined,
+  /** The numbers of the calls that ask what a scroll would do. The program has not answered them yet, and only the last one counts. */
+  tried: new Set(),
   /** The id of the first column in view after a move with a finger, until the program answers it. The layouts that come before have an older view. */
   mine: undefined,
   /**
@@ -765,13 +763,15 @@ const view = {
     clearTimeout(its.timer);
     const act = its.way > 0 ? 'next' : 'previous';
     if (Math.abs(its.off) < ENOUGH) {
-      if (its.way !== way) { its.end?.(); its.done = false; its.sizes = undefined; its.part = 0; if (its.way && !small.matches && !still.matches) its.waits = write(`${column.id}/ctl`, `try ${act}`); }
+      if (its.way !== way) { its.end?.(); its.done = false; its.sizes = its.none = undefined; its.part = 0; if (its.way && !small.matches && !still.matches) { its.goes = its.way; this.tried.add(its.waits = write(`${column.id}/ctl`, `try ${act}`)); } }
       this.follows(its);
       if (!touch) its.timer = setTimeout(() => this.falls(column), 120);
       // Something else that changes the windows ends the scroll at once.
       its.end = () => { clearTimeout(its.timer); its.end = undefined; its.done = true; if (its.part && windows.all === all) windows.blend(its.sizes, its.part = 0); };
       return false;
     }
+    // There is no window on that side. A finger can still go the other way.
+    if (its.none === its.way) { if (!touch) its.done = its.turned = true; return false; }
     its.done = its.turned = true; its.end = undefined;
     if (small.matches) {
       const one = all[all.indexOf(current?.within === windows ? current : shown()) + its.way]; if (!one) return false;
@@ -785,7 +785,7 @@ const view = {
   /** The program has answered what the scroll would do: the columns `rows`, and the id of the window to which it goes, or that of the column if there is none. */
   aims(rows, id) {
     const its = this.climb; its.waits = undefined; if (its.done || its.windows.all !== its.all) return;
-    const row = rows.find(({windows}) => windows.some(one => one.id === id)); if (row) { its.sizes = its.windows.toward(row.windows); this.follows(its); }
+    const row = rows.find(({windows}) => windows.some(one => one.id === id)); if (row) { its.sizes = its.windows.toward(row.windows); this.follows(its); } else its.none = its.goes;
   },
   /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
   falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; its.done = true; if (its.sizes) this.glide(its, windows, 0); },
@@ -875,8 +875,8 @@ const space = () => ({width: columns.element.clientWidth, least: columns.least, 
 let telling;
 function room() {
   clearTimeout(telling); telling = undefined;
-  // What a drag shows is not the layout of the program yet.
-  if (!dragged) telling = setTimeout(report, 60);
+  // What a drag shows is not the layout of the program until that has done its end.
+  if (!dragged && seen >= settled) telling = setTimeout(() => { if (seen >= settled) report(); }, 60);
 }
 function report() {
   clearTimeout(telling); telling = undefined;
@@ -1361,7 +1361,7 @@ class Window {
   /** Makes this window active. Only the active window has a selection. With `named`, the program has named it. */
   choose(named = false) {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other) current?.saw(); current = this; const column = column_of(this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
+    const other = current !== this; if (other) current?.saw(); current = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     // A command in the tag of the page is for the window where the person is, also after only a click there.
     if (other) { const n = write(`${this.id}/ctl`, `${named ? 'dot' : 'held'} ${JSON.stringify(this.dot)}`); if (!named) chose = n; }
     this.saw();
@@ -2341,7 +2341,7 @@ function restart() {
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); if (map.on) { map.on = false; map.turn(false); }
   view.mine = view.rises = undefined;
-  lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
+  lay([]); writing.clear(); sent.clear(); seen = settled = 0; view.tried.clear(); page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {kind, id, name}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(name === 'new'); }
 machine.addEventListener('message', locks);
@@ -2421,8 +2421,9 @@ const heard = {
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
   did({n, error}) {
-    seen = n; if (offer) { const {columns, id} = offer; offer = undefined; if (n === view.climb?.waits) view.aims(columns, id); else lay(columns, id, true); }
-    dragged?.did(n); if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error);
+    const its = offer, climbs = view.tried.delete(n); seen = n; offer = undefined;
+    if (its && !climbs) lay(its.columns, its.id, true); else if (its && n === view.climb?.waits) view.aims(its.columns, its.id);
+    dragged?.did(n); if (settled && n >= settled) { settled = 0; room(); } if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error);
   },
 
   // The `did` after a layout with `tries` says whether that is for a drag or a scroll.
