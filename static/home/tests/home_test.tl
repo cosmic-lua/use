@@ -130,14 +130,15 @@ end
 
 local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_shortcuts_stay()
   Desk.run(function(desk)
-    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
+    -- The original has Put for these keys, so the message tells that the line has written the file.
+    desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Undo\" }\\nreturn a\\n' > shortcuts.tl")
     desk:heard("shortcuts", function(said): boolean
-      return said.shortcuts!["cmd+s"] == "Put"
+      return said.shortcuts!["cmd+s"] == "Undo"
     end)
     desk:line("home.md", "printf 'local came = require(\"original.shortcuts\") local a: T = { ...came, [\"Cmd+S\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
     desk:text("+Errors", "shortcuts.tl:2:")
     desk:heard("shortcuts", function(said): boolean
-      return said.shortcuts!["cmd+s"] == "Put"
+      return said.shortcuts!["cmd+s"] == "Undo"
     end)
   end)
 end
