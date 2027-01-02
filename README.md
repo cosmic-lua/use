@@ -8,7 +8,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` and `tailnet.tl` are the node that the page had before. Nothing uses them.
 - `static/home/` has the files that the machine gets in `/use`, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/github_files.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme_readme.tl`, `lib/github_files.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
   copies a file to their home folder to change it. [`static/boot.tl`] binds the folders there, such as `~/apps`, before those in `/use`, with the script `namespace`.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.
