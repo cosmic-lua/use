@@ -822,12 +822,15 @@ Does.window = {
   end,
   -- `drop ID Y` is the end of a drag of the window by its handle: into the column ID, Y points below the first window in view there.
   drop = function(window: Part, rest: string): (true) | (nil, Failure)
-    local into, y = rest:match("^(%w+) (%S+)$")
-    return going.dropped(window, going.column(into or ""), tonumber(y) or 0)
+    return going.drags(window, "drop " .. rest)
   end,
   -- `divide SIZE` gives the window above SIZE points of the space of both.
   divide = function(window: Part, rest: string): (true) | (nil, Failure)
-    return going.divided(window, tonumber(rest) or 0)
+    return going.drags(window, "divide " .. rest)
+  end,
+  -- `try ACT` shows what a drag would do now, `drop` or `divide`, and changes nothing. Without an act, the page shows the present layout again.
+  ["try"] = function(window: Part, rest: string): (true) | (nil, Failure)
+    return going.tries(window, rest)
   end,
   -- `move N` moves the window to the column with the number or the id N. The number after the last column makes a new one, which stays out of view if
   -- the page is full. `move ID N` moves it to the place N, from 1, among the other windows of that column.
@@ -1089,7 +1092,14 @@ Does.column = {
   end,
   -- `divide SIZE` gives the column at the left SIZE points of the width of both.
   divide = function(column: Part, rest: string): (true) | (nil, Failure)
-    return going.divided(column, tonumber(rest) or 0)
+    return going.drags(column, "divide " .. rest)
+  end,
+  -- `drop X` is the end of a drag of the column by its handle, X points from the left side of the page. The widths belong to the places on the page.
+  drop = function(column: Part, rest: string): (true) | (nil, Failure)
+    return going.drags(column, "drop " .. rest)
+  end,
+  ["try"] = function(column: Part, rest: string): (true) | (nil, Failure)
+    return going.tries(column, rest)
   end,
   -- Shows as many windows of the column as fit.
   size = function(column: Part): (true) | (nil, Failure)
