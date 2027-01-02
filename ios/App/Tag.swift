@@ -68,7 +68,7 @@ final class Tag: Text, UITextViewDelegate {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
     dots.accessibilityLabel = "Commands"; dots.accessibilityIdentifier = "commands \(owner.id)"; after.accessibilityLabel = "Line"; after.accessibilityIdentifier = "line \(owner.id)"
-    dots.addAction(UIAction { [weak self] _ in self?.ended = ProcessInfo.processInfo.systemUptime; self?.window_?.choose(); self?.opens(true) }, for: .touchUpInside)
+    dots.addAction(UIAction { [weak self] _ in self?.window_?.choose(); self?.opens(true) }, for: .touchUpInside)
     after.addAction(UIAction { [weak self] _ in self?.lines() }, for: .touchUpInside); for one in [dots, after] { one.isHidden = true; addSubview(one) }
     inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("tab", { [weak self] in self?.complete("next") }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") }), ("\u{25b8}", { [weak self] in self?.enter(runs: true) })])
   }
@@ -113,7 +113,7 @@ final class Tag: Text, UITextViewDelegate {
     wrote(); fresh = false
   }
   /// Moves the cursor to the end of the text.
-  func focus() { held = false; becomeFirstResponder(); selectedRange = NSRange(location: content.length, length: 0) }
+  func focus() { becomeFirstResponder(); selectedRange = NSRange(location: content.length, length: 0) }
 
   override func changes(_ range: NSRange, _ length: Int) {
     // The program sends the new places of the commands after its answer. Until then they move with their words.
@@ -129,7 +129,7 @@ final class Tag: Text, UITextViewDelegate {
   /// Puts the cursor where the last tap on a tag at rest was.
   private func lines() {
     let at = after.at.map { nearest(convert($0, from: after)) } ?? content.length, past = after.at.map { point in (boxes(NSRange(location: content.length - 1, length: 1)).last?.maxX ?? 0) <= convert(point, from: after).x } ?? true
-    held = false; becomeFirstResponder(); held = true; selectedRange = NSRange(location: past ? content.length : min(max(at, bar + 2), content.length), length: 0)
+    becomeFirstResponder(); selectedRange = NSRange(location: past ? content.length : min(max(at, bar + 2), content.length), length: 0)
   }
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { shows() }; return did }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { opened = false; shows() }; return did }
@@ -150,14 +150,10 @@ final class Tag: Text, UITextViewDelegate {
     while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
     for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }
   }
-  @objc private func pressed(_ one: Press) { ended = ProcessInfo.processInfo.systemUptime; press(one.name) }
-  /// Whether the last touch was on a button, and when it ended. The button can be gone when the touch ends. iOS then looks again for what is below the
-  /// finger, and the text would take the tap and open the keyboard.
-  private var held = false, ended: TimeInterval = 0
-  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    let hit = super.hitTest(point, with: event); if let event, event.type == .touches { held = hit is Press || event.timestamp - ended < 0.4 }; return hit
-  }
-  override var canBecomeFirstResponder: Bool { !held && super.canBecomeFirstResponder }
+  @objc private func pressed(_ one: Press) { press(one.name) }
+  /// Whether the last touch began on a button. The button can be gone when the touch ends, and then the text would take the tap and open the keyboard.
+  private var held = false
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { let hit = super.hitTest(point, with: event); if event?.type == .touches { held = hit is Press }; return hit }
   override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool { !held && super.gestureRecognizerShouldBegin(one) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {

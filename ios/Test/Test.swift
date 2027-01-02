@@ -26,7 +26,8 @@ final class Test: XCTestCase {
   /// Taps a command in the tag of a window, or of the page. A tag at rest hides its commands, and a tap on its sign `…` shows them.
   private func presses(_ command: String, _ window: XCUIElement? = nil, _ line: UInt = #line) {
     let all = window ?? app, dots = window == nil ? app.buttons["commands page"] : all.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'commands '")).firstMatch, one = all.buttons[command].firstMatch
-    if dots.exists { dots.tap() }; waits(one, 20, line); one.tap()
+    // XCTest finds the sign also while it is hidden, and a tap there is one for the text.
+    if !one.exists { dots.tap() }; waits(one, 20, line); one.tap()
   }
   /// Puts the cursor at the end of the tag of the page. On a phone, a swipe first brings the end into view.
   private func end() {
