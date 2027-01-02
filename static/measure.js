@@ -35,7 +35,7 @@ export function named(path, data) {
   const file = path.split('/')[1] ?? path;
   if (file !== 'ctl') return file;
   const [how, what = ''] = data.split('\n').at(-1).split(' ');
-  return how === 'press' || how === 'key' ? `${how} ${what}` : how;
+  return how === 'press' || how === 'do' ? `${how} ${what}` : how;
 }
 
 /** Records in `measures` what the browser reports: slow answers to the person, slow frames and errors. */

@@ -200,7 +200,7 @@ local function test_a_text_is_sent_to_an_agent()
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
     local had = desk:window("+Plan").on
-    desk:ctl("+Plan", 'key Run {"here":false}')
+    desk:ctl("+Plan", 'do Run {"here":false}')
     -- What the person types before the page knows that the text has gone belongs to the next message.
     desk:type("+Plan", "first thing, and more", had)
     desk:text("+OpenRouter", "I heard ")
@@ -214,7 +214,7 @@ local function test_a_text_is_sent_to_an_agent()
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
     desk:select("+Plan", "two")
-    desk:ctl("+Plan", 'key Now {"here":true}')
+    desk:ctl("+Plan", 'do Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
       return if model.told[#model.told]!:sub(-3) == "two" then true else nil end
     end)

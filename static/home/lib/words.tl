@@ -16,6 +16,9 @@ local record Words
     like: string
     --- Whether the page does the typed word also in the tag of a program that takes lines, such as an agent.
     soon: boolean
+    --- Whether it needs what only the host knows: the selection, the cursor or the search of the person. The host then gets the word, and answers with a line of
+    --- `ctl` that has this.
+    asks: boolean
   end
 
   ALL: {Word}
@@ -26,10 +29,10 @@ end
 
 local ALL: mut {Words.Word} = {}
 
-local function add(page: boolean, soon: boolean, takes: string, words: {string})
+local function add(page: boolean, soon: boolean, takes: string, words: {string}, asks?: boolean)
   for _, one in ipairs(words) do
     local name, does = one:match("^(%S+) ?(.*)$")
-    ALL[#ALL + 1] = { name = assert(name), does = if does == "" then name!:lower() else assert(does) end, page = page, takes = takes, like = assert(name), soon = soon }
+    ALL[#ALL + 1] = { name = assert(name), does = if does == "" then name!:lower() else assert(does) end, page = page, takes = takes, like = assert(name), soon = soon, asks = asks == true }
   end
 end
 
@@ -37,7 +40,7 @@ end
 local READS: mut {string: function(rest: string): string?} = {}
 local function reads(page: boolean, soon: boolean, like: string, does: function(rest: string): string?)
   local name = like:match("^%S+")!
-  ALL[#ALL + 1] = { name = name, does = "", page = page, takes = "must", like = like, soon = soon }
+  ALL[#ALL + 1] = { name = name, does = "", page = page, takes = "must", like = like, soon = soon, asks = false }
   READS[name] = does
 end
 
@@ -66,8 +69,9 @@ reads(false, true, "Move 1", spot("move"))
 reads(false, true, "Swap 1", spot("swap"))
 add(false, true, "", { "Maximize size all", "Share size share", "Collapse size tag" })
 add(false, false, "", { "Get", "Put", "Undo", "Redo", "Source", "View", "Stop", "Del", "Delcol", "Send", "Draw" })
-add(false, false, "", { "Next does Next", "Previous does Previous", "More does More", "Less does Less", "All does All", "Bar does Bar", "Run does Run", "Now does Now", "Comment does Comment" })
-add(false, false, "some", { "New", "Look does Look" })
+add(false, false, "", { "Next", "Previous", "More", "Less", "All", "Bar", "Run", "Now", "Comment" }, true)
+add(false, false, "some", { "New" })
+add(false, false, "some", { "Look" }, true)
 --- Returns the command `does` with the words after it, which must be there.
 local function with(does: string): function(rest: string): string?
   return function(rest: string): string?
@@ -101,7 +105,7 @@ function Words.of(line: string): Words.Word?
       its = String.trim(one.does .. " " .. rest!)
     end
     if its == nil then return nil end
-    return { name = one.name, does = its, page = one.page, takes = one.takes, like = one.like, soon = one.soon }
+    return { name = one.name, does = its, page = one.page, takes = one.takes, like = one.like, soon = one.soon, asks = one.asks }
   end
   return nil
 end

@@ -57,7 +57,7 @@ local record Win
   --- Returns the id of the window where the person ran the line of this program, or of the column for the tag of a column. It is `own` for a program that
   --- a shell or an agent runs in its window, and `page` for the tag of the page.
   from: function(): string
-  --- Runs a line of `ctl` in a window, a column or `page` as an act of the person: it can use what is selected there, and it can move the view. If that
+  --- Runs a line of `ctl`, or a word of the tags such as `Del`, in a window, a column or `page` as an act of the person: it can use what is selected there, and it can move the view. If that
   --- fails, prints why and ends the program with the status 1.
   acts: function(id: string, line: string)
   --- Does the same, and returns the failure.
@@ -228,7 +228,7 @@ end
 function Win.word(name: string)
   local line = table.concat({ name, table.unpack(arg) }, " ")
   if Words.of(line) == nil then fails(Words.wrong(name)) end
-  Win.acts(Win.from(), "word " .. line)
+  Win.acts(Win.from(), line)
 end
 
 --- Writes `lines` to `new/ctl`, and returns the id of the window that this made.

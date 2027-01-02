@@ -48,6 +48,47 @@ end
 
 local type OnPart = function(part: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
 
+--- Sets the whole tag of a part, or of the page. The host shows already what the person wrote.
+function Commands.tag(part: Part?, text: string, who: Acts.Who)
+  local tag = text:gsub("\n.*$", "")
+  local id = if part ~= nil then part.id else "page" end
+  if part == nil then
+    Model.page_tag = tag
+  else
+    -- The line from before the change can return.
+    local _ = going.typing(part)
+    -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
+    if who == "program" and part.windows == nil and Model.prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
+      part.holds = Model.name_of(part)
+    end
+    local before = Model.name_of(part)
+    part.tag = tag
+    -- The new name of a window names its folder. The program of a console says which one it has.
+    if part.windows == nil and part.console == nil and Model.name_of(part) ~= before then
+      part.folder = nil
+    end
+  end
+  local listed = going.completing
+  if listed ~= nil and listed.id == id and not listed.body and listed.tag ~= tag then
+    going.completed()
+  end
+  if who == "person" then
+    going.typed(part)
+    going.picks(part)
+  else
+    going.typing(part):put(String.trim(Model.right_of(tag)))
+    Model.tell({ kind = "tag", id = id, text = text })
+  end
+  going.unkept = true
+  Model.worded(id, if part ~= nil then part.tag else Model.page_tag end, if part ~= nil and part.windows == nil then part else nil end)
+  if part ~= nil then
+    Model.colored(part)
+    if part.windows == nil then
+      Start.happened(part, { kind = "tag", typed = who == "person" })
+    end
+  end
+end
+
 --- What each act of lib/acts.tl does. This module fills the lists below, because an act can run another one.
 local record Does
   mut window: {Acts.Name: OnPart}
@@ -397,15 +438,37 @@ local function start_in(part: Part, wanted: string, line: string, who: Acts.Who)
   return true
 end
 
---- Goes to the window with the letter `letter` in the column of `part`.
-local function goes_down(part: Part, letter: string): (true) | (nil, Failure)
-  local column = if part.windows ~= nil then part else Layout.column_of(part) end
-  local n = Lines.place(letter)
-  local one = if n ~= nil then column.windows![n] else nil end
-  if one == nil then
-    return nil, Failure.new("window: write the letter of a window in this column, such as b")
+--- Goes to the window `name`: a letter in the column of `part`, or the id of a window. A program only brings it into view.
+local function goes_to_window(part: Part?, name: string, who: Acts.Who): (true) | (nil, Failure)
+  local one = parts[name]
+  if part ~= nil then
+    local column = if part.windows ~= nil then part else Layout.column_of(part) end
+    local n = Lines.place(name)
+    if n ~= nil then one = column.windows![n] end
   end
-  Model.tell({ kind = "focus", id = one.id })
+  if one == nil or one.windows ~= nil then
+    return nil, Failure.new("window: there is no window " .. name .. ". Write " .. if part ~= nil then "its letter in this column, such as b, or its id" else "its id" end)
+  end
+  if who == "person" then Model.tell({ kind = "focus", id = one.id }) else going.bring(one.id) end
+  return true
+end
+
+--- Does a word of the tags that the person wrote in the tag of `part`, or that an app does there.
+local function does_word(part: Part?, its: Words.Word, who: Acts.Who): (true) | (nil, Failure)
+  local there = going.target(part, its)
+  if not its.asks then return Commands.control(there, its.does, who) end
+  if there == nil then return nil, Failure.new(its.name .. ": there is no window") end
+  local sought = its.does:match("^look%s+(.+)$")
+  local act = Acts.of(its.does)
+  -- For a program, this program does what it can.
+  if who == "person" or (sought == nil and (act == nil or Does.window[act.name] == nil)) then
+    Model.tell({ kind = "does", id = there.id, how = its.name .. its.does:sub(#its.name + 1) })
+    return true
+  end
+  if sought == nil then return Commands.control(there, its.does, who) end
+  if not Edits.search(there, sought, Edits.dot_of(there, who).past - 1, who) and #Edits.matches(there, sought) == 0 then
+    return nil, Failure.new("Look: there is no match for " .. sought)
+  end
   return true
 end
 
@@ -423,10 +486,10 @@ local function runs(part: Part?, how: string, rest: string, who: Acts.Who): (tru
     assert(going.pick(part, "gone", who))
   end
   if its ~= nil and its.soon and (how == "run" or its.page or its.takes == "must") then
-    return Commands.control(going.target(part, its), its.does, who)
+    return does_word(part, its, who)
   end
   if part == nil then
-    if its ~= nil then return Commands.control(going.target(nil, its), its.does, who) end
+    if its ~= nil then return does_word(nil, its, who) end
     -- No window started a command of the page, so its output appears in the last column in view, or in a new one.
     local last = Layout.in_view(#columns)
     if goes_to(rest, last, who) then return true end
@@ -485,7 +548,7 @@ local function runs(part: Part?, how: string, rest: string, who: Acts.Who): (tru
       if input or heard then return true end
     end
   end
-  if its ~= nil then return Commands.control(going.target(part, its), its.does, who) end
+  if its ~= nil then return does_word(part, its, who) end
   if mine then
     Start.shell(part, rest, who, nil, values)
     return true
@@ -845,6 +908,26 @@ Does.window = {
   say = function(window: Part, rest: string): (true) | (nil, Failure)
     return going.says(window, rest == "now")
   end,
+  name = function(window: Part, rest: string): (true) | (nil, Failure)
+    local name = rest
+    if rest:find("^~?/") ~= nil then
+      name = Start.short(Model.place(rest))
+      -- A word of the tags is no name.
+      if WORDS[name] == true then name = "~/" .. name end
+    end
+    Commands.tag(window, name .. (if Model.name_of(window) ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end), "program")
+    return true
+  end,
+  tag = function(window: Part, rest: string): (true) | (nil, Failure)
+    -- Without a bar, what the person types after the bar stays.
+    local typed = if rest:find("|", 1, true) == nil then " " .. (window.tag:match("|.*$") or "") else "" end
+    Commands.tag(window, rest .. typed .. (if String.ends_with(rest, "|") then " " else "" end), "program")
+    return true
+  end,
+  cleartag = function(window: Part): (true) | (nil, Failure)
+    Commands.tag(window, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ", "program")
+    return true
+  end,
   -- `folder PATH` names the folder of the program, for one with a space in its name. Without a path, the name of the window shows the folder again.
   folder = function(window: Part, rest: string): (true) | (nil, Failure)
     -- The slash at the end keeps a space before it.
@@ -885,20 +968,6 @@ Does.window = {
   draw = draws("draw"),
   stroke = draws("stroke"),
   erase = draws("erase"),
-  -- `does WORDS` does a word that needs the page: its selection, its cursor or the search. For a program, this program does what it can.
-  does = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    local sought = rest:match("^Look%s+(.+)$")
-    local own = Acts.of(rest:lower())
-    if who == "person" or (sought == nil and (own == nil or Does.window[own.name] == nil)) then
-      Model.tell({ kind = "does", id = window.id, how = rest })
-      return true
-    end
-    if sought == nil then return Commands.control(window, rest:lower(), who) end
-    if not Edits.search(window, sought, Edits.dot_of(window, who).past - 1, who) and #Edits.matches(window, sought) == 0 then
-      return nil, Failure.new("Look: there is no match for " .. sought)
-    end
-    return true
-  end,
 }
 
 -- The acts of a column.
@@ -1002,8 +1071,8 @@ Does.anywhere = {
     local wanted, line = rest:match("^(%S+)%s+(.+)$")
     return start_in(assert(part), wanted or "", line or "", who)
   end,
-  window = function(part: Part?, rest: string): (true) | (nil, Failure)
-    return goes_down(assert(part), rest)
+  window = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
+    return goes_to_window(part, rest, who)
   end,
   map = function(_: Part?): (true) | (nil, Failure)
     -- The page shows all windows small, and the person selects one there.
@@ -1037,15 +1106,6 @@ Does.anywhere = {
     going.completed()
     return enter(part, what, who)
   end,
-  -- `key WHAT STATE` is `Run`, `Now` or `Comment` for a window. STATE is that of `enter`.
-  key = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    local key, how = rest:match("^(%a*) ?(.*)$")
-    local what, why = Json.decode_object(how or "{}")
-    if what == nil then return nil, why end
-    going.completed()
-    if part == nil then return true end
-    return going.does(part, key or "", what, who)
-  end,
   complete = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
     return going.complete(part, rest, who)
   end,
@@ -1064,13 +1124,22 @@ Does.anywhere = {
   pick = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
     return going.pick(part, rest, who)
   end,
-  -- `word LINE` does a word of the tags for the app of that name ([`Win.word`]).
-  word = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
+  -- `do WORD` does a word of the tags, such as `do Del`. With `Run`, `Now` or `Comment`, a host sends the state that decides what the word means, which is
+  -- that of `enter`.
+  ["do"] = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
+    local word, state = rest:match("^(%a+) ({.*)$")
+    if word == "Run" or word == "Now" or word == "Comment" then
+      local what, why = Json.decode_object(assert(state))
+      if what == nil then return nil, why end
+      going.completed()
+      if part == nil then return true end
+      return going.does(part, word!, what, who)
+    end
     local its = Words.of(rest)
     if its == nil then
       return nil, Failure.new(Words.wrong(rest:match("^%S+") or ""))
     end
-    return Commands.control(going.target(part, its), its.does, who)
+    return does_word(part, its, who)
   end,
   run = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
     return runs(part, "run", rest, who)
@@ -1129,11 +1198,15 @@ Does.page = {
   turn = function(rest: string): (true) | (nil, Failure) return going.turn(rest) end,
   columns = function(rest: string): (true) | (nil, Failure) return shows_most("columns", rest) end,
   windows = function(rest: string): (true) | (nil, Failure) return shows_most("windows", rest) end,
-  -- The person goes to the window where they were last in that column.
-  column = function(rest: string): (true) | (nil, Failure)
+  -- The person goes to the window where they were last in that column. A program only brings it into view.
+  column = function(rest: string, who: Acts.Who): (true) | (nil, Failure)
     local column = going.column(rest)
     if column == nil then
       return nil, Failure.new("column: write a number from 1 to " .. tostring(#columns) .. ", or the name of a column")
+    end
+    if who == "program" then
+      going.bring(column.id)
+      return true
     end
     local last = going.last_in(column)
     if last ~= nil then
@@ -1389,7 +1462,7 @@ going.target = function(part: Part?, word: Words.Word): Part?
     return if part == nil then Layout.active_column() elseif part.windows ~= nil then part else Layout.column_of(part) end
   end
   -- `size` alone is the handle of a column, but words such as `Share` are for a window.
-  local to_column = does ~= "size" and Acts.has(does, "column")
+  local to_column = does ~= "size" and not word.asks and Acts.has(does, "column")
   if part ~= nil and (part.windows == nil or to_column) then return part end
   return if to_column then Layout.active_column() else going.recent() end
 end
