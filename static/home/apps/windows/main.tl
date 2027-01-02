@@ -24,6 +24,8 @@
 --- The program has these modules, and each one uses only those before it:
 --- - `model.tl`: the windows, their texts, tags and states, and what the host draws of them
 --- - `layout.tl`: the columns, the sizes and places of the windows, and the view
+--- - `dragging.tl`: what a drag or a scroll of windows does to the layout
+--- - `viewing.tl`: the program that draws the blocks of a text
 --- - `start.tl`: opens, stores and closes windows, and runs programs in them
 --- - `edits.tl`: presses, searches, typed text, and the edit commands
 --- - `commands.tl`: the lines of `ctl`, and the commands and lists of the tags
@@ -68,6 +70,7 @@ local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
 local Updates = require("lib.updates")
+local Viewing = require("apps.windows.viewing")
 local Words = require("lib.words")
 local sys = require("cosmic.sys")
 
@@ -75,6 +78,8 @@ do
   -- Lua allows no more names in this file.
   local Help = require("lib.help")
   Help.answer()
+  -- This module only fills a record of the modules above.
+  require("apps.windows.dragging")
 end
 
 local type Part = Model.Part
@@ -473,7 +478,7 @@ Poll.run(function()
       if parts[one.id] == one then local _, _ = Start.get(one) end
     end
   end)
-  local drawing = Poll.spawn(Edits.viewing)
+  local drawing = Poll.spawn(Viewing.run)
   local keeping = Poll.spawn(function()
     local rest = Clock.ms(100)
     while going.unkept or stirs:wait() ~= nil do

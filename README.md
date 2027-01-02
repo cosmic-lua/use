@@ -3,13 +3,13 @@
 The page at https://use.cosmic.as: a place to read, write and run things, in one browser tab. It shows windows of text in columns, in the
 way of the editor Acme. The machine behind it is [cosmic](https://github.com/cosmic-lua/cosmic), compiled to WebAssembly, and its programs are in Teal.
 
-- `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine, and a second
-  one that keeps the person's keys and signs in to services, such as GitHub (`home/services.json`).
-  `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
+- `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine, which also
+  keeps the person's keys, signs in to services, such as GitHub (`home/services.json`), and is a node of their tailnet.
+  `tailnet.js` and `tailnet.tl` are the node that the page had before. Nothing uses them.
 - `static/home/` has the files that the machine gets in `/use`, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme.tl`, `lib/github_files.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
-  copies a file to their home folder to change it. [`static/boot.tl`] binds the folders there, such as `~/apps`, before those in `/use`, as the file `namespace` says.
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. The files in `/mnt` have no part in the guide: each service gives its own `README`, a text in its module (`lib/acme_readme.tl`, `lib/github_files.tl`, `lib/marks.tl`, `lib/snarf.tl`). A person
+  copies a file to their home folder to change it. [`static/boot.tl`] binds the folders there, such as `~/apps`, before those in `/use`, with the script `namespace`.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.
 - `static/home/tests/` has the tests of these programs. `tests/` has the few tests that need a browser.

@@ -103,7 +103,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   /// iOS can stop the app now.
   func sleeps() { session.sleeps(); ends_work() }
   /// The person is back, and the programs go on.
-  func wakes() { ends_work(); session.wakes() }
+  func wakes() { ends_work() }
   private func ends_work() { if works != .invalid { UIApplication.shared.endBackgroundTask(works); works = .invalid } }
 
   /// Tells the program what the person copied or pasted now, for the history of the clipboard.

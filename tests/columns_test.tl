@@ -210,19 +210,16 @@ local function a_scroll_goes_through_the_windows(it: Page)
   local SHARE <const> = "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))"
   it:is("it has half of the column or more", SHARE, true)
   assert(Clock.sleep(Clock.ms(200)))
-  -- A scroll that ends too early moves the windows a little, and they go back. On a machine with too much work, it can end before the program has answered
-  -- with the heights, and then nothing moves.
-  for try = 1, 5 do
-    it:js([=[() => {
-      const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(), began = performance.now(); let most = 0;
-      its.moved = undefined;
-      const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); if (performance.now() - began < 700) requestAnimationFrame(look); else its.moved = [most > 5, far < 1]; };
-      look();
-    }]=])
-    swipe(it, { { 0, 30 }, { 0, 30 } })
-    it:is("the scroll is over", "its.moved?.[1]", true)
-    if try == 5 or it:get("its.moved[0]") == true then break end
-  end
+  -- A scroll that ends too early moves the windows a little, and they go back. They move once the program has answered, which takes
+  -- longer on a slow machine, so the scroll goes on until then.
+  it:js([=[() => {
+    const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(); let most = 0;
+    its.moved = undefined;
+    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); its.moved = [most > 5, far < 1]; if (!its.moved.every(Boolean)) requestAnimationFrame(look); };
+    const to = document.elementFromPoint(200, 350), scroll = y => to.dispatchEvent(new WheelEvent('wheel', {deltaY: y, metaKey: true, clientX: 200, clientY: 350, bubbles: true, cancelable: true}));
+    let y = 1; const on = () => { if (most <= 5) { scroll(y = -y); setTimeout(on, 30); } };
+    look(); scroll(30); scroll(30); on();
+  }]=])
   it:is("the windows follow a short scroll and go back", "its.moved", { true, true })
   active("it changes nothing", 1)
   swipe(it, { { 0, 5 }, { 0, 20 }, { 0, 60 }, { 0, 90 }, { 0, 60 }, { 0, 30 }, { 0, 10 }, { 0, 3 } })

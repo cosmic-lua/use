@@ -16,7 +16,7 @@
 --- The agent works on without its window: services/agent.tl runs its programs (lib/loops.tl). This program only says which window they belong to, in the file
 --- `files/window` of the conversation, with its folder and what its shell has bound. They do not get what that shell has exported. If two windows show one
 --- conversation, they belong to the first one, until the other one sends a text. If another computer has the conversations
---- (a line of the file `namespace` mounts /mnt/agent from it), this program runs those of its agents, which can so use the windows and files here while it shows them.
+--- (a line of the script `namespace` mounts /mnt/agent from it), this program runs those of its agents, which can so use the windows and files here while it shows them.
 ---
 --- A conversation with Claude Code belongs to the computer that has it (`cosmic serve agent`, at [`Talks.COMPUTER`]), and its agent uses the windows and files here.
 ---
@@ -603,7 +603,7 @@ Poll.run(function()
           asks = its
           assert(Win.write(own .. "/ctl", "hidden " .. host .. " " .. (Own.BEGINS[its] or "") .. " Type a key of " .. called .. " and press Enter"))
         end
-        return missing("needs a key", "**" .. model .. "** needs a key of " .. called .. ". The key is stored outside of the machine and goes only to " .. host .. ". No program or agent can read it.")
+        return missing("needs a key", "**" .. model .. "** needs a key of " .. called .. ". The key is stored out of reach of all programs and agents, and goes only to " .. host .. ".")
       elseif on == nil then
         asks_no_more()
         return missing("needs another model", "**" .. model .. "** cannot answer: " .. tostring(why))

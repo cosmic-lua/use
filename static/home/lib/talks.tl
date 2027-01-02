@@ -46,7 +46,7 @@ Talks.COMPANIES = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI
 --- Before the name of a model of OpenRouter, which has a slash as the models of Claude Code do.
 local ROUTED <const> = "openrouter/"
 
---- Returns who has the conversations: "" for this machine, the computer that serves them if a line of the file `namespace` or the shell mounts them from
+--- Returns who has the conversations: "" for this machine, the computer that serves them if a line of the script `namespace` or the shell mounts them from
 --- it, or "your computer" for [`Talks.COMPUTER`].
 function Talks.far(): string
   if Talks.AT == Talks.COMPUTER then return "your computer" end

@@ -41,15 +41,15 @@ public protocol Carrier: AnyObject {
 /// Prepares a program that runs in this process.
 public struct Carry {
   /// Prepares a machine. `first` has the words of its first program. With `plain` it runs the original of each program, and not the person's version. With
-  /// `locked` its disk is encrypted, and `variables` are more variables for its programs, which reach a tailnet by `tailnet`.
-  public let machine: (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier
+  /// `locked` its disk is encrypted, and `variables` are more variables for its programs.
+  public let machine: (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
   /// Prepares the program that changes the person's keys (`Factotum`).
   public let keys: () throws -> Carrier
   /// Prepares the node of a machine on a tailnet (static/tailnet.tl).
   public let node: () throws -> Carrier
   /// Prepares the program that locks the disk (static/lock.tl). `copy` is the name of the copy that it makes.
   public let lock: (_ copy: String) throws -> Carrier
-  public init(machine: @escaping (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String], _ tailnet: Tailnet) throws -> Carrier, keys: @escaping () throws -> Carrier, node: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
+  public init(machine: @escaping (_ first: [String], _ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, keys: @escaping () throws -> Carrier, node: @escaping () throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) {
     self.machine = machine; self.keys = keys; self.node = node; self.lock = lock
   }
 }

@@ -98,7 +98,7 @@ function Apps.bound(binds: string): string
     local used = false
     for _, one in ipairs(out) do
       local words = String.split(one, " ")
-      local at = if words[1] == "mount" or words[1] == "{" then words[3] else words[#words] end
+      local at = if words[1] == "mount" and words[2] == "-l" then words[4] elseif words[1] == "mount" or words[1] == "{" then words[3] else words[#words] end
       if at ~= path then
         stays[#stays + 1] = one
         used = used or one:find(path, 1, true) ~= nil
