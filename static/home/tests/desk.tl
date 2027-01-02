@@ -840,7 +840,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   -- The list of the keys, without their service.
   assert(Fs.write(root .. "/factotum/ctl", Desk.listed(its.keys or {})))
   assert(Directory.bind(root .. "/factotum", Own.FACTOTUM))
-  -- The lines of the file `namespace`.
+  -- The lines of the script `namespace`.
   assert(Directory.bind("/use", "/use/original"))
   for _, folder in ipairs({ "apps", "lib", "services", "views" }) do
     assert(Fs.mkdirs(root .. "/home/" .. folder))

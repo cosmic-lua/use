@@ -1,12 +1,9 @@
-# The binds that each start makes, as namespace(6) of Inferno has them. To change them, run `cp /use/own/namespace ~`, which
-# begins a file that runs this one, and write your lines there. `. PATH` runs the lines of another file. A `#` begins a comment.
-# With `?plain` at the end of the address of the page, no line runs.
+# A script of `cosmic sh` that each start of the machine runs before all other programs. What it mounts, binds and exports, they have too. To change it,
+# run `cp /use/own/namespace ~`, which begins a script that runs this one, and write your lines there. An error in yours does not stop the start, and with
+# `?plain` at the end of the address of the page, no script runs.
 
 # Your version of a program comes before the one of the page, and new files go to your folder.
-bind -bc $HOME/apps /use/apps
-bind -bc $HOME/lib /use/lib
-bind -bc $HOME/services /use/services
-bind -bc $HOME/views /use/views
-
-# The files of another machine. In the place of a service of this machine, such as /mnt/bugs, all programs use that of the other one.
-# mount tcp://mack:5642 /mnt/bugs
+for folder in apps lib services views; do
+  mkdir -p "$HOME/$folder"
+  bind -bc "$HOME/$folder" "/use/$folder"
+done

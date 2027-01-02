@@ -1,6 +1,6 @@
 --- The files that came with cosmic, in /use, and the person's own versions in the home folder.
 ---
---- Programs run from /use. The start of the machine puts the person's folders, such as ~/apps and ~/lib, before those of /use (the file `namespace`), so /use/apps
+--- Programs run from /use. The start of the machine puts the person's folders, such as ~/apps and ~/lib, before those of /use (the script `namespace`), so /use/apps
 --- has the person's version of an app if there is one. A settings file, such as theme.tl, has its own version beside it in the home folder: [`Own.text`].
 
 local Clock = require("cosmic.clock")
@@ -68,8 +68,8 @@ function Own.text(name: string): string
   return text or ""
 end
 
---- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, or else
---- what a line of the file `namespace` mounts there (static/boot.tl). After `bind /n/NAME AT`, that is NAME. Returns nil if the service is one of this page.
+--- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, such
+--- as by the script `namespace` (static/boot.tl). After `bind /n/NAME AT`, that is NAME. Returns nil if the service is one of this page.
 function Own.mounted(at: string): string?
   -- The last one is the newest.
   local there: string? = nil
@@ -89,11 +89,6 @@ function Own.mounted(at: string): string?
     if Fs.dirname(there) == Service.sockets() then
       return (Fs.basename(there):gsub("%.sock$", ""))
     end
-  end
-  if Env.get("PLAIN") == "1" then return nil end
-  for line in Own.text("namespace"):gmatch("[^\n]+") do
-    local from, path = line:match("^%s*mount%s+(%S+)%s+([^%s#]+)")
-    if path == at then return from end
   end
   return nil
 end

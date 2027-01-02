@@ -49,21 +49,20 @@ local function test_a_wrong_line_says_what_is_right()
   end)
 end
 
---- The services of another machine, as lines of the file `namespace` mount them: this page starts none of its own, records there, and shows what is there.
+--- The services of another machine, as the script `namespace` mounts them: this page starts none of its own, records there, and shows what is there.
 local function test_the_services_of_another_machine()
   Poll.run(function()
     local far <const> = assert(Fs.mkdtemp("far-"))
     local bugs, marks = assert(Bugs.open(far .. "/bugs.db")), assert(Marks.open(far .. "/marks.db"))
-    local function offers(name: string, at: Directory.At): (Directory.Served, string)
+    local function offers(name: string, at: Directory.At): Directory.Served
       local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
-      local address = "tcp://127.0.0.1:" .. tostring(listener.address.port)
-      local _ = assert(Directory.mount("/mnt/" .. name, address))
+      local _ = assert(Directory.mount("/mnt/" .. name, "tcp://127.0.0.1:" .. tostring(listener.address.port)))
       return Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
         return at
-      end), "mount " .. address .. " /mnt/" .. name .. "\n"
+      end)
     end
-    local one, first = offers("bugs", bugs.at)
-    local two, second = offers("marks", marks.at)
+    local one = offers("bugs", bugs.at)
+    local two = offers("marks", marks.at)
     Desk.within(function(desk)
       desk:line("home.md", "plumb s.txt")
       desk:line("home.md", "Bugs")
@@ -75,7 +74,7 @@ local function test_the_services_of_another_machine()
       desk:line("home.md", "ls $XDG_STATE_HOME/cosmic/; echo listed")
       local all = desk:text("+ls", "listed").body
       assert(all:find("bugs.db", 1, true) == nil and all:find("marks.db", 1, true) == nil, all)
-    end, { files = { ["s.txt"] = "two beans\n", ["namespace"] = first .. second } })
+    end, { files = { ["s.txt"] = "two beans\n" } })
     one:close()
     two:close()
     assert(bugs.close())

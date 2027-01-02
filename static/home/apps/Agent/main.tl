@@ -14,7 +14,7 @@
 --- with the next line of it.
 ---
 --- This program also gives the agent its tools (lib/loops.tl). If two windows show one conversation, the first one gives them. If another computer has the
---- conversations (a line of the file `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
+--- conversations (a line of the script `namespace` mounts /mnt/agent from it), its agents can so use the windows and files here while this window shows them.
 ---
 --- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
 --- Its agent has only the tools that it brings.
@@ -61,7 +61,7 @@ local function refuses(why: string): never
   Proc.exit(1)
 end
 
---- The computer that has the conversations if the file `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or the service that the
+--- The computer that has the conversations if the script `namespace` mounts them from another one (`cosmic serve agent --hostname NAME`), or the service that the
 --- shell has bound there, or "" for this machine.
 --- It asks the models, with its own keys.
 local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+$", "")
