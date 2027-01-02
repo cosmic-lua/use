@@ -522,6 +522,13 @@ expect("long code breaks at a space or after a slash, and fills its lines", long
 
 // Only the parts that changed are drawn again.
 let changed_ = Page.changes(); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
+// The program finds the widest cell, and the tab stops fit it.
+page.line(nil, #"printf 'NAME\tLENGTH\nGo\tshort\nProgramming Language\tlong\n'"#); page.enter(); until("the columns of an output line up", (page.place("short", in: "+printf"), page.place("long", in: "+printf"))) {
+  guard let short = page.place("short", in: "+printf"), let long = page.place("long", in: "+printf"), let first = page.place("Programming Language", in: "+printf") else { return false }
+  return abs(short.minX - long.minX) < 0.5 && abs(long.minX - first.minX - first.width / 20 * 24) < 1
+}
+page.press("Del", in: "+printf"); until("+printf closes", page.names) { page.tag("+printf") == nil }
+
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
 open("folds.md"); page.insert("# Folds\n\n" + fold("one", "some [link](address)") + "\n" + fold("two", "outer words\n\n" + fold("three", "hidden words") + "\n" + fold("four", "other words")) + "\n" + fold("five", "last words") + "\nThe end.\n", in: "folds.md"); settle(); page.press("View", in: "folds.md")

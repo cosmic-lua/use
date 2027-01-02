@@ -2,6 +2,7 @@
 
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Lines = require("lib.lines")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
@@ -49,6 +50,30 @@ local function test_new_begins_a_file()
     desk:line("home.md", "plumb none.md")
     desk:text("+plumb", "To create a file, run the line: New none.md")
   end)
+end
+
+local function test_columns_line_up()
+  assert(Lines.tab("no tab") == 8 and Lines.tab("a\tb\n") == 8 and Lines.tab("12345678\tb\n") == 12)
+  assert(Lines.tab("\u{e9}\u{e9}34567890\tb\n") == 12, "letters count, and not bytes")
+  assert(Lines.tab("\tJan\tFeb\nall the shops\t1\t2\none\t1\t2\n") == 16, "a table can have an empty cell at the start of a line")
+  assert(Lines.tab("a\tthe last cell of a line can be long\n") == 8)
+  assert(Lines.tab("name of a thing\t= 1\n\tcode\n") == 8 and Lines.tab("\ta long word\tb\n") == 8, "code keeps its tab stops")
+  assert(Lines.tab(("x"):rep(90) .. "\tb\n") == 40 and Lines.tab(("x"):rep(30) .. ("\tb"):rep(6)) == 16)
+  Desk.run(function(desk)
+    --- Waits until the text of a window has tab stops at each `wanted` letters.
+    local function stops(name: string, wanted: integer)
+      desk:wait("tab stops at " .. tostring(wanted), function(): true?
+        local state = desk:window(name).state
+        return if state ~= nil and state.tab == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "t.tsv")
+    stops("t.tsv", 16)
+    desk:type("t.tsv", "a\tb\n")
+    stops("t.tsv", 8)
+    desk:line("home.md", "cat t.tsv; echo")
+    stops("+cat", 16)
+  end, { files = { ["t.tsv"] = "twelve chars\tb\nc\td\n" } })
 end
 
 local function test_a_log_with_a_damaged_line_opens()
