@@ -1,5 +1,6 @@
 --- The plumber as files, at /mnt/plumb, as plumber(4) of Plan 9 has it. A program writes a text to `send`, the rules (plumbing.tl) say what the text means, and the
 --- program that reads the port which they name gets it. The file `README` there lists the files. The windows read `edit`, `web` and `run`.
+--- Here are the rules and what a program calls. The service of the files is lib/plumb_service.tl.
 
 local Clock = require("cosmic.clock")
 local Data = require("lib.data")
