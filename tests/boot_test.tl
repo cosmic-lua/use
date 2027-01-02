@@ -71,7 +71,7 @@ local function test_programs_run_from_use()
     out = start(root, "cd; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
-    assert(heard[1]!:find("List Map |", 1, true) ~= nil, heard[1])
+    assert(heard[1]!:find("Tidy Map |", 1, true) ~= nil, heard[1])
   end)
 end
 
