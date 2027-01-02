@@ -17,7 +17,7 @@ end
 local FIRST <const>: {string} = {
   "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.agent.models", "cosmic.directory", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
   "cosmic.removed", "cosmic.shape", "cosmic.time", "cosmic.volume.srv", "cosmic.watch", "cosmic.xml", "internal.build.clock", "internal.build.code_identity", "internal.build.exit_status", "internal.build.fresh_tool", "internal.build.help_source", "internal.build.link_index", "internal.build.load_module", "internal.build.page_tool",
-  "internal.build.program_folder", "internal.build.run_stamp", "internal.build.standalone", "internal.build.stale_reason", "internal.build.tree", "internal.build.work", "internal.cosmic.measure_tables", "internal.cosmic.volume_server",
+  "internal.build.program_folder", "internal.build.run_stamp", "internal.build.standalone", "internal.build.stale_reason", "internal.build.tree", "internal.build.work", "internal.cosmic.machine_services", "internal.cosmic.measure_tables", "internal.cosmic.volume_server",
   "lang.chunk_requires",
 }
 --- The file that says from what [`Files.OUT`] was made.
