@@ -2,7 +2,8 @@
 --- The file `README` there lists them.
 ---
 --- The program of the windows (apps/windows/main.tl) serves these files, and gives this module what it knows and can do in an [`Acme.Page`]. Here is only
---- how a file reads, and what a text that a program writes there means.
+--- how a file reads, and what a text that a program writes there means. The files of a window are in lib/acme_window.tl, and the columns in
+--- lib/acme_columns.tl.
 
 local AcmeColumns = require("lib.acme_columns")
 local AcmeWindow = require("lib.acme_window")
