@@ -246,7 +246,7 @@ function Win.start(line: string, from: string, column?: string): (string) | (nil
 end
 
 function Win.make(name: string): (string) | (nil, Failure)
-  return made((if Win.own ~= "" then "from " .. Win.own .. "\n" else "" end) .. "name " .. name .. "\n")
+  return made((if Win.own ~= "" then "from " .. Win.own .. "\n" else "" end) .. "name " .. name:gsub("\n", " ") .. "\n")
 end
 
 function Win.column(name: string): string
@@ -268,6 +268,8 @@ function Win.opener(): string
 end
 
 function Win.open(address: string): (string) | (nil, Failure)
+  -- Each line of `ctl` is a command, and another name would be another file.
+  if address:find("\n", 1, true) ~= nil then return nil, Failure.new("no window can have a name with a line break", address) end
   local ok, why = Win.write(Win.opener() .. "/ctl", "open " .. address .. "\n")
   if ok == nil then return nil, why end
   local its = Win.find((address:gsub(":%d[%d,]*.*$", "")))

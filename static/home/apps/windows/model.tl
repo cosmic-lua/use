@@ -998,7 +998,7 @@ function Model.drawn(window: Part, reach?: integer)
       return string.char(tonumber(hex, 16) or 0)
     end), Model.name_of(window))
     -- A host asks for the file by a line of `ctl`, which has no place for a line break.
-    if Model.kind_of(path) ~= "image" or path:find("[\r\n]") ~= nil then return nil end
+    if Model.kind_of(path) ~= "image" or path:find("\n", 1, true) ~= nil then return nil end
     local there = Fs.stat(path)
     if there == nil then return nil end
     return { path = path, stamp = tostring(there.mtime_ns) }
