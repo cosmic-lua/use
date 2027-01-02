@@ -612,8 +612,14 @@ page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag(
 open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()
 page.line("home.md", " th"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("theme") == true }; settle(); page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" th") == true }
-open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt"); until("the tag says that its words are a comment", page.tag("noted.txt") ?? "") { page.comments("noted.txt") }
-page.line("noted.txt", "enough?"); page.enter(); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] && !page.comments("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
+open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt")
+/// Writes `words` in the window that `Comment` opened, and closes that window.
+func notes(_ words: String) {
+  let its = { page.names.flatMap { $0.split(separator: " ") }.map(String.init).first { $0.hasSuffix("+Comment") } }
+  until("a comment has a window with a field", page.names) { its().map { page.message($0) == "" } == true }; guard let name = its() else { return }
+  page.say(words, in: name); page.enter(); until("the window shows the comment", page.text(name) ?? "") { page.text(name)?.contains(words) == true }; page.press("Del", in: name); until("and it closes", page.names) { its() == nil }
+}
+notes("enough?"); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] }; page.put(cursor: 0, in: "noted.txt"); settle()
 page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 
 // The sections of a text, and the comments on it. static/home/tests/sections_test.tl and comments_test.tl have the rules.
@@ -625,7 +631,7 @@ page.put(cursor: 23, in: "plan.md"); page.arrow(#selector(NSResponder.moveRight(
 page.type(" it", in: "plan.md", after: "second"); settle(); expect("a letter below it leaves it closed", page.lines("plan.md").contains("second it") && !page.lines("plan.md").contains("first words"), page.lines("plan.md"))
 page.press("View", in: "plan.md"); until("it is closed in the rendered text too", page.shown("plan.md") ?? "") { page.shown("plan.md") == "Plan\nBegin.\nOne\nTwo\nsecond it\nThree\nlast words\n" }; expect("with signs", page.signs("plan.md") == ["▾", "▸ …", "▾", "▾"], page.signs("plan.md")); picture("sections")
 page.ask("plan.md", "Look deep words"); until("a search opens the section of its match", page.shown("plan.md") ?? "") { page.shown("plan.md")?.contains("deep words") == true }; page.escape(); settle()
-page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); until("the tag asks for a comment") { page.comments("plan.md") }; page.line("plan.md", "enough?"); page.enter()
+page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); notes("enough?")
 until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you now enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
 page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
 until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
