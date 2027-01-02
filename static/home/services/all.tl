@@ -22,7 +22,7 @@ local RUNS <const>: {string: function(): (true) | (nil, Failure)} = {
 }
 
 Poll.run(function()
-  local over = false
+  local tasks: mut {Poll.Task} = {}
   for i = 2, #arg do
     local name = arg[i]!
     local run = RUNS[name]
@@ -31,14 +31,17 @@ Poll.run(function()
     for _, one in ipairs(Served.ALL) do
       if one.name == name then soon = one.soon == true end
     end
-    Poll.spawn(function()
-      if arg[1] == "later" and not soon and (Clock.sleep(Together.LATER) == nil or over) then
+    local task = Poll.spawn(function()
+      if arg[1] == "later" and not soon and Clock.sleep(Together.LATER) == nil then
         return
       end
       local ok, why = run()
       if ok == nil then error(name .. ": " .. tostring(why), 0) end
-      -- A signal came. One that still waits for its start did not see it.
-      over = true
+      -- A signal came. One that had not begun to listen does not see it.
+      for _, other in ipairs(tasks) do
+        other:cancel()
+      end
     end)
+    tasks[#tasks + 1] = task
   end
 end)
