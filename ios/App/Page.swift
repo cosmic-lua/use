@@ -201,7 +201,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
       guard let one, !(it.how == "lost" && seen < chose), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
-    case .back: break
+    case .back, .above: break
     case .answer: one?.groups.open(it.how ?? "", it.text)
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: _ = its?.act(it.how ?? "", here: one?.asking == true && its?.isFirstResponder == true, asked: true)

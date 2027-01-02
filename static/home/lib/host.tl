@@ -95,6 +95,8 @@ local record Host
     --- each change of it to `ID/draft`. Enter, Cmd+Enter and the button `Send` are the call `say` to `ctl`, and Cmd+Shift+Enter is
     --- `say now`, which interrupts the program. Shift+Enter breaks the line, and so does Enter if the state has `lines`. Letters that the person types in the text of the window go to this field.
     "draft"
+    --- The line above the field for messages of the window `id`, in `html`, or "" for none.
+    "above"
     --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
     --- The rendered text of the window `id`, or what changed in it: `blocks` take the place of `gone` blocks from the number `from` on. Without `gone`,

@@ -70,11 +70,17 @@ An agent works on comments only when you say so. `Work` gives it those on all op
 
 ## see what it does
 
-The body of its window is the transcript. The programs that the agent ran are one line there. Click the line to see what each one was for. For a longer task, the agent also shows a list of its steps at the end: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change when it writes the list again.
+The body of its window is the transcript. What the agent did between two texts is one line there, such as `3 actions, 1 failed`, with the time that it took. Click the line to see each action. Before an action, `✓` is done, `✗` has failed, with the reason below it, and `●` is in progress. Click that sign to see the program and its whole output in the window `+Output`.
+
+For a longer task, the agent writes a list of steps, and its actions are below their step: `○` waits, `●` is in progress, `✓` is done and `?` needs you. The step of now is also above the field for your message. At the end, the list is one line, such as `3 steps done`. Only the agent changes the list: if you want other steps, tell it.
+
+The last line of each answer says when it ended and how long it took. Click the time to see the date.
+
+If you paste or drop an image in the window of an agent, its name goes into your next message, and the agent can look at it. It can also look at a window or at the page, for example after it changed an app: ask it to.
 
 You can select words in the transcript and comment on them too. The next `Work` gives them to this agent.
 
-The box with the letter, at the left of the tag, shows the state. It is gray while the agent works, blue when an answer is ready, and orange when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
+The box with the letter, at the left of the tag, shows the state. It is gray while the agent works, blue when an answer is ready, and orange when the agent needs you. The right side of the tag shows how many steps are done and how long the agent works, such as `2/3 54s`. If it does not work, that place shows how full its context is, from 10% on. Click it to see that after each answer, with the tokens and the price. You can also type `Context` in any tag, with the id of a conversation.
 
 - `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back.
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.

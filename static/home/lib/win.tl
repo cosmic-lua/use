@@ -68,6 +68,8 @@ local record Win
   start: function(line: string, from: string, column?: string): (string) | (nil, Failure)
   --- Makes a column at the end, and returns its name: `name`, or with a number after it if there is one with that name.
   column: function(name: string): string
+  --- Makes an empty window with this name. Returns its id.
+  make: function(name: string): (string) | (nil, Failure)
   --- The window whose `ctl` opens another one: that of this program, or the last one of the list if it has none, such as a program of an agent outside.
   opener: function(): string
   --- Opens a file or an address, such as `plan.md:5`, and returns the id of its window.
@@ -241,6 +243,10 @@ end
 function Win.start(line: string, from: string, column?: string): (string) | (nil, Failure)
   local binds = Env.get("BINDS") or ""
   return made((if from ~= "" then "from " .. from .. "\n" else "" end) .. (if binds ~= "" then "binds " .. binds .. "\n" else "" end) .. (if column ~= nil then "column " .. column .. "\n" else "" end) .. "run " .. line:gsub("\n", " ") .. "\n")
+end
+
+function Win.make(name: string): (string) | (nil, Failure)
+  return made((if Win.own ~= "" then "from " .. Win.own .. "\n" else "" end) .. "name " .. name .. "\n")
 end
 
 function Win.column(name: string): string
