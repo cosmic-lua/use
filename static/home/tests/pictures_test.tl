@@ -65,12 +65,13 @@ end
 
 local function test_an_agent_sees_a_picture()
   Model.run(function(said)
-    return if said:find("look", 1, true) == nil then "I see it." else Model.runs('Window.picture()\nWindow.picture("home.md")') end
+    return if said:find("look", 1, true) == nil then "I see it." else Model.runs('Window.picture()\nWindow.picture("home.md")\nWindow.picture("~/a.png")') end
   end, function(desk, model)
     desk.pictures[""], desk.pictures[desk:id_of("home.md")] = PNG, PNG
+    desk:put("a.png", PNG)
     desk:line("+OpenRouter", "look")
     desk:text("+OpenRouter", "I see it.")
     local want = "data:image/png;base64," .. Codec.base64(PNG)
-    assert(#model.images == 2 and model.images[1] == want and model.images[2] == want, tostring(#model.images) .. " images, " .. model.told[#model.told]!)
+    assert(#model.images == 3 and model.images[1] == want and model.images[2] == want and model.images[3] == want, tostring(#model.images) .. " images, " .. model.told[#model.told]!)
   end)
 end

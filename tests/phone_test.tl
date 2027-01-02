@@ -48,7 +48,15 @@ local function test_a_phone()
     local function here(what: string, name: string)
       it:is(what, "its.all('.window').filter(it => { const box = it.getBoundingClientRect(); return box.left > -5 && box.right < innerWidth + 5 && box.top > 0 && box.bottom < innerHeight + 5; }).map(its.name).join()", name)
     end
+    --- The first tap on a tag shows its commands.
+    local function opens(name: string)
+      if it:get("name => its.tag(name).parentElement.matches('.rests')", name) == true then
+        assert(it.page:tap(it:at("name => its.middle(its.tag(name).parentElement.querySelector('.short'))", name)))
+        it:is("its commands", "its.tag(" .. assert(Json.encode(name)) .. ").parentElement.matches('.rests')", false)
+      end
+    end
     local function word(name: string, text: string)
+      opens(name)
       assert(it.page:tap(it:at("(name, word) => its.word(name, word)", name, text)))
     end
     local function into(name: string)
@@ -128,6 +136,7 @@ local function test_a_phone()
     here("a press goes there", "home.md")
     -- A comment on what is selected.
     it:js("() => { const all = getSelection(); all.removeAllRanges(); all.addRange(its.words('home.md', 'This page')); }")
+    opens("home.md")
     assert(it.page:tap(it:at("() => { const {right, top} = its.tag('home.md').getBoundingClientRect(); return {x: right - 30, y: top + 20}; }")))
     it:is("the cursor", "document.activeElement === its.tag('home.md')", true)
     it:type("nice")

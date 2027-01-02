@@ -9,6 +9,16 @@ local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
 
+local ECHO <const> = [[
+local State = require("lib.state")
+local Win = require("lib.win")
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
+assert(Win.write(Win.own .. "/ctl", "view"))
+Win.resumes()
+State.idle()
+for text in Win.texts() do print("heard " .. text:sub(1, -2)) end
+]]
+
 --- Returns the texts of the best of `names`, with spaces between them.
 local function best(query: string, names: {string}): string
   local items: mut {Palette.Item} = {}
@@ -58,6 +68,60 @@ local function types(desk: Desk, id: string, line: string)
   local tag = (if id == "page" then desk.page_tag else desk.parts[id]!.tag end):match("^[^|]*")! .. "| " .. line
   if id == "page" then desk.page_tag = tag else desk.parts[id]!.tag = tag end
   desk:write(id .. "/tag", tag)
+end
+
+--- The list opens in the window where the person is. There, Enter chooses, also if the program of the window takes lines.
+local function test_the_key_opens_the_list_in_a_window_that_takes_lines()
+  Desk.run(function(desk)
+    desk:line("home.md", "win")
+    desk:text("+win", "$ ")
+    local id = desk:id_of("+win")
+    desk:ctl(id, "run Go")
+    desk:heard("does", function(said): boolean return said.id == id and said.how == "Go" end)
+    desk:ctl(id, "lists")
+    types(desk, id, "Go zet")
+    assert(String.starts_with(listed(desk), ">sub/zeta.txt"), listed(desk))
+    desk:enter("+win")
+    desk:window("sub/zeta.txt")
+    assert(listed(desk) == "" and desk:window("+win").body == "$ ", desk:picture())
+  end, { files = { ["sub/zeta.txt"] = "z\n" } })
+end
+
+--- The list in the window of a program that takes messages, such as an agent. The program gets nothing of it.
+local function test_the_list_in_a_window_that_takes_messages()
+  Desk.run(function(desk)
+    desk:line("page", "Echo")
+    desk:status("+Echo", "idle")
+    local id = desk:id_of("+Echo")
+    local function opens(words: string)
+      desk:ctl(id, "lists")
+      types(desk, id, words)
+    end
+    opens("Go zet")
+    assert(String.starts_with(listed(desk), ">sub/zeta.txt"), listed(desk))
+    desk:enter("+Echo")
+    desk:window("sub/zeta.txt")
+    opens("Do hello")
+    desk:ctl(id, "pick 1")
+    desk:wait("the app runs", function(): true?
+      for _, one in pairs(desk.parts) do
+        if one.body:find("it is the app", 1, true) ~= nil then return true end
+      end
+      return nil
+    end)
+    opens("Go --help")
+    desk:enter("+Echo")
+    desk:text("+Go", "Finds a ")
+    -- The person deletes the word. A later line that begins like that is a message again.
+    opens("Do zzz")
+    types(desk, id, "")
+    types(desk, id, "Do all tests")
+    assert(listed(desk) == "", listed(desk))
+    desk:enter("+Echo")
+    desk:text("+Echo", "heard Do all tests")
+    local _, count = desk:window("+Echo").body:gsub("heard", "")
+    assert(count == 1, desk:window("+Echo").body)
+  end, { files = { ["sub/zeta.txt"] = "z\n", ["apps/Hello/main.tl"] = 'print("it is the app")\n', ["apps/Echo/main.tl"] = ECHO } })
 end
 
 local function test_go_finds_windows_and_files()
