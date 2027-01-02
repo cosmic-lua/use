@@ -104,7 +104,11 @@ say("Disk", list(if facts.used ~= nil then size(facts.used!) .. " used" else nil
   if facts.locked ~= nil then (if facts.locked == true then "locked with a key" else "not locked" end) else nil end))
 local hosts, unlisted = Own.hosts()
 say("Keys", if hosts == nil then "the list cannot be read: " .. unlisted.message elseif #hosts > 0 then table.concat(hosts, ", ") else "none" end)
-if facts.tailnet ~= nil then say("Tailnet", if facts.tailnet == true then "on" else "off" end) end
+-- The node that a page has beside its machine starts when its files are read, so that page tells this itself.
+local node, _ = if facts.tailnet == nil then Fs.read("/net/tailnet/status") else nil end
+local status, _ = if node ~= nil then Json.decode_object(node) else nil end
+local on = if status ~= nil then status["state"] ~= "Stopped" else facts.tailnet end
+if on ~= nil then say("Tailnet", if on then "on" else "off" end) end
 say("Services", services())
 local own = #Own.own()
 say("Your own versions of apps", if own > 0 then tostring(own) else "none" end)

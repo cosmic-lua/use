@@ -93,15 +93,16 @@ local disk = Env.get("DISK")
 local function able(word: string): boolean
   return (" " .. table.concat(arg, " ") .. " "):find(" " .. word .. " ", 1, true) ~= nil
 end
--- The node of the tailnet gives its files outside of this machine (tailnet.js, mac/Sources/Host/Tailnet.swift). It starts when a program uses them. So does
+-- The machine of an app has the node of the tailnet itself (PLACES). That of a page gives its files outside of this machine (tailnet.js). It starts when a program uses them. So does
 -- the service of the keys of a page (keys.mjs). In another host `cosmic machine` serves the keys.
 if able("Tailnet") then
+  local node = if Fs.stat("/dev/machine/net") ~= nil then "/dev/machine" else "/srv" end
   assert(Fs.mkdirs("/net/tcp"))
   assert(Fs.mkdirs("/net.alt"))
-  assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
+  if node == "/srv" then assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet"))) end
   -- The network of the node. It is not at /net/tcp, because each [`Net.dial`] would then use it, and no files can be mounted over such a connection
   -- (`mount tcp://HOST:PORT`). A person can bind it there.
-  assert(Directory.mount("/net.alt/tcp", Net.unix("/srv/net"), { part = "tcp" }))
+  assert(Directory.mount("/net.alt/tcp", Net.unix(node .. "/net"), { part = "tcp" }))
 end
 if disk == nil and able("Keys") then
   assert(Fs.mkdirs("/mnt"))

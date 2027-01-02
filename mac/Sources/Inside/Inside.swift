@@ -2,13 +2,12 @@ import CosmicHost
 import Foundation
 import Host
 
-/// Where the connections of a machine's programs lead, if the host does not make them itself.
+/// Where the sockets of a machine's programs lead, if the host does not have them itself.
 private final class Ways {
-  private let computer: Computer?, tailnet: Tailnet
-  init(computer: Computer?, tailnet: Tailnet) { self.computer = computer; self.tailnet = tailnet }
+  private let computer: Computer?
+  init(computer: Computer?) { self.computer = computer }
   func connect(_ url: String, any: Bool) -> Int32 {
-    let to = tailnet.connect(url, any: any)
-    return to == -ENOENT && url.hasPrefix("unix:") ? computer?.connect(String(url.dropFirst(5))) ?? to : to
+    url.hasPrefix("unix:") ? computer?.connect(String(url.dropFirst(5))) ?? -ENOENT : -ENOENT
   }
 }
 
@@ -26,12 +25,12 @@ public final class Inside: Carrier {
   /// Returns what runs the programs of an app at `places`. `parts` is the folder that `cmd/mac/main.tl` or `cmd/ios/main.tl` lays out, with cosmic itself, the first
   /// program, the node of a tailnet and the files of /use. The programs reach the services of `computer`.
   public static func carry(_ places: Places, parts: URL, computer: Computer? = nil) -> Carry {
-    Carry(machine: { first, plain, locked, more, tailnet in
+    Carry(machine: { first, plain, locked, more in
       // A program sends the name of a token, and the machine puts the token in its place.
       let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
       return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + first, at: places, parts: parts,
-        variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer, tailnet: tailnet))
+        variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer))
     }, keys: {
       try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
     }, node: {
