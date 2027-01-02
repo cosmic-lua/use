@@ -759,8 +759,8 @@ function Model.offer(window: Part)
   local left, right = Model.left_of(window.tag), Model.right_of(window.tag)
   local words: mut {string} = {}
   for word in left:gmatch("%S+") do
-    -- `Hide` is no longer added, so remove it from stored tags. A tool such as `Text` can also be a word of a program.
-    if (Model.index_of(OFFERED, word) == nil and ((word ~= "Hide" and Model.index_of(Sheet.COMMANDS, word) == nil) or Model.index_of(before, word) == nil)) or Model.index_of(out, word) ~= nil then
+    -- A tool such as `Text` can also be a word of a program.
+    if (Model.index_of(OFFERED, word) == nil and (Model.index_of(Sheet.COMMANDS, word) == nil or Model.index_of(before, word) == nil)) or Model.index_of(out, word) ~= nil then
       words[#words + 1] = word
     end
   end

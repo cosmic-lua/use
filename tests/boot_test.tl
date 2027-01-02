@@ -23,7 +23,7 @@ end
 --- of the windows.
 local function start(root: string, lines: string, heard?: mut {string}): string
   put(root .. "/lines.sh", lines)
-  local started = Test.cosmic({ "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
+  local started = Test.cosmic({ "machine", "--screen", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
     cwd = root .. "/disk", stdin = "stream", stdout = "stream", stderr = "inherit", ends_with_parent = true, timeout_ns = Child.FOREVER,
     env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", XDG_STATE_HOME = root .. "/state", DISK = root .. "/disk", DOCS = root .. "/docs" },
   })
@@ -72,6 +72,16 @@ local function test_programs_run_from_use()
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("List Map |", 1, true) ~= nil, heard[1])
+  end)
+end
+
+--- The programs have the services of the machine at their usual places.
+local function test_the_services_of_the_machine()
+  Poll.run(function()
+    local root <const> = assert(Fs.mkdtemp("boot-"))
+    laid(root)
+    local out = start(root, "ls -d /cmd/clone /prog/self/status /net/unix/clone /net/tailnet/ctl /n/dump/new /dev/draw/clone")
+    assert(out == "/cmd/clone\n/dev/draw/clone\n/n/dump/new\n/net/tailnet/ctl\n/net/unix/clone\n/prog/self/status\n", out)
   end)
 end
 
