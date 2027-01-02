@@ -51,7 +51,7 @@ going.layout = function(): {Host.Column}
     local windows: mut {Host.Row} = {}
     local given = going.view.given[column.id]
     for n, window in ipairs(column.windows or {}) do
-      windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), letter = Lines.letter(n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
+      windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), letter = Lines.letter(n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how elseif window.own == true then "own" else nil end }
     end
     out[#out + 1] = { id = column.id, name = column.name, size = going.view:width_of(i), windows = Json.array(windows), rows = going.view.own[column.id], seen = going.view:has(i) }
   end
@@ -403,18 +403,14 @@ going.measured = function(column: Part): mut {Part}
   return all
 end
 
-going.dropped = function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
+--- Puts `window` into `column` where the person dropped it, `y` points below the first window in view.
+local function drop(window: Part, column: Part?, y: number): (true) | (nil, Failure)
   if column == nil or window.waits ~= nil then
-    -- The host shows the window at its new place already.
-    going.shows()
     return nil, Failure.new("drop: write the id of a column and a height in it")
   end
   local from, view = Layout.column_of(window), going.view
   local all = assert(from.windows)
-  if from == column and #all == 1 then
-    going.shows(window.id)
-    return true
-  end
+  if from == column and #all == 1 then return true end
   local left = going.measured(from)
   local into: mut {Part} = if from == column then left else going.measured(column) end
   for i, one in ipairs(left) do
@@ -446,15 +442,13 @@ going.dropped = function(window: Part, column: Part?, y: number): (true) | (nil,
   if start ~= nil then view.tops[column.id] = start.id end
   local _ = view:reveal(column.id, window.id)
   view.given[from.id], view.given[column.id] = nil, nil
-  going.shows(window.id)
-  Layout.listed()
   return true
 end
 
-going.divided = function(part: Part, size: number): (true) | (nil, Failure)
-  local done = false
+--- Gives the window before `part`, or the column before a column, the size `size`. Both keep their space.
+local function divide(part: Part, size: number): (true) | (nil, Failure)
   if part.windows ~= nil then
-    done = going.view:divide(Layout.index_of_part(columns, part), size)
+    if going.view:divide(Layout.index_of_part(columns, part), size) then return true end
   elseif part.waits == nil then
     local column = Layout.column_of(part)
     local all = going.measured(column)
@@ -464,34 +458,19 @@ going.divided = function(part: Part, size: number): (true) | (nil, Failure)
         local both = above.size + one.size
         above.size = View.divided(both, size)
         one.size = both - above.size
-        going.view.given[column.id], done = nil, true
+        above.own, one.own = true, true
+        going.view.given[column.id] = nil
+        return true
       end
     end
   end
-  going.shows(part.id)
-  if not done then return nil, Failure.new("divide: nothing is in view before that part") end
-  return true
+  return nil, Failure.new("divide: nothing is in view before that part")
 end
 
-going.sized = function(window: Part, how?: string)
+--- Brings a window into view and gives it most of the space of its column.
+local function raise(window: Part)
   -- On a phone, each window fills the page.
   if going.view.single or window.waits ~= nil then return end
-  local column = Layout.column_of(window)
-  local _ = going.view:reveal(column.id, window.id)
-  local now = going.view:give(column.id, window.id, how, going.heights(column), sizes.columns[column.id] or 800)
-  for _, one in ipairs(seen_in(column)) do
-    one.size = now[one.id] or one.size
-  end
-  going.shows(window.id)
-end
-
---- Brings a window forward, after a scroll to it.
-going.raised = function(window: Part)
-  if going.view.single or window.waits ~= nil then
-    -- The page waits for a layout.
-    going.shows(window.id)
-    return
-  end
   local column = Layout.column_of(window)
   local was = going.heights(column)
   local came = going.view:reveal(column.id, window.id)
@@ -506,6 +485,101 @@ going.raised = function(window: Part)
     one.size = new[i]!
   end
   going.view.given[column.id] = nil
+end
+
+--- Returns the window below (`by` is 1) or above (-1) the active one, if that is in `column`, or else the window there where the person was last.
+local function next_in(column: Part, by: integer): Part?
+  local last = parts[going.recently]
+  for i, one in ipairs(column.windows or {}) do
+    if one == last then return column.windows![i + by] end
+  end
+  return going.last_in(column)
+end
+
+--- Changes the layout as the line `act` of a drag says: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
+local function dragged(part: Part, act: string): (true) | (nil, Failure)
+  local size = tonumber(act:match("^divide (%S+)$"))
+  if size ~= nil then return divide(part, size) end
+  if part.windows == nil then
+    local into, y = act:match("^drop (%w+) (%S+)$")
+    return drop(part, going.column(into or ""), tonumber(y) or 0)
+  end
+  local x = tonumber(act:match("^drop (%S+)$"))
+  if x == nil then return nil, Failure.new("write a line such as drop 300 or divide 300") end
+  going.rank(columns, part, going.view:place_at(x))
+  going.follow()
+  return true
+end
+
+going.drags = function(part: Part, act: string): (true) | (nil, Failure)
+  local ok, why = dragged(part, act)
+  -- The host waits for the layout, also if nothing changed.
+  going.shows(part.id, part.windows ~= nil and act:find("^drop") ~= nil)
+  if ok == nil then return nil, why end
+  if act:find("^drop") ~= nil then Layout.listed() end
+  return true
+end
+
+--- Makes `list` the same as `was`.
+local function refill(list: mut {Part}, was: {Part})
+  while #list > 0 do
+    table.remove(list)
+  end
+  for _, one in ipairs(was) do
+    list[#list + 1] = one
+  end
+end
+
+going.tries = function(part: Part, act: string): (true) | (nil, Failure)
+  local record Was
+    column: Part
+    windows: {Part}
+    sizes: {number}
+    own: {boolean}
+  end
+  local back, order = going.view:kept(), table.move(columns, 1, #columns, 1, {})
+  local was: mut {Was} = {}
+  for i, column in ipairs(columns) do
+    local all = column.windows or {}
+    local heights, own: mut {number}, mut {boolean} = {}, {}
+    for n, one in ipairs(all) do
+      heights[n], own[n] = one.size, one.own == true
+    end
+    was[i] = { column = column, windows = table.move(all, 1, #all, 1, {}), sizes = heights, own = own }
+  end
+  local ok, why: true?, Failure? = true, nil
+  local id = part.id
+  if part.windows ~= nil and (act == "next" or act == "previous") then
+    local to = next_in(part, if act == "next" then 1 else -1 end)
+    if to ~= nil then
+      raise(to)
+      id = to.id
+    end
+  elseif act ~= "" then
+    ok, why = dragged(part, act)
+  end
+  Model.tell({ kind = "layout", id = id, tries = true, columns = going.layout() })
+  refill(columns, order)
+  for _, its in ipairs(was) do
+    refill(its.column.windows!, its.windows)
+    for n, one in ipairs(its.windows) do
+      one.size, one.own = its.sizes[n]!, its.own[n]!
+    end
+  end
+  back()
+  if ok == nil then return nil, why or Failure.new("try: the layout has no place for that") end
+  return true
+end
+
+going.sized = function(window: Part, how?: string)
+  -- On a phone, each window fills the page.
+  if going.view.single or window.waits ~= nil then return end
+  local column = Layout.column_of(window)
+  local _ = going.view:reveal(column.id, window.id)
+  local now = going.view:give(column.id, window.id, how, going.heights(column), sizes.columns[column.id] or 800)
+  for _, one in ipairs(seen_in(column)) do
+    one.size = now[one.id] or one.size
+  end
   going.shows(window.id)
 end
 
@@ -616,19 +690,15 @@ going.meets = function(id?: string)
 end
 
 going.scrolls = function(column: Part, by: integer)
-  local last = parts[going.recently]
-  local n = 0
-  for i, one in ipairs(column.windows or {}) do
-    if one == last then n = i end
-  end
-  local to = if n > 0 then column.windows![n + by] else going.last_in(column) end
+  local to = next_in(column, by)
   if to == nil then
     -- The page waits for a layout.
     going.shows(column.id)
     return
   end
   going.chooses(to)
-  going.raised(to)
+  raise(to)
+  going.shows(to.id)
   going.named = to.id
   Model.tell({ kind = "active", id = to.id })
 end

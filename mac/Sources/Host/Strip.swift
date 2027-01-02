@@ -1,9 +1,7 @@
 import Foundation
 
 /// The columns and their windows, as the program sent them, and the places on the page. The program says which columns and windows are in view, and how wide
-/// each place is (static/home/lib/view.tl). The app only draws this, and changes it during a drag.
-///
-/// This is a value, so a drag can start again from the layout before it.
+/// each place is (static/home/lib/view.tl). The app only draws this.
 public struct Strip {
   public typealias Column = Message.Column
   public typealias Row = Message.Row
@@ -39,52 +37,9 @@ public struct Strip {
   /// The number of the column that holds the window or is the column `id`.
   public func column(of id: String) -> Int? { columns.firstIndex { $0.id == id || $0.windows.contains { $0.id == id } } }
 
-  /// Moves the column `id` to the place at `x`. The other columns in view make room, and every place keeps its width.
-  public mutating func put(column id: String, x: Double) {
-    guard let from = columns.firstIndex(where: { $0.id == id }) else { return }
-    let start = at, wide = widths, part = columns.remove(at: from); var n = 0, side = 0.0
-    while n < wide.count - 1 && x >= side + wide[n] { side += wide[n]; n += 1 }
-    columns.insert(part, at: min(start + n, columns.count)); first = columns[start].id
-  }
-
-  /// Shows `rows` windows of the column with the number `n`, from the one at the place `first` on, or else the last ones.
-  public mutating func show(_ rows: Int, of n: Int, from first: Int) {
-    let count = columns[n].windows.count, at = max(0, min(first, count - rows))
-    for k in 0..<count { columns[n].windows[k].seen = k >= at && k < at + rows }
-  }
-  private func shown(_ n: Int) -> [Int] { columns[n].windows.indices.filter { columns[n].windows[$0].seen } }
-  /// Moves the window `id` into the column with the number `to`, at the height `y` of the windows in view, which have `room` points. It takes the rest of the
-  /// window at that place. A column shows `rows` windows, or its own number. The sizes of both columns must be in points.
-  public mutating func put(window id: String, into to: Int, y: Double, room: Double, rows: Int) {
-    guard let from = column(of: id), let was = columns[from].windows.firstIndex(where: { $0.id == id }), from != to || columns[from].windows.count > 1 else { return }
-    var part = columns[from].windows.remove(at: was)
-    let left = shown(from)
-    if !left.isEmpty { columns[from].windows[left[max(left.filter { $0 < was }.count - 1, 0)]].size += part.size }
-    if from != to { show(columns[from].rows ?? rows, of: from, from: left.first ?? 0) }
-    let seen = shown(to), least = Self.lowest, first = seen.first ?? 0; var all = columns[to].windows, at = all.count
-    if seen.isEmpty { part.size = room }
-    else if y < least / 2 {
-      part.size = max(min(part.size, all[first].size - least), least); all[first].size = max(all[first].size - part.size, least); at = first
-    } else {
-      var start = 0.0, n = 0
-      while n < seen.count - 1 && y >= start + all[seen[n]].size { start += all[seen[n]].size; n += 1 }
-      let whole = all[seen[n]].size
-      all[seen[n]].size = max(min(y - start, whole - least), least); part.size = max(whole - all[seen[n]].size, least); at = seen[n] + 1
-    }
-    all.insert(part, at: at); columns[to].windows = all
-    // The view moves as little as possible.
-    let top = first + (at <= first ? 1 : 0), most = columns[to].rows ?? rows; show(most, of: to, from: at < top ? at : max(top, at - most + 1))
-  }
-
   /// The width of the column with the number `n`: that of its place, or for a column out of view, of the place where it would be.
   public func width(of n: Int) -> Double { let wide = widths; return wide[((n - at) % wide.count + wide.count) % wide.count] }
 
-  /// Divides the space of two places beside each other: the first of them gets `size` points. No column is narrower than `least`.
-  public mutating func divide(place n: Int, size: Double, least: Double) {
-    var wide = widths; guard n + 1 < wide.count else { return }
-    let both = wide[n] + wide[n + 1]
-    wide[n] = max(least, min(both - least, size)); wide[n + 1] = both - wide[n]; shares = wide
-  }
 }
 
 /// Divides `room` among parts by their shares. No part gets less than `least`, or more than its `most`. This is the rule of a flex box in a page.

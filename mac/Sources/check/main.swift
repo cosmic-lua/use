@@ -21,13 +21,6 @@ func rows_(_ count: Int, seen: Range<Int>) -> [Strip.Column] { (0..<count).map {
 var strip = Strip(); strip.width = 1000; strip.lay(rows_(5, seen: 2..<4)); strip.shares = [0.6, 0.4]
 expect("the program says which columns are in view", strip.seen == [2, 3] && strip.more == 3 && strip.widths == [600, 400], (strip.seen, strip.widths))
 expect("a column out of view has the width of its place", (0..<5).map { strip.width(of: $0) } == [600, 400, 600, 400, 600])
-strip.put(column: "2", x: 700); expect("a column that is dragged changes its place, and the places stay", strip.columns.map(\.id) == ["0", "1", "3", "2", "4"] && strip.seen == [2, 3] && strip.first == "3", strip.columns.map(\.id))
-strip.divide(place: 0, size: 900, least: 320); expect("a drag of a line leaves each column its minimum", strip.widths.map { $0.rounded() } == [680, 320], strip.widths)
-func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen }.map { "\($0.id) \(Int($0.size))" } }
-for (n, names) in ["abcd", "xy"].enumerated() { strip.columns[2 + n].windows = names.map { .init(id: String($0), size: 100) }; strip.show(3, of: 2 + n, from: 0) }
-strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window moves, and the next one of its column comes into view", shown_(2) == ["b 200", "c 100", "d 100"] && shown_(3) == ["x 100", "y 50", "a 50"], (shown_(2), shown_(3)))
-strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
-var own = strip; own.columns[3].rows = 4; own.put(window: "c", into: 3, y: 0, room: 200, rows: 3); expect("a column with a number of its own shows that many", own.columns[3].windows.filter { $0.seen }.count == 4, own.columns[3].windows.map(\.id))
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
@@ -79,6 +72,17 @@ func blocks(_ html: String, _ places: [[Int]], _ sizes: [Int]) -> [Message.Block
 var rendered_ = Rendered(); rendered_.take(blocks(html, [[0, 2, 4, 0, 0, 1, 3, 0], [0, 0, 5, 0, 0, 2, 4, 0, 0, 2, 15, 0], [1, 2, 5, 0, 1, 3, 6, 0, 2, 5, 5, 0]], [13, 30, 27]))
 let letters = Letters(all_, its, rendered_)
 expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
+struct Shown: Laid { var node: Node, place: Paper.Place, paper: Paper }
+func lay_(_ outline: Outline, _ html: String, over old: [Shown] = []) -> Outline.Change<Shown> { outline.lay(Rendered(html), over: old, again: { _ in false }) { node, place, _ in Shown(node: node, place: place, paper: Paper(node, place, style)) } }
+var outline_ = Outline(); outline_.sections = [Section(at: 0, closed: true, from: 5, to: 9), Section(at: 9, closed: false, from: 14, to: 20)]
+let heads_ = "<h1>A</h1><p>a</p><h1>B</h1>", closed_ = lay_(outline_, heads_ + "<p>b</p><p>c</p>"), more_ = lay_(outline_, heads_ + "<p>b</p><p>d</p><p>c</p>", over: closed_.parts)
+expect("a closed section hides its elements and has a sign", closed_.parts.map(\.place.hidden) == [false, true, false, false, false] && closed_.signs.map(\.closed) == [true, false], closed_.signs)
+expect("only a new element is made, between those that stay", closed_.fresh == 0..<5 && more_.fresh == 4..<5 && more_.range.length == 0 && lay_(outline_, heads_ + "<p>b</p><p>c</p>", over: closed_.parts).fresh == nil, (more_.fresh as Any, more_.range))
+var plan_ = Overview(bar: 20)
+plan_.columns = [0, 1].map { Overview.Part(id: "c\($0)", column: $0, box: CGRect(x: 100 * $0, y: 20, width: 100, height: 200), name: "") }
+plan_.windows = [0, 1].map { Overview.Part(id: "w\($0)", column: 0, box: CGRect(x: 0, y: 20 + 100 * $0, width: 100, height: 100), name: "") }
+expect("a point in the map has its window, or the column by its bar", plan_.hit(CGPoint(x: 50, y: 150))?.id == "w1" && plan_.hit(CGPoint(x: 150, y: 5))?.id == "c1", plan_)
+expect("a drag in the map is an act", plan_.place("w0", CGPoint(x: 50, y: 200)).map { plan_.move("w0", $0) } == "move c0 2" && plan_.place("c0", CGPoint(x: 180, y: 50)).map { plan_.move("c0", $0) } == "move 2", plan_)
 expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
 expect("a part of the source is found with its signs", letters.shows(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.shows(NSRange(location: 27, length: 8)) ?? "none")
 var link__ = Rendered(); link__.take(blocks("<p>a <a href=\"./x.md\">b</a> c</p>", [[0, 0, 2, 0, 0, 1, 1, 0, 0, 7, 2, 0]], [13]))
@@ -112,11 +116,11 @@ final class Stand: Seal {
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 /// The address that `cosmic machine --page` printed, with its code. Its Claude Code is a stand-in (cmd/mac/main.tl).
-let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places, parts: root), folders = Folders(first: disk)
+let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places), folders = Folders(first: disk)
 /// The keys of the environment `work`.
 let works = Held()
 let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathComponent("fonts")) { name in
-  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, parts: root, cookie: disk)
+  let first = name.isEmpty, its = Places(disk: folders.folder(name), computer: places.computer), there = first ? computer : Computer(its, cookie: disk)
   return Environment(name: name, places: its, computer: there, keys: first ? keys : works, carry: Inside.carry(its, parts: root, computer: there))
 }, page = desk.page
 
@@ -621,8 +625,14 @@ page.press("Del", in: "+cd"); until("its window closes", page.names) { page.tag(
 open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()
 page.line("home.md", " th"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("theme") == true }; settle(); page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" th") == true }
-open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt"); until("the tag says that its words are a comment", page.tag("noted.txt") ?? "") { page.comments("noted.txt") }
-page.line("noted.txt", "enough?"); page.enter(); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] && !page.comments("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
+open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt")
+/// Writes `words` in the window that `Comment` opened, and closes that window.
+func notes(_ words: String) {
+  let its = { page.names.flatMap { $0.split(separator: " ") }.map(String.init).first { $0.hasSuffix("+Comment") } }
+  until("a comment has a window with a field", page.names) { its().map { page.message($0) == "" } == true }; guard let name = its() else { return }
+  page.say(words, in: name); page.enter(); until("the window shows the comment", page.text(name) ?? "") { page.text(name)?.contains(words) == true }; page.press("Del", in: name); until("and it closes", page.names) { its() == nil }
+}
+notes("enough?"); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] }; page.put(cursor: 0, in: "noted.txt"); settle()
 page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 
 // The sections of a text, and the comments on it. static/home/tests/sections_test.tl and comments_test.tl have the rules.
@@ -634,7 +644,7 @@ page.put(cursor: 23, in: "plan.md"); page.arrow(#selector(NSResponder.moveRight(
 page.type(" it", in: "plan.md", after: "second"); settle(); expect("a letter below it leaves it closed", page.lines("plan.md").contains("second it") && !page.lines("plan.md").contains("first words"), page.lines("plan.md"))
 page.press("View", in: "plan.md"); until("it is closed in the rendered text too", page.shown("plan.md") ?? "") { page.shown("plan.md") == "Plan\nBegin.\nOne\nTwo\nsecond it\nThree\nlast words\n" }; expect("with signs", page.signs("plan.md") == ["▾", "▸ …", "▾", "▾"], page.signs("plan.md")); picture("sections")
 page.ask("plan.md", "Look deep words"); until("a search opens the section of its match", page.shown("plan.md") ?? "") { page.shown("plan.md")?.contains("deep words") == true }; page.escape(); settle()
-page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); until("the tag asks for a comment") { page.comments("plan.md") }; page.line("plan.md", "enough?"); page.enter()
+page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); notes("enough?")
 until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you now enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
 page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
 until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
@@ -814,23 +824,18 @@ page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the st
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
 // The services of the computer.
-// A name that a program of the machine has in /srv is not one of the computer.
-let srv = disk.appendingPathComponent("root/srv")
 page.ask("home.md", "cat /n/notes/today"); until("the machine has the files of a service", page.text("+cat") ?? "") { page.text("+cat")?.contains("a sunny day") == true }
 page.ask("home.md", "cp /n/notes/big big.txt; cp big.txt /n/notes/back; cat /n/notes/same"); until("a service carries 3 MB in each direction", page.text("+cp") ?? "") { page.text("+cp")?.contains("all the same") == true }
-expect("a service that is not there is refused", computer.connect("/srv/nobody") == -ENOENT)
-expect("a service of the machine itself is not one of the computer", computer.connect("/srv/agent") == -ENOENT)
-try! Data("1".utf8).write(to: srv.appendingPathComponent("mine")); let looked = DispatchSemaphore(value: 0); Task.detached { await computer.look(); looked.signal() }; looked.wait()
-expect("and so for any other program that listens there", computer.connect("/srv/mine") == -ENOENT && FileManager.default.fileExists(atPath: srv.appendingPathComponent("mine").path) && FileManager.default.fileExists(atPath: srv.appendingPathComponent("notes").path))
-try! FileManager.default.removeItem(at: srv.appendingPathComponent("mine"))
+expect("a service that is not there is refused", computer.connect("/dev/machine/host/nobody") == -ENOENT)
+expect("a service of the machine itself is not one of the computer", computer.connect("/srv/notes") == -ENOENT)
 // As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
-let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer), parts: root), gone = out.appendingPathComponent("other/root/srv")
+let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer)), gone = out.appendingPathComponent("other/root/dev/machine/host")
 try! FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
-FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/srv/notes", gone.appendingPathComponent("a").path)
-expect("no sign-in, no service", other.connect("/srv/notes") == -ECONNREFUSED)
+FileManager.default.createFile(atPath: gone.appendingPathComponent("notes").path, contents: nil); symlink("/dev/machine/host/notes", gone.appendingPathComponent("a").path)
+expect("no sign-in, no service", other.connect("/dev/machine/host/notes") == -ECONNREFUSED)
 until("and its name goes") { (try? FileManager.default.contentsOfDirectory(atPath: gone.path)) == ["a"] }
 // A sign-in counts for all environments, which share the cookie.
-let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), parts: root, cookie: disk), offered = out.appendingPathComponent("third/root/srv/notes").path
+let third = Computer(Places(disk: out.appendingPathComponent("third"), computer: places.computer), cookie: disk), offered = out.appendingPathComponent("third/root/dev/machine/host/notes").path
 page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
 page.browse(signs); until("after a sign-in, another environment has the services too", page.says) { page.says == "Signed in to your computer" && FileManager.default.fileExists(atPath: offered) }; withExtendedLifetime(third) {}
 

@@ -10,7 +10,7 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use"))
     let desk = Desk(folders.last, of: folders, seal: Enclave(), pass: Passkey(), fonts: bundle.appendingPathComponent("fonts")) { name in
-      let places = Places(disk: folders.folder(name)), computer = Computer(places, parts: bundle, cookie: folders.folder(""))
+      let places = Places(disk: folders.folder(name)), computer = Computer(places, cookie: folders.folder(""))
       return Environment(name: name, places: places, computer: computer, keys: Keychain(name), carry: Inside.carry(places, parts: bundle, computer: computer))
     }
     self.desk = desk

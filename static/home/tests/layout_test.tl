@@ -281,6 +281,58 @@ local function test_the_page_changes_and_keeps_the_layout()
   end)
 end
 
+--- During a drag, the host gets the layout that the drag would give, and everything stays as it is.
+local function test_a_drag_is_tried_before_it_is_done()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.md")
+    desk:window("a.md")
+    desk:press("page", "Newcol")
+    local a, last = desk:window("a.md").id, desk.column_ids[2]!
+    --- Writes an act, and returns the layout that answers it, without what differs by its kind.
+    local function answer(id: string, act: string, tries?: boolean): string
+      local said = #desk.said
+      desk:write(id .. "/ctl", act)
+      local one = desk:heard("layout", function(one: Host.Message): boolean
+        return one.tries == tries
+      end, said)
+      return assert(Json.encode_any(one.columns))
+    end
+    local now = answer(a, "try", true)
+    columns(desk, "home.md a.md |")
+    answer(a, "try drop " .. last .. " 0", true)
+    columns(desk, "home.md | a.md")
+    local divided = answer(a, "try divide 200", true)
+    columns(desk, "home.md a.md |")
+    assert(divided ~= now and divided:find('"own"', 1, true) ~= nil, divided)
+    answer(last, "try drop 0", true)
+    columns(desk, "| home.md a.md")
+    local wide = answer(last, "try divide 500", true)
+    assert(wide ~= now)
+    assert(answer(a, "try", true) == now)
+    -- An act that fails gives the present layout, and no error for the person.
+    assert(answer(a, "try drop gone 0", true) == now)
+    desk:write(a .. "/ctl", "try del")
+    assert(desk.refused ~= nil and desk:has("+Errors") == nil)
+    -- The acts give what was tried.
+    assert(answer(last, "divide 500") == wide)
+    -- A scroll that is not far enough yet: the answer names the window to which it goes, or the column without one.
+    local first = desk.column_ids[1]!
+    desk:write(desk:window("home.md").id .. "/ctl", "held {}")
+    local said = #desk.said
+    desk:write(first .. "/ctl", "try next")
+    assert(desk:heard("layout", function(one: Host.Message): boolean return one.tries == true end, said).id == a)
+    desk:write(first .. "/ctl", "try previous")
+    assert(desk:heard("layout", function(one: Host.Message): boolean
+      return one.tries == true and one.id == first
+    end, said).id == first)
+    for i = said + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "active")
+    end
+    answer(last, "drop 0")
+    columns(desk, "| home.md a.md")
+  end)
+end
+
 local function test_a_window_moves_to_a_place_and_changes_places()
   Desk.run(function(desk)
     --- Runs `line` in the tag of `name`, and waits until the windows stand as `wanted`.

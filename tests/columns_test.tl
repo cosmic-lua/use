@@ -53,16 +53,22 @@ local function drag_a_column(it: Page)
   more(it, 4)
   it:js("its.all('.column > .line .tag').forEach((it, n) => { it.textContent = `c${n} |`; it.dispatchEvent(new Event('input')); })")
   local NAMES <const> = "its.all('.column > .line .tag').map(it => it.textContent.slice(0, 2)).join()"
-  local function drag(n: integer, x: number)
-    it:drag(it:at("n => its.middle(its.all('.column > .line .handle')[n])", n), { x = x, y = 300 })
+  local function drag(n: integer, x: number, wanted: string)
+    it:drag(it:at("n => its.middle(its.all('.column > .line .handle')[n])", n), { x = x, y = 300 }, function()
+      it:is("during the drag", NAMES, wanted)
+      -- After a layout that is not for the drag, the page asks for that of the drag again.
+      it:js("() => { let n = 0; its.machine.addEventListener('message', ({data}) => { if (data.kind === 'layout') n = data.tries ? n && 2 : 1; its.again = n; }); }")
+      it:js("async by => { const {write} = await import('/app.js'); write('page/ctl', `turn ${by}`); write('page/ctl', `turn ${-by}`); }", if n == 0 then 1 else -1 end)
+      it:is("it goes on", "[its.again, " .. NAMES .. "]", { 2, wanted })
+    end)
   end
   it:click(number(it, 1))
   seen(it, "the first columns", "1,2")
-  drag(0, 800)
+  drag(0, 800, "c1,c0,c2,c3,c4")
   it:is("the first to the right", NAMES, "c1,c0,c2,c3,c4")
   it:click(number(it, 5))
   seen(it, "the last columns", "4,5")
-  drag(4, 200)
+  drag(4, 200, "c1,c0,c2,c4,c3")
   it:is("the last one to the left", NAMES, "c1,c0,c2,c4,c3")
   it:reload()
   it:is("after a reload", NAMES, "c1,c0,c2,c4,c3")
@@ -204,6 +210,16 @@ local function a_scroll_goes_through_the_windows(it: Page)
   local SHARE <const> = "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))"
   it:is("it has half of the column or more", SHARE, true)
   assert(Clock.sleep(Clock.ms(200)))
+  -- A scroll that ends too early moves the windows a little, and they go back.
+  it:js([=[() => {
+    const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(), began = performance.now(); let most = 0;
+    its.moved = undefined;
+    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); if (performance.now() - began < 700) requestAnimationFrame(look); else its.moved = [most > 5, far < 1]; };
+    look();
+  }]=])
+  swipe(it, { { 0, 30 }, { 0, 30 } })
+  it:is("the windows follow a short scroll and go back", "its.moved", { true, true })
+  active("it changes nothing", 1)
   swipe(it, { { 0, 5 }, { 0, 20 }, { 0, 60 }, { 0, 90 }, { 0, 60 }, { 0, 30 }, { 0, 10 }, { 0, 3 } })
   active("one swipe goes to the next one", 2)
   it:is("which has two thirds of the column", (SHARE:gsub("%.45", ".6")), true)
@@ -341,7 +357,9 @@ local function the_line_between_two_columns(it: Page)
   more(it, 1)
   it:is("the cursor is in the new tag", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
   local WIDTHS <const> = "its.all('.column').map(it => Math.round(it.getBoundingClientRect().width)).join()"
-  it:drag(it:at("() => { const {x} = its.all('.column')[1].getBoundingClientRect(); return {x, y: 400}; }"), { x = 470, y = 400 })
+  it:drag(it:at("() => { const {x} = its.all('.column')[1].getBoundingClientRect(); return {x, y: 400}; }"), { x = 470, y = 400 }, function()
+    it:is("during the drag", WIDTHS, "470,530")
+  end)
   it:is("other widths", WIDTHS, "470,530")
   it:reload()
   it:is("also after a reload", WIDTHS, "470,530")

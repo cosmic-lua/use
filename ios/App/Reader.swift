@@ -28,8 +28,6 @@ class Reader: Text, UITextViewDelegate {
     if one.view === self, !(one is UIPanGestureRecognizer), subviews.contains(where: { $0 is Group && $0.frame.contains(one.location(in: self)) }) { return false }
     return super.gestureRecognizerShouldBegin(one)
   }
-  /// A sign at a heading that closes or opens its section. `at` is the heading in the source, and `after` the last letter of its line in this text.
-  struct Sign: Equatable { var at: Int, after: Int, closed: Bool }
   var signs: [Sign] = [] { didSet { if signs != oldValue { setNeedsLayout() } } }
   private var buttons: [Turn] = []
   // iOS calls this at each step of a scroll too.
@@ -178,13 +176,13 @@ private final class More: NSObject, UIEditMenuInteractionDelegate {
 /// The sign at a heading. A long press does the same to all sections of its level, as a click with Option does on a Mac.
 final class Turn: UIButton {
   weak var reader: Reader?
-  private var sign: Reader.Sign?, look = UIColor.clear
+  private var sign: Sign?, look = UIColor.clear
   init() {
     super.init(frame: .zero); contentHorizontalAlignment = .left; accessibilityIdentifier = "section"
     addAction(UIAction { [weak self] _ in self?.turn() }, for: .touchUpInside); addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
   }
   required init?(coder: NSCoder) { fatalError() }
-  func take(_ new: Reader.Sign, _ look: Look) {
+  func take(_ new: Sign, _ look: Look) {
     if new == sign && look.soft == self.look { return }
     sign = new; self.look = look.soft; accessibilityLabel = new.closed ? "Open the section" : "Close the section"
     // Without an animation of the button's title.

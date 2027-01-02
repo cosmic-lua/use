@@ -57,8 +57,7 @@ end
 --- Returns the folder with the files of the agent service `name`.
 local function service(name: string): (string) | (nil, Failure)
   local folder <const> = "/n/" .. name
-  -- /n/agent is this program.
-  if name == "agent" or Fs.stat(folder) == nil then
+  if Fs.stat(folder) == nil then
     return nil, Failure.new("there is no agent service " .. name .. " at this machine: start one on the computer, and open the page of `cosmic machine --page 8100 --service " .. name .. "`")
   end
   return folder
