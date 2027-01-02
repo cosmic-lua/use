@@ -16,6 +16,8 @@
         device: {description: "the simulator of the test", type: "string", default: "iPhone 17"},
       },
     },
+    # The workflow `weekly` uses it in a simulator.
+    workflow_call: {inputs: {what: {type: "string", required: true}, device: {type: "string", default: "iPhone 17"}}},
   },
 
   permissions: {contents: "read"},
@@ -46,7 +48,7 @@
         },
       ],
     },
-    machine: {if: "inputs.what != 'builds'", uses: "./.github/workflows/machine.yml"},
+    machine: {if: "inputs.what != 'builds'", uses: "./.github/workflows/machine.yml", with: {name: "machine-ios"}},
     app: {
       needs: "machine",
       "runs-on": "xcode-27",
@@ -60,7 +62,7 @@
         },
         {
           uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
-          with: {name: "machine", path: "o/machine"},
+          with: {name: "machine-ios", path: "o/machine"},
         },
         {name: "compile", if: "inputs.what == 'build' || github.event_name == 'pull_request'", run: "bin/cosmic cmd/ios/main.tl build"},
         {name: "use it in a simulator", if: "inputs.what == 'test'", env: {DEVICE: "${{ inputs.device }}"}, run: "bin/cosmic cmd/ios/main.tl test \"$DEVICE\""},

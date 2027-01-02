@@ -8,6 +8,8 @@ import Host
 import Inside
 
 setvbuf(stdout, nil, _IOLBF, 0)
+/// Whether the long tests run too, as they do each week (.github/workflows/weekly.yml).
+let weekly = ProcessInfo.processInfo.environment["FULL"] == "1"
 var wrong = 0
 func expect(_ what: String, _ right: Bool, _ is_: @autoclosure () -> Any = "") { print(right ? "ok   \(what)" : "FAIL \(what): \(is_())"); if !right { wrong += 1 } }
 
@@ -280,17 +282,22 @@ func ends(_ part: String) {
 let calm = page.names, plan = "tour/plan.md"
 page.ask("home.md", "Guide"); asks("click a command"); picture("guide")
 page.press("View", in: plan); asks("type a command")
-page.ask(plan, "date"); asks("close a window")
-page.press("Del", in: "tour/+date"); asks("let Tab write")
-page.line(plan, "da"); page.tab(); asks("undo")
-page.press("Undo", in: plan); asks("make a command")
-page.adds("date", in: plan); settle(); page.press("date", in: plan); ends("Windows")
-page.ask("home.md", "Guide 2"); asks("a shell")
-page.end("tour/+win", "cat plan.md"); page.enter(); asks("folders")
-page.end("practice/+win", "cd ~/tour"); page.enter(); asks("stop a command")
-page.press("Stop", in: "tour/+win"); asks("no shell needed")
-page.ask(plan, "grep -n snacks *"); asks("a button in a text")
-page.click("Say hello", in: plan); ends("Commands")
+if weekly {
+  page.ask(plan, "date"); asks("close a window")
+  page.press("Del", in: "tour/+date"); asks("let Tab write")
+  page.line(plan, "da"); page.tab(); asks("undo")
+  page.press("Undo", in: plan); asks("make a command")
+  page.adds("date", in: plan); settle(); page.press("date", in: plan); ends("Windows")
+  page.ask("home.md", "Guide 2"); asks("a shell")
+  page.end("tour/+win", "cat plan.md"); page.enter(); asks("folders")
+  page.end("practice/+win", "cd ~/tour"); page.enter(); asks("stop a command")
+  page.press("Stop", in: "tour/+win"); asks("no shell needed")
+  page.ask(plan, "grep -n snacks *"); asks("a button in a text")
+  page.click("Say hello", in: plan); ends("Commands")
+} else {
+  // static/home/tests/tour_test.tl does all steps.
+  page.press("Del", in: "+Guide"); until("Del ends the guide, and the page is as before", page.names) { page.names == calm }; settle()
+}
 // The programs go on after the app was closed.
 /// Closes the page while a line of the shell runs, and starts it again. Returns whether the program of that line went on.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
@@ -351,12 +358,14 @@ let joins = prints("echo up name=desk server=http://127.0.0.1:9 serverkey=mkey:\
 expect("the node tries to join", node(joins) == "Starting" && joins.contains("the last try to join failed"), joins)
 page.close(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
 let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again)
-// The node waits 20 s for the join before it refuses such a name.
-let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
-expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
-// Only the node itself gives this answer, so the connection went by its files.
-let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
-expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
+if weekly {
+  // The node waits 20 s for the join before it refuses such a name.
+  let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
+  expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+  // Only the node itself gives this answer, so the connection went by its files.
+  let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
+  expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
+}
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
 // A person can make programs connect by the files of the node, also while the machine is on no tailnet.
 let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
@@ -547,7 +556,7 @@ expect("each box is as wide as its letters", Set(brief.map { "\($0.words) \($0.b
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)
 
 // Only the parts that changed are drawn again.
-let changed_ = Page.changes(); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
+let changed_ = Page.changes(weekly ? 1...4 : 1...2, steps: weekly ? 250 : 60); expect("after random changes, a rendered text looks as if it was drawn anew", changed_ == nil, changed_ ?? "")
 // The program finds the widest cell, and the tab stops fit it.
 page.line(nil, #"printf 'NAME\tLENGTH\nGo\tshort\nProgramming Language\tlong\n'"#); page.enter(); until("the columns of an output line up", (page.place("short", in: "+printf"), page.place("long", in: "+printf"))) {
   guard let short = page.place("short", in: "+printf"), let long = page.place("long", in: "+printf"), let first = page.place("Programming Language", in: "+printf") else { return false }
@@ -844,18 +853,20 @@ page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.t
 let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
 page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
 
-// This asks GitHub itself for a code.
-page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
-let code_ = (page.text("+GitHub") ?? "").firstMatch(of: /\n# (\S+)\n/).map { String($0.1) }; expect("the code is there", code_ != nil, page.text("+GitHub") ?? "")
-// The app asks GitHub every 5 seconds. A machine that does not know the code any more would say that it has expired.
-if let code = code_ {
-  page.stop(); page.start(); until("the next machine starts") { page.ready && page.tag("home.md") != nil }
-  page.press("GitHub", in: nil); until("and shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
-  settle(8); expect("and it still waits for the person", page.text("+GitHub")?.contains(code) == true, page.text("+GitHub") ?? "\(page.names)")
-  // Another program asks GitHub again after the app was closed, which needs the part of the machine that holds the keys.
-  page.close(); page.start(); until("the machine goes on") { page.ready && page.tag("+GitHub") != nil }
-  page.press("Del", in: "+GitHub"); until("the window closes", page.names) { page.tag("+GitHub") == nil }; settle()
-  page.press("GitHub", in: nil); until("and knows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
+if weekly {
+  // This asks GitHub itself for a code.
+  page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
+  let code_ = (page.text("+GitHub") ?? "").firstMatch(of: /\n# (\S+)\n/).map { String($0.1) }; expect("the code is there", code_ != nil, page.text("+GitHub") ?? "")
+  // The app asks GitHub every 5 seconds. A machine that does not know the code any more would say that it has expired.
+  if let code = code_ {
+    page.stop(); page.start(); until("the next machine starts") { page.ready && page.tag("home.md") != nil }
+    page.press("GitHub", in: nil); until("and shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
+    settle(8); expect("and it still waits for the person", page.text("+GitHub")?.contains(code) == true, page.text("+GitHub") ?? "\(page.names)")
+    // Another program asks GitHub again after the app was closed, which needs the part of the machine that holds the keys.
+    page.close(); page.start(); until("the machine goes on") { page.ready && page.tag("+GitHub") != nil }
+    page.press("Del", in: "+GitHub"); until("the window closes", page.names) { page.tag("+GitHub") == nil }; settle()
+    page.press("GitHub", in: nil); until("and knows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
+  }
 }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
 

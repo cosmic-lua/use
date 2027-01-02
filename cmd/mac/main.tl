@@ -91,13 +91,18 @@ local function copy(from: string, to: string)
   assert(Fs.write(to, assert(Fs.read(from))))
 end
 
---- Compiles a program of the package mac/ and returns its path.
-local function build(product: string): string
+--- Compiles a program of the package mac/ and returns its path. With `all`, it compiles all others too, in one go.
+local function build(product: string, all?: boolean): string
   assert(Fs.stat(MACHINE) ~= nil, "there is no " .. MACHINE .. ": cmd/machine/main.tl says how to make it")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
   Message.make()
-  run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
+  local argv: mut {string} = { "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac" }
+  if all ~= true then
+    argv[#argv + 1] = "--product"
+    argv[#argv + 1] = product
+  end
+  run(argv, 15)
   return "mac/.build/release/" .. product
 end
 
@@ -128,8 +133,8 @@ local function said(words: {string}): string
   return String.trim(result.stdout or "")
 end
 
---- Writes the app to `app`, with a signature that names nobody. `rights` are more lines of what it can do.
-local function bundle(app: string, number: string, rights: string)
+--- Writes the app to `app`, with a signature that names nobody. `rights` are more lines of what it can do, and `all` is that of [`build`].
+local function bundle(app: string, number: string, rights: string, all?: boolean)
   local xcode, its = said({ "/usr/bin/xcodebuild", "-version" }):match("^Xcode (%S+)\nBuild version (%S+)")
   local sdk, its_sdk = said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version" }), said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-build-version" })
   local major, minor = assert(xcode, "Xcode is not selected"):match("^(%d+)%.?(%d*)")
@@ -140,7 +145,7 @@ local function bundle(app: string, number: string, rights: string)
       DTXcodeBuild = its!, DTXcode = ("%02d%s0"):format(math.tointeger(tonumber(major!))!, if minor ~= "" then minor! else "0" end), BuildMachineOSBuild = said({ "/usr/bin/sw_vers", "-buildVersion" }) }) do
     more = more .. "\n<key>" .. name .. "</key><string>" .. value .. "</string>"
   end
-  local program = build("use")
+  local program = build("use", all)
   assert(Fs.remove_tree(app))
   lay(app .. "/Contents/Resources")
   -- The drawings of the icon are in icon/. A Mac draws an icon with a border of a tenth around it.
@@ -258,7 +263,8 @@ end
 --- Makes the app, opens it, pastes in it, quits it, and looks at what it kept: the theme, which the program of the windows sends when it works.
 local function sandbox()
   local app = SANDBOX .. "/cosmic.app"
-  bundle(app, "1", "")
+  -- `check` needs the other program next, and both together take less time.
+  bundle(app, "1", "", true)
   local its = assert(Env.get("HOME")) .. "/Library/Containers/" .. ID .. "/Data/Library"
   assert(Fs.stat(its) == nil, "the app has been used on this Mac, and this test would change its disk")
   run({ "/usr/bin/open", app }, 1)
