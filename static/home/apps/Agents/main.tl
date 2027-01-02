@@ -112,17 +112,15 @@ local function show()
     local id = if String.starts_with(text, COMPUTERS) then text:sub(#COMPUTERS + 1) else text end
     if Talks.is_id(id) then
       local at = if id ~= text then Talks.COMPUTER else Talks.AT end
-      local there: string? = nil
+      local shown = false
       for _, one in ipairs(assert(Win.all())) do
-        -- The first line of its window names the conversation.
-        local body = if one.runs then Win.read(one.id .. "/body") else nil end
-        if body ~= nil and there == nil and (body:match("^[^\n]*") or ""):find(at .. "/" .. id, 1, true) ~= nil then
-          there = one.id
+        -- The first line of its window names the conversation. A window can close meanwhile.
+        local body = if one.runs and not shown then Win.read(one.id .. "/body") else nil end
+        if body ~= nil and (body:match("^[^\n]*") or ""):find(at .. "/" .. id, 1, true) ~= nil then
+          shown = Win.act(one.id, "show") ~= nil
         end
       end
-      if there ~= nil then
-        assert(Win.act(there, "show"))
-      else
+      if not shown then
         assert(Win.start((if id ~= text then "Claude " else "Agent " end) .. id, own))
       end
     end
