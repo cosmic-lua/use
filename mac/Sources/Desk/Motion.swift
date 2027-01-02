@@ -1,6 +1,6 @@
 import AppKit
 
-/// A short move, fast at first and then slower, as in static/app.js (`QUICK`). A person who asks macOS for less motion sees only its end, and so does a page
+/// A short move, fast at first and then slower, as in static/page/elements.js (`QUICK`). A person who asks macOS for less motion sees only its end, and so does a page
 /// that is not on the screen.
 final class Glide: NSObject {
   private var link: CADisplayLink?, clock: Timer?, began = 0.0, step: ((Double) -> Void)?

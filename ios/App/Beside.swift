@@ -1,6 +1,6 @@
 import UIKit
 
-/// One finger stays still, and another one beside it scrolls: that goes through the windows of a column, and the text stays where it is. static/app.js
+/// One finger stays still, and another one beside it scrolls: that goes through the windows of a column, and the text stays where it is. static/page/gestures.js
 /// has the same (`pair`). Two fingers that arrive together, or that both move, are not for this.
 final class Beside: UIGestureRecognizer {
   /// The first finger is down at a place. The person can still mean something else.

@@ -21,7 +21,7 @@ async function sent(home) {
   if (!names.length || !app) return;
   came = Math.max(...Object.values(home));
   const files = await Promise.all(names.map(async name => [name, await (await fetch(`/home/${name}`)).text()]));
-  (await import('/app.js')).write('page/came', JSON.stringify(Object.fromEntries(files)));
+  (await import('/page/machine.js')).write('page/came', JSON.stringify(Object.fromEntries(files)));
 }
 
 new EventSource('/dev/events').addEventListener('now', ({data}) => {

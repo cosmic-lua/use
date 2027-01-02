@@ -2,7 +2,7 @@ import Host
 import UIKit
 
 /// All windows, small, each with its name. The windows themselves are shown, scaled down. This view lies above them, so nothing in a window reacts to a
-/// touch. A tap on a window opens it, and a drag moves a window or a column. This is the form of `map` in static/app.js for the iPhone and the iPad. It
+/// touch. A tap on a window opens it, and a drag moves a window or a column. This is the form of `map` in static/page/map.js for the iPhone and the iPad. It
 /// comes and goes at once, as all that a tap changes.
 final class Map: UIView {
   private weak var page: Page?
