@@ -11,11 +11,13 @@
     pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/lock.tl", "static/tailnet.tl", "static/home/lib/host.tl", "static/home/lib/own.tl", "static/home/tests/swift.tl", "static/fonts/**", "tests/computer/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     # `upload` also signs the app and sends it to TestFlight, after its tests.
     workflow_dispatch: {inputs: {upload: {description: "send the app to TestFlight", type: "boolean", default: false}}},
+    # `full` runs the long tests too (weekly.yml).
+    workflow_call: {inputs: {full: {type: "boolean", default: false}, upload: {type: "boolean", default: false}}},
   },
 
   permissions: {contents: "read"},
 
-  concurrency: {group: "mac-${{ inputs.upload && 'upload' || github.ref }}", "cancel-in-progress": "${{ !inputs.upload }}"},
+  concurrency: {group: "mac-${{ inputs.upload && 'upload' || inputs.full && 'full' || github.ref }}", "cancel-in-progress": "${{ !inputs.upload }}"},
 
   jobs: {
     machine: {uses: "./.github/workflows/machine.yml"},
@@ -33,7 +35,7 @@
           with: {name: "machine", path: "o/machine"},
         },
         {name: "make the app and use it in its sandbox", run: "bin/cosmic cmd/mac/main.tl sandbox"},
-        {name: "test", run: "/usr/bin/time -l bin/cosmic cmd/mac/main.tl check"},
+        {name: "test", env: {FULL: "${{ inputs.full && '1' || '' }}"}, run: "/usr/bin/time -l bin/cosmic cmd/mac/main.tl check"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
           if: "!cancelled()",

@@ -16,6 +16,8 @@
         device: {description: "the simulator of the test", type: "string", default: "iPhone 17"},
       },
     },
+    # The workflow `weekly` uses it in a simulator.
+    workflow_call: {inputs: {what: {type: "string", required: true}, device: {type: "string", default: "iPhone 17"}}},
   },
 
   permissions: {contents: "read"},
