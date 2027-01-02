@@ -43,11 +43,12 @@ local trail <const> = Layout.trail
 
 --- What the lines of `ctl` do.
 local record Commands
-  --- Runs one line of the `ctl` of `part`, or of the page if `part` is nil.
-  control: function(part: Part?, line: string, who: Acts.Who): (true) | (nil, Failure)
+  --- Runs one line of the `ctl` of `part`, or of the page if `part` is nil. `on` is the number of the last update of the text that the host had when it
+  --- wrote the line.
+  control: function(part: Part?, line: string, who: Acts.Who, on?: integer): (true) | (nil, Failure)
 end
 
-local type OnPart = function(part: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
+local type OnPart = function(part: Part, rest: string, who: Acts.Who, on?: integer): (true) | (nil, Failure)
 
 --- Sets the whole tag of a part, or of the page. The host shows already what the person wrote.
 function Commands.tag(part: Part?, text: string, who: Acts.Who)
@@ -90,6 +91,22 @@ function Commands.tag(part: Part?, text: string, who: Acts.Who)
   end
 end
 
+--- Stores the selection `what` of the host: that of `dot` and `held`, and the answer to the question `sel`. `on` is the number of the last update of the
+--- text that the host had then.
+function Commands.selects(window: Part, what: {string: Json.Value}, on?: integer)
+  local its: mut {string: Json.Value} = {}
+  for name, value in pairs(what) do
+    its[name] = value
+  end
+  -- Others can have changed the text since the host got it, such as with new output above the line that the person types.
+  local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+  if window.updates ~= nil and on ~= nil and start ~= nil and last ~= nil then
+    its["start"] = window.updates!:place(window.body, on, start, false)
+    its["end"] = window.updates!:place(window.body, on, last, last > start)
+  end
+  window.selected = its
+end
+
 --- What each act of lib/acts.tl does. This module fills the lists below, because an act can run another one.
 local record Does
   mut window: {Acts.Name: OnPart}
@@ -100,7 +117,7 @@ local record Does
 end
 Does.window, Does.column, Does.anywhere, Does.page = {}, {}, {}, {}
 
-function Commands.control(part: Part?, line: string, who: Acts.Who): (true) | (nil, Failure)
+function Commands.control(part: Part?, line: string, who: Acts.Who, on?: integer): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
   if word == nil or rest == nil then return true end
   local place: Acts.Place = if part == nil then "page" elseif part.windows ~= nil then "column" else "window" end
@@ -113,7 +130,7 @@ function Commands.control(part: Part?, line: string, who: Acts.Who): (true) | (n
     if able == nil then return nil, lack end
   end
   local own = if part == nil then nil elseif part.windows ~= nil then Does.column[act.name] else Does.window[act.name] end
-  if own ~= nil then return own(part!, rest, who) end
+  if own ~= nil then return own(part!, rest, who, on) end
   local anywhere = Does.anywhere[act.name]
   if anywhere ~= nil then return anywhere(part, rest, who) end
   return assert(Does.page[act.name])(rest, who)
@@ -589,7 +606,9 @@ end
 
 -- The acts of a window.
 Does.window = {
-  edit = Edits.edited,
+  edit = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
+    return Edits.edited(window, rest, who)
+  end,
   source = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
     Model.stated(window)
@@ -642,15 +661,19 @@ Does.window = {
   end,
   -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has named. What the host wrote for the last window meanwhile
   -- made that one active again here. If the program has named another window since, the `dot` of that one comes too.
-  dot = function(window: Part, rest: string): (true) | (nil, Failure)
-    local ok, why = going.selects(window, rest)
-    if ok == nil then return nil, why end
+  dot = function(window: Part, rest: string, _: Acts.Who, on?: integer): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    Commands.selects(window, what, on)
     if going.named == window.id then going.chooses(window) end
     return true
   end,
   -- `held WHAT` reports the selection of the page.
-  held = function(window: Part, rest: string): (true) | (nil, Failure)
-    return going.selects(window, rest)
+  held = function(window: Part, rest: string, _: Acts.Who, on?: integer): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    Commands.selects(window, what, on)
+    return true
   end,
   -- `find AT` begins a search from the first word after AT. The words are those after `Look` in the tag, now or as soon as the host has written them.
   find = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
@@ -712,7 +735,9 @@ Does.window = {
     return true
   end,
   get = function(window: Part): (true) | (nil, Failure) return Start.get(window) end,
-  put = Start.put,
+  put = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
+    return Start.put(window, rest, who)
+  end,
   undo = function(window: Part): (true) | (nil, Failure) return Edits.undo(window, false) end,
   redo = function(window: Part): (true) | (nil, Failure) return Edits.undo(window, true) end,
   stop = function(window: Part): (true) | (nil, Failure)
@@ -1370,24 +1395,6 @@ going.comment = function(window: Part, rest: string, who: Acts.Who): (true) | (n
     return nil, Failure.new((if sheet.name ~= "" then sheet.name else "the window" end) .. " does not contain the text " .. chosen)
   end
   return sheet:comment(first, to + 1, words)
-end
-
---- Stores the selection of the host (`dot` and `held`).
-going.selects = function(window: Part, rest: string): (true) | (nil, Failure)
-  local what, why = Json.decode_object(rest)
-  if what == nil then return nil, why end
-  local its: mut {string: Json.Value} = {}
-  for name, value in pairs(what) do
-    its[name] = value
-  end
-  -- Others can have changed the text since the host got it, such as with new output above the line that the person types.
-  local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
-  if window.updates ~= nil and going.shown ~= nil and start ~= nil and last ~= nil then
-    its["start"] = window.updates!:place(window.body, going.shown!, start, false)
-    its["end"] = window.updates!:place(window.body, going.shown!, last, last > start)
-  end
-  window.selected, window.choosing = its, nil
-  return true
 end
 
 --- Enter in the text of a console. The line at the end goes to the program, wherever the cursor is in it. A line above goes there again, and does not

@@ -29,6 +29,12 @@
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it saves the
 --- machine, because the input of a saved one does not end.
 ---
+--- Some messages are questions: `info`, `sel`, `snarf` and `screen`. They have a number `n`. The host writes one answer to each of them to `page/answer`,
+--- as JSON with the same `n`. If it cannot do what the question asks, as for a window that it does not have, the answer has the reason in `error`:
+---
+---     {"kind":"sel","id":"k3f9a2xq","n":3}
+---     {"n":8,"path":"page/answer","data":"{\"n\":3,\"on\":12,\"dot\":{\"text\":\"two cups\",\"start\":4,\"end\":12}}"}
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- `page/measure` takes records of how long things took in the host, for the app Measure, which explains their kinds: a list of
@@ -173,18 +179,20 @@ local record Host
     --- Open the environment `name`, or the first one with an empty name, and make it if it is new. It has a disk, keys and a lock of its own. The machine of
     --- this one is saved before, if the host can do that. The name has only small letters, digits, `_`, `-` and `.`.
     "switch"
-    --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
+    -- Questions. The host writes the answer to `page/answer` (lib/asks.tl).
+
+    --- Say how the host is now: [`Facts`], in `facts`.
     "info"
-    --- Say what the person has selected in the window `id`: write the JSON of `held` to `ID/sel`.
+    --- Say what the person has selected in the window `id`: what `held` has, in `dot`, and the number of the last update of its text, in `on`.
     "sel"
-    --- Use the clipboard of the computer, for the files of lib/snarf.tl. The host writes the answer to `page/snarf`, as JSON with the same `n`. With `how`
-    --- `types`, it has the `types` of all forms in the clipboard, such as `text/plain`. With `read`, it also has `forms`: the bytes of the form
+    --- Use the clipboard of the computer, for the files of lib/snarf.tl. With `how`
+    --- `types`, the answer has the `types` of all forms in the clipboard, such as `text/plain`. With `read`, it also has `forms`: the bytes of the form
     --- `name`, or of all forms without a name, in base64 and by type. With `copy`, the host makes `forms` the content of the clipboard. If that fails,
     --- the answer has an `error`. A host uses the usual types of the web for the forms of its system: an image is `image/png`, and a text with a
     --- format is `text/html`.
     "snarf"
-    --- Make a picture of the window `id`, or of the whole page without an id, for the files of lib/pictures.tl. The host writes the answer to
-    --- `page/screen`, as JSON with the same `n`: the PNG in base64, `data`, or an `error`. The picture has one pixel for each point, and what the person
+    --- Make a picture of the window `id`, or of the whole page without an id, for the files of lib/pictures.tl. The
+    --- answer has the PNG in base64, `data`. The picture has one pixel for each point, and what the person
     --- sees now: the scroll position, the selection, the colors. A window that is not in view gets the height of its column. Only a host with the word
     --- `Screen` gets this.
     "screen"

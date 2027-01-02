@@ -361,6 +361,21 @@ local function test_a_program_takes_the_place_that_the_person_selected()
   end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
+local function test_the_selection_of_a_host_that_is_behind_or_refuses()
+  Desk.run(function(desk)
+    desk:line("home.md", "list.md")
+    local id = desk:window("list.md").id
+    desk:type("list.md", "Book the hall now\nor later\n")
+    desk:select("list.md", "the hall")
+    local part = desk:window("list.md")
+    desk.late = { dot = part.held!, on = part.on! }
+    is(sh(desk, ("cd %s; echo 0 > addr; echo 'two cups' > data; cat rdsel"):format(id)), "the hall")
+    desk.late = { error = "this window is not on the page" }
+    local said = sh(desk, ("cat %s/rdsel || echo refused"):format(id))
+    assert(said:find("this window is not on the page", 1, true) ~= nil and said:find("refused", 1, true) ~= nil, said)
+  end, { files = { ["list.md"] = "Book the hall now\n" } })
+end
+
 local function test_a_program_reads_texts_and_acts()
   Desk.run(function(desk)
     -- The window comes into view before the program prints.

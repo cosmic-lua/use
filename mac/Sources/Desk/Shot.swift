@@ -4,17 +4,11 @@ import Host
 /// Pictures of the page and of a window, for the files /dev/screen, /dev/window and `window` of each window (static/home/lib/pictures.tl). This is the native
 /// form of static/screen.js.
 extension Page {
-  /// Answers the message `screen`.
-  func answers(_ it: Message) {
-    var its: [String: Any] = ["n": it.n ?? 0]
-    do { its["data"] = try shot(of: it.id).base64EncodedString() } catch { its["error"] = error.localizedDescription }
-    write("page/screen", json(its))
-  }
   /// Returns a picture of the window `id`, or of the page without an id, as PNG. A window that is not in view gets the height of its column.
   func shot(of id: String?) throws -> Data {
     if id != nil { lands() }; layoutSubtreeIfNeeded()
     guard let id else { return try shot(self) }
-    guard let one = windows[id], let n = strip.column(of: id), let column = columns[strip.columns[n].id] else { throw Fault("this window is not on the page: a window opens with its first output") }
+    guard let one = windows[id], let n = strip.column(of: id), let column = columns[strip.columns[n].id] else { throw Session.away }
     if map != nil || visible(one) { return try shot(one) }
     if !strip.seen.contains(n) { column.place.size = NSSize(width: strip.width(of: n).rounded() - 1, height: area.frame.height) }
     return try one.posed(NSSize(width: column.place.width, height: column.free)) { try shot(one) }

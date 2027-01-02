@@ -171,15 +171,22 @@ local class Desk
   --- The pictures that the host gives, by the id of a window, and "" for the page. The host refuses another window.
   mut pictures: mut {string: string}
 
+  --- The next answer to `sel`, such as that of a host that has not drawn the last changes of a text yet.
+  mut late?: {string: Json.Value}
+
+  --- Answers the question `said` of the program.
+  function answer(self, said: Host.Message, its: {string: Json.Value})
+    self.sent = self.sent + 1
+    self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/answer", data = assert(Json.encode({ ...its, n = assert(said.n) })) })))
+  end
+
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
     self.said[#self.said + 1] = said
     local kind, id = said.kind, said.id or ""
     local text, html = said.text or "", said.html or ""
     if kind == "info" then
-      self.sent = self.sent + 1
-      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/info", data = facts })))
+      self:answer(said, { facts = { app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false } })
       return
     end
     if kind == "snarf" then
@@ -193,22 +200,18 @@ local class Desk
         end
       end
       table.sort(types)
-      self.sent = self.sent + 1
-      local answer = assert(Json.encode({ n = assert(said.n), types = Json.array(types), forms = forms, error = self.no_board or Json.null }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/snarf", data = answer })))
+      self:answer(said, if self.no_board ~= nil then { error = self.no_board! } else { types = Json.array(types), forms = forms } end)
       return
     end
     if kind == "screen" then
-      self.sent = self.sent + 1
       local data = self.pictures[id]
-      local answer = assert(Json.encode({ n = assert(said.n), data = if data ~= nil then Codec.base64(data) else Json.null end, error = if data == nil then "this window is not on the page" else Json.null end }))
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = "page/screen", data = answer })))
+      self:answer(said, if data ~= nil then { data = Codec.base64(data) } else { error = "this window is not on the page" } end)
       return
     end
     if kind == "sel" then
-      self.sent = self.sent + 1
-      local part = part_of(self.parts, id)
-      self.screen:act(self.id, assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })))
+      local part, late = self.parts[id], self.late
+      self.late = nil
+      self:answer(said, if late ~= nil then late elseif part ~= nil then { dot = part.held or {}, on = part.on or Json.null } else { error = "this window is not on the page" } end)
       return
     end
     if id == "page" then
@@ -770,7 +773,7 @@ local function start(home: string, options: Desk.Options): Desk
   end
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = "null", stdout = "inherit", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil, pictures = {} }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, late = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil, pictures = {} }
   screen.draws = function(id: string, lines: {string})
     -- No page answers any more.
     if desk.closed then return end

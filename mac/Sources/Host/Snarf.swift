@@ -11,27 +11,26 @@ public typealias Board = UIPasteboard
 /// The clipboard, for the files /dev/snarf and /mnt/snarf of the machine (static/home/lib/snarf.tl). They name each form by its type of the web, and the system
 /// has names of its own.
 public enum Snarf {
-  /// Answers the message `snarf` of static/home/lib/host.tl, in JSON.
-  public static func answer(_ it: Message, _ board: Board = .general) -> String {
-    var its: [String: Any] = ["n": it.n ?? 0]
+  /// Returns the answer to the question `snarf` of static/home/lib/host.tl.
+  public static func answer(_ it: Message, _ board: Board = .general) throws -> [String: Any] {
     if it.how == "copy" {
-      if !copy((it.forms?.all ?? [:]).compactMapValues { Data(base64Encoded: $0) }, board) { its["error"] = "the system did not take this copy" }
-      return json(its)
+      if !copy((it.forms?.all ?? [:]).compactMapValues { Data(base64Encoded: $0) }, board) { throw Fault("the system did not take this copy") }
+      return [:]
     }
-    let types = types(board); its["types"] = types
+    let types = types(board); var its: [String: Any] = ["types": types]
     if it.how == "read" {
       var forms: [String: String] = [:], size = 0
       for type in types where it.name == nil || it.name == type {
         guard let data = data(type, board) else { continue }
         size += data.count
-        if size > most { its["error"] = "the clipboard has too much for one read. The most is 44 MiB"; break }
+        if size > most { throw Fault("the clipboard has too much for one read. The most is 44 MiB") }
         forms[type] = data.base64EncodedString()
       }
       // The person can refuse the clipboard to an app.
-      if forms.isEmpty, its["error"] == nil, let type = it.name.map({ types.contains($0) ? $0 : nil }) ?? types.first { its["error"] = "the system did not give this app \(type) of the clipboard" }
+      if forms.isEmpty, let type = it.name.map({ types.contains($0) ? $0 : nil }) ?? types.first { throw Fault("the system did not give this app \(type) of the clipboard") }
       its["forms"] = forms
     }
-    return json(its)
+    return its
   }
 
   /// The most bytes in one answer. The machine reads it as one line, of at most 64 MiB in base64.
