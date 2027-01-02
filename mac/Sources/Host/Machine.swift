@@ -104,7 +104,7 @@ public final class Machine {
       ended: { [weak self, gone] status in
         gone.signal()
         // What the machine wrote last can still wait in its pipe.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the window program ended with status \(status)") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(status)") }
       })
     started = true
     // The window program of a saved machine sends all that it shows. In a new one the keys of the files come before all else.
@@ -138,7 +138,8 @@ public final class Machine {
   public func stop(wait seconds: Double = 5) {
     guard started, !stopping else { stopping = true; return }
     stopping = true
-    writing.async { [carrier] in carrier.close() }
+    // After the calls that came before this.
+    reading.sync { writing.async { [carrier] in carrier.close() } }
     if gone.wait(timeout: .now() + seconds) != .success { carrier.end(); _ = gone.wait(timeout: .now() + 2) }
   }
 
