@@ -3,14 +3,13 @@
 // program runs in its own worker. Beside the messages of home/lib/host.tl, this worker sends `locked` (the machine needs the passkey `id`), `again` (it is
 // locked now, and starts again) and `failed` (`text`, the output `faults`, and `whole` if nothing of the machine is broken).
 import {Host, loadProgram} from './host.mjs';
-import {Keys} from './keys.mjs';
+import {Keys, derived as opening} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
 import {offerServices} from './services.mjs';
 // The dev server and `cmd/site make` write this list of the files of static/home (site/files.tl).
 import {HOME_FILES} from './home.js';
-import {KEYS, LOCKED_KEYS, alone, derived, lock, opened, passkey} from './lock.js';
-import {Tailnet} from './tailnet.js';
+import {alone, derived, lock, opened, openedKeys, passkey} from './lock.js';
 
 /** The Worker that passes a sign-in to a service on, because a page cannot read the answers of most services (cmd/sign_in/relay.tl). */
 const RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev', relayed = address => address.replace('https:/', RELAY);
@@ -19,12 +18,12 @@ const encoder = new TextEncoder(), early = [], query = new URLSearchParams(name.
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
 const NEW = query.has('new');
 /** The disk of the machine. Only `cosmic machine` opens it, and serves it to the programs. That of a new machine is in memory. */
-const DISK = NEW ? '/disk.db' : '/disk/disk.db';
+const DISK = NEW ? '/disk.db' : '/disk/disk.db', KEYS = NEW ? '/keys.db' : '/keys/disk.db';
 /**
- * `keys` has the person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the
+ * `keys` asks the machine for the person's keys. No program or agent there can read them. A program uses `key:HOST` in place of the
  * key for HOST. It can see the names of the keys at /mnt/factotum and add one, but only the person can delete one, in the page.
  */
-let host, keys, tailnet, faults = '', locking = null;
+let host, keys, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
 /** Calls `take` with each complete line of the incoming bytes. */
@@ -65,22 +64,20 @@ function hosted({kind, at, ms, args, env, code, signal, idle, calls}) {
   // A program without a code became another one. One that was asked to end did not fail. One that hung (9) or crashed (6) did.
   else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
-/** Returns what only this worker knows of the facts that the page tells (`Host.Facts` in home/lib/host.tl). */
-const known = async () => { await tailnet.loaded; return {tailnet: tailnet.on}; };
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** Takes one message of the program `id`. */
 function said(what, id) {
   if (!screen) { screen = id; early.splice(0).forEach(ask); }
   if (id !== screen) return;
-  if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); }
-  if (what.kind === 'info') known().catch(error => { fault(error.message); return {}; }).then(more => postMessage({...what, ...more}));
-  else postMessage(what);
+  if (what.kind === 'ready') { reached('ready'); measures.add('machine', 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); }
+  postMessage(what);
 }
 /** What the programs write to their outputs, and what the machine says of itself. */
 const troubled = lines(fault);
 const happened = lines(line => {
-  const {id, draw, eof} = JSON.parse(line);
-  if (draw !== undefined) said(draw, id);
+  const {id, draw, keys: told, eof} = JSON.parse(line);
+  if (told) keys.heard(told);
+  else if (draw !== undefined) said(draw, id);
   else if (eof && id === screen) screen = undefined;
 });
 /** Ends the machine when the page closes. It is undefined until the machine runs. */
@@ -95,7 +92,7 @@ onmessage = async ({data}) => {
   if (data.key) return given.resolve(data.key);
   // The screen is gone when the input ends. The window program then stores its state and ends, and so does the machine.
   if (data.lock) { measures.flush(); locking = data.lock; return host.stdin.end(); }
-  // The key stays here. The program receives only its name.
+  // The machine alone gets the key. The program receives only its name.
   const change = data.keep ?? data.forget;
   if (change) {
     const {id, host: site, key} = change;
@@ -128,22 +125,32 @@ async function computer() {
   } catch { return none; }
 }
 
-/** Opens the disk of the machine and the keys, which `options` describe (keys.mjs), and returns the disk with the key that it is encrypted with. If the machine is locked,
- * first waits for the key. A new machine has no disk to open. `parts` is that of lock.js. */
-async function opens(parts, options) {
+/** Opens the disk of the machine and its `kept` keys (`openedKeys` in lock.js), and returns them with the key that the disk is encrypted with. If the machine is locked,
+ * first waits for the key. A new machine has no storage to open. `parts` is that of lock.js. */
+async function opens(parts) {
   if (!NEW) await alone();
   const locked = NEW ? null : await passkey();
   if (locked) postMessage({kind: 'locked', id: locked.id});
   const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
-  const disk = NEW ? null : await opened(key);
-  keys = await Keys.open(NEW ? null : locked ? LOCKED_KEYS : KEYS, {...options, module: parts.module, cosmic: parts.cosmic, key, wait: 5000});
-  return {disk, sealed: key && await derived(key)};
+  const disk = NEW ? null : await opened(key), kept = NEW ? {disk: null, key: crypto.getRandomValues(new Uint8Array(32))} : await openedKeys(key, parts);
+  return {disk, sealed: key && await derived(key), kept};
 }
 
-/** Returns `fetch` for the programs, with the person's keys. They get no answer of the relay, because one can have a token in it: /mnt/factotum/signin signs in. */
-function signed() {
-  const send = keys.signed(fetch);
-  return async (url, how) => new URL(url).origin === RELAY ? new Response(null, {status: 404}) : send(url, how);
+/**
+ * Returns the handler of the requests that the browser makes for the machine. Its programs ask `cosmic machine` first, which makes those with a key and those to
+ * its tailnet, and here they get the rest. They get no answer of the relay, because one can have a token in it: /mnt/factotum/signin signs in.
+ * `cosmic machine` itself is the process 1, and has put the key into its requests. It reaches the pages for a sign-in to `services` by the relay. So, as in the
+ * apps, a program can sign in by itself if the person enters its code.
+ */
+function requests(services) {
+  const signs = services.flatMap(({code, token}) => [code, token]), send = keys.signed(fetch);
+  const machine = fetching(async (url, how) => {
+    const to = new URL(url), service = services.find(it => it.host === to.host), headers = new Headers(how.headers);
+    if (signs.includes(to.href)) return fetch(relayed(to.href), how);
+    for (const drop of service?.drops ?? []) headers.delete(drop);
+    return fetch(url, {...how, headers, ...service && {redirect: 'follow'}});
+  }), programs = fetching(async (url, how) => new URL(url).origin === RELAY ? new Response(null, {status: 404}) : send(url, how));
+  return Object.assign((url, stream, ...rest) => (stream.host.pid === 1 ? machine : programs)(url, stream, ...rest), {direct: true});
 }
 
 try {
@@ -151,26 +158,26 @@ try {
   const [{module, bytes}, programs, boot, locks, ...came] = await Promise.all([loadProgram(location.origin), compiled(),
     ...['boot.tl', 'lock.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const {offered, address} = await found, services = JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')]));
-  const parts = {module, cosmic: bytes, locks}, {disk, sealed} = await opens(parts, {services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
-  tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
+  const parts = {module, cosmic: bytes, locks}, {disk, sealed, kept} = await opens(parts);
   reached('disk');
-  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--screen', ...sealed ? ['--encrypted'] : [], DISK, ...FIRST], workers: crossOriginIsolated,
+  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--screen', ...sealed ? ['--encrypted'] : [], '--keys', KEYS, DISK, ...FIRST], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...address && {COMPUTER: address}, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed()), {'/dev/machine/keys': keys.files()}), out: (fd, bytes) => (fd === 1 ? happened : troubled)(bytes)});
-  for (const name of ['keys', 'net', 'tailnet']) made.offer_socket(`/dev/machine/${name}`, `unix:/dev/machine/${name}`);
+    env: {PATH: '/bin', TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...address && {COMPUTER: address}, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, out: (fd, bytes) => (fd === 1 ? happened : troubled)(bytes)});
+  keys = Keys.of(made, {services, fault}); made.schemes.tls = requests(services);
   offerServices(made, offered);
-  if (disk) made.mount('/disk', disk);
+  if (disk) { made.mount('/disk', disk); made.mount('/keys', kept.disk); }
   made.stdin.opened();
   if (sealed) made.stdin.push(sealed);
+  made.stdin.push(await opening(kept.key));
   if (left) await new Promise(() => {});
   host = made;
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   // The window program stores its state when the input ends. A token for renewal works only once, so the next one must be stored.
-  leaves = async () => { made.stdin.end(); await ends; disk?.close(); await keys.close(); };
-  const code = await ends;
+  leaves = async () => { made.stdin.end(); await ends; disk?.close(); kept.disk?.close(); };
+  const code = await ends; await keys.close();
   if (left) await new Promise(() => {});
   if (locking) {
-    try { await lock(disk, keys, locking, parts); postMessage({kind: 'again'}); } catch (error) { postMessage({kind: 'failed', text: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
+    try { await lock(disk, kept, locking, parts); postMessage({kind: 'again'}); } catch (error) { postMessage({kind: 'failed', text: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
   } else { troubled(encoder.encode('\n')); postMessage({kind: 'failed', text: `the window program ended with status ${code}`, faults}); }
 } catch (error) { postMessage({kind: 'failed', text: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }

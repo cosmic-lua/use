@@ -234,7 +234,7 @@ function Docs.names(): {Docs.Name}?
 end
 
 --- The folders with a folder for each service, the services of the machine itself, and how long all services together can take to give their `README`:
---- one on another computer can be out of reach. `/net/tailnet` is not here, because to read it starts the node of the tailnet.
+--- one on another computer can be out of reach.
 local SERVICES <const>, OWN <const>, PATIENCE <const> = { "/mnt", "/n" }, { "/prog", "/cmd" }, Clock.seconds(3)
 
 --- Returns the services with a `README`, sorted by folder.

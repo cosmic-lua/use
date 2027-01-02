@@ -29,18 +29,20 @@ final class ColumnView: Plain, Owner {
   var active: Bool { false }
   private var right: CGFloat { min(status.wide, place.width * 0.5) }
   var barHeight: CGFloat { tag_.height(in: max(place.width - 12 - handle.wide - right, 60)) + 1 }
+  /// The height above the windows: that of one row while the tag is in use.
+  var restHeight: CGFloat { tag_.rested(barHeight - 1) + 1 }
   /// The height that the windows have.
-  var free: CGFloat { max(place.height - barHeight - above.high - below.high, 0) }
+  var free: CGFloat { max(place.height - restHeight - above.high - below.high, 0) }
   /// Takes its place.
   func stand() {
-    let high = barHeight
+    let high = barHeight, rest = restHeight
     frame = NSRect(x: place.minX, y: place.minY, width: place.width, height: high)
     handle.frame = NSRect(x: 12, y: 6 + ((handle.look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: 0)); status.frame = NSRect(x: place.width - right, y: 0, width: right, height: high - 1); under.frame = NSRect(x: 0, y: high - 1, width: place.width, height: 1)
-    above.frame = NSRect(x: place.minX, y: place.minY + high, width: place.width, height: above.high); below.frame = NSRect(x: place.minX, y: place.maxY - below.high, width: place.width, height: below.high)
+    above.frame = NSRect(x: place.minX, y: place.minY + rest, width: place.width, height: above.high); below.frame = NSRect(x: place.minX, y: place.maxY - below.high, width: place.width, height: below.high)
   }
   override var isHidden: Bool { didSet { above.isHidden = isHidden; below.isHidden = isHidden } }
-  override func viewDidMoveToSuperview() { if let superview { superview.addSubview(above); superview.addSubview(below) } else { above.removeFromSuperview(); below.removeFromSuperview() } }
+  override func viewDidMoveToSuperview() { if let superview { superview.addSubview(above, positioned: .below, relativeTo: self); superview.addSubview(below, positioned: .below, relativeTo: self) } else { above.removeFromSuperview(); below.removeFromSuperview() } }
 }
 
 /// The line between two columns or two windows, which shows while the mouse is on it. A drag of it divides their space.

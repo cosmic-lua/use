@@ -28,7 +28,8 @@ public final class Page: NSView, Owner, Stage {
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain()
+  let bar = Plain()
+  private let under = Plain()
   let numbers: Numbers
   let status: Status
   private var failure: Failure?
@@ -108,7 +109,7 @@ public final class Page: NSView, Owner, Stage {
   public func stop() { session.stop() }
   public func blank(_ words: String) {
     (chose, settles) = (0, 0); failure?.removeFromSuperview(); failure = nil; map?.removeFromSuperview(); map = nil; lay([]); climbs = nil; dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
-    status.pieces = []; tag_.put(words); tag_.words = []
+    status.pieces = []; tag_.put(words); tag_.takes(words: [], dim: [], lit: [], rest: nil)
   }
   public func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
     blank(why); needsLayout = true
@@ -167,7 +168,7 @@ public final class Page: NSView, Owner, Stage {
     case .tag: if let its { let was = its.line; its.put(it.text ?? ""); if its.line != was { its.fresh = false } }; needsLayout = true
     case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
-      if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
+      if let its { let dim = ranges(it.dim); its.takes(words: ranges(it.ranges).filter { !dim.contains($0) }, dim: dim, lit: ranges(it.lit), rest: ranges(it.rest.map { [$0] }).first) }
       one?.name = it.name ?? ""; one?.prints = it.prints == true
     case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
@@ -182,11 +183,11 @@ public final class Page: NSView, Owner, Stage {
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
     case .html: one?.draw(it); room()
-    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
-    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
+    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.remarks.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
@@ -220,7 +221,6 @@ public final class Page: NSView, Owner, Stage {
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back, .above: break
-    case .answer: one?.groups.open(it.how ?? "", it.text)
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case .browse: if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
@@ -266,7 +266,7 @@ public final class Page: NSView, Owner, Stage {
     let from = hand.carried.flatMap(strip.column).map { strip.columns[$0].id }
     // If only the view changed, the columns move there. After a scroll, the windows grow from the heights that show now.
     let was = strip, same = strip.columns.map(\.id) == rows.map(\.id) && map == nil && !numbers.dragging && rows.count > strip.fits
-    let up = climbs.flatMap(strip.column).flatMap { n in strip.columns[n].windows.contains { $0.id == next } ? n : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height)) : nil })) }
+    let up = climbs.flatMap(strip.column).flatMap { n in strip.columns[n].windows.contains { $0.id == next } ? n : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height - windows[one.id]!.more)) : nil })) }
     dawn?.removeFromSuperview(); dawn = nil; map?.drops()
     strip.lay(rows)
     if same, was.at != strip.at { slides(from: slide + (was.at < strip.at ? -1 : 1) * (min(was.at, strip.at)..<max(was.at, strip.at)).reduce(0) { $0 + strip.width(of: $1) }) } else if !same { glide.stop(); slide = 0 }
@@ -307,9 +307,17 @@ public final class Page: NSView, Owner, Stage {
   /// After `Del`, puts the pointer on the `Del` of the window that came up to the place `n` of a column, for another click.
   private func next(_ column: String, _ n: Int) {
     guard map == nil, let row = strip.seen.map({ strip.columns[$0] }).first(where: { $0.id == column }), n < row.windows.count, let tag = windows[row.windows[n].id]?.tag_ else { return }
-    layoutSubtreeIfNeeded()
-    if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
+    // All of the tag shows at once there, for that click.
+    guard hand.goes, let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }) else { return }; tag.opens(true); layoutSubtreeIfNeeded()
+    if let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
   }
+  /// The tag whose commands the mouse has opened.
+  weak var openTag: Tag?
+  /// Closes it when the mouse is on `another` tag or on a text, or nowhere. It may not hear itself that the mouse has left, for example after a program moved the mouse.
+  func leaves(for another: Tag?) { if let openTag, openTag !== another { openTag.nears(false); if !openTag.opened { self.openTag = nil } } }
+  /// Whether the mouse is on the open tag. Its further rows lie over other tags and texts, and AppKit tells those of the mouse too.
+  func covers(_ event: NSEvent, but one: Tag? = nil) -> Bool { if let openTag, openTag !== one, let hit = window?.contentView?.hitTest(event.locationInWindow) { return hit.isDescendant(of: openTag) }; return false }
+  @objc private func resigned(_: Notification) { leaves(for: nil) }
   /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
   private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
   private func dress() {
@@ -321,7 +329,10 @@ public final class Page: NSView, Owner, Stage {
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
   public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }
-  public override func viewDidMoveToWindow() { dress() }
+  public override func viewDidMoveToWindow() {
+    dress(); NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+    if let window { NotificationCenter.default.addObserver(self, selector: #selector(resigned), name: NSWindow.didResignKeyNotification, object: window) }
+  }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; needsLayout = true; if session.machine != nil { write("page/room", json(space)) }; room() }
 
   /// Shows the sign of work, if the first window does not come soon.
@@ -331,10 +342,10 @@ public final class Page: NSView, Owner, Stage {
   }
   public override func layout() { speed.timed(Speed.layout) { super.layout(); place(); list.stand(); full.stand() } }
   private func place() {
-    let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
+    let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1, rest = tag_.rested(high - 1) + 1
     bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)
     tag_.setFrameOrigin(NSPoint(x: 8, y: 0)); numbers.frame = NSRect(x: wide - right - middle, y: 0, width: middle, height: high - 1); status.frame = NSRect(x: wide - right, y: 0, width: right, height: high - 1)
-    area.frame = NSRect(x: 0, y: high, width: wide, height: max(bounds.height - high, 0)); failure?.frame = area.frame
+    area.frame = NSRect(x: 0, y: rest, width: wide, height: max(bounds.height - rest, 0)); failure?.frame = area.frame
     if failure != nil { dawn?.removeFromSuperview(); dawn = nil }
     dawn?.frame = NSRect(x: ((wide - 96) / 2).rounded(), y: ((bounds.height - 96) / 2).rounded(), width: 96, height: 96)
     if let map { edges.forEach { $0.isHidden = true }; return map.stand() }
@@ -361,8 +372,8 @@ public final class Page: NSView, Owner, Stage {
       let start = column.windows.firstIndex { $0.seen } ?? column.windows.count, end = start + its.count
       view.above.all = letters(column.windows, 0..<start); view.below.all = letters(column.windows, end..<column.windows.count)
       if view.superview !== self { addSubview(view, positioned: .above, relativeTo: area) }
-      view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
-      let above = view.barHeight, room = view.free
+      view.place = NSRect(x: x + left, y: rest, width: width - left, height: area.frame.height); view.stand()
+      let above = view.restHeight, room = view.free
       let sizes = divided(room, shares: its.map(\.size), least: Strip.lowest, most: all.map { $0.most })
       var y = above + view.above.high
       // Between two sizes, the windows that come and those that go show together.
@@ -371,27 +382,28 @@ public final class Page: NSView, Owner, Stage {
         for row in column.windows { let one = windows[row.id]!, from = grows.from[row.id], next = to[row.id]; if from == nil && next == nil { continue }
           let high = (from ?? 0) + (Double(next ?? 0) - (from ?? 0)) * grows.part; one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + high).rounded() - y.rounded()); y += high }
       } else { for (k, one) in all.enumerated() {
-        one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
-        // While the person writes in it, a tag with several rows lies over the next window if its own one is too small.
-        if one.tag_.isFocused, one.barHeight > one.frame.height { one.frame.size.height = min(one.barHeight, area.frame.height - one.frame.minY); if one.frame.height > sizes[k] + 0.5 { covers = one } }
+        one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded()); let high = one.frame.height
+        // While the person uses it, a tag with several rows lies over the next window if its own one is too small.
+        if one.tag_.used, one.barHeight > one.frame.height { one.frame.size.height = min(one.barHeight, area.frame.height - one.frame.minY); if one.frame.height > sizes[k] + 0.5 { covers = one } }
+        one.more = one.frame.height - high
         // A tag that needs another number of rows changes the parts of a window whose frame is the same.
         one.fit()
-        if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in
-          let was = all[k - 1].frame.height; return { by in self?.tries(one.id, "divide \((was + by).rounded())") }
+        if k > 0 { lines.append((NSRect(x: x, y: rest + y.rounded() - 3, width: width, height: 6), { [weak self] in
+          let was = all[k - 1].frame.height - all[k - 1].more; return { by in self?.tries(one.id, "divide \((was + by).rounded())") }
         }, false)) }
         y += sizes[k]
       } }
-      if place > 0 || slide != 0 { lines.append((NSRect(x: x - 4, y: high, width: 9, height: area.frame.height), { [weak self] in
+      if place > 0 || slide != 0 { lines.append((NSRect(x: x - 4, y: rest, width: 9, height: area.frame.height), { [weak self] in
         guard place > 0, place <= widths.count else { return { _ in } }
         let was = widths[place - 1]; return { by in self?.tries(column.id, "divide \((was + by).rounded())") }
       }, true)) }
     }
-    if let covers, area.subviews.last !== covers { area.sortSubviews({ a, b, top in
-      let top = Unmanaged<NSView>.fromOpaque(top!).takeUnretainedValue(); return a === top ? .orderedDescending : b === top ? .orderedAscending : .orderedSame
-    }, context: Unmanaged.passUnretained(covers).toOpaque()) }
+    if let covers { area.lift([covers]) }
     // The lines lie above the windows, and a line that is dragged stays the same view.
     while edges.count > lines.count { edges.removeLast().removeFromSuperview() }
     while edges.count < lines.count { let one = Edge(); edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
+    // The further rows of the tag of the page lie over the columns.
+    if high > rest { lift([bar, tag_, numbers, status, under]) }
     for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.box; edge.begin = line.begin; edge.end = { [weak self] in self?.done() }; edge.across = line.across; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
       Numbers.One(state: signs_[column.id]?.state, seen: shown.contains(n), empty: column.windows.isEmpty, about: signs_[column.id]?.about ?? "")
@@ -457,7 +469,7 @@ public final class Page: NSView, Owner, Stage {
   func dropping(_ id: String, at point: NSPoint) -> String {
     guard windows[id] != nil else { return "drop \(point.x.rounded())" }
     let seen = strip.seen.map { columns[strip.columns[$0].id]! }, view = seen.last { $0.place.minX <= point.x } ?? seen[0]
-    return "drop \(view.id) \((point.y - view.barHeight - view.above.high).rounded())"
+    return "drop \(view.id) \((point.y - view.restHeight - view.above.high).rounded())"
   }
   /// Asks the program for what a drag has shown already.
   func asks(_ id: String, _ act: String) { hand.forget(); write("\(id)/ctl", act) }
@@ -483,8 +495,8 @@ public final class Page: NSView, Owner, Stage {
       column.windows.forEach { windows[$0.id]?.widen(wide) }
     }
     let all = columns.values.map { ["id": $0.id, "height": $0.free] as [String: Any] } + windows.values.map { one in
-      var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.takes]
-      if map == nil && visible(one) { its["high"] = one.frame.height }
+      var its: [String: Any] = ["id": one.id, "tag": one.restHeight, "text": one.takes]
+      if map == nil && visible(one) { its["high"] = one.frame.height - one.more }
       if one.most.isFinite { its["most"] = one.most }
       return its
     }
@@ -539,10 +551,10 @@ public final class Page: NSView, Owner, Stage {
     if event.keyCode == 53 { full.shuts() }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
-    if let answer = at as? Answer {
-      if answer.undo(does) { return true }
+    if let field = at as? Entry {
+      if field.undo(does) { return true }
       // The keys of a window work from its field for messages too.
-      guard let writer = current?.writer, writer.field === answer, does != "All" else { return false }
+      guard let writer = current?.writer, writer.field === field, does != "All" else { return false }
       if does == "Run" || does == "Now" { writer.sends(now: does == "Now"); return true }
     }
     let tag = at as? Tag

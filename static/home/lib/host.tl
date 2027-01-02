@@ -83,7 +83,13 @@ local record Host
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
     --- `prints` is true if the window shows the output of a line, and not a file. The host then follows the end of its text.
-    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
+    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing. `lit` has those that stand out
+    --- also in a window that is not active: `Put`, if the text is not saved.
+    ---
+    --- `rest` is the part of the tag that is not in sight while nobody uses the tag, as a pair of positions: the commands. Without it, all of the tag shows. A host
+    --- shows `…` in its place, in the color of a command if `lit` has one. It shows all while the cursor is in the tag, or after the mouse has rested on
+    --- the name or on `…`. On a touch screen, a tap there does that, and the next tap outside ends it. Such a press runs no command. The rows that the tag then has
+    --- more lie over the text, and the host does not report their height.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and what it says about that, `says`.
     "status"
@@ -166,9 +172,6 @@ local record Host
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
     "place"
-    --- Put the cursor in the field for an answer to the comment `how` of the window `id`. With `text`, only put these words back into the field, because they
-    --- could not be added.
-    "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
     --- Show all windows small.
@@ -350,30 +353,17 @@ local record Host
     places: Places
     size: integer
   end
-  --- A text of a comment. Its HTML begins with who wrote it and with the time, which is a `time` as in a rendered text.
-  record Said
-    text: string
-    html: string
-  end
-  --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
-  --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
-  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
-  --- comment on the selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
-  --- `comment {"id":"k3x9a7bq","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"k3x9a7bq","draft":"ye"}` has its words, so that a
-  --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
+  --- An open comment on words of a window. The host shows its `line` after the end of the line of the words, behind the sign `◂` and cut to the space there. Without
+  --- enough space, it shows only the sign. A press on it is the line `talk ID` of `ctl`, which opens the comment in a window of its own. The host moves the words
+  --- behind a change as those of a mark. More lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a comment on the
+  --- selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
   record Remark
     id: string
     on: Spot
-    says: {Said}
     --- The last text in one line after its writer, such as `you: is this still true?`, and how many there are if there are more.
     line: string
     --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
-    folded?: boolean
-    --- Whether another has closed it while the person types an answer.
-    closed?: boolean
-    --- What the person has typed for it and not sent yet. It is for the field of a group that the host makes anew.
-    draft?: string
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
   record Word
@@ -559,7 +549,6 @@ local record Host
     free?: number
     --- Whether a key of the person encrypts the disk.
     locked?: boolean
-    tailnet?: boolean
   end
 
   --- A line of the list below a tag, and the words at its right end, such as a key.
@@ -582,6 +571,8 @@ local record Host
     name?: string
     ranges?: {{integer}}
     dim?: {{integer}}
+    lit?: {{integer}}
+    rest?: {integer}
     from?: integer
     to?: integer
     jump?: boolean

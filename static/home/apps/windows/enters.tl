@@ -84,7 +84,7 @@ function Enters.enter(part: Part?, what: {string: Json.Value}, who: Acts.Who, co
       if at ~= nil then its[place_of] = at end
     end
     -- After an error, the words stay in the tag.
-    local ok, unmade = going.comment(window, assert(Json.encode(its)), who)
+    local ok, unmade = going.comment(window, assert(Json.encode(its)))
     if ok == nil then return nil, unmade end
     -- After a comment, nothing is selected, and the cursor returns to the text.
     local last = Edits.dot_of(window, who).past - 1

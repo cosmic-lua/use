@@ -23,7 +23,6 @@ local ALL <const>: {Named} = {
   { name = "Choice", node = Shape.record_of("lib.host.Choice").node },
   { name = "Spot", node = Shape.record_of("lib.host.Spot").node },
   { name = "Mark", node = Shape.record_of("lib.host.Mark").node },
-  { name = "Said", node = Shape.record_of("lib.host.Said").node },
   { name = "Remark", node = Shape.record_of("lib.host.Remark").node },
   { name = "Block", node = Shape.record_of("lib.host.Block").node },
   { name = "Theme", node = Shape.record_of("lib.host.Theme").node },

@@ -42,8 +42,6 @@ local record Drawing
     --- The texts of a comment, and whether it is closed.
     says?: {Pins.Said}
     closed?: boolean
-    --- The address of the text as it was when the comment was made.
-    old?: string
   end
   --- A shape of a mark: the id of the mark, and the number of the shape.
   record Part
@@ -88,7 +86,7 @@ function Drawing.of(mark: Pins.Mark, body: string, numbers?: {integer}): {Drawin
   local out: mut {Drawing.Mark} = {}
   local closed = mark.state == "closed"
   if #mark.said > 0 then
-    out[1] = { id = mark.id, kind = "comment", on = place_of(mark.on, body), says = mark.said, closed = if closed then true else nil end, old = Pins.old(mark) }
+    out[1] = { id = mark.id, kind = "comment", on = place_of(mark.on, body), says = mark.said, closed = if closed then true else nil end }
   end
   for i, one in ipairs(mark.shapes) do
     if closed then break end
@@ -513,26 +511,20 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
   return Json.array(out)
 end
 
---- Returns the open comments of `marks` for the host. `html` renders a text of one, with its writer and its time. `drafts` has the words of the person that are not in a comment yet. A
---- closed comment stays there while it has some.
-function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(said: Pins.Said, old?: string): string, folded: {string: boolean}, drafts: {string: string}): {Host.Remark}
+--- Returns the open comments of `marks` for the host.
+function Drawing.talks(marks: {Drawing.Mark}, body: string): {Host.Remark}
   local spot = spots(body)
   local out: mut {Host.Remark} = {}
   for _, one in ipairs(marks) do
-    local draft = drafts[one.id]
-    if one.kind ~= "comment" or (one.closed == true and draft == nil) then continue end
-    local says: mut {Host.Said} = {}
-    for i, its in ipairs(one.says or {}) do
-      says[i] = { text = its.text, html = html(its, if i == 1 and gone(one.on) then one.old else nil end) }
-    end
+    if one.kind ~= "comment" or one.closed == true then continue end
     local said = one.says or {}
     local last = said[#said]
     local line = ""
     if last ~= nil then
-      -- The page cuts it to its space. Nobody reads more than this there.
+      -- The host cuts it to its space. Nobody reads more than this there.
       line = (last.by or "you") .. ": " .. String.as_utf8(String.trim((last.text:gsub("%s+", " "))):sub(1, 300)) .. (if #said > 1 then " (" .. tostring(#said) .. ")" else "" end)
     end
-    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), line = line, pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true and one.closed ~= true then true else nil end, closed = one.closed, draft = draft }
+    out[#out + 1] = { id = one.id, on = spot(one.on, false), line = line, pale = if gone(one.on) then true else nil end }
   end
   return Json.array(out)
 end

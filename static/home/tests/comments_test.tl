@@ -3,8 +3,6 @@
 local Desk = require("tests.desk")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
-local Shown = require("lib.shown")
-local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -17,15 +15,6 @@ local function comment(desk: Desk, name: string, what: {string: Json.Value}): st
   return desk.refused
 end
 
---- Returns the texts of a comment for the page: who, and what.
-local function says(one: Host.Remark): string
-  local out: mut {string} = {}
-  for i, said in ipairs(one.says) do
-    out[i] = assert(said.html:match("^<p><b>([^<]+)</b> <time ")) .. ": " .. said.text
-  end
-  return table.concat(out, "; ")
-end
-
 --- Waits until the page has the open comments `all` on the window `name`, with a line for each one.
 local function talks(desk: Desk, name: string, all: string): Host.Message
   local id = desk:window(name).id
@@ -35,7 +24,7 @@ local function talks(desk: Desk, name: string, all: string): Host.Message
       if said.kind == "drawing" and said.id == id then
         local out: mut {string} = {}
         for n, one in ipairs(said.comments or {}) do
-          out[n] = says(one)
+          out[n] = one.line
         end
         return if table.concat(out, "\n") == all then said else nil end
       end
@@ -49,34 +38,6 @@ local function id_of(desk: Desk, name: string, n: integer, all: string): string
   return talks(desk, name, all).comments![n]!.id
 end
 
-local function test_a_text_begins_with_its_writer_and_its_time()
-  local AT <const> = "2020-01-02T03:04:05Z"
-  local time = '<time datetime="' .. AT .. '" data-short="Jan 2, 2020" data-long="Thursday, January 2, 2020 at 3:04:05 AM UTC" tabindex="0">' .. AT .. "</time>"
-  assert(Shown.said("you", AT, "*yes*") == "<p><b>you</b> " .. time .. " <em>yes</em></p>\n", Shown.said("you", AT, "*yes*"))
-  local list = Shown.said("+A<b>", AT, "- one")
-  assert(String.starts_with(list, "<p><b>+A&lt;b&gt;</b> " .. time .. "</p><ul>"), list)
-  assert(Shown.said("you", "", "yes") == "<p><b>you</b> yes</p>\n", Shown.said("you", "", "yes"))
-  local old = Shown.said("you", "", "yes", "/n/dump/2026/1231/home/a b.md:3")
-  assert(old:find('^<p><b>you</b> <a [^>]*href="[^"]*/n/dump/2026/1231/home/a[^"]*b%.md:3"[^>]*>old text</a> yes</p>') ~= nil, old)
-end
-
-local function test_the_page_learns_the_times_of_comments()
-  Desk.run(function(desk)
-    desk:line("home.md", "plumb s.txt")
-    desk:window("s.txt")
-    assert(comment(desk, "s.txt", { text = "beans", words = "which?" }) == nil, desk.refused)
-    local html = talks(desk, "s.txt", "you: which?").comments![1]!.says[1]!.html
-    local at = assert(html:match('datetime="([^"]+)"'))
-    desk:ctl("s.txt", "whole " .. at)
-    desk:wait("the time", function(): true?
-      for _, said in ipairs(desk.said) do
-        if said.kind == "times" and (said.times or {})[at] ~= nil then return true end
-      end
-      return nil
-    end)
-  end, { files = { ["s.txt"] = "beans\n" } })
-end
-
 local function test_a_comment_gets_answers_and_is_closed_and_opened()
   Desk.run(function(desk)
     desk:line("home.md", "plumb s.md")
@@ -86,40 +47,19 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     local cook = desk:place("s.md", "Cook the beans")
     assert(comment(desk, "s.md", { text = "beans", start = cook + 9, ["end"] = cook + 14, words = "how long?" }) == nil, desk.refused)
     local both = talks(desk, "s.md", "you: which?\nyou: how long?")
-    assert(both.comments![2]!.on.from == cook + 9 and both.comments![1]!.says[1]!.html:find("</time> which?</p>", 1, true) ~= nil)
+    assert(both.comments![2]!.on.from == cook + 9)
     assert(#both.marks! == 0)
-    local first, second = both.comments![1]!.id, both.comments![2]!.id
+    local first = both.comments![1]!.id
     assert(comment(desk, "s.md", { id = first, words = "white ones" }) == nil)
-    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
+    talks(desk, "s.md", "you: white ones (2)\nyou: how long?")
     assert(comment(desk, "s.md", { id = first, closed = true }) == nil)
     talks(desk, "s.md", "you: how long?")
     assert(comment(desk, "s.md", { id = first, closed = false }) == nil)
-    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
-    -- The program knows which comments show only their sign. To show one opens it.
-    local function folded(wanted: string)
-      desk:wait("folded: " .. wanted, function(): boolean?
-        for i = #desk.said, 1, -1 do
-          local said = desk.said[i]!
-          if said.kind ~= "drawing" or said.id ~= desk:window("s.md").id then continue end
-          local out: mut {string} = {}
-          for n, one in ipairs(said.comments or {}) do
-            out[n] = tostring(one.folded == true)
-          end
-          return if table.concat(out, " ") == wanted then true else nil end
-        end
-        return nil
-      end)
-    end
-    assert(comment(desk, "s.md", { id = second, folded = true }) == nil, desk.refused)
-    folded("false true")
-    assert(comment(desk, "s.md", { id = second, folded = true, all = true }) == nil, desk.refused)
-    folded("true true")
-    assert(comment(desk, "s.md", { id = second, folded = false, all = true }) == nil, desk.refused)
-    folded("false false")
+    talks(desk, "s.md", "you: white ones (2)\nyou: how long?")
     -- `Undo` of a drawing does not know comments.
     desk:ctl("s.md", "draw")
     desk:press("s.md", "Undo")
-    talks(desk, "s.md", "you: which?; you: white ones\nyou: how long?")
+    talks(desk, "s.md", "you: white ones (2)\nyou: how long?")
     for _, one in ipairs({ { id = "c9", words = "x" }, { text = "peas", words = "x" }, { text = "", words = "x" }, { text = "beans", words = " " } }) do
       local what: {string: Json.Value} = one
       assert(comment(desk, "s.md", what) ~= nil, "it is refused")
@@ -141,71 +81,6 @@ local function test_a_comment_follows_its_words_and_stays_after_a_reload()
     local again = Desk.again(desk)
     talks(again, "s.md", "you: enough?")
     again:close()
-  end, { files = { ["s.md"] = TEXT } })
-end
-
-local function test_unsent_words_keep_a_closed_comment()
-  Desk.run(function(desk)
-    desk:line("home.md", "plumb s.md")
-    desk:window("s.md")
-    assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
-    local id = id_of(desk, "s.md", 1, "you: which?")
-    --- Closes the comment as a script does, and returns it as the host gets it then.
-    local function closed(all: string): {Host.Remark}
-      local after = #desk.said
-      desk:line("home.md", "Comments close s.md#" .. id)
-      return desk:heard("drawing", function(said): boolean
-        local now: mut {string} = {}
-        for i, one in ipairs(said.comments or {}) do
-          now[i] = says(one)
-        end
-        return table.concat(now, "\n") == all
-      end, after).comments!
-    end
-    assert(comment(desk, "s.md", { id = id, draft = "the wh" }) == nil)
-    local kept = closed("you: which?")
-    assert(kept[1]!.closed == true and kept[1]!.draft == "the wh")
-    -- The answer opens it again, and is not a draft any more.
-    assert(comment(desk, "s.md", { id = id, words = "the white ones" }) == nil)
-    local open = talks(desk, "s.md", "you: which?; you: the white ones").comments![1]!
-    assert(open.closed == nil and open.draft == nil)
-    -- Without words in its field, it goes.
-    assert(comment(desk, "s.md", { id = id, draft = "x" }) == nil and comment(desk, "s.md", { id = id, draft = " " }) == nil)
-    assert(#closed("") == 0)
-    -- So does a comment that is deleted, also when its first letter comes after that.
-    assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
-    local other = id_of(desk, "s.md", 1, "you: how many?")
-    local before = #desk.said
-    desk:line("home.md", "rm -r /mnt/marks/" .. other)
-    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
-    assert(comment(desk, "s.md", { id = other, draft = "t" }) == nil)
-    local late = desk:heard("drawing", function(said): boolean
-      return #(said.comments or {}) == 1
-    end, before).comments![1]!
-    assert(late.closed == true and late.draft == "t" and late.id == other)
-    -- It moves with its words, and comes back with them after the person deleted the name in the tag for a moment.
-    local from = late.on.from
-    before = #desk.said
-    desk:type("s.md", "New\n" .. desk:window("s.md").body)
-    desk:line("home.md", "Comments add s.md Cook when?")
-    local moved = desk:heard("drawing", function(said): boolean
-      return #(said.comments or {}) == 2
-    end, before).comments!
-    assert(moved[1]!.id == other and moved[1]!.on.from == from + 4, tostring(moved[1]!.on.from) .. " " .. tostring(from))
-    local window = desk:id_of("s.md")
-    assert(comment(desk, "s.md", { id = moved[2]!.id, draft = "so" }) == nil)
-    before = #desk.said
-    desk:write(window .. "/tag", " | ")
-    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
-    before = #desk.said
-    desk:write(window .. "/tag", "s.md | ")
-    local again = desk:heard("drawing", function(said): boolean
-      return #(said.comments or {}) > 0
-    end, before).comments![1]!
-    assert(again.id == other and again.draft == "t", again.id)
-    -- Words that cannot be added go back into the field.
-    assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
-    desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
   end, { files = { ["s.md"] = TEXT } })
 end
 
@@ -268,7 +143,7 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     desk:follow("+Comments", "s.md:3")
     desk:text("s.md:3+Comment", "closed, [open again]")
     desk:follow("s.md:3+Comment", "open again")
-    talks(desk, "s.md", "you: enough?; you: for eight")
+    talks(desk, "s.md", "you: for eight (2)")
     desk:text("+Comments", "1 open comment on")
     -- A text that no window shows opens at its comment.
     desk:line("home.md", "Comments add food/t.md peas 'fresh ones?'; echo made")
@@ -349,7 +224,7 @@ local function test_an_open_block_in_a_comment_does_not_take_the_buttons_behind_
     desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"; echo end]])
     desk:text("+Comments", "end")
     desk:over("+Comments")
-    desk:commented("food/t.md", "enough?\n```\nhalf a block")
+    desk:commented("food/t.md", "enough? ``` half a block")
     desk:line("home.md", "Comments ./food")
     desk:follow("+Comments", "food/t.md:3")
     desk:text("food/t.md:3+Comment", "**you:** enough?\n```\nhalf a block\n```\n")
@@ -537,6 +412,7 @@ local function test_an_edit_does_not_go_to_another_place()
     desk:type("s.md", long .. "two cups" .. long .. "\n")
     desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'yes'; echo again]])
     desk:text("+Comments", "again")
+    desk:commented("s.md", "yes")
     desk:press(unfit, "Del")
     desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
     desk:press(desk:text("s.md:1+Comment", "yes").id, "Apply")

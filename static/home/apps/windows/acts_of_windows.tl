@@ -343,7 +343,7 @@ Commands.does.window = {
     Edits.set_line(window, rest)
     return true
   end,
-  -- `hidden HOST BEGINS PROMPT` makes the page ask for the key for HOST, which must match the pattern BEGINS. The browser keeps the key, and this
+  -- `hidden HOST BEGINS PROMPT` makes the page ask for the key for HOST, which must match the pattern BEGINS. The store of keys keeps the key, and this
   -- program never receives it. `typed key:HOST` tells the followers of this window the name of the key, which they send to HOST in place of the key.
   hidden = function(window: Part, rest: string): (true) | (nil, Failure)
     local host, begins, words = rest:match("^(%S+) (%S+) (.*)$")

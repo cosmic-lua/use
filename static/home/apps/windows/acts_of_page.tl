@@ -202,7 +202,7 @@ Commands.does.anywhere = {
   -- For the page, this shows the comment with the id `rest`.
   comment = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
     if part == nil then return going.comments(rest, who) end
-    return going.comment(part, rest, who)
+    return going.comment(part, rest)
   end,
   draw = function(_: Part?): (true) | (nil, Failure)
     Model.tell({ kind = "drawing", id = "page" })

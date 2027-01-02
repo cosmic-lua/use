@@ -137,7 +137,8 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
-page.ask("home.md", "ls ~/.cache/cosmic/standalone 2> /dev/null; echo no more")
+// Beside the compiled programs, cosmic keeps what the files of a program require (`.requires`), which a first start always writes.
+page.ask("home.md", "ls ~/.cache/cosmic/standalone/*.lua 2> /dev/null; echo no more")
 until("the app has all programs of a start compiled", page.text("+ls") ?? "") { page.text("+ls") == "no more\n" || page.text("+ls") == "no more" }
 page.press("Del", in: "+ls"); until("the window of the list closes") { page.tag("+ls") == nil }; page.clear("home.md")
 picture("1-start")
@@ -161,6 +162,21 @@ for name in ["home.md", nil] {
   page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
   if name != nil { expect("and the text is where it was", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any) }
 }
+// A tag at rest hides its commands.
+page.leaves("home.md"); settle(); let quiet = page.seen("home.md"); picture("rests")
+expect("at rest, a tag shows its name, a sign and the bar", quiet.words.hasPrefix("home.md … |") && quiet.close, quiet)
+expect("and that of the page its sign", page.seen(nil).words.hasPrefix("… |") && page.seen(nil).close, page.seen(nil))
+page.nears("home.md", true); settle(0.1); expect("a mouse on its way opens nothing", page.seen("home.md").words == quiet.words, page.seen("home.md"))
+settle(0.4); expect("a mouse that rests on the name opens the commands", page.seen("home.md").words == page.tag("home.md") && page.seen("home.md").close, page.seen("home.md"))
+expect("and the text below does not move", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any)
+page.nears("home.md", false); settle(0.4); expect("they close after the mouse has left", page.seen("home.md").words == quiet.words, page.seen("home.md"))
+let many = page.names; page.clicks("|", in: "home.md", rests: true); settle(); expect("a press on a tag at rest puts the cursor in the line and runs nothing", page.cursor("home.md") == page.tag("home.md")?.utf16.count && page.names == many, [page.cursor("home.md") as Any, page.names])
+page.line("home.md", "echo one two"); page.leaves("home.md"); settle(); page.clicks("two", in: "home.md", rests: true); settle()
+expect("a press on a word of the line goes there", page.cursor("home.md").map { (page.tag("home.md")! as NSString).range(of: "two").contains($0) } == true, page.cursor("home.md") as Any); page.clear("home.md"); page.leaves("home.md"); settle()
+page.line("home.md", "echo " + String(repeating: "many words ", count: 30)); page.leaves("home.md"); settle(0.4); let stays_ = page.stays("home.md")
+page.nears("home.md", true); settle(0.5); expect("a tag with several rows at rest keeps its place when it opens", stays_.count == 2 && page.seen("home.md").words == page.tag("home.md") && page.stays("home.md") == stays_, [stays_, page.stays("home.md")])
+page.nears("home.md", false); settle(0.4); expect("and when it closes", page.stays("home.md") == stays_, page.stays("home.md")); page.clear("home.md"); page.leaves("home.md"); settle()
+
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
@@ -357,16 +373,16 @@ expect("the node tries to join", node(joins) == "Starting" && joins.contains("th
 page.stop(); page.start(); until("the windows come back", page.names) { page.ready && page.text("home.md") != nil }; settle()
 let again = prints("cat /net/tailnet/status"); expect("the node starts again with its state after the app was closed", node(again) == "Starting" && again.contains("desk"), again)
 if weekly {
-  // The node waits 20 s for the join before it refuses such a name.
+  // The node waits 20 s for the join before it says so.
   let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
-  expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+  expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("has not joined its tailnet yet") && !outside.contains("tailnet") && outside.contains("no.such.invalid"), (inside, outside))
   // Only the node itself gives this answer, so the connection went by its files.
-  let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
+  let byFiles = prints("(bind /net.alt/tcp /net/tcp; https_proxy= http_proxy= cosmic fetch http://nosuch/ 2>&1)")
   expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
 }
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
 // A person can make programs connect by the files of the node, also while the machine is on no tailnet.
-let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
+let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; https_proxy= http_proxy= cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
 expect("the files of the node lead to the network of this computer", boundNet.hasPrefix("clone\n") && !boundNet.contains("refused") && !boundNet.contains("tailnet") && boundNet.contains("no.such.invalid") && boundNet.contains("then\nover"), boundNet)
 
 // The lock.
@@ -645,14 +661,24 @@ page.type(" it", in: "plan.md", after: "second"); settle(); expect("a letter bel
 page.press("View", in: "plan.md"); until("it is closed in the rendered text too", page.shown("plan.md") ?? "") { page.shown("plan.md") == "Plan\nBegin.\nOne\nTwo\nsecond it\nThree\nlast words\n" }; expect("with signs", page.signs("plan.md") == ["▾", "▸ …", "▾", "▾"], page.signs("plan.md")); picture("sections")
 page.ask("plan.md", "Look deep words"); until("a search opens the section of its match", page.shown("plan.md") ?? "") { page.shown("plan.md")?.contains("deep words") == true }; page.escape(); settle()
 page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); notes("enough?")
-until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you now enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
-page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
-until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
-page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
-page.press("Source", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
-page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the sign", page.remarks("plan.md")) { page.remarks("plan.md") == ["▸3"] }; page.remark("sign", in: "plan.md"); until("and opens it again", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }
-page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
-page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
+until("a comment is a line", page.remarks("plan.md")) { page.remarks("plan.md") == ["◂ you: enough?"] }; let beside__ = { page.beside("second it", in: "plan.md") }
+func stands(_ what: String) { let its = beside__(); expect(what, its.count == 3 && its[0] >= 4 && its[0] < 40 && abs(its[1]) < 4 && its[2] >= 8, its) }
+stands("beside its words"); picture("comment"); let talk__ = { page.names.flatMap { $0.split(separator: " ") }.map(String.init).first { $0.hasSuffix("+Comment") } ?? "none" }
+page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("an answer changes the line", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasSuffix("yes (2)") == true }
+page.press("Source", in: "plan.md"); until("the line is in the source too", page.lines("plan.md")) { page.lines("plan.md").contains("second it") && !page.remarks("plan.md").isEmpty }; stands("beside its words there"); picture("comment-source")
+page.remark(in: "plan.md"); until("a press opens the comment", page.names) { page.text(talk__())?.contains("enough?") == true }; picture("comment-window")
+page.press("Close", in: talk__()); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; if talk__() != "none" { page.press("Del", in: talk__()) }; page.press("Del", in: "plan.md"); settle()
+
+// Where the lines of comments stand, for both apps.
+final class Spot_: RemarkSign { var at = [CGFloat](); var place: CGRect? { at.isEmpty ? nil : CGRect(x: at[0], y: at[1], width: 1, height: 1) }; func shows(_: Remark, left: CGFloat, middle: CGFloat, tall: CGFloat, wide: CGFloat?) { at = [left, middle, tall, wide ?? -1] }; func leaves() { at = [] } }
+func remarks(_ all: [Int], _ edge: CGFloat) -> [[CGFloat]] {
+  let its = Remarks<Spot_>({}), list = all.enumerated().map { "{\"id\":\"\($0)\",\"line\":\"you: a\",\"on\":{\"from\":\($1),\"to\":\($1 + 1)}}" }.joined(separator: ",")
+  its.set(try! JSONDecoder().decode([Remark].self, from: Data("[\(list)]".utf8)))
+  its.place(edge: edge, step: 18, tall: 32, seat: { $0.on.from < 0 ? nil : $0.on.from / 10 }, end: { CGPoint(x: 100, y: 20 * CGFloat($0)) }) { Spot_() }; return its.visible.map(\.sign.at)
+}
+expect("a comment has the room to the edge", remarks([3], 400) == [[110, 0, 32, 280]], remarks([3], 400)); expect("two on a line share it", remarks([3, 5], 400) == [[110, 0, 32, 135], [255, 0, 32, 135]], remarks([3, 5], 400))
+expect("without room, only the signs stand there", remarks([3, 5], 240) == [[110, 0, 32, -1], [128, 0, 32, -1]], remarks([3, 5], 240)); expect("and at the edge at least", remarks([3], 105) == [[87, 0, 32, -1]], remarks([3], 105))
+expect("lines near each other share the height", remarks([3, 13], 400) == [[110, 0, 20, 280], [110, 20, 20, 280]], remarks([3, 13], 400)); expect("lost words have no line", remarks([-1], 400) == [], remarks([-1], 400))
 
 // A stand-in for the pointer moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
@@ -840,7 +866,7 @@ page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the st
 page.browse(signs); until("after a sign-in, another environment has the services too", page.says) { page.says == "Signed in to your computer" && FileManager.default.fileExists(atPath: offered) }; withExtendedLifetime(third) {}
 
 // The Claude Code of this computer.
-page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet answers here, with low effort") == true }
+page.ask("+Claude", "run echo $((6*7))"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("claude/sonnet, with low effort, answers at your computer") == true }
 until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
 page.box("+Claude"); picture("agent")
 

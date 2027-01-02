@@ -1,19 +1,15 @@
---- Agents, with a model that the test plays (tests/model.tl).
+--- Agents, with a model that the test plays (tests/model.tl). More of them are in the files agent_*_test.tl.
 
-local AgentService = require("cosmic.agent.service")
 local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
-local Directory = require("cosmic.directory")
-local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Model = require("tests.model")
-local Net = require("cosmic.net")
-local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic", "system" }, grants = { { path = "o/bin", letters = "rx" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "own", letters = "r" }, { path = "plumbing.tl", letters = "r" }, { path = "practice", letters = "r" }, { path = "services", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" } }, loopback = { "127.0.0.1" } }
+
 local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
@@ -32,11 +28,6 @@ local function test_an_agent_calls_a_tool_and_answers()
   end)
 end
 
---- Returns the id of the conversation that the window `name` shows.
-local function talk_of(desk: Desk, name: string): string
-  return assert(desk:text(name, "/mnt/agent/").body:match("/mnt/agent/(%w+)"))
-end
-
 --- The conversation is in the database of `cosmic agent`, and an agent that starts again continues it.
 local function test_an_agent_keeps_its_session()
   Model.run(function(said, role)
@@ -47,7 +38,7 @@ local function test_an_agent_keeps_its_session()
     desk:text("+OpenRouter", "It printed it.")
     desk:status("+OpenRouter", "done")
     -- The id of the session is that of the conversation.
-    desk:line("home.md", "cosmic agent show --session " .. talk_of(desk, "+OpenRouter") .. " --full")
+    desk:line("home.md", "cosmic agent show --session " .. Model.talk_of(desk, "+OpenRouter") .. " --full")
     local shown = desk:text("+cosmic", "It printed it.").body
     assert(shown:find("print it", 1, true) ~= nil and shown:find("echo a heron", 1, true) ~= nil, shown)
     local before, tools = model.messages, model.tools
@@ -284,47 +275,6 @@ local function test_the_context_of_an_agent()
   end)
 end
 
---- The window of an agent that works goes away, and its program goes on with its tools until the answer is there.
-local function test_an_agent_keeps_its_tools_without_its_window()
-  Model.run(function(_, role)
-    if role == "tool" then return "ok" end
-    return Model.sh("echo > begun; while [ ! -e over ]; do sleep 0.1; done; echo > after")
-  end, function(desk)
-    desk:line("+OpenRouter", "go")
-    desk:status("+OpenRouter", "works")
-    desk:press("+OpenRouter", "Del")
-    assert(desk:has("+OpenRouter") == nil, desk:picture())
-    desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo > over; until [ -e after ]; do sleep 0.1; done; echo it went on")
-    desk:text("+until", "it went on")
-    desk:over("+until")
-    -- The index also has the line of this window, which the pattern does not match.
-    desk:line("home.md", "until ! grep '[O]penRouter' /mnt/acme/index > /dev/null; do sleep 0.1; done; echo it closed")
-    desk:text("+until", "it closed")
-  end)
-end
-
---- The window of an agent that fails comes back, also after the page started again.
-local function test_an_agent_that_fails_brings_its_window_back()
-  Model.run(function(_, role)
-    return if role == "tool" then "fail this request" else Model.sh("until [ -e over ]; do sleep 0.1; done") end
-  end, function(desk)
-    desk:line("+OpenRouter", "go")
-    desk:status("+OpenRouter", "works")
-    desk:press("+OpenRouter", "Del")
-    assert(desk:has("+OpenRouter") == nil, desk:picture())
-    desk:line("home.md", "echo > over")
-    desk:window("+OpenRouter")
-    desk:text("+OpenRouter", "The turn failed")
-  end)
-  Model.run(function() return Model.sh("sleep 100") end, function(desk)
-    desk:line("+OpenRouter", "go")
-    desk:status("+OpenRouter", "works")
-    desk:press("+OpenRouter", "Del")
-    local again = Desk.again(desk)
-    again:window("+OpenRouter")
-  end)
-end
-
 local function test_a_script_shows_a_list()
   Model.run(function() return "ok" end, function(desk)
     desk:line("home.md", "printf begins; for n in 1 2; do todo '[x] Build' \"[~] Push $n\" Test; done")
@@ -334,126 +284,6 @@ local function test_a_script_shows_a_list()
     desk:drawn("+printf", 'aria-label="waiting: Test"')
     marks(desk, "+printf", "[ ] Test", "[x] Test")
     desk:text("+printf", "[x] Test")
-  end)
-end
-
-local function test_now_interrupts_a_command_and_a_request()
-  local over = false
-  Model.run(function(said, role)
-    if role == "user" and said:find("sleep", 1, true) ~= nil then
-      return Model.runs('print(Window.sh("echo begun; sleep 60; echo over")) Window.write("after.md", "x")')
-    end
-    -- The model does not answer this until the test is over, so the agent goes on only if it ends the request.
-    while said:find("hang", 1, true) ~= nil and not over do
-      assert(Clock.sleep(Clock.ms(5)))
-    end
-    return "ok"
-  end, function(desk, model)
-    --- Waits until the model hears `text`.
-    local function hears(text: string)
-      desk:wait("for the model: " .. text, function(): true?
-        return if model.told[#model.told]!:find(text, 1, true) ~= nil then true else nil end
-      end)
-    end
-    desk:line("home.md", "+Plan")
-    desk:status("+Plan", "to +OpenRouter")
-    desk:type("+Plan", "sleep please")
-    desk:ctl("+Plan", "send")
-    desk:text("+OpenRouter", "a test\n```")
-    -- The state can come from a line that the model runs, so it does not say whether the model works.
-    desk:write("+OpenRouter/status", "done Built")
-    desk:type("+Plan", "do this now")
-    desk:ctl("+Plan", "now")
-    hears("do this now")
-    desk:status("+OpenRouter", "done")
-    -- The program does nothing more after the stop.
-    assert(desk:file("after.md") == nil)
-    desk:type("+Plan", "hang")
-    desk:ctl("+Plan", "send")
-    hears("hang")
-    desk:type("+Plan", "and now this")
-    desk:ctl("+Plan", "now")
-    hears("and now this")
-    desk:status("+OpenRouter", "done")
-    -- A setting ends the turn too, and changes the next one.
-    desk:type("+Plan", "hang once more")
-    desk:ctl("+Plan", "send")
-    hears("hang once more")
-    desk:type("+Plan", "Effort high")
-    desk:ctl("+Plan", "now")
-    desk:text("+OpenRouter", "with high effort")
-    over = true
-    desk:status("+OpenRouter", "idle")
-    -- Stop ends the turn, and then the program, which begins again for a line.
-    desk:line("+OpenRouter", "sleep again")
-    desk:status("+OpenRouter", "works")
-    desk:press("+OpenRouter", "Stop")
-    desk:text("+OpenRouter", "stopped")
-    desk:status("+OpenRouter", "idle")
-    desk:press("+OpenRouter", "Stop")
-    desk:over("+OpenRouter")
-    desk:line("+OpenRouter", "back again")
-    hears("back again")
-  end)
-end
-
-local function test_lines_wait_while_an_agent_works()
-  local go = false
-  Model.run(function(said)
-    while said:find("slow", 1, true) ~= nil and not go do
-      assert(Clock.sleep(Clock.ms(5)))
-    end
-    return "I heard " .. said:sub(-60)
-  end, function(desk, model)
-    desk:line("+OpenRouter", "slow")
-    desk:status("+OpenRouter", "works")
-    desk:line("+OpenRouter", "third")
-    desk:status("+OpenRouter", "works: 1 waiting")
-    go = true
-    desk:text("+OpenRouter", "I heard third")
-    assert(model.told[#model.told]!:sub(-5) == "third", model.told[#model.told]!)
-  end)
-end
-
-local function test_a_stop_ends_the_lines_that_wait_too()
-  local over = false
-  Model.run(function(said)
-    while said == "slow" and not over do
-      assert(Clock.sleep(Clock.ms(5)))
-    end
-    return "I heard " .. said:sub(-60)
-  end, function(desk, model)
-    desk:line("+OpenRouter", "slow")
-    desk:status("+OpenRouter", "works")
-    desk:line("+OpenRouter", "third")
-    desk:status("+OpenRouter", "works: 1 waiting")
-    desk:press("+OpenRouter", "Stop")
-    desk:status("+OpenRouter", "idle")
-    -- The person can still read it.
-    desk:text("+OpenRouter", "> third")
-    desk:line("+OpenRouter", "fourth")
-    desk:text("+OpenRouter", "I heard fourth")
-    over = true
-    assert(#model.told == 2, table.concat(model.told, "\n"))
-  end)
-end
-
-local function test_lines_wait_for_the_key_in_their_order()
-  Model.serves(function(said) return "I heard " .. said end, function(env, _)
-    Desk.within(function(desk)
-      desk:line("home.md", "OpenRouter maker/played")
-      desk:text("+OpenRouter", "needs a key of OpenRouter")
-      -- Not by the tag: a line that is typed there before the window clears the last one gets lost.
-      desk:say("+OpenRouter", "the first line")
-      desk:say("+OpenRouter", "the second line")
-      desk:keys({ "openrouter.ai" })
-      desk:ctl("+OpenRouter", "typed key:openrouter.ai")
-      desk:say("+OpenRouter", "the third line")
-      desk:text("+OpenRouter", "the third line")
-      local body = desk:window("+OpenRouter").body
-      local first, second, third = body:find("the first line", 1, true), body:find("the second line", 1, true), body:find("the third line", 1, true)
-      assert(first ~= nil and second ~= nil and third ~= nil and first < second and second < third, body)
-    end, { env = env })
   end)
 end
 
@@ -533,176 +363,6 @@ local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that
   end)
 end
 
-local function test_a_program_does_with_the_windows_what_the_shell_can()
-  Model.run(function(said, role)
-    if role == "tool" then return "Seen: " .. said end
-    return Model.runs([[print(Window.selected("home.md"))
-print(Window.replace("~/plan.md", "teh", "the"), Window.replace("~/plan.md", "gone", ""))
-Window.save("~/plan.md")
-local id = Window.run("echo the word is pelican", "jobs")
-print(Window.wait(id), Window.text(id))
-Window.move("plan.md", "jobs")
-for _, one in ipairs(Window.list()) do print(one.name, one.place, one.changed) end
-Window.close(id)
-print(Window.try("~/apps/Words/main.tl", { "a b", "it's" }), Window.try("~/bad.tl"))
-Window.write("~/apps/Fresh/main.tl", 'print("a new app")\n')
-print("help " .. Window.try("todo", { "--help" }))
-print(Window.try("Fresh"), Window.try("~/apps/Fresh/main.tl"))
-Window.write("~/apps/Fresh/main.tl", 'local Win = require("lib.win")\nprint(Win.read("index") is string)\n')
-Host.check("/use/apps/Fresh/main.tl")
-print("checked", Window.try("/use/apps/Fresh/main.tl"))
-local quiet = Window.run("true", "9")
-print("quiet " .. Window.wait(quiet))
-Window.write("practice/plan.md", "another\n")
-print(Window.text("~/plan.md"), pcall(Window.move, "~/plan.md", "two words"))
-Window.move("~/plan.md", "4")
-local at = Env.get("HOME")! .. "/plan.md"
-Fs.write("/mnt/marks/new", Json.encode({ path = at, by = "+Me", shapes = { { kind = "box", on = { quote = "mine" } } } })! .. "\n")!
-local marks = Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!
-print("marks " .. tostring(#marks))
-Fs.remove_tree("/mnt/marks/" .. marks[1]!.text:match('"id":"(%w+)"')!)!
-print("left " .. tostring(#Shell.grep('"path":"' .. at .. '"', { "/mnt/marks/index" }, { syntax = "plain" })!))
-Window.close(id)]])
-  end, function(desk, model)
-    desk:line("home.md", "echo open plan.md > /mnt/acme/$winid/ctl")
-    desk:window("plan.md")
-    desk:type("plan.md", "teh cat and teh dog\nmine\n")
-    desk:select("home.md", "text windows")
-    desk:line("+OpenRouter", "go")
-    desk:text("+OpenRouter", "Seen: ")
-    local told = model.told[#model.told]!
-    for _, want in ipairs({ "text windows\n2\t0\n", "ended\tthe word is pelican\n", "~/plan.md\t3b\tfalse\n", "quiet ended\n", "help Shows a list of steps", "marks 1\n", "left 0\n", "a new app\n\ta new app\n", "checked\ttrue\n", "mine\n\tfalse\t", "Use one word", "2\ta b\tit's\n", "bad.tl:1:20: ", "there is no such window" }) do
-      assert(told:find(want, 1, true) ~= nil, want .. " is not in:\n" .. told)
-    end
-    assert(desk:file("plan.md") == "the cat and the dog\nmine\n", desk:file("plan.md"))
-  end, { files = { ["plan.md"] = "teh cat\n", ["bad.tl"] = "local x: integer = 'a'\nprint(x)\n", ["apps/Words/main.tl"] = 'local _ = require("lib.win")\nprint(#arg, table.unpack(arg))\n' } })
-end
-
-local function test_a_program_reads_and_writes_the_windows()
-  Model.run(function(said, role)
-    if role == "tool" then return "Seen: " .. said end
-    if said:find("write", 1, true) ~= nil then
-      return Model.runs([[Window.write("~/new/day.md", "one\ntwo\nthree\n")
-Window.show("~/new/day.md:2")
-print(Window.read("new/day.md", 2))
-print(#Window.text("new/day.md"))
-Window.read("none.md")]])
-    end
-    return "ok"
-  end, function(desk, model)
-    desk:line("+OpenRouter", "write it")
-    desk:text("+OpenRouter", "Seen: ")
-    desk:text("new/day.md", "two")
-    local told = model.told[#model.told]!
-    assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
-    local body = desk:window("+OpenRouter").body
-    assert(body:find("```steps\n▸ a test[^\n]*\n  %[✗%][^\n]*none%.md") ~= nil, body)
-    local file = assert(Fs.read(desk.home .. "/new/day.md"))
-    assert(file == "one\ntwo\nthree\n", file)
-  end)
-end
-
---- One question fails, and the program with it. The line of the other task ends with the program, and the answer of the other agent still comes.
-local function test_a_program_that_fails_leaves_no_line()
-  Model.run(function(said, role)
-    if role == "user" then
-      return Model.runs([[Poll.run(function()
-  Poll.spawn(function() print(Window.sh("echo begun > line.txt; sleep 3; echo over > line.txt")) end)
-  while Window.sh("cat line.txt 2>&1") ~= "begun\n" do assert(Clock.sleep(Clock.ms(50))) end
-  Window.say("+Nobody", "hello")
-end)]])
-    end
-    return if said:find("+Nobody: there is no such window", 1, true) ~= nil then "It failed." else said end
-  end, function(desk, _)
-    desk:line("+OpenRouter", "say it")
-    desk:text("+OpenRouter", "It failed.")
-    assert(Clock.sleep(Clock.seconds(3)))
-    assert(desk:file("line.txt") == "begun\n", desk:file("line.txt"))
-  end)
-end
-
-local function test_the_name_of_a_window_is_no_line_for_the_model()
-  Model.run(function(_, role)
-    if role == "tool" then return "Here is **what** I did." end
-    return Model.sh("echo one")
-  end, function(desk, model)
-    desk:line("+OpenRouter", "go")
-    desk:text("+OpenRouter", "Here is")
-    desk:drawn("+OpenRouter", "<strong>what</strong>")
-    assert(desk:window("+OpenRouter").body:find("```steps\n▸ a test", 1, true) ~= nil, desk:picture())
-    local asked = #model.told
-    desk:press("+OpenRouter", "+Plan")
-    desk:window("+Plan")
-    desk:press("+OpenRouter", "+Plan")
-    assert(#desk:names() == 3 and #model.told == asked, desk:picture())
-  end)
-end
-
---- A person can type in the tag of an agent that is still starting, also while it adds its own words there.
-local function test_the_start_of_an_agent_keeps_the_typed_line()
-  local text = assert(Fs.read("apps/Agent/main.tl"))
-  -- The start says where it is, and waits there while there is a file `hold`.
-  local places: {string: string} = { before = '  assert(Win.write(own .. "/ctl", "stops', words = '  assert(Win.write(own .. "/ctl", "tag "', after = "  local told = Told.new()\n" }
-  for name, place in pairs(places) do
-    local at = assert(text:find(place, 1, true), name)
-    local wait = ('assert(Fs.write(Own.HOME .. "/at", "%s")) while Fs.stat(Own.HOME .. "/hold-%s") ~= nil do assert(Clock.sleep(Clock.ms(1))) end\n'):format(name, name)
-    text = text:sub(1, at - 1) .. wait .. text:sub(at)
-  end
-  local function types(desk: Desk, place: string)
-    desk:wait("the start at " .. place, function(): true?
-      return if desk:file("at") == place then true else nil end
-    end)
-    desk:settle()
-    desk:bar("+OpenRouter", "typed " .. place)
-    desk:settle()
-    assert(Fs.remove(desk.home .. "/hold-" .. place))
-    desk:wait("the end of the start", function(): true?
-      return if desk:file("at") == "after" then true else nil end
-    end)
-    desk:settle()
-    assert(desk:window("+OpenRouter").tag:find(" Work Model Effort Key | typed " .. place, 1, true) ~= nil, desk:picture())
-  end
-  Model.serves(function(said) return "Heard: " .. said end, function(env)
-    Desk.within(function(desk)
-      desk:line("home.md", "OpenRouter maker/played")
-      types(desk, "words")
-      desk:text("+OpenRouter", "answers here")
-      desk:close()
-      -- The next page starts the agent again with its first line.
-      desk:put("hold-before", "")
-      assert(Fs.remove(desk.home .. "/at"))
-      local again = Desk.again(desk)
-      again:line("+OpenRouter", "one")
-      types(again, "before")
-      again:text("+OpenRouter", "Heard: one")
-      again:close()
-    end, { files = { ["apps/Agent/main.tl"] = text, ["hold-words"] = "" }, keys = { "openrouter.ai" }, env = env })
-  end)
-end
-
---- The program adds `Stop` while the person writes a line and presses Enter. The place of the cursor is then that of `Key`, which would remove the key.
-local function test_enter_is_for_the_tag_that_the_person_saw()
-  local goes = false
-  Model.run(function(said)
-    -- While the model works, the tag has `Stop`.
-    while not goes do
-      assert(Clock.sleep(Clock.ms(5)))
-    end
-    return "Heard: " .. said
-  end, function(desk, _)
-    desk:line("+OpenRouter", "first")
-    desk:commands("+OpenRouter", "Del Stop Work Model Effort Key")
-    desk:bar("+OpenRouter", "go")
-    local tag = desk:window("+OpenRouter").tag
-    local seen, at = tag:gsub(" Stop", ""), tostring(#tag - #" Stop")
-    assert(tag:sub(1, #seen):find("Key$") ~= nil, tag)
-    desk:ctl("+OpenRouter", ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true}'):format(assert(Json.encode(seen)), at, at))
-    goes = true
-    desk:text("+OpenRouter", "Heard: go")
-    assert(desk:window("+OpenRouter").state!.asks == nil, desk:picture())
-  end)
-end
-
 local function test_an_agent_asks_for_a_model_and_a_key()
   Desk.run(function(desk)
     desk:line("home.md", "Agent")
@@ -744,7 +404,7 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Agent", "needs a key of Google")
     -- Without a way to the computer there is no Claude Code. Its window says so, and offers the models that need only a key.
     desk:line("home.md", "Claude")
-    desk:text("+Claude", "no way to the agent service **claude**")
+    desk:text("+Claude", "no way to the **Claude Code** of your computer")
     desk:say("+Claude", "hello there")
     desk:text("+Claude", "Your words wait")
     desk:line("+Claude", "opus")
@@ -756,71 +416,13 @@ local function test_an_agent_asks_for_a_model_and_a_key()
   end)
 end
 
---- The computer names the service, and its program does not run.
-local function test_a_service_that_is_not_started()
-  Poll.run(function()
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(assert(Fs.mkdtemp("sockets-")) .. "/claude.sock")))
-    Desk.within(function(desk)
-      desk:line("home.md", "Claude opus")
-      desk:text("+Claude", "no way to the agent service **claude**")
-    end)
-  end)
-end
-
---- An agent service of the computer answers in the same window, and a second window shows the same conversation.
-local function test_a_service_of_the_computer()
-  Poll.run(function()
-    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
-      if turn.text:find("^may") ~= nil then
-        local verdict, why = turn:question("c1", "run", { line = "ls" })
-        if verdict == nil then return nil, why end
-      end
-      return turn:reply("heard " .. turn.text:upper())
-    end, tools = { "machine" } }, sockets .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
-    Desk.within(function(desk)
-      desk:line("home.md", "Agent")
-      desk:text("+Agent", "Claude Code of your computer")
-      desk:line("home.md", "Claude opus high")
-      desk:text("+Claude", "claude/opus answers here, with high effort")
-      desk:line("+Claude", "one")
-      desk:text("+Claude", "heard ONE")
-      desk:status("+Claude", "done")
-      desk:press("+Claude", "Key")
-      desk:text("+Claude", "uses its own sign-in and no key")
-      desk:line("home.md", "Claude " .. talk_of(desk, "+Claude"))
-      desk:text("+Claude2", "heard ONE")
-      desk:line("+Claude2", "may I")
-      desk:text("+Claude", "May the agent do this?")
-      desk:follow("+Claude", "Allow")
-      desk:text("+Claude2", "heard MAY I")
-      desk:text("+Claude", "heard MAY I")
-      assert(desk:window("+Claude").body:find("May the agent", 1, true) == nil, desk:picture())
-      -- Nobody touches the windows, and both show what a program sends to the agent.
-      local id = talk_of(desk, "+Claude")
-      desk:line("home.md", "echo foo > /mnt/agent/" .. id .. "/cons")
-      desk:text("+Claude", "heard FOO")
-      desk:text("+Claude2", "heard FOO")
-      desk:wait("the same text in both", function(): true?
-        return if desk:window("+Claude").body == desk:window("+Claude2").body then true else nil end
-      end)
-      desk:line("home.md", "ls /mnt/agent | grep '[0-9]'; echo listed")
-      assert(desk:text("+ls", "listed").body == id .. "\nlisted\n", "a word that names nothing began a conversation: " .. desk:picture())
-      -- A conversation stays with its service.
-      desk:line("+Claude", "Model sonnet")
-      desk:text("+Claude", "begin a new one for sonnet")
-    end)
-  end)
-end
-
 local function test_a_word_that_names_nothing_is_refused()
   Desk.run(function(desk)
     desk:line("home.md", "Agent acme")
-    desk:text("+Agent", "no such conversation, company, model or agent service: acme")
+    desk:text("+Agent", "no such conversation, company or model: acme")
     desk:line("home.md", "Claude k3f9a2xq")
-    desk:text("+Claude", "no such conversation or model: k3f9a2xq")
+    desk:text("+Claude", "Your computer does not answer")
+    desk:text("+Claude", "cosmic serve agent")
   end)
 end
 
@@ -839,20 +441,6 @@ local function test_a_change_below_other_letters()
   end)
 end
 
-local function test_words_wait_if_the_key_is_gone()
-  Model.run(function(said) return "I heard " .. said end, function(desk, _)
-    desk:line("+OpenRouter", "hello")
-    desk:text("+OpenRouter", "I heard hello")
-    desk:keys({})
-    desk:line("+OpenRouter", "precious")
-    desk:text("+OpenRouter", "Your words wait.")
-    desk:keys({ "openrouter.ai" })
-    desk:line("+OpenRouter", "more")
-    desk:text("+OpenRouter", "I heard precious")
-    desk:text("+OpenRouter", "I heard more")
-  end)
-end
-
 local function test_the_steps_show_while_the_program_runs()
   Model.run(function(_, role)
     if role == "tool" then return "ok" end
@@ -862,91 +450,6 @@ local function test_the_steps_show_while_the_program_runs()
     desk:text("+OpenRouter", "● Alpha")
     desk:line("home.md", "echo > over")
     desk:status("+OpenRouter", "done")
-  end)
-end
-
---- The window runs its agent, in the folder where the person started it. Without a window, the service starts a program that does.
-local function test_a_conversation_without_a_window()
-  Model.run(function(said, role)
-    if role == "tool" then return "It is " .. said end
-    return Model.sh("echo [$winid]")
-  end, function(desk, _)
-    desk:line("+OpenRouter", "who")
-    desk:text("+OpenRouter", "It is [" .. desk:window("+OpenRouter").id .. "]")
-    desk:put("ask.sh", "exec 3<> /mnt/agent/clone\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
-    desk:line("home.md", "sh ask.sh")
-    desk:text("+sh", "It is []")
-    -- The same conversation after its window is gone.
-    local id = talk_of(desk, "+OpenRouter")
-    desk:press("+OpenRouter", "Del")
-    desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
-    desk:text("+echo", "over")
-    assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
-  end)
-end
-
---- A text that comes before the new window is ready is a message too.
-local function test_a_text_for_an_agent_that_starts()
-  Model.run(function(said) return "I heard " .. said end, function(desk, _)
-    desk:line("home.md", "exec 3<> /mnt/acme/new/ctl; echo 'run OpenRouter maker/played' >&3; read -r id <&3; { echo at once; echo; echo and more; } >> /mnt/acme/$id/body")
-    desk:text("+OpenRouter2", "I heard at once\n\nand more")
-  end)
-end
-
---- A window whose words named nothing takes a line with other words.
-local function test_a_window_that_refused_its_words()
-  Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("home.md", "Agent opuss")
-    desk:text("+Agent", "no such conversation")
-    desk:over("+Agent")
-    desk:bar("+Agent", "Agent openrouter/maker/played")
-    desk:enter("+Agent")
-    desk:text("+Agent", "answers here")
-    assert(#model.told == 0, table.concat(model.told, "|"))
-  end)
-end
-
---- What a command printed before is no text for the agent that starts in its window.
-local function test_an_agent_in_the_window_of_a_command()
-  Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("home.md", "echo printed before")
-    desk:text("+echo", "printed before")
-    desk:bar("+echo", "Agent openrouter/maker/played")
-    desk:enter("+echo")
-    desk:text("+echo", "answers here")
-    desk:line("+echo", "one")
-    desk:text("+echo", "I heard one")
-    assert(#model.told == 1, table.concat(model.told, "|"))
-  end)
-end
-
---- An agent of a service gets agent.md and its own names as the instructions of MCP, and all of it fits in what Claude Code reads. It works in the folder of its window.
-local function test_the_first_text_of_an_agent_elsewhere()
-  Poll.run(function()
-    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
-      local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
-      local begun = assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params }))
-      local first = assert(Json.string_of(assert(Json.object_of(begun["result"]))["instructions"]))
-      local function runs(code: string): string
-        local input: {string: Json.Value} = { code = code, title = "a test" }
-        return assert(Json.encode(assert(turn:mcp({ jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "run", arguments = input } }))))
-      end
-      if #first > 4096 or first:find("You work with a person", 1, true) == nil then
-        return turn:reply(tostring(#first) .. first)
-      end
-      return turn:reply(first:match("Your conversation is [^\n]*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
-    end, tools = { "machine" } }, sockets .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
-    Desk.within(function(desk)
-      desk:line("home.md", "practice/plan.md")
-      desk:line("practice/plan.md", "Claude opus")
-      desk:line("practice/+Claude", "one")
-      desk:text("practice/+Claude", "practice\\n")
-      desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
-      desk:text("practice/+Claude", "Your conversation is /mnt/agent/" .. talk_of(desk, "practice/+Claude") .. ". Your folder is ")
-    end)
   end)
 end
 

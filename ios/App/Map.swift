@@ -38,7 +38,7 @@ final class Map: UIView {
       column.bounds = CGRect(origin: .zero, size: whole); column.center = CGPoint(x: box.midX, y: box.midY); column.transform = CGAffineTransform(scaleX: size, y: size)
       all.forEach { $0.isHidden = false }
       if !small { all.forEach { $0.widen(whole.width) } }
-      let heights = small ? all.map { _ in room.height } : divided(room.height - column.barHeight(in: whole.width), shares: strip.columns[n].windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }
+      let heights = small ? all.map { _ in room.height } : divided(room.height - column.restHeight(in: whole.width), shares: strip.columns[n].windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }
       column.stand(all, heights, line: false, map: gap)
       for one in all { let its = one.frame.offsetBy(dx: column.rows.frame.minX, dy: column.rows.frame.minY); plan.windows.append(Overview.Part(id: one.id, column: n, box: CGRect(x: x + its.minX * size, y: y + its.minY * size, width: its.width * size, height: its.height * size), name: one.name)) }
       plan.columns.append(Overview.Part(id: column.id, column: n, box: box, name: String(n + 1))); x += box.width + gap * size

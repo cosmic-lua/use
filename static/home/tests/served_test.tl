@@ -43,13 +43,35 @@ end))
 ]] } })
 end
 
---- The conversations with agents, by the program that comes with the page. Without a service on the computer, a text has a clear refusal.
+--- The services that came with the page share one program. If one cannot open its database, each is a program of its own from then on, so the others go on.
+local function test_one_service_of_several_ends()
+  Desk.run(function(desk)
+    desk:text("+Errors", "/mnt/bugs, /mnt/marks, /mnt/github, /mnt/plumb ended")
+    desk:text("+Errors", "/mnt/bugs ended")
+    desk:line("home.md", "until ls /mnt/marks /mnt/plumb 2> /dev/null; do sleep 0.1; done; ls /mnt/bugs || echo none")
+    desk:text("+until", "none\n")
+    desk:line("home.md", "rm ~/.local/state/cosmic/bugs.db; until ls /mnt/bugs 2> /dev/null; do sleep 0.1; done; echo again")
+    desk:text("+rm", "again")
+    assert(desk:window("+Errors").body:find("/mnt/marks ended", 1, true) == nil, desk:picture())
+  end, { files = { [".local/state/cosmic/bugs.db"] = "no database\n" } })
+end
+
+--- An own module with an error keeps only the services away that need it.
+local function test_an_own_module_with_an_error()
+  Desk.run(function(desk)
+    desk:text("+Errors", "/mnt/marks ended")
+    desk:line("home.md", "until ls /mnt/plumb /mnt/agent 2> /dev/null; do sleep 0.1; done; echo there")
+    desk:text("+until", "there")
+  end, { files = { ["lib/marks.tl"] = "local x = = 1\n" } })
+end
+
+--- The conversations with agents, by the program that comes with the page. Claude Code is not there, and a text for it has a clear refusal.
 local function test_the_conversations_are_files()
   Desk.run(function(desk)
     desk:line("home.md", "until ls /mnt/agent 2> /dev/null; do sleep 0.1; done; cd /mnt/agent; exec 3<> clone; echo model claude/opus >&3; read -r id <&3; echo \"$id\"; ls $id; echo hello > $id/cons")
     desk:text("+until", "archive\nclone\nconfirm\nevent\nindex\n")
     desk:text("+until", "cons\n")
-    desk:text("+until", "there is no agent service claude at this machine")
+    desk:text("+until", "no agent here answers for the model claude/opus")
   end)
 end
 
@@ -84,28 +106,27 @@ local function test_a_comment_opens_its_old_text()
     desk:text("s.txt", "two cups of beans")
     desk:ctl("s.txt", "comment " .. assert(Json.encode({ text = "beans", words = "which?" })))
     assert(desk.refused == nil, desk.refused)
-    --- Returns the newest HTML of the comment.
-    local function html(): string?
-      for i = #desk.said, 1, -1 do
-        local all = desk.said[i]!.comments
-        if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
-          return all[1]!.says[1]!.html
+    --- Waits until the newest comment is on its words, or beside their place if they are `gone`.
+    local function stands(gone: boolean)
+      desk:wait("the comment", function(): true?
+        for i = #desk.said, 1, -1 do
+          local all = desk.said[i]!.comments
+          if desk.said[i]!.kind == "drawing" and all ~= nil and all[1] ~= nil then
+            return if (all[1]!.pale == true) == gone then true else nil end
+          end
         end
-      end
-      return nil
+        return nil
+      end)
     end
-    local first = desk:wait("the comment", html)
-    assert(first:find("old text", 1, true) == nil, first)
+    stands(false)
     desk:line("home.md", "echo nothing > s.txt; echo changed")
     desk:text("+echo", "changed")
     desk:line("s.txt", "Get")
-    local address = desk:wait("the link to the old text", function(): string?
-      return (html() or ""):match('href="[^"]-(/n/dump/[^"]+)"[^>]*>old text</a>')
-    end)
+    stands(true)
+    desk:line("home.md", "Comments list s.txt")
+    local address = assert(desk:text("+Comments", "old text in ").body:match("old text in (/n/dump/%S+:%d+)"))
     desk:line("home.md", "plumb " .. address)
     desk:text(address:match("^(.*):%d+$")!, "two cups of beans")
-    desk:line("home.md", "Comments list s.txt")
-    desk:text("+Comments", "old text in " .. address)
     desk:line("home.md", "grep -rE 'hunter2|two cups' /n/dump/2*; echo searched")
     local found = desk:text("+grep", "searched").body
     assert(found:find("s.txt:two cups of beans", 1, true) ~= nil and found:find("hunter2", 1, true) == nil, found)

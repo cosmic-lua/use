@@ -2,13 +2,12 @@ import Foundation
 
 /// What the app tells about itself and the system, for the program `Info` (`Host.Facts` in static/home/lib/host.tl).
 public enum Facts {
-  /// Returns the facts. `size` is that of the page in points, `disk` the folder with the disk of the machine, `tailnet` whether it is on one, and `name` the
+  /// Returns the facts. `size` is that of the page in points, `disk` the folder with the disk of the machine, and `name` the
   /// environment among those of `folders`.
-  public static func all(_ app: String, size: CGSize, scale: Double?, disk: URL, locked: Bool, tailnet: Bool?, name: String, folders: Folders) -> [String: Any] {
+  public static func all(_ app: String, size: CGSize, scale: Double?, disk: URL, locked: Bool, name: String, folders: Folders) -> [String: Any] {
     let info = Bundle.main.infoDictionary ?? [:], process = ProcessInfo.processInfo
     var its: [String: Any] = ["app": app, "locked": locked, "name": name, "names": folders.names, "cores": process.activeProcessorCount, "memory": Double(process.physicalMemory), "width": Double(size.width), "height": Double(size.height)]
     its["scale"] = scale
-    its["tailnet"] = tailnet
     its["commit"] = info["Commit"] as? String
     if let version = info["CFBundleShortVersionString"] as? String { its["version"] = "\(version) (\(info["CFBundleVersion"] as? String ?? "?"))" }
     let files = (try? FileManager.default.contentsOfDirectory(at: disk, includingPropertiesForKeys: [.fileSizeKey])) ?? []

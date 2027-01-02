@@ -22,7 +22,7 @@ A comment can suggest an edit, for example one from an agent. Its window shows t
 
 A comment shows how long ago its last text was written. Point at that time, or click it, to see the time in full.
 
-The apps for the Mac, the iPhone and the iPad show a comment and its answers as a group under the line, with a field for an answer. `▾2` at the end of the line folds the group. In the app for the iPhone and the iPad, hold a word to select it, and tap `Comment` in the menu that appears.
+If a line has little room beside it, only `◂` shows there. In the app for the iPhone and the iPad, hold a word to select it, and tap `Comment` in the menu that appears.
 
 A comment is on its words. If you change the text around them, it stays with them. If you change or delete the words themselves, its line becomes pale, until the words are back. Its window then has the link `old text`, which opens the saved text as it was when you made the comment ([Files](03-files.md)). A comment belongs to the name of its text: `mv`, `cp` and `Put` under a new name leave it where it is.
 

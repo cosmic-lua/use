@@ -3,12 +3,12 @@ import AppKit
 /// The field below the text of a window for messages to its program, and the word `Send`. Enter sends the message, and Shift+Enter breaks the line. The setting `enter` can have Enter break it.
 final class Writer: Plain {
   private weak var owner: WindowView?
-  let field: Answer
+  let field: Entry
   private let send = Press(), scroll = NSScrollView()
   private static let above: CGFloat = 6, below: CGFloat = 8
   init(_ owner: WindowView, _ look: Look) {
-    self.owner = owner; field = Answer(look: look); super.init(frame: .zero)
-    field.name = "Message"; field.edged = false; field.enters = { [weak self] in self?.sends() }; field.autoresizingMask = .width
+    self.owner = owner; field = Entry(look: look); super.init(frame: .zero)
+    field.name = "Message"; field.enters = { [weak self] in self?.sends() }; field.autoresizingMask = .width
     scroll.documentView = field; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
     addSubview(scroll); addSubview(send); send.name = "Send"; send.does = { [weak self] _ in self?.sends() }
     field.leaves = { [weak owner] in if let owner { owner.window?.makeFirstResponder(owner.view) } }
@@ -51,4 +51,37 @@ final class Writer: Plain {
     look.field.setFill(); edge.fill(); (window?.firstResponder === field ? look.link : look.line).setStroke(); edge.stroke()
   }
   override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(field) }
+}
+
+/// A text field that is as high as its words.
+final class Entry: Text {
+  var enters: () -> Void = {}, leaves: () -> Void = {}, comes: () -> Void = {}, goes: () -> Void = {}, grows: () -> Void = {}
+  /// What it is for, and whether Enter breaks the line in it.
+  var name = "" { didSet { setAccessibilityLabel(name) } }
+  var breaks = false
+  let undoes = UndoManager()
+  /// Does `Undo` or `Redo`. The other shortcuts are not for this field.
+  func undo(_ does: String) -> Bool { if does == "Undo" { undoes.undo() } else if does == "Redo" { undoes.redo() } else { return false }; return true }
+  override init(look: Look) { super.init(look: look); allowsUndo = true; dressed() }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+  override var undoManager: UndoManager? { undoes }
+  override var lineHeight: CGFloat { look.size * 1.45 }
+  override var baseFont: NSFont { look.sans }
+  override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
+  override func dressed() { super.dressed(); font = look.sans; typingAttributes = attributes; textContainerInset = NSSize(width: 7, height: 3) }
+  override func drawBackground(in rect: NSRect) {
+    if content.length == 0 { NSAttributedString(string: name, attributes: [.font: look.sans, .foregroundColor: look.soft]).draw(with: NSRect(x: 7, y: 3 + base, width: 0, height: 0), options: []) }
+    super.drawBackground(in: rect)
+  }
+  override func didChangeText() { super.didChangeText(); needsDisplay = true; grows() }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { comes(); needsDisplay = true }; return did }
+  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { goes(); needsDisplay = true }; return did }
+  override func doCommand(by selector: Selector) {
+    switch selector {
+    case #selector(insertNewline(_:)) where !breaks: if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.modifierFlags.contains(.shift) == true { insertText("\n", replacementRange: selectedRange()) } else { enters() }
+    case #selector(cancelOperation(_:)): leaves()
+    default: super.doCommand(by: selector)
+    }
+  }
+  override func paste(_ sender: Any?) { pastes(); pasteAsPlainText(sender) }
 }

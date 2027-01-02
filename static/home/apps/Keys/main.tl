@@ -1,7 +1,7 @@
 --- Shows which hosts have a key of yours: run `Keys` in any tag. You can add a key and delete one. `Keys api.example.com` asks for
 --- the key of that host. In the page, while this window is open, a request that needs a missing key waits, and the window asks you for that key.
 ---
---- The keys are outside of the machine. Programs have the files of the service that keeps them, and no file gives a key back:
+--- No program can read the keys. Programs have the files of the service that keeps them, and no file gives a key back:
 ---
 ---     cat /mnt/factotum/ctl      lists the keys
 ---     cat /mnt/factotum/README   tells how to add one and how to use one
