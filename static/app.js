@@ -2459,7 +2459,6 @@ const heard = {
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   // Another host has a field for the answer to a comment on the text. Here, a window of its own has it.
-  answer() {},
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   map() { map.open(); },

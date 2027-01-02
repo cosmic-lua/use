@@ -22,7 +22,7 @@ final class WindowView: Plain, Owner {
   /// The marks that are drawn on the text.
   private(set) lazy var ink = Ink(self)
   /// The comments on the text.
-  private(set) lazy var groups = Groups(self)
+  private(set) lazy var remarks = Remarks<RemarkLine>{ [unowned self] in needsLayout = true }
   /// The field for messages to the program of the window, which shows only if that takes them.
   private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
@@ -157,8 +157,14 @@ final class WindowView: Plain, Owner {
       }
       placing = false; last = self.top; if another { followEnd() }
     }
-    groups.place()
+    remark()
     ink.frame = convert(scroll.contentView.bounds, from: scroll.contentView); ink.again()
+  }
+
+  /// Puts the lines of the comments beside their words.
+  private func remark() {
+    guard let look = page?.look else { return }; let view = view, letters = rendered ? sheet.letters : nil
+    remarks.place(edge: view.bounds.width - 8, step: 18, tall: look.mono.pointSize * 1.4, seat: { seat($0, closed: body.parts, letters: letters, head: sheet.head, paragraph: sheet.paragraph) }, end: view.end) { RemarkLine(self) }
   }
 
   // MARK: The program
@@ -178,7 +184,7 @@ final class WindowView: Plain, Owner {
   private func came() {
     if let coming { outline(coming.sections, units: coming.units) }
     // The rendered text follows in its own message.
-    ink.again(); groups.again(); if rendered { return }
+    ink.again(); remarks.again(); if rendered { return }
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
     first(); followEnd()
   }
@@ -199,7 +205,7 @@ final class WindowView: Plain, Owner {
     let same = sections == body.sections, at = top
     quietly { body.outline(sections); if rendered && !same { sheet.outline(sections) } }
     // The text can be shorter now.
-    if !same { top = at; groups.again(); page?.room() }
+    if !same { top = at; remarks.again(); page?.room() }
   }
   /// Opens the sections that hide the position `at` of the source.
   private func reveal(_ at: Int) {
@@ -208,7 +214,7 @@ final class WindowView: Plain, Owner {
   }
   /// Is called when the rendered text has changed.
   func drawn() {
-    ink.again(); groups.again(); page?.full.stand()
+    ink.again(); remarks.again(); page?.full.stand()
     if !rendered { return }
     if let one = held {
       let range = sheet.selectedRange(), its = sheet.letters.source(range)
@@ -236,7 +242,7 @@ final class WindowView: Plain, Owner {
   /// Shows the source in place of the rendered text, or the other way round.
   private func turned() {
     let had = window?.firstResponder === body || window?.firstResponder === sheet
-    let part = held; held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false; if rendered { sheet.outline(body.sections) }; groups.again()
+    let part = held; held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false; if rendered { sheet.outline(body.sections) }; remarks.again()
     mark(marking); found(matches); if had { window?.makeFirstResponder(view) }
     // The same part of the source stays selected.
     if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }
@@ -314,7 +320,7 @@ final class WindowView: Plain, Owner {
   func typed() {
     held = nil; body.lighted = nil; pressing = false
     if !body.hasMarkedText() { missed = false }
-    body.sign(); groups.again()
+    body.sign(); remarks.again()
     // The program opens the section that hides the new words.
     page?.write("\(id)/body", text, lines: ends, at: body.sections.contains { $0.closed } ? NSMaxRange(body.selectedRange()) : nil); ends = 0; page?.room()
     if let coming { outline(coming.sections, units: coming.units) }

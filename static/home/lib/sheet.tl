@@ -10,7 +10,6 @@ local Ids = require("lib.ids")
 local Pinned = require("lib.pinned")
 local Pins = require("lib.pins")
 local Poll = require("cosmic.poll")
-local String = require("cosmic.string")
 local Updates = require("lib.updates")
 
 --- The number of changes that `Undo` can take back.
@@ -135,19 +134,12 @@ local class Sheet
   mut wrote?: Wrote
   --- When the host last got the places of the marks. It can have a newer text than they fit, so for a moment it gets them after each change.
   mut placed?: integer
-  --- The comments that show only their sign, by id. Only this window knows it, because it is only how this window looks.
-  folded: mut {string: boolean}
-  --- The words that the person has typed for a comment and not sent yet, by its id.
-  drafts: mut {string: string}
 
   --- Returns the drawn marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
-  --- Returns the open comments for the page. `html` renders a text of one, with its writer and its time. If the words of a comment are gone, `old` is the
-  --- address of the text that had them, for the first text of the comment.
-  function talks(self, html: function(said: Pins.Said, old?: string): string): {Host.Remark}
-    return Drawing.talks(self.marks, self.of, html, self.folded, self.drafts)
-  end
+  --- Returns the open comments for the page.
+  function talks(self): {Host.Remark} return Drawing.talks(self.marks, self.of) end
 
   --- Returns the numbers of the shapes of `mark`.
   function numbered(self, mark: Pins.Mark): {integer}
@@ -248,22 +240,6 @@ local class Sheet
     local id, why = Pins.make({ path = self.path, on = Drawing.point(self.of, from, past), text = words })
     if id == nil then return nil, why end
     return ALL:look(id)
-  end
-
-  --- Folds the comment `id` or opens it, and with `all` each comment.
-  function fold(self, id: string, folded: boolean, all: boolean)
-    for _, one in ipairs(self.marks) do
-      if one.kind == "comment" and (all or one.id == id) then self.folded[one.id] = folded end
-    end
-    self:tell(true)
-  end
-
-  --- Stores the words `draft` that the person has typed for the comment `id`. A closed comment comes back with the first of them, and goes with the last.
-  function keep(self, id: string, draft: string)
-    local had, some = self.drafts[id] ~= nil, String.trim(draft) ~= ""
-    if some then self.drafts[id] = draft else self.drafts[id] = nil end
-    if had == some or ALL:open(id) ~= nil then return end
-    self:tell(true)
   end
 
   --- Adds the words of the person to the comment `id`, if there are any, and closes the comment or opens it.
@@ -450,7 +426,7 @@ function Module.ended(id: string)
 end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", numbers = {}, kept = setmetatable({}, { __mode = "k" }), past = {}, undone = {}, folded = {}, drafts = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", pinned = ALL:on(""), own = ALL:on(""), marks = {}, of = "", numbers = {}, kept = setmetatable({}, { __mode = "k" }), past = {}, undone = {}, tool = nil, drawn = nil, wrote = nil, placed = nil }
 end
 
 return Module

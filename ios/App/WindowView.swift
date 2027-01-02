@@ -21,7 +21,7 @@ final class WindowView: UIView, Owner {
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   /// The marks that are drawn on the text, and the comments on it.
   private(set) lazy var ink = Ink(self)
-  private(set) lazy var groups = Groups(self)
+  private(set) lazy var remarks = Remarks<RemarkLine>{ [unowned self] in setNeedsLayout() }
   /// The field for messages to the program of the window, which shows only if that takes them.
   private(set) lazy var writer = Writer(self, body.look)
   private let bar = UIView(), under = UIView()
@@ -74,7 +74,7 @@ final class WindowView: UIView, Owner {
   func dress() {
     guard let look = page?.look else { return }
     backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.tag
-    body.look = look; sheet.look = look; tag_.look = look; writer.dress(look); status.look = look; says.look = look; handle.look = look; ink.again(); groups.again(); setNeedsLayout()
+    body.look = look; sheet.look = look; tag_.look = look; writer.dress(look); status.look = look; says.look = look; handle.look = look; ink.again(); remarks.again(); setNeedsLayout()
   }
 
   // MARK: Layout
@@ -119,7 +119,13 @@ final class WindowView: UIView, Owner {
     let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - rest - gap - last, 0))
     if state.input { writer.floor = below ? 0 : floor; writer.frame = CGRect(x: 0, y: place.maxY, width: wide, height: last) }
     for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; if wide { one.renewed() }; one.widened(); if wide { page?.full?.removeFromSuperview() } }
-    groups.place(); followEnd(); ink.frame = place; ink.again()
+    remark(); followEnd(); ink.frame = place; ink.again()
+  }
+
+  /// Puts the lines of the comments beside their words.
+  private func remark() {
+    guard let look = page?.look else { return }; let view = view, letters = rendered ? sheet.letters : nil
+    remarks.place(edge: view.bounds.width - 8, step: 28, tall: 32, seat: { seat($0, closed: body.parts, letters: letters, head: sheet.head, paragraph: sheet.paragraph) }, end: view.end) { RemarkLine(self) }
   }
 
   /// Leaves `floor` points free below the end of the text. Without `bounces`, a swipe past the end of the text moves the page.
@@ -139,7 +145,7 @@ final class WindowView: UIView, Owner {
     body.align()
     if let coming { outline(coming.sections, units: coming.units) }
     // The rendered text follows in its own message.
-    ink.again(); groups.again(); if rendered { return }
+    ink.again(); remarks.again(); if rendered { return }
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
     first(); followEnd()
   }
@@ -153,7 +159,7 @@ final class WindowView: UIView, Owner {
   func drawn() {
     if !rendered { return }
     if let one = held, sheet.letters.source(sheet.selectedRange).map({ $0.location != one.start }) ?? true { held = nil }
-    mark(marking); found(matches); ink.again(); groups.again(); page?.room()
+    mark(marking); found(matches); ink.again(); remarks.again(); page?.room()
   }
   func take(_ state: Message.State) {
     let was = self.state; self.state = state; body.tab = state.tab
@@ -167,7 +173,7 @@ final class WindowView: UIView, Owner {
       let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
       if state.rendered { sheet.outline(body.sections) }
       if had && state.rendered { body.resignFirstResponder() }
-      mark(marking); found(matches); if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }; ink.again(); groups.again(); page?.room()
+      mark(marking); found(matches); if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }; ink.again(); remarks.again(); page?.room()
     }
     followEnd()
   }
@@ -180,7 +186,7 @@ final class WindowView: UIView, Owner {
     let same = sections == body.sections, at = top
     quietly { body.outline(sections); if rendered && !same { sheet.outline(sections) } }
     // The text can be shorter now.
-    if !same { top = at; ink.again(); groups.again(); page?.room() }
+    if !same { top = at; ink.again(); remarks.again(); page?.room() }
   }
   /// Opens the sections that hide the position `at` of the source.
   private func reveal(_ at: Int) {
@@ -238,7 +244,7 @@ final class WindowView: UIView, Owner {
   func saw() { if work == "done" || work == "failed" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
-    body.sign(); ink.again(); groups.again()
+    body.sign(); ink.again(); remarks.again()
     // The program opens the section that hides the new words.
     page?.write("\(id)/body", text, lines: ends, at: body.sections.contains { $0.closed } ? NSMaxRange(body.selectedRange) : nil); ends = 0; page?.room()
     if let coming { outline(coming.sections, units: coming.units) }

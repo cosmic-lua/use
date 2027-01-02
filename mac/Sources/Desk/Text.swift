@@ -83,7 +83,6 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   }
   /// Is called before `length` units replace the part `range` of the text.
   func changes(_ range: NSRange, _ length: Int) {
-    if !rooms.isEmpty { rooms = Dictionary(rooms.map { ($0.key < range.location ? $0.key : max($0.key + length - range.length, 0), $0.value) }) { $0 + $1 } }
   }
   override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
     let may = super.shouldChangeText(in: range, replacementString: replacementString)
@@ -92,13 +91,8 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   }
 
   func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>, lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange: NSRange) -> Bool {
-    var room: CGFloat = 0
-    if folded || !rooms.isEmpty {
-      let line = manager.characterRange(forGlyphRange: forGlyphRange, actualGlyphRange: nil)
-      if hides(line) { rect.pointee.size.height = 0; used.pointee.size.height = 0; baselineOffset.pointee = 0; return true }
-      room = rooms.first { NSLocationInRange($0.key, line) }?.value ?? 0
-    }
-    rect.pointee.size.height = lineHeight + room; used.pointee.size.height = lineHeight
+    if folded, hides(manager.characterRange(forGlyphRange: forGlyphRange, actualGlyphRange: nil)) { rect.pointee.size.height = 0; used.pointee.size.height = 0; baselineOffset.pointee = 0; return true }
+    rect.pointee.size.height = lineHeight; used.pointee.size.height = lineHeight
     baselineOffset.pointee = pixel(rect.pointee.minY + base) - rect.pointee.minY
     return true
   }
@@ -107,24 +101,14 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   /// Whether the text has lines without a height, and whether the line `range` is one.
   var folded: Bool { false }
   func hides(_ range: NSRange) -> Bool { false }
-  /// The free space below lines of the text, by the position of the last letter of each, and below the whole text.
-  private(set) var rooms: [Int: CGFloat] = [:], foot: CGFloat = 0
-  /// Makes free space, which the text itself does not know.
-  func make(rooms new: [Int: CGFloat], foot: CGFloat) {
-    let other = Set(rooms.keys).union(new.keys).filter { rooms[$0] != new[$0] && $0 < storage.length }; if other.isEmpty && foot == self.foot { return }
-    rooms = new; self.foot = foot; other.forEach { layoutManager!.invalidateLayout(forCharacterRange: content.paragraphRange(for: NSRange(location: $0, length: 0)), actualCharacterRange: nil) }
-    sizeToFit(); needsDisplay = true
-  }
-  override func setConstrainedFrameSize(_ size: NSSize) { super.setConstrainedFrameSize(NSSize(width: size.width, height: (full ?? size.height) + foot)) }
-  /// The height of this view without `foot`, or nil for that of AppKit, which counts the empty line behind the last line break with a height that changes.
+  override func setConstrainedFrameSize(_ size: NSSize) { super.setConstrainedFrameSize(NSSize(width: size.width, height: full ?? size.height)) }
+  /// The height of this view or nil for that of AppKit, which counts the empty line behind the last line break with a height that changes.
   var full: CGFloat? { nil }
   /// Gives this view the height of the lines that have their place already. `sizeToFit` can change its width too, and so its text.
   func settles() {
     guard let full else { return }
-    let high = max(full + foot, minSize.height); if frame.height != high { setFrameSize(NSSize(width: frame.width, height: high)) }
+    let high = max(full, minSize.height); if frame.height != high { setFrameSize(NSSize(width: frame.width, height: high)) }
   }
-  /// The free space below the line of a letter.
-  func room(at: Int) -> CGFloat { rooms.isEmpty ? 0 : rooms.first { NSLocationInRange($0.key, line(at)) }?.value ?? 0 }
   /// The part of the text that stands in one line with the letter `at`.
   func line(_ at: Int) -> NSRange {
     var glyphs = NSRange(); let manager = layoutManager!; _ = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: at), effectiveRange: &glyphs)
@@ -134,7 +118,7 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any], forDrawingToScreen: Bool, atCharacterIndex at: Int, effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? { attributes }
   /// The height of the whole text for the present width, without the space around it.
   var textHeight: CGFloat {
-    layoutManager!.ensureLayout(for: textContainer!); return laid + foot
+    layoutManager!.ensureLayout(for: textContainer!); return laid
   }
   /// The height of the text, or `most` if it has more. The lines below `most` get their places later, while the app is idle.
   func textHeight(to most: CGFloat) -> CGFloat {
@@ -161,11 +145,6 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     let manager = layoutManager!, glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), origin = textContainerOrigin
     var out: [NSRect] = []
     manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer!) { box, _ in out.append(box.offsetBy(dx: origin.x, dy: origin.y)) }
-    // The space below a line does not belong to its words.
-    for (at, room) in rooms where at < storage.length {
-      let bottom = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: at), effectiveRange: nil).maxY + origin.y
-      for n in out.indices where abs(out[n].maxY - bottom) < 1 { out[n].size.height = max(out[n].height - room, 0) }
-    }
     return out
   }
   /// Fills the background of those parts of the text that `rect` shows.

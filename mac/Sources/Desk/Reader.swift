@@ -21,9 +21,7 @@ class Reader: Text {
   func source(_ at: Int) -> Int { at }
   /// The scrollbar shows this height, so it is exactly that of the text with the space around it. AppKit also asks in the middle of a layout, when nobody
   /// knows it: a wrong height there can show or hide the scrollbar, which changes the width of the text and starts the layout again, without an end.
-  override var full: CGFloat? { aside || layoutManager!.firstUnlaidCharacterIndex() < content.length ? nil : (laid + 2 * textContainerInset.height).rounded(.up) }
-  /// Whether this is a text in a comment. The program does not know it.
-  var aside: Bool { false }
+  override var full: CGFloat? { layoutManager!.firstUnlaidCharacterIndex() < content.length ? nil : (laid + 2 * textContainerInset.height).rounded(.up) }
 
   var signs: [Sign] = [] { didSet { if signs != oldValue { needsLayout = true } } }
   private(set) var buttons: [Press] = []
@@ -46,6 +44,16 @@ class Reader: Text {
       one.base = base - box.minY; one.frame = NSRect(x: box.maxX, y: box.minY, width: one.wide + 6, height: box.height)
     }
     buttons[used...].forEach { $0.removeFromSuperview() }; buttons.removeSubrange(used...)
+  }
+  /// Returns the place after the line of the letter `at`, which can be the line break or the end of the text, for the comments on it.
+  func end(after at: Int) -> CGPoint {
+    let length = content.length; if at >= length, length == 0 || content.character(at: length - 1) == 10 { return CGPoint(x: look.pad, y: textContainerOrigin.y + textHeight - lineHeight / 2) }
+    let manager = layoutManager!, last = min(at, length - 1), box = manager.lineFragmentUsedRect(forGlyphAt: manager.glyphIndexForCharacter(at: last), effectiveRange: nil)
+    // The line break has no width.
+    let letter = content.character(at: last) != 10 ? last : last > 0 && line(last).location < last ? last - 1 : nil
+    guard let words = letter.flatMap({ boxes(NSRange(location: $0, length: 1)).last }) else { return CGPoint(x: look.pad, y: textContainerOrigin.y + box.midY) }
+    // The sign of a heading that folds its section stands there too.
+    return CGPoint(x: words.maxX + (signs.contains { $0.after == last - 1 || $0.after == last } ? 22 : 0), y: words.midY)
   }
   /// Follows what lies at a position, such as a link. Returns false if there is nothing to follow.
   func follows(_ at: Int, _ event: NSEvent) -> Bool { false }
@@ -78,7 +86,6 @@ class Reader: Text {
   override func mouseDown(with event: NSEvent) {
     guard let owner else { return }
     window?.makeFirstResponder(self); owner.choose()
-    if aside { super.mouseDown(with: event); if selectedRange().length == 0 { _ = follows(letter(at: convert(event.locationInWindow, from: nil)), event) }; return }
     let flags = event.modifierFlags, option = flags.contains(.option), command = option ? flags.contains(.shift) : flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
     let times = event.clickCount, was = owner.held
     if command { if owner.page?.hand.isFirst(event) == true {
@@ -126,7 +133,7 @@ class Reader: Text {
   override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
   override func cursorUpdate(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.cursorUpdate(with: event) } }
   /// Whether the mouse is on something that lies over the text, such as a comment.
-  private func covered(_ event: NSEvent) -> Bool { let at = convert(event.locationInWindow, from: nil); return subviews.contains { ($0 is Press || $0 is Group) && !$0.isHidden && $0.frame.contains(at) } }
+  private func covered(_ event: NSEvent) -> Bool { let at = convert(event.locationInWindow, from: nil); return subviews.contains { $0 is Press && !$0.isHidden && $0.frame.contains(at) } }
 
   /// The text of the clipboard, in which each line ends with one letter.
   var pasted: String? { NSPasteboard.general.string(forType: .string)?.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") }
@@ -148,8 +155,9 @@ class Reader: Text {
 }
 
 /// Words that do something when the person presses them.
-final class Press: NSView {
-  private var words = NSAttributedString(), color = NSColor.clear
+class Press: NSView {
+  private(set) var words = NSAttributedString()
+  private var color = NSColor.clear
   /// The color of the words under the mouse. Their own color is then behind them.
   var turned: NSColor?, round: CGFloat = 0
   /// The baseline of the words. Without it, they stand in the middle.
@@ -157,7 +165,7 @@ final class Press: NSView {
   var side: CGFloat = 0
   var name = "" { didSet { setAccessibilityLabel(name) } }
   var does: (NSEvent?) -> Void = { _ in }
-  private var over = false { didSet { if over != oldValue { needsDisplay = true } } }
+  private(set) var over = false { didSet { if over != oldValue { needsDisplay = true } } }
   init() {
     super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.button)
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))

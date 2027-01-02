@@ -291,7 +291,6 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
       Shown.zone = zone
       for _, one in pairs(parts) do
         if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then Model.drawn(one) end
-        if #(one.said or {}) > 0 then going.drawn(one) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do

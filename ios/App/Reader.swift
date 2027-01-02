@@ -14,20 +14,13 @@ class Reader: Text, UITextViewDelegate {
   private lazy var more = More(self)
 
   override init(look: Look) {
-    super.init(look: look); delegate = self; if aside { return }; addGestureRecognizer(taps); addInteraction(more.shows); alwaysBounceVertical = false; keyboardDismissMode = .interactive
+    super.init(look: look); delegate = self; addGestureRecognizer(taps); addInteraction(more.shows); alwaysBounceVertical = false; keyboardDismissMode = .interactive
     contentInset.bottom = 24
     // iOS would add the space of the clock at the top once more.
     automaticallyAdjustsScrollIndicatorInsets = false
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
-  override func dressed() { super.dressed(); textContainerInset = aside ? .zero : UIEdgeInsets(top: 14, left: look.pad, bottom: 14 + foot, right: look.pad) }
-  /// Whether it is a text beside that of the window, as in a comment. It has a selection of its own, and only iOS handles that.
-  var aside: Bool { false }
-  // A touch on a comment is not for the text around it.
-  override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool {
-    if one.view === self, !(one is UIPanGestureRecognizer), subviews.contains(where: { $0 is Group && $0.frame.contains(one.location(in: self)) }) { return false }
-    return super.gestureRecognizerShouldBegin(one)
-  }
+  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 14, left: look.pad, bottom: 14, right: look.pad) }
   var signs: [Sign] = [] { didSet { if signs != oldValue { setNeedsLayout() } } }
   private var buttons: [Turn] = []
   // iOS calls this at each step of a scroll too.
@@ -77,6 +70,15 @@ class Reader: Text, UITextViewDelegate {
     grew = ProcessInfo.processInfo.systemUptime; more.hides(); owner.choose(); if !isFirstResponder { _ = becomeFirstResponder() }
     owner.tap(nearest(point), before)
   }
+  /// Returns the place after the line of the letter `at`, which can be the line break or the end of the text, for the comments on it.
+  func end(after at: Int) -> CGPoint {
+    let length = content.length; if at >= length, length == 0 || content.character(at: length - 1) == 10 { return CGPoint(x: look.pad, y: textContainerInset.top + textHeight - lineHeight / 2) }
+    let last = min(at, length - 1), row = line(of: last)
+    // The line break has no width.
+    guard let words = [last, last - 1].first(where: { $0 >= 0 && content.character(at: $0) != 10 && line(of: $0).minY == row.minY }).flatMap({ boxes(NSRange(location: $0, length: 1)).last }) else { return CGPoint(x: look.pad, y: row.midY) }
+    // The sign of a heading that folds its section stands there too.
+    return CGPoint(x: words.maxX + (signs.first { $0.after == last - 1 || $0.after == last }.map { $0.closed ? 46 : 26 } ?? 0), y: words.midY)
+  }
   /// The time of the last tap that selects. No other touch, no key and no edit by the person has come since.
   fileprivate var grew: Double?
   override func insertText(_ text: String) { grew = nil; super.insertText(text) }
@@ -84,14 +86,13 @@ class Reader: Text, UITextViewDelegate {
   /// Shows the menu for the selection, which iOS shows only after its own gestures, once the taps have ended.
   func offers() { more.waits() }
   fileprivate func menu(_ suggested: [UIMenuElement]) -> UIMenu? {
-    guard let owner, selectedRange.length > 0 else { return nil }; if aside { return UIMenu(children: suggested) }
+    guard let owner, selectedRange.length > 0 else { return nil }
     let own = [UIAction(title: "Comment") { _ in owner.choose(); _ = owner.tag_.act("Comment") }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
     return UIMenu(children: own + suggested)
   }
   // iOS shows a selection only in the text that has the keys, so without them the selection lights up here.
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did, !aside, owner?.held != nil { lighted = nil }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did, owner?.held != nil { lighted = nil }; return did }
   override func resignFirstResponder() -> Bool {
-    if aside { return super.resignFirstResponder() }
     let was = selectedRange, had = owner?.held != nil; var did = false
     owner?.quietly { did = super.resignFirstResponder(); if did && had && selectedRange != was { selectedRange = was } }
     if did && had { lighted = was; more.hides() }
@@ -105,7 +106,7 @@ class Reader: Text, UITextViewDelegate {
     if let grew, selectedRange.length == 0, ProcessInfo.processInfo.systemUptime - grew < 1, owner?.keeps() == true { return }
     owner?.selected(self)
   }
-  func scrollViewDidScroll(_: UIScrollView) { if !aside { owner?.scrolled() } }
+  func scrollViewDidScroll(_: UIScrollView) { owner?.scrolled() }
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
   func textView(_: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
     range.length > 0 ? menu(suggestedActions) : nil
@@ -143,7 +144,7 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
   private func isTap(_ one: UIGestureRecognizer) -> Bool { one is UITapGestureRecognizer || String(describing: type(of: one)).contains("Tap") }
   func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { isTap(other) && reader.map { other.view?.isDescendant(of: $0) == true } == true }
   // A field and the sign of a section have taps of their own.
-  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { !(touch.view is UIControl) && reader?.subviews.contains { $0 is Group && touch.view?.isDescendant(of: $0) == true } == false }
+  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { !(touch.view is UIControl) }
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !isTap(other) }
   override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
 }
@@ -265,7 +266,7 @@ final class Body: Reader {
     textStorage.endEditing(); typingAttributes = attributes
   }
   override func changes(_ range: NSRange, _ length: Int) {
-    super.changes(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length); owner?.groups.edited(at: range.location, was: range.length, now: length)
+    super.changes(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length); owner?.remarks.edited(at: range.location, was: range.length, now: length)
     if !sections.isEmpty { sections = sections.moved(range, length); parts = parts.moved(range, length); signs = signs.compactMap { NSLocationInRange($0.after, range) || $0.after >= content.length ? nil : Sign(at: $0.at < NSMaxRange(range) ? $0.at : $0.at + length - range.length, after: $0.after < NSMaxRange(range) ? $0.after : $0.after + length - range.length, closed: $0.closed) } }
     if !colors.isEmpty { coloring = true; colors.edited(at: range.location, was: range.length, now: length); coloring = false }
   }

@@ -184,11 +184,11 @@ public final class Page: NSView, Owner, Stage {
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
     case .html: one?.draw(it); room()
-    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
-    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
+    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.remarks.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
@@ -222,7 +222,6 @@ public final class Page: NSView, Owner, Stage {
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back, .above: break
-    case .answer: one?.groups.open(it.how ?? "", it.text)
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case .browse: if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
@@ -542,10 +541,10 @@ public final class Page: NSView, Owner, Stage {
     if event.keyCode == 53 { full.shuts() }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
-    if let answer = at as? Answer {
-      if answer.undo(does) { return true }
+    if let field = at as? Entry {
+      if field.undo(does) { return true }
       // The keys of a window work from its field for messages too.
-      guard let writer = current?.writer, writer.field === answer, does != "All" else { return false }
+      guard let writer = current?.writer, writer.field === field, does != "All" else { return false }
       if does == "Run" || does == "Now" { writer.sends(now: does == "Now"); return true }
     }
     let tag = at as? Tag

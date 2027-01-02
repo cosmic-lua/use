@@ -47,7 +47,7 @@ final class Ink: NSView, NSTextFieldDelegate {
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     // The comments are in the text, and the person can use them while drawing.
-    guard tool != nil, let its = super.hitTest(point), its !== self || !owner.groups.holds(owner.view.convert(point, from: superview)) else { return nil }
+    guard tool != nil, let its = super.hitTest(point), its !== self || !owner.remarks.holds(owner.view.convert(point, from: superview)) else { return nil }
     return its
   }
   override func resetCursorRects() { if tool != nil { addCursorRect(bounds, cursor: .crosshair) } }

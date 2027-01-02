@@ -38,13 +38,9 @@ class Sheet: Reader {
   func turn(_ fold: Int) { shape.turn(fold); make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if Outline.fits(new, rendered) { shape.sections = new; make() } }
-  /// Returns the place of a comment on the letter `at`, and that of one on the whole text.
-  func paragraph(_ at: Int) -> Seat? { parts.paragraph(at) }
-  var head: Seat? { parts.head }
-  /// Makes free space below paragraphs, by their element and their number.
-  func space(_ new: [Int: [Int: Double]]) { if shape.spaces != new { shape.spaces = new; make() } }
-  /// Returns the last letter of a paragraph, and that of the free space below it.
-  func ends(_ n: Int, _ k: Int) -> (last: Int, free: Int?)? { parts.ends(n, k) }
+  /// Returns the letter after which a comment on the letter `at` stands, and that of one on the whole text.
+  func paragraph(_ at: Int) -> Int? { parts.paragraph(at) }
+  var head: Int? { parts.head }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
     let mine = times.filter { time, said in short[time] != said && parts.contains { $0.paper.times.contains(time) } }
@@ -59,7 +55,7 @@ class Sheet: Reader {
     }
   }
   override func dressed() {
-    font = look.sans; insertionPointColor = look.text; selectedTextAttributes = [.backgroundColor: look.pick]; textContainerInset = aside ? .zero : NSSize(width: look.pad, height: 14)
+    font = look.sans; insertionPointColor = look.text; selectedTextAttributes = [.backgroundColor: look.pick]; textContainerInset = NSSize(width: look.pad, height: 14)
     if textContainer?.widthTracksTextView == false { fit(); make(again: { _ in true }) }
   }
 
@@ -73,7 +69,7 @@ class Sheet: Reader {
     let range = new.range, words = NSMutableAttributedString(); parts[fresh].forEach { words.append(string($0.paper)) }
     mapped = nil
     light(nil); if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
-    place(); needsLayout = true; if !aside { owner?.drawn() }
+    place(); needsLayout = true; owner?.drawn()
   }
 
   // MARK: The look
@@ -108,7 +104,7 @@ class Sheet: Reader {
       }
     }
     for line in paper.lines {
-      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = (line.high ?? (aside ? 1.45 : look.style.number("spacing", 1.4))) * size_ * size
+      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = (line.high ?? look.style.number("spacing", 1.4)) * size_ * size
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
       // The sign of a list, such as `1.`, stands left of the text.
@@ -125,7 +121,7 @@ class Sheet: Reader {
       if case .cell(_, let column, let table)? = line.boxes.last?.kind { room = widths[ObjectIdentifier(table)]![column] }
       out.addAttributes([.paragraphStyle: style, Self.lost: textContainer!.size.width - room + line.left * size], range: line.range)
       // A line that is higher than its letters has them at its foot. This moves them to the middle.
-      if !line.items, !line.free, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? NSFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: line.range) }
+      if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? NSFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: line.range) }
       if wide {
         let one = NSMutableAttributedString(attributedString: out.attributedSubstring(from: sign)), its = NSMutableParagraphStyle(); one.addAttribute(.paragraphStyle, value: its, range: NSRange(location: 0, length: one.length)); one.removeAttribute(.baselineOffset, range: NSRange(location: 0, length: one.length))
         out.addAttributes([Self.sign: one, .font: look.face(1, bold: false, mono: false), .foregroundColor: NSColor.clear], range: sign)

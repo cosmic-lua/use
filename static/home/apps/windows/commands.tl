@@ -272,7 +272,7 @@ local function enter(part: Part?, what: {string: Json.Value}, who: Acts.Who, com
       if at ~= nil then its[place_of] = at end
     end
     -- After an error, the words stay in the tag.
-    local ok, unmade = going.comment(window, assert(Json.encode(its)), who)
+    local ok, unmade = going.comment(window, assert(Json.encode(its)))
     if ok == nil then return nil, unmade end
     -- After a comment, nothing is selected, and the cursor returns to the text.
     local last = Edits.dot_of(window, who).past - 1
@@ -1190,7 +1190,7 @@ Does.anywhere = {
   -- For the page, this shows the comment with the id `rest`.
   comment = function(part: Part?, rest: string, who: Acts.Who): (true) | (nil, Failure)
     if part == nil then return going.comments(rest, who) end
-    return going.comment(part, rest, who)
+    return going.comment(part, rest)
   end,
   draw = function(_: Part?): (true) | (nil, Failure)
     Model.tell({ kind = "drawing", id = "page" })
@@ -1423,7 +1423,6 @@ local function show(window: Part, id: string): (true) | (nil, Failure)
     if one.id ~= id or one.kind ~= "comment" then continue end
     Layout.appear(window)
     Model.caught_up(window)
-    going.sheet(window):fold(id, false, false)
     Model.outline_open(window, one.on.from - 1)
     Model.tell({ kind = "show", id = window.id, from = Lines.units(window.body, one.on.from - 1), to = Lines.units(window.body, one.on.past - 1) })
     talk(window, one.on.from, one.on.past, id)
@@ -1500,34 +1499,13 @@ end
 --- - `words`: what the person says. A comment that is there gets it as an answer
 --- - `text`, `start`, `end`: for a new comment, the words that it is on, and their position. Without the position, it is on the first such words
 --- - `closed`: true closes the comment, and false opens it again
---- - `folded`: true leaves only the sign of the comment on the window, and with `all`, also of the others there
---- - `draft`: the words that the person has typed in the field of the comment until now
-going.comment = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
+going.comment = function(window: Part, rest: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local id, words, draft = Json.string_of(what["id"]), String.trim(Json.string_of(what["words"]) or ""), Json.string_of(what["draft"])
+  local id, words = Json.string_of(what["id"]), String.trim(Json.string_of(what["words"]) or "")
   local closed = if what["closed"] == nil then nil else what["closed"] == true end
   local sheet, body = going.sheet(window), window.body
-  if id ~= nil then
-    if what["folded"] ~= nil then
-      sheet:fold(id, what["folded"] == true, what["all"] == true)
-      return true
-    end
-    if draft ~= nil then
-      sheet:keep(id, draft)
-      return true
-    end
-    -- The words that the person sends are not a draft any more.
-    if who == "person" then sheet.drafts[id] = nil end
-    local ok, undone = sheet:remark(id, words, closed)
-    if ok == nil and who == "person" and words ~= "" then
-      sheet:keep(id, words)
-      going.drawn(window)
-      Model.tell({ kind = "answer", id = window.id, how = id, text = words })
-    end
-    if ok == nil then return nil, undone end
-    return true
-  end
+  if id ~= nil then return sheet:remark(id, words, closed) end
   local chosen = Json.string_of(what["text"]) or ""
   if words == "" then return nil, Failure.new("comment: write some words") end
   if String.trim(chosen) == "" then
