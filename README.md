@@ -126,13 +126,16 @@ Sandbox, so it cannot start Claude Code. It uses the service of Claude Code and 
 by a schedule, and tests it on a branch `pin/COMMIT` with the workflows `site`, `mac` and `ios`. If they pass, it merges the branch and publishes the site
 ([`cmd/pin/main.tl`]). `gh workflow run pin.yml` starts it at once.
 
+If one of them fails, its failed jobs run once more. If they fail again, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
+and when one passes, the branches are deleted.
+
 A change in cosmic that breaks something here needs a change here in the same move. Push that change, reviewed, to a branch `for-cosmic/NUMBER`, where NUMBER is the
-pull request of cosmic, and open no pull request: it cannot pass with the old cosmic. `pin` merges the branch into `pin/COMMIT` if the prerelease has that pull
-request, and deletes it after the move. If the branch conflicts with main, the run of `pin` fails, and the next one tries again: merge main into the branch.
+pull request of cosmic, before that pull request lands. Open no pull request here: it cannot pass with the old cosmic. `pin` merges the branch into `pin/COMMIT` if the
+prerelease has that pull request, and deletes it after the move. If the branch conflicts, each run of `pin` fails until you merge main, or the other `for-cosmic` branch,
+into it. If `pin/COMMIT` failed before you pushed, the change waits for the next prerelease, or delete `pin/COMMIT` and start `pin`.
 `pin` cannot merge a change of `.github/workflows/`. Make such a move by hand.
 
-If one of them fails, its failed jobs run once more. If they fail again, the branch stays and the run of `pin` fails. Each later prerelease gets a branch and a test of its own,
-and when one passes, the branches are deleted. To repair a move by hand:
+To repair a move by hand:
 
 1. Run `bin/cosmic release pin bin/cosmic.pin`, which takes the newest prerelease, on a branch of your own.
 2. Run the checks above and change what they ask for.

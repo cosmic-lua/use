@@ -162,7 +162,12 @@ return function(argv: {string}): integer
     delete(name)
   end
   for _, name in ipairs(with) do
-    delete(name)
+    -- A commit that came during the tests is not in main. The next move merges it.
+    if api(REPOSITORY .. "compare/main..." .. name, "--jq", ".ahead_by") == "0" then
+      delete(name)
+    else
+      print("the branch " .. name .. " has newer commits, so it stays")
+    end
   end
   print("the pin is now " .. commit)
   return 0
