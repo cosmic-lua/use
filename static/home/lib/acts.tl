@@ -1,5 +1,5 @@
 --- The acts: what the page, an app or a program can do with a window, a column or the page by a line of `ctl`, such as `move 3`. This is the one list of them.
---- apps/windows/commands.tl does them, and lib/acme.tl offers them in /mnt/acme.
+--- apps/windows/acts_of_windows.tl and acts_of_page.tl do them, and lib/acme.tl offers them in /mnt/acme.
 
 local Failure = require("cosmic.failure")
 

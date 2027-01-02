@@ -8,6 +8,7 @@ local Commands = require("apps.windows.commands")
 local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
+local Forms = require("apps.windows.forms")
 local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
@@ -199,7 +200,7 @@ local function read(path: string): (string) | (nil, Failure)
       if part.awaits ~= true or Clock.sleep(Clock.ms(5)) == nil then break end
     end
     part.awaits = false
-    return assert(Json.encode(Commands.values_in(part) or {})) .. "\n"
+    return assert(Json.encode(Forms.values_in(part) or {})) .. "\n"
   end
   return nil, Failure.new(path .. ": cannot be read")
 end

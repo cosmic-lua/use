@@ -786,4 +786,18 @@ function Layout.appear(window: Part)
   going.log(window, "new")
 end
 
+--- Returns all windows: first those on the page, then the hidden ones.
+function Layout.ordered(): {Part}
+  local out: mut {Part} = {}
+  for _, column in ipairs(columns) do
+    for _, one in ipairs(column.windows or {}) do
+      out[#out + 1] = one
+    end
+  end
+  for _, one in pairs(parts) do
+    if one.windows == nil and one.away == true then out[#out + 1] = one end
+  end
+  return out
+end
+
 return Layout
