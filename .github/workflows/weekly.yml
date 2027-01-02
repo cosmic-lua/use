@@ -14,7 +14,6 @@
   jobs: {
     site: {uses: "./.github/workflows/site.yml", with: {full: true}},
     mac: {uses: "./.github/workflows/mac.yml", with: {full: true}},
-    # Both apps put the machine in an artifact of one name, so they take turns. A failure of the Mac app does not stop the iPhone app.
-    ios: {needs: "mac", if: "!cancelled()", uses: "./.github/workflows/ios.yml", with: {what: "test"}},
+    ios: {uses: "./.github/workflows/ios.yml", with: {what: "test"}},
   },
 }

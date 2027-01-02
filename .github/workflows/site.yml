@@ -17,7 +17,7 @@
   permissions: {contents: "read"},
 
   # On main one run at a time, so that no run publishes an older site. Of the runs that wait, GitHub keeps the newest.
-  concurrency: {group: "site-${{ inputs.full && 'full' || github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
+  concurrency: {group: "site-${{ inputs.full && format('full-{0}', github.ref) || github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
 
   jobs: {
     # What fails in seconds. The browser tests wait for it, and so do the jobs on a Mac (machine.yml).
