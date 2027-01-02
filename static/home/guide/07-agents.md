@@ -84,7 +84,7 @@ You can select words in the transcript and comment on them too. The next `Work` 
 
 The box with the letter, at the left of the tag, shows the state. It is gray while the agent works, blue when an answer is ready, and orange when the agent needs you. The right side of the tag shows how many steps are done and how long the agent works, such as `2/3 54s`. If it does not work, that place shows how full its context is, from 10% on. Click it to see that after each answer, with the tokens and the price. You can also type `Context` in any tag, with the id of a conversation.
 
-- `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back.
+- `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back. Another `Del` in `List` closes it at once, and the agent still works on: `Agents` shows its conversation again.
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
 - `Work` gives the open comments to the agent.
 - `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.

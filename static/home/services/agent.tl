@@ -1,14 +1,16 @@
 --- Serves the conversations with agents as files ([`cosmic.agent.srv`]), at /mnt/agent for all programs (lib/served.tl). The app Agent shows one in a window.
 ---
----     services/agent.tl [ID]
+---     services/agent.tl [ID FOLDER]
 ---
---- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]), which this program asks. The window that shows a
---- conversation gives the agent its tools (lib/loops.tl). If there is none, this program starts itself again with the id for that. Claude Code is at the computer,
---- whose own conversations are at [`Talks.COMPUTER`].
+--- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]), which this program asks. For the tools of an
+--- agent (lib/loops.tl), this program starts itself again with the id of the conversation. That program stays as long as the window does, because its
+--- start takes longer than most actions. Claude Code is at the computer, whose own conversations are at [`Talks.COMPUTER`].
 
 local type Agent = require("cosmic.agent")
+local Apps = require("lib.apps")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
@@ -18,8 +20,11 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 local Sessions = require("cosmic.agent.sessions")
+local sys = require("cosmic.sys")
 local type Sqlite = require("cosmic.sqlite")
+local Stream = require("cosmic.stream")
 local Talks = require("lib.talks")
+local Win = require("lib.win")
 
 --- Opens the database of `cosmic agent`. One that this version cannot read goes to another name, and this program then
 --- ends: the person gets the reason, and the next start makes a new one.
@@ -45,13 +50,54 @@ local function database(): (Sqlite.Handle) | (nil, Failure)
   return nil, Failure.new(said .. ". The file is now " .. old)
 end
 
---- Gives the tools to the conversation `talk` by a program of its own, which gets the mounts of this one, until it has answered.
+--- Gives the tools to the conversation `talk` by a program of its own, until it is needed no more. That program has the mounts of this one and those of the window
+--- that shows the conversation. It does not run without the latter, because the agent would use other files than the person wants.
 local function loop(talk: string): (true) | (nil, Failure)
-  local ran, why = Child.run({ assert(Proc.executable()), Own.CAME .. "/services/agent.tl", talk }, { cwd = Own.CAME, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, timeout_ns = Child.FOREVER })
+  local cosmic <const> = assert(Proc.executable())
+  local place = Talks.place(talk)
+  local env = Env.all()
+  env["winid"], env["BINDS"] = place.window, place.binds
+  local argv: mut {string} = { cosmic, Own.CAME .. "/services/agent.tl", talk, place.folder }
+  local binds = Apps.bound(place.binds)
+  if binds ~= "" then
+    argv = { cosmic, "sh", "-c", "{ " .. binds .. "; } || exit; exec \"$@\"", "sh", table.unpack(argv) }
+  end
+  local ran, why = Child.run(argv, { cwd = Own.CAME, env = env, stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, timeout_ns = Child.FOREVER })
   if ran == nil then return nil, why end
   local status = Child.shell_status(ran)
   if status ~= 0 then return nil, Failure.new((ran.stderr or "") .. "exit " .. tostring(status)) end
   return true
+end
+
+--- Calls `leave` once the programs of the conversation `talk` belong to no window, or to another one than this program ([`Talks.place`]).
+--- `folder` is the folder of its window.
+local function stays(talk: string, folder: string, leave: function())
+  if Win.own == "" then
+    leave()
+    return
+  end
+  local function look()
+    local now = Talks.place(talk)
+    if now.window ~= Win.own or now.folder ~= folder or now.binds ~= (Env.get("BINDS") or "") then
+      leave()
+    end
+  end
+  Poll.spawn(function()
+    local each = Win.every()
+    look()
+    for event in each do
+      if event["id"] == Win.own and (event["op"] == "del" or event["op"] == "state") then
+        look()
+      end
+    end
+  end)
+  Poll.spawn(function()
+    local event = assert(Stream.open(Talks.AT .. "/" .. talk .. "/event"))
+    look()
+    for line in Stream.lines(event, 1 << 20):each() do
+      if line:find('"files/window"', 1, true) ~= nil then look() end
+    end
+  end)
 end
 
 --- Returns how to ask the model `model` for the conversation `talk`, which works in the folder `dir`.
@@ -61,10 +107,17 @@ local function api(talk: string, model: string, dir: string): (Agent.Options) | 
   return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, tools = Loops.tools(), modules = Loops.MODULES, system = Loops.told(talk), where = Loops.place(talk, dir) }
 end
 
-local id <const> = arg[1]
-if id ~= nil then
-  Poll.run(function() assert(Loops.hold(id, Own.HOME, true)) end)
-  Proc.exit(0)
+local id <const>, folder <const> = arg[1], arg[2]
+if id ~= nil and folder ~= nil then
+  -- The modules are in /use, where this program starts. The names that an agent gives are relative to its folder.
+  -- The folder of the window can be gone.
+  local there, _ = sys.chdir(folder)
+  local dir = if there then folder else Own.HOME end
+  if dir ~= folder then assert(sys.chdir(dir)) end
+  Poll.run(function()
+    assert(Loops.hold(id, dir, function(leave: function()) stays(id, folder, leave) end))
+    Proc.exit(0)
+  end)
 end
 
 local agents: Files.Set? = nil

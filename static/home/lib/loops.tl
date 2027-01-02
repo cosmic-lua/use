@@ -1,11 +1,12 @@
---- The tools of this machine for the agent of a conversation ([`cosmic.agent.loop`]), whichever model answers and wherever that runs. The window that shows
---- the conversation gives them (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window,
---- services/agent.tl starts a program for it.
+--- The tools of this machine for the agent of a conversation ([`cosmic.agent.loop`]), whichever model answers and wherever that runs. A program that
+--- services/agent.tl starts for the conversation gives them, with the variable winid, the folder and the mounts of the window that shows the conversation
+--- ([`Talks.place`]). So the agent works on without that window. If another computer has the conversation, its window gives them itself (apps/Agent).
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Apps = require("lib.apps")
 local Comments = require("lib.comments")
+local Defer = require("cosmic.defer")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
@@ -15,6 +16,7 @@ local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local Sessions = require("cosmic.agent.sessions")
 local String = require("cosmic.string")
+local sys = require("cosmic.sys")
 local Talks = require("lib.talks")
 local Todo = require("lib.todo")
 local Tools = require("cosmic.agent.tools")
@@ -162,19 +164,25 @@ function Loops.tools(): {Tools.Tool}
   return tools
 end
 
---- Gives the tools to the conversation `id` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
---- folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+--- Gives the tools to the conversation `id` until it is closed, or until they are needed no more after a call of `leave`. `cwd` is the folder for the calls:
+--- that of the window, or the home folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. `ready` is
+--- called with `leave` once this program has the loop. Returns nil and a Failure if another program has it.
+function Loops.hold(id: string, cwd: string, ready: function(leave: function())): (true) | (nil, Failure)
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
   local settings = if Talks.far() ~= "" then nil else Talks.settings(id) end
   local dir = if settings ~= nil and Talks.company(settings["model"] or "") ~= nil then settings["dir"] or cwd else cwd end
-  return Loop.hold(Talks.AT, {
+  local path <const> = Talks.AT .. "/" .. id .. "/loop"
+  local fd, why, errno = sys.open(path, sys.O_RDWR)
+  if fd == nil then return nil, Failure.of_errno(errno, why, path) end
+  local _ended <close> = Defer.new(function() local _, _ = sys.close(fd) end)
+  local link = Loop.link(fd)
+  ready(function() link.send('{"leaves":true}') end)
+  Loop.serve(link, {
     id = id,
     db = db,
     cwd = dir,
-    leaves = leaves,
     tools = Loops.tools(),
     -- Also those of its folder.
     modules = { Loops.MODULES[1]!, Loops.MODULES[2]!, Loops.MODULES[3]!, "." },
@@ -184,7 +192,8 @@ function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
     end,
-  }, ready)
+  })
+  return true
 end
 
 return Loops
