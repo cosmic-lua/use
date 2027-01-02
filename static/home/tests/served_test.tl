@@ -43,6 +43,18 @@ end))
 ]] } })
 end
 
+--- The services that came with the page share one program. One that cannot open its database tells why, and the others go on.
+local function test_one_service_of_several_ends()
+  Desk.run(function(desk)
+    desk:text("+Errors", "/mnt/bugs ended")
+    desk:line("home.md", "until ls /mnt/marks /mnt/plumb 2> /dev/null; do sleep 0.1; done; ls /mnt/bugs || echo none")
+    desk:text("+until", "none\n")
+    desk:line("home.md", "rm -r ~/.local/state/cosmic/bugs.db; until ls /mnt/bugs 2> /dev/null; do sleep 0.1; done; echo again")
+    desk:text("+rm", "again")
+    assert(desk:window("+Errors").body:find("/mnt/marks", 1, true) == nil, desk:picture())
+  end, { files = { [".local/state/cosmic/bugs.db"] = "no database\n" } })
+end
+
 --- The conversations with agents, by the program that comes with the page. Without a service on the computer, a text has a clear refusal.
 local function test_the_conversations_are_files()
   Desk.run(function(desk)
