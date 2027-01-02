@@ -1,16 +1,14 @@
---- Serves the files of several services in one program, which takes much less memory than one program for each (lib/served.tl).
+--- Serves the files of several services in one program, which takes much less memory than one program for each (lib/together.tl).
 ---
 ---     services/all.tl now|later NAME...
 ---
---- With `later`, a first page shows before this loads the services that the page does not need from the start. If a service ends, this starts it again, and
---- writes a line of JSON that says why ([`Served.Ended`]).
+--- With `later`, a first page shows before this loads the services that the page does not need from the start. When one service ends, so does this program.
 
 local type Failure = require("cosmic.failure")
 local Clock = require("cosmic.clock")
-local Fs = require("cosmic.fs")
-local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
 local Served = require("lib.served")
+local Together = require("lib.together")
 
 --- Each loads its modules when it starts.
 local RUNS <const>: {string: function(): (true) | (nil, Failure)} = {
@@ -24,22 +22,23 @@ local RUNS <const>: {string: function(): (true) | (nil, Failure)} = {
 }
 
 Poll.run(function()
-  for _, one in ipairs(Served.ALL) do
-    local run = RUNS[one.name]
-    local asked = false
-    for i = 2, #arg do
-      asked = asked or arg[i] == one.name
+  local over = false
+  for i = 2, #arg do
+    local name = arg[i]!
+    local run = RUNS[name]
+    if run == nil then error("there is no service " .. name, 0) end
+    local soon = false
+    for _, one in ipairs(Served.ALL) do
+      if one.name == name then soon = one.soon == true end
     end
-    if run == nil or not asked then continue end
     Poll.spawn(function()
-      if arg[1] == "later" and one.soon ~= true and Clock.sleep(Served.LATER) == nil then return end
-      Served.again(function(): string?
-        local ok, why = run()
-        -- A signal ends all of them.
-        return if ok == nil then tostring(why) else nil end
-      end, function(why: string, rest: integer)
-        local _, _ = Fs.stdout:write(assert(Json.encode({ at = one.at, why = why, rest = rest })) .. "\n")
-      end)
+      if arg[1] == "later" and not soon and (Clock.sleep(Together.LATER) == nil or over) then
+        return
+      end
+      local ok, why = run()
+      if ok == nil then error(name .. ": " .. tostring(why), 0) end
+      -- A signal came. One that still waits for its start did not see it.
+      over = true
     end)
   end
 end)

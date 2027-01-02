@@ -64,6 +64,7 @@ local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local Served = require("lib.served")
+local Together = require("lib.together")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
@@ -453,7 +454,7 @@ Poll.run(function()
   end
   if served ~= nil then
     -- A first page shows before it loads the parts of cosmic for a service. A window that is there again can need the service at once.
-    for _, task in ipairs(Served.start(not was, function(at: string, why: string, rest: integer)
+    for _, task in ipairs(Together.start(not was, function(at: string, why: string, rest: integer)
       Start.trouble(Layout.in_view(#columns), at .. " ended, and starts again in " .. tostring(math.max(rest // Clock.seconds(1), 1)) .. " s:\n" .. why)
     end)) do
       serving[#serving + 1] = task
