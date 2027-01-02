@@ -69,7 +69,8 @@ function Own.text(name: string): string
 end
 
 --- Returns where the files at `at` are from, such as `tcp://agent:564`, if another machine serves them: what this program had there when it started, such
---- as by the script `namespace` (static/boot.tl). After `bind /n/NAME AT`, that is NAME. Returns nil if the service is one of this page.
+--- as by the script `namespace` (static/boot.tl). After `bind /n/NAME AT`, or for
+--- the socket NAME.sock, that is NAME. Returns nil if the service is one of this page or of its machine (/dev/machine).
 function Own.mounted(at: string): string?
   -- The last one is the newest.
   local there: string? = nil
@@ -85,10 +86,8 @@ function Own.mounted(at: string): string?
   if there ~= nil then
     if there:find("^%l+://") ~= nil then return there end
     local own, _ = Service.socket(Fs.basename(at))
-    if there == own then return nil end
-    if Fs.dirname(there) == Service.sockets() then
-      return (Fs.basename(there):gsub("%.sock$", ""))
-    end
+    if there == own or Fs.dirname(there) == "/dev/machine" then return nil end
+    return (Fs.basename(there):gsub("%.sock$", ""))
   end
   return nil
 end

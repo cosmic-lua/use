@@ -22,13 +22,6 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The folder for what programs can make again. No snapshot has it.
 local CACHE <const> = HOME .. "/.cache"
 
---- The shell runs the script `namespace` ($1), and then the windows ($2, $3) in its own place, so they have what it mounted, bound and exported. This also runs if
---- the script has an error or ends the shell, because the person corrects it in the page. The standard output is that of the windows alone, for the host.
-local START <const> = [[
-exec 3>&1 >&2
-trap "trap - EXIT; cd $4; exec '$2' $3 >&3 3>&-" EXIT
-. "$1" < /dev/null]]
-
 assert(Fs.mkdirs(CACHE))
 --- Returns whether the host can do `word`.
 local function able(word: string): boolean
@@ -65,6 +58,11 @@ assert(sys.chdir(CAME))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = CACHE .. "/builds", CACHE .. "/measures.db"
-local cosmic <const>, windows <const> = assert(Proc.executable()), Own.app("windows")
-local plain <const> = Env.get("PLAIN") == "1"
-error(tostring(Proc.exec(if plain then { cosmic, windows } else { cosmic, "sh", "-c", START, "sh", Own.path("namespace"), cosmic, windows, CAME } end, { env = env })))
+if Env.get("PLAIN") == "1" then
+  error(tostring(Proc.exec({ assert(Proc.executable()), Own.app("windows") }, { env = env })))
+end
+-- The shell runs the script `namespace`, and then the windows in its own place, so they have what it mounted, bound and exported. The trap starts them if the
+-- script has an error or ends the shell, because the person corrects it in the page. The script cannot write to the host, which reads the words of the windows.
+local windows <const> = ("trap - EXIT; cd %s; exec '%s' %s >&9 9>&-"):format(CAME, assert(Proc.executable()), Own.app("windows"))
+local lines <const> = { "exec 9>&1 >&2", 'trap "' .. windows .. '" EXIT', '. "$1" < /dev/null', windows }
+error(tostring(Proc.exec({ assert(Proc.executable()), "sh", "-c", table.concat(lines, "\n"), "sh", Own.path("namespace") }, { env = env })))

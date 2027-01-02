@@ -54,15 +54,16 @@ local function test_the_services_of_another_machine()
   Poll.run(function()
     local far <const> = assert(Fs.mkdtemp("far-"))
     local bugs, marks = assert(Bugs.open(far .. "/bugs.db")), assert(Marks.open(far .. "/marks.db"))
-    local function offers(name: string, at: Directory.At): Directory.Served
-      local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
-      local _ = assert(Directory.mount("/mnt/" .. name, "tcp://127.0.0.1:" .. tostring(listener.address.port)))
+    local function offers(name: string, at: Directory.At, address: Net.Address): Directory.Served
+      local listener = assert(Net.listen(address))
+      local port = listener.address.port
+      local _ = assert(Directory.mount("/mnt/" .. name, if port ~= nil then "tcp://127.0.0.1:" .. tostring(port) else address end))
       return Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
         return at
       end)
     end
-    local one = offers("bugs", bugs.at)
-    local two = offers("marks", marks.at)
+    local one = offers("bugs", bugs.at, Net.tcp("127.0.0.1", 0))
+    local two = offers("marks", marks.at, Net.unix(far .. "/marks.sock"))
     Desk.within(function(desk)
       desk:line("home.md", "plumb s.txt")
       desk:line("home.md", "Bugs")

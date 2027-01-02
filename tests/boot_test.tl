@@ -76,8 +76,9 @@ END]])
     -- stops the start.
     put(root .. "/files/apps/Counter/main.tl", app .. "-- NEWER\n")
     local heard: mut {string} = {}
-    out = start(root, "pwd; echo $KIND; cd; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
+    out = start(root, "cd; echo $KIND; tail -n 1 /use/apps/Counter/main.tl /use/original/apps/Counter/main.tl; ls mine; echo g > mine/g; cat /use/guide/g; ls /use/guide | grep 01", heard)
     assert(out:find("-- MINE\n", 1, true) ~= nil and out:find("-- NEWER\ng\n01-windows.md\n", 1, true) ~= nil, out)
+    assert(out:find("mine\n==> ", 1, true) ~= nil and heard[1]!:find("words on the standard output", 1, true) == nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("Tidy Map |", 1, true) ~= nil, heard[1])
   end)
@@ -93,7 +94,7 @@ local function test_the_services_of_the_machine()
   end)
 end
 
---- The script `namespace` mounts a service of another machine in the place of the same one of this machine.
+--- The script `namespace` mounts a service of another machine in the place of the same one of this machine. It can have a trap and open files of its own.
 local function test_a_service_of_another_machine()
   Poll.run(function()
     local root <const> = assert(Fs.mkdtemp("boot-"))
@@ -103,7 +104,7 @@ local function test_a_service_of_another_machine()
     local other <close> = Directory.serve_connections(listener, function(_: Net.Conn): Directory.At?
       return far
     end)
-    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount mack:5642 /mnt/wrong\nmount -l tcp://127.0.0.1:1 /mnt/away\nmount -l tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\n")
+    put(root .. "/files/namespace", assert(Fs.read(root .. "/files/namespace")) .. "mount mack:5642 /mnt/wrong\nmount -l tcp://127.0.0.1:1 /mnt/away\nmount -l tcp://127.0.0.1:" .. tostring(listener.address.port) .. " /mnt/bugs\ntrap 'echo over' EXIT\nexec 3< $HOME/home.md; exec 3<&-\n")
     local out = start(root, "for n in $(seq 300); do ls /mnt/marks/index 2> /dev/null && break; sleep 0.1; done; cat /mnt/bugs/index; ls /mnt/away 2> /dev/null || echo away; ls /n | grep bugs || echo none")
     assert(out == "/mnt/marks/index\nfar\naway\nnone\n", out)
     other:close()

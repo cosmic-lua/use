@@ -1,6 +1,6 @@
 # A script of `cosmic sh` that each start of the machine runs before all other programs. What it mounts, binds and exports, they have too. To change it,
-# run `cp /use/own/namespace ~`, which begins a script that runs this one, and write your lines there. An error in yours does not stop the start, and with
-# `?plain` at the end of the address of the page, no script runs.
+# run `cp /use/own/namespace ~`, which begins a script that runs this one, and write your lines there. The page also starts if yours has an error.
+# With `?plain` at the end of the address of the page, no script runs.
 
 # Your version of a program comes before the one of the page, and new files go to your folder.
 for folder in apps lib services views; do
