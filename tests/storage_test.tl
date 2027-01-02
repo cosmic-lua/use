@@ -10,9 +10,13 @@ local HEADERS <const>: {string: string} = { ["access-control-allow-origin"] = "*
 --- The names of what the browser stores for the page.
 local NAMES <const> = "(await (async () => { const all = []; for await (const [name] of (await navigator.storage.getDirectory()).entries()) all.push(name); return all.sort(); })())"
 
---- The program that asks `host` for `path` with the header `name`, and prints the status.
-local function asks(host: string, path: string, name: string, value: string): string
-  return "local Http = require(\"cosmic.http\")\nlocal got, why = Http.request(\"GET\", \"https://" .. host .. path .. "\", { headers = { [\"" .. name .. "\"] = \"" .. value .. "\" }, timeout_ns = 9000000000 })\nprint(if got ~= nil then \"answered\" else tostring(why) end)\n"
+--- The program that asks for each of `all`, a host, a path, a header and its value, one after the other.
+local function asks(all: {{string}}): string
+  local lines: mut {string} = { 'local Http = require("cosmic.http")' }
+  for _, one in ipairs(all) do
+    lines[#lines + 1] = ('print(Http.request("GET", "https://%s%s", { headers = { ["%s"] = "%s" }, timeout_ns = 9000000000 }) ~= nil)'):format(one[1], one[2], one[3], one[4])
+  end
+  return table.concat(lines, "\n") .. "\n"
 end
 
 --- Types `key` for `host` into the field that a program asks for.
@@ -63,23 +67,29 @@ local function test_keys_go_to_their_host_alone()
     it:text("+cat", "searched")
     it:is("the names of the keys, and no file with one", "(text => [text.includes('" .. HOST .. "'), text.includes('api.anthropic.com'), /}\\s+searched/.test(text)])(its.field('+cat').value)", { true, true, true })
     local count = 0
-    local function ask(host: string, path: string, name: string, value: string): string
+    --- Asks for `all` with one program, and returns the requests that the page made, with their keys.
+    local function ask(all: {{string}}): string
       got = {}
       count = count + 1
-      it:put("a.tl", asks(host, path, name, value))
+      it:put("a.tl", asks(all))
       it:line("home.md", "cosmic a.tl; echo asked " .. tostring(count))
       it:text("+cosmic", "asked " .. tostring(count))
       it:over("+cosmic")
-      return table.concat(got, ", ")
+      return table.concat(got, "\n")
     end
-    local function is(wanted: string, came: string) assert(came == wanted, came) end
-    is(HOST .. " " .. KEY, ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST))
-    is("api.anthropic.com " .. OTHER, ask("api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com"))
-    is("evil.example Bearer key:" .. HOST, ask("evil.example", "/", "authorization", "Bearer key:" .. HOST))
-    is(HOST .. " key:" .. HOST, ask(HOST, "/v1/x", "x-title", "key:" .. HOST))
-    assert(ask(HOST, "/away", "x-goog-api-key", "key:" .. HOST):find("evil", 1, true) == nil, table.concat(got, ", "))
+    local came = ask({
+      { HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST },
+      { "api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com" },
+      { "evil.example", "/", "authorization", "Bearer key:" .. HOST },
+      { HOST, "/v1/x", "x-title", "key:" .. HOST },
+      { HOST, "/away", "x-goog-api-key", "key:" .. HOST },
+    })
+    local wanted <const> = table.concat({ HOST .. " " .. KEY, "api.anthropic.com " .. OTHER, "evil.example Bearer key:" .. HOST, HOST .. " key:" .. HOST, HOST .. " " .. KEY }, "\n")
+    -- The answer to the last one leads to another host, which gets no request. The page can ask the first host again.
+    assert(came:sub(1, #wanted) == wanted and came:find("evil", #wanted, true) == nil, came)
     it:reload()
-    is(HOST .. " " .. KEY, ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST))
+    came = ask({ { HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST } })
+    assert(came == HOST .. " " .. KEY, came)
     -- Nothing takes the place of a key. The person deletes it first.
     local refused = it:sh("echo 'key {\"proto\":\"header\",\"host\":\"" .. HOST .. "\",\"!key\":\"other\"}' > /mnt/factotum/ctl")
     assert(refused:find("has a key already", 1, true) ~= nil, refused)
@@ -93,7 +103,7 @@ local function test_keys_go_to_their_host_alone()
     it:text("+Keys", "There are no keys")
     -- While the window is open, a request waits for its key. `No key` refuses it, and the next one is asked for again.
     for n = 1, 2 do
-      it:put("b.tl", asks("other.example", "/", "x-api-key", "key:other.example"))
+      it:put("b.tl", asks({ { "other.example", "/", "x-api-key", "key:other.example" } }))
       it:line("home.md", "cosmic b.tl; echo refused " .. tostring(n))
       it:is("the field", "!!its.window('+Keys').querySelector('input.secret')", true)
       it:click(it:part("+Keys", "a, button", "No key"))
@@ -103,9 +113,9 @@ local function test_keys_go_to_their_host_alone()
     it:click(it:part("+Keys", "a, button", "GitHub"))
     it:is("the app", "!!its.window('+GitHub')", true)
     it:command("+Keys", "Del")
-    ask(HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST)
+    came = ask({ { HOST, "/v1/x", "x-goog-api-key", "key:" .. HOST } })
     -- The app GitHub can have asked its own host.
-    assert(table.concat(got, ", "):find(HOST, 1, true) == nil, table.concat(got, ", "))
+    assert(came:find(HOST, 1, true) == nil, came)
   end, true)
 end
 
@@ -126,7 +136,7 @@ local function test_lock()
     end))
     it:go()
     add_key(it, "api.anthropic.com", "sk-ant-REAL")
-    it:put("ask.tl", asks("api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com"))
+    it:put("ask.tl", asks({ { "api.anthropic.com", "/v1/x", "x-api-key", "key:api.anthropic.com" } }))
     local said = it:sh("cosmic ask.tl")
     assert(#signed == 1 and signed[1] == "sk-ant-REAL", said .. table.concat(signed, " "))
     it:sh("echo mine > kept; cosmic -e 'assert(require(\"cosmic.fs\").write(\"big\", string.rep(\"\\0\\1\\255x\", 5000000)))'")

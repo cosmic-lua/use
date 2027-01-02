@@ -17,6 +17,8 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
+        # A Mac is slow to get, so it does not start for a change that fails here.
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
         # The apps have the cosmic of bin/cosmic.pin in them. Its second line is the address of `cosmic` in a release, and the library is beside it.
         {
           name: "take cosmic's library and its database",

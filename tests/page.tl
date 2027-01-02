@@ -221,6 +221,29 @@ local class Page
     self:over("+echo")
   end
 
+  --- Runs one part of a test, and then does [`Page.clear`]. A page that starts has to compile its programs first, so small
+  --- tests of one kind share a page. `what` names the part if it fails.
+  function step(self, what: string, does: function(it: Page))
+    local done, why = pcall(does, self)
+    if not done then error(what .. ": " .. tostring(why), 0) end
+    self:clear()
+  end
+
+  --- Closes all windows but home.md, and removes the other columns, the comments and the files that the test made. What the page remembers by
+  --- itself stays: the history, the lines before, the number of columns in view, and the closed sections of a file with the same name.
+  function clear(self)
+    assert(self.page:resize(1000, 700))
+    self:sh("for id in $(grep -v '\"name\":\"home.md\"' /mnt/acme/index | cut -d '\"' -f 4); do [ $id = $winid ] || rm -r /mnt/acme/$id; done; rm -rf /mnt/marks/* $(ls | grep -vxE 'apps|home.md|lib|practice|services|views')")
+    self:command("+sh", "Del")
+    self:is("only home.md is left", "its.names().join()", "home.md")
+    for n = assert(Json.integer_of(self:get("its.all('.column').length"))), 2, -1 do
+      -- home.md can be in any column, and a test can have changed the tags.
+      self:js("() => { const at = its.all('.column').findLastIndex(it => !it.querySelector('.window')), tag = its.tag(`column ${at + 1}`); if (!tag.textContent.includes('Delcol')) { tag.textContent = 'Delcol | '; tag.dispatchEvent(new Event('input')); } its.in_word(`column ${at + 1}`, 'Delcol'); its.enter(); }")
+      self:is("one column less", "its.all('.column').length", n - 1)
+    end
+    self:js("its.put('home.md', '')")
+  end
+
   --- Gives the page the passkeys of a device that is played.
   function passkeys(self)
     assert(self.page:send("WebAuthn.enable"))
