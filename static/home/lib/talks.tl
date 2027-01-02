@@ -9,7 +9,6 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Own = require("lib.own")
-local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 
@@ -20,19 +19,8 @@ local record Talks
     model: string
     state: string
     --- When it began, as `2027-01-01T18:19`, or "".
-    mut at: string
-    mut words: string
-  end
-  --- The conversations of one computer: its name, or "" for this machine, the newest ones, and how many there are.
-  record Place
-    name: string
-    rows: {Talks.Row}
-    count: integer
-  end
-  --- What a question to all computers gave: what those have that answer, and the names of those that do not.
-  record Everywhere<T>
-    found: {T}
-    away: {string}
+    at: string
+    words: string
   end
   --- The folder of the conversations.
   AT: string
@@ -46,8 +34,9 @@ Talks.COMPANIES = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI
 --- Before the name of a model of OpenRouter, which has a slash as the models of an agent service do.
 local ROUTED <const> = "openrouter/"
 
---- Waits until /mnt/agent answers, for at most 20 seconds. Its program starts with the page, beside that of the windows.
+--- Waits until /mnt/agent answers, for at most 20 seconds. Its program starts with the page, beside that of the windows. Does not wait for another machine.
 function Talks.wait()
+  if Own.mounts(Talks.AT) then return end
   local ends <const> = Clock.monotonic_ns() + Clock.seconds(20)
   while Fs.stat(Talks.AT .. "/index") == nil and Clock.monotonic_ns() < ends do
     if Clock.sleep(Clock.ms(50)) == nil then return end
@@ -59,28 +48,16 @@ function Talks.is_id(word: string): boolean
   return word:find("^%w*%d%w*$") ~= nil
 end
 
---- Returns the folder of the conversations of the computer whose files are at /n/NAME: the same as here, below that one. The computer can serve all its files there
---- (`cosmic machine --serve`), or only these (`cosmic agent serve agent`, mounted at /n/NAME/mnt/agent). "" is this machine.
-function Talks.there(name: string): string
-  return if name == "" then Talks.AT else "/n/" .. name .. Talks.AT end
+--- Returns whether the conversations answer and have none with that id. If another computer has them and does not answer, it can have it.
+function Talks.lacks(id: string): boolean
+  local _, why = Fs.stat(Talks.AT .. "/" .. id .. "/ctl")
+  return why ~= nil and why.errno == sys.ENOENT and Fs.stat(Talks.AT .. "/index") ~= nil
 end
 
---- Returns [`Talks.there`] if it answers, or nil.
-function Talks.far(name: string): string?
-  if name:find("^[%w._-]+$") == nil then return nil end
-  return if Fs.stat(Talks.there(name) .. "/index") ~= nil then Talks.there(name) else nil end
-end
-
---- Returns whether the conversations in the folder `at` answer and have none with that id. A computer that does not answer can have it.
-function Talks.lacks(at: string, id: string): boolean
-  local _, why = Fs.stat(at .. "/" .. id .. "/ctl")
-  return why ~= nil and why.errno == sys.ENOENT and Fs.stat(at .. "/index") ~= nil
-end
-
---- Returns the settings of the conversation `id` in the folder `at`, or nil if there is no such conversation.
-function Talks.settings(at: string, id: string): {string: string}?
+--- Returns the settings of the conversation `id`, or nil if there is no such conversation.
+function Talks.settings(id: string): {string: string}?
   if not Talks.is_id(id) then return nil end
-  local ctl, _ = Fs.read(at .. "/" .. id .. "/ctl")
+  local ctl, _ = Fs.read(Talks.AT .. "/" .. id .. "/ctl")
   if ctl == nil then return nil end
   local out: mut {string: string} = {}
   for name, value in ctl:gmatch("(%l+) ([^\n]*)") do
@@ -91,169 +68,36 @@ end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`, and /n/agent is /mnt/agent.
 function Talks.offers(name: string): boolean
-  -- /n/NAME with an `index` has conversations itself, and is in the wrong place ([`Talks.there`]).
+  -- /n/NAME with an `index` has conversations of all agents, as /mnt/agent, and answers none itself.
   return name ~= "agent" and Talks.COMPANIES[name] == nil and Fs.stat("/n/" .. name .. "/clone") ~= nil and Fs.stat("/n/" .. name .. "/index") == nil
 end
 
---- When the conversation in the folder began, and the first words there. They do not change, so each log is read once.
-local starts: mut {string: {string}} = {}
-
---- Returns the newest `most` conversations in the folder `at`, the newest first, and how many there are.
-function Talks.list(at: string, most: integer): ({Talks.Row}, integer) | (nil, Failure)
-  local index, why = Fs.read(at .. "/index")
+--- Returns the newest `most` conversations, the newest first, and how many there are.
+function Talks.list(most: integer): ({Talks.Row}, integer) | (nil, Failure)
+  local index, why = Fs.read(Talks.AT .. "/index")
   if index == nil then return nil, why end
   local lines: mut {string} = {}
   for line in String.lines(index) do
     if line ~= "" then lines[#lines + 1] = line end
   end
   local out: mut {Talks.Row} = {}
-  local tasks: mut {Poll.Task} = {}
   for i = #lines, math.max(#lines - most + 1, 1), -1 do
     local one, unread = Json.decode_object(lines[i]!)
     if one == nil then return nil, unread end
-    local row: Talks.Row = { id = Json.string_of(one["id"]) or "", model = Json.string_of(one["model"]) or "", state = Json.string_of(one["state"]) or "", at = "", words = "" }
-    out[#out + 1] = row
-    local known = starts[at .. "/" .. row.id]
-    if known ~= nil then
-      row.at, row.words = known[1]!, known[2]!
-      continue
-    end
-    -- Each read waits for the other computer, so they wait together.
-    tasks[#tasks + 1] = Poll.spawn(function()
-      local there, _ = Fs.open_read(at .. "/" .. row.id .. "/log")
-      if there == nil then return end
-      local log <close> = there
-      local start, _ = log:read(8192)
-      if start is string then
-        row.at = start:match('"at":"(%d+%-%d+%-%d+T%d+:%d+)') or ""
-        local first, _ = Json.decode_object(start:match("^[^\n]*") or "")
-        row.words = if first ~= nil then Json.string_of(first["text"]) or "" else "" end
-        if row.at ~= "" and row.words ~= "" then
-          starts[at .. "/" .. row.id] = { row.at, row.words }
-        end
-      end
-    end)
+    local function its(name: string): string return Json.string_of(one[name]) or "" end
+    out[#out + 1] = { id = its("id"), model = its("model"), state = its("state"), at = its("began"):match("^%d+%-%d+%-%d+T%d+:%d+") or "", words = its("text") }
   end
-  local whole, cut = true, Failure.cancelled()
-  for _, task in ipairs(tasks) do
-    -- If this task is cancelled, its reads must not go on.
-    if not whole then task:cancel() end
-    local joined, unjoined = task:join()
-    if joined == nil and whole then
-      whole, cut = false, unjoined
-      task:cancel()
-    end
-  end
-  if not whole then return nil, cut end
   return out, #lines
 end
 
---- Returns an item of a Markdown list for a conversation, with its first words as a button that sends `press`, and with the name of its computer, if not "".
-function Talks.item(row: Talks.Row, press: string, name: string): string
+--- Returns an item of a Markdown list for a conversation, with its first words as a button that sends its id.
+function Talks.item(row: Talks.Row): string
   -- Only words, so that nothing in them is Markdown.
   local words = String.trim((row.words:gsub("[^%w\128-\255.,:;?/' -]+", " "):gsub("%s+", " ")))
   if utf8.len(words) == nil then words = "" end
   local ends = utf8.offset(words, 61)
   if ends ~= nil and ends <= #words then words = words:sub(1, ends - 1) .. "…" end
-  return "- [" .. (if words ~= "" then words else row.id end) .. "](<!" .. press .. ">) " .. row.model .. (if name ~= "" then " at **" .. name .. "**" else "" end) .. (if row.at ~= "" then ", " .. row.at:gsub("T", " ") .. " UTC" else "" end) .. (if row.state ~= "idle" then ", **" .. row.state .. "**" else "" end)
-end
-
---- Returns whether `why` says that the computer answers and has no such file. So it is no computer with conversations.
-function Talks.none(why?: Failure): boolean
-  return why ~= nil and (why.errno == sys.ENOENT or why.errno == sys.ENOTDIR)
-end
-
---- Returns the names in /n, each of which can be another computer with conversations. This asks none of them.
-function Talks.names(): {string}
-  local there: mut {string: true} = {}
-  local names, _ = Fs.list("/n")
-  for _, name in ipairs(names or {}) do
-    there[name] = true
-  end
-  -- A mount below /n/NAME is not in that list if nothing is at /n/NAME itself.
-  local mounts, _ = Fs.read("/prog/self/ns")
-  for name in (mounts or ""):gmatch('"path":"/n/([%w._-]+)/') do
-    there[name] = true
-  end
-  local out: mut {string} = {}
-  for name in pairs(there) do
-    if name:find("^[%w._-]+$") ~= nil then out[#out + 1] = name end
-  end
-  table.sort(out)
-  return out
-end
-
---- Returns whether /n/NAME, or something in it, is mounted from an address of another computer. What else is there and does not answer can be any service.
-function Talks.is_mounted(name: string): boolean
-  local mounts, _ = Fs.read("/prog/self/ns")
-  for from, path in (mounts or ""):gmatch('"from":"([^"]*)","path":"/n/([^"]*)"') do
-    if path:match("^[^/]+") == name and from:find("^%l+://") ~= nil then return true end
-  end
-  return false
-end
-
---- Calls `asks` with this machine ("") and each of [`Talks.names`] at once. Returns when all have answered, when `asks` has returned false, or after 3 seconds.
---- Returns the computers that did not answer: `asks` returned nil and why, or nothing yet.
-local function each_name(asks: function(name: string): (boolean) | (nil, Failure)): {string}
-  local away: mut {string} = {}
-  local enough = false
-  Poll.within(function()
-    local tasks: mut {Poll.Task} = {}
-    local waits: mut {string: true} = {}
-    local names: {string} = { "", table.unpack(Talks.names()) }
-    for i, name in ipairs(names) do
-      waits[name] = true
-      tasks[i] = Poll.spawn(function()
-        local answered, _ = asks(name)
-        if answered == false then enough = true end
-        if answered ~= nil then waits[name] = nil end
-      end)
-    end
-    local ends = Clock.monotonic_ns() + Clock.seconds(3)
-    for _, task in ipairs(tasks) do
-      while not enough and Clock.monotonic_ns() < ends do
-        local joined, _ = task:join(Clock.ms(20))
-        if joined ~= nil then break end
-      end
-    end
-    for i, name in ipairs(names) do
-      tasks[i]!:cancel()
-      if waits[name] ~= nil and (name == "" or Talks.is_mounted(name)) then
-        away[#away + 1] = if name ~= "" then name else Talks.AT end
-      end
-    end
-  end)
-  return away
-end
-
---- Returns the name of the computer that has the conversation `id`, or nothing.
-function Talks.find(id: string): Talks.Everywhere<string>
-  local found: mut {string} = {}
-  local away = each_name(function(name: string): (boolean) | (nil, Failure)
-    local there, why = Fs.stat(Talks.there(name) .. "/" .. id .. "/ctl")
-    if there == nil then
-      if Talks.none(why) then return true end
-      return nil, why
-    end
-    found[#found + 1] = name
-    return false
-  end)
-  return { found = found, away = away }
-end
-
---- Returns the newest `most` conversations of this machine and of each other computer.
-function Talks.all(most: integer): Talks.Everywhere<Talks.Place>
-  local out: mut {Talks.Place} = {}
-  local away = each_name(function(name: string): (boolean) | (nil, Failure)
-    local rows, count = Talks.list(Talks.there(name), most)
-    if rows == nil then
-      if name ~= "" and Talks.none(count) then return true end
-      return nil, count
-    end
-    out[#out + 1] = { name = name, rows = rows, count = count }
-    return true
-  end)
-  return { found = out, away = away }
+  return "- [" .. (if words ~= "" then words else row.id end) .. "](<!" .. row.id .. ">) " .. row.model .. (if row.at ~= "" then ", " .. row.at:gsub("T", " ") .. " UTC" else "" end) .. (if row.state ~= "idle" then ", **" .. row.state .. "**" else "" end)
 end
 
 --- Returns the setting `model` for what a person calls a model, such as `opus`, `maker/name` of OpenRouter or `claude/opus`. Returns nil if nothing has that name.

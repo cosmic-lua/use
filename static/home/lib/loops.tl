@@ -1,10 +1,7 @@
---- What runs an agent of /mnt/agent: the loop of its conversation ([`cosmic.agent.loop`]), with the tools of this machine. The window that shows the
---- conversation has it (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window, services/agent.tl
---- starts a program for it.
----
---- A model such as `opus` answers by the API of its company with the person's key ([`Talks.backend`]).
+--- The tools of this machine for the agent of a conversation ([`cosmic.agent.loop`]), whichever model answers and wherever that runs. The window that shows
+--- the conversation gives them (apps/Agent), so the programs of the agent have its variable winid, its folder and its mounts. Without a window,
+--- services/agent.tl starts a program for it.
 
-local type Agent = require("cosmic.agent")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Comments = require("lib.comments")
@@ -26,9 +23,19 @@ local Worker = require("cosmic.agent.worker")
 local record Loops
   --- The database of `cosmic agent`, which has the conversations.
   DB: string
+  --- What the programs of an agent can load: the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window
+  --- without a require.
+  MODULES: {string}
+  --- Returns the tools for the agents.
+  tools: function(): {Tools.Tool}
+  --- Returns the first text for each agent.
+  told: function(id: string): string
+  --- Returns which conversation this is.
+  place: function(id: string, dir: string): string
 end
 
 Loops.DB = assert(Fs.data_dir("cosmic")) .. "/agent/sessions.db"
+Loops.MODULES = { "cosmic", Own.CAME, "Window=lib.window" }
 
 --- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
@@ -60,8 +67,8 @@ end
 --- The list of steps that each agent wrote last, by the id of its conversation, since this program started.
 local lists: mut {string: string} = {}
 
---- Returns what the programs of an agent, whose conversation is in the folder `at`, call by lib/window.tl.
-local function calls(at: string): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
+--- Returns what the programs of an agent call by lib/window.tl.
+local function calls(): {string: function(input: Tools.Object, context: Tools.Context): Tools.Result}
   return {
     -- The list is the file `files/todo` of the conversation, which its window shows and changes.
     todo = function(input: Tools.Object, context: Tools.Context): Tools.Result
@@ -70,7 +77,7 @@ local function calls(at: string): {string: function(input: Tools.Object, context
       if block == "" then
         return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
       end
-      local path = at .. "/" .. id .. "/files/todo"
+      local path = Talks.AT .. "/" .. id .. "/files/todo"
       local there, _ = Fs.read(path)
       local now = there or ""
       if lists[id] ~= nil and lists[id] ~= now then
@@ -114,7 +121,7 @@ local function calls(at: string): {string: function(input: Tools.Object, context
       local ends = context.deadline_ns
       -- A little before the program itself ends, so that its output is not lost.
       local left = if ends ~= nil then math.max(((ends - Clock.monotonic_ns()) * 9) // 10, 1) else Child.FOREVER end
-      local settings = Talks.settings(at, context.session or "") or {}
+      local settings = Talks.settings(context.session or "") or {}
       local env = environment(context.session or "")
       -- What starts another agent of this kind.
       env["AGENT"] = (settings["model"] or "") .. (if settings["effort"] ~= nil then " " .. settings["effort"]! else "" end)
@@ -137,51 +144,51 @@ end
 local systems: mut {string: string} = {}
 
 --- Returns the first text for each agent, by an API or elsewhere. Claude Code gets it as the instructions of an MCP server, of which it reads 4,096 characters:
---- these are what cosmic says of the tools, [`place`] and this text.
-local function told(id: string): string
+--- these are what cosmic says of the tools, [`Loops.place`] and this text.
+function Loops.told(id: string): string
   local text = systems[id] or Own.text("agent.md")
   systems[id] = text
   return text
 end
 
 --- Returns which conversation this is. It has no window, because another one can show the conversation later, and the cache of the model would then miss.
-local function place(at: string, id: string, dir: string): string
-  return "Your conversation is " .. at .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
+function Loops.place(id: string, dir: string): string
+  return "Your conversation is " .. Talks.AT .. "/" .. id .. ". Your folder is " .. dir .. ". A name without a / at the start is relative to it."
 end
 
---- Has the loop of the conversation `id` in the folder `at` until it is needed no more. `cwd` is the folder for the calls of an agent that answers on the computer: that of the window, or the
---- home folder. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
-function Loops.hold(at: string, id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
+--- Returns the tools for the agents.
+function Loops.tools(): {Tools.Tool}
   local tools: mut {Tools.Tool} = {}
   for _, tool in ipairs(Tools.all()) do
     tools[#tools + 1] = tool
   end
-  for name, run in pairs(calls(at)) do
+  for name, run in pairs(calls()) do
     tools[#tools + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
   end
-  -- The programs of the agent can load the modules of cosmic, and those that this program can load, such as lib.window. They have that one as Window without a require.
-  local modules <const> = { "cosmic", Own.CAME, "Window=lib.window" }
+  return tools
+end
+
+--- Gives the tools to the conversation `id` until they are needed no more. `cwd` is the folder for the calls: that of the window, or the home
+--- folder. A model with an API that this machine asks works in the folder of the conversation, if it has one. If `leaves` is true, this ends when no answer is to come. `ready` is called once this program has the loop. Returns nil and a Failure if another program has it.
+function Loops.hold(id: string, cwd: string, leaves: boolean, ready?: function()): (true) | (nil, Failure)
   local db, unread = Sessions.open(Loops.DB)
   if db == nil then return nil, unread end
   local _closed <close> = db
-  return Loop.hold(at, {
+  local settings = if Own.mounts(Talks.AT) then nil else Talks.settings(id) end
+  local dir = if settings ~= nil and Talks.company(settings["model"] or "") ~= nil then settings["dir"] or cwd else cwd end
+  return Loop.hold(Talks.AT, {
     id = id,
     db = db,
-    cwd = cwd,
+    cwd = dir,
     leaves = leaves,
-    tools = tools,
+    tools = Loops.tools(),
     -- Also those of its folder.
-    modules = { modules[1]!, modules[2]!, modules[3]!, "." },
-    instructions = function(): string return place(at, id, cwd) .. "\n\n" .. told(id) end,
+    modules = { Loops.MODULES[1]!, Loops.MODULES[2]!, Loops.MODULES[3]!, "." },
+    instructions = function(): string
+      return Loops.place(id, dir) .. "\n\n" .. Loops.told(id)
+    end,
     worker = function(): Worker.Set
       return Worker.new(nil, { env = environment(id), timeout_ns = Child.FOREVER })
-    end,
-    api = function(_: string, model: string, dir: string): (Agent.Options) | (nil, Failure)
-      local on, why = Talks.backend(if model:find("/", 1, true) ~= nil then "openrouter" else Talks.company(model) or "" end, model)
-      if on == nil then return nil, why end
-      return { provider = on.provider, model = on.model, sign = on.sign, base_url = on.base_url, cwd = dir, system = told(id), tools = tools,
-        modules = modules,
-        where = place(at, id, dir) }
     end,
   }, ready)
 end

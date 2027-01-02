@@ -23,7 +23,7 @@ end
 --- of the windows.
 local function start(root: string, lines: string, heard?: mut {string}): string
   put(root .. "/lines.sh", lines)
-  local started = Test.cosmic({ "machine", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
+  local started = Test.cosmic({ "machine", "--screen", root .. "/disk/machine.db", root .. "/boot/main.tl", "Lock" }, {
     cwd = root .. "/disk", stdin = "stream", stdout = "stream", stderr = "inherit", ends_with_parent = true, timeout_ns = Child.FOREVER,
     env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", XDG_STATE_HOME = root .. "/state", DISK = root .. "/disk", DOCS = root .. "/docs" },
   })
