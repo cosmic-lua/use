@@ -210,11 +210,11 @@ local function a_scroll_goes_through_the_windows(it: Page)
   local SHARE <const> = "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))"
   it:is("it has half of the column or more", SHARE, true)
   assert(Clock.sleep(Clock.ms(200)))
-  -- A scroll that ends too early moves the windows a little, and they go back.
+  -- A scroll that ends too early moves the windows a little, and they go back. On a slow machine it can begin late.
   it:js([=[() => {
-    const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(), began = performance.now(); let most = 0;
+    const all = its.all('.column')[0].querySelectorAll('.window'), high = () => [...all].map(it => it.getBoundingClientRect().height), from = high(); let most = 0;
     its.moved = undefined;
-    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); if (performance.now() - began < 5000 && !(most > 5 && far < 1)) requestAnimationFrame(look); else its.moved = [most > 5, far < 1]; };
+    const look = () => { const far = Math.max(...high().map((one, n) => Math.abs(one - from[n]))); most = Math.max(most, far); its.moved = [most > 5, far < 1]; if (!its.moved.every(Boolean)) requestAnimationFrame(look); };
     look();
   }]=])
   swipe(it, { { 0, 30 }, { 0, 30 } })

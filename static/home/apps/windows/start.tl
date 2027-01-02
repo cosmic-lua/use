@@ -334,9 +334,9 @@ function Start.hide(window: Part, quiet?: boolean)
   Layout.listed()
 end
 
---- Closes a window for `Del`. An agent that works would lose the tools that its program has here, so its window only leaves the page, and closes at the end
---- of its answer. If it fails or needs the person before that, the window comes back and stays. A second `Del`, such as in the window of List, closes it at
---- once, and so does a program that closes a window.
+--- Closes a window for `Del`. An agent works on without its window, but only the window can tell the person how that ends. So the window of a program that
+--- works, such as an agent, only leaves the page, and closes at the end of its answer. If it fails or needs the person before that, the window comes back and
+--- stays. A second `Del`, such as in the window of List, closes it at once, and so does a program that closes a window.
 function Start.del(window: Part, who: Acts.Who)
   local now = window.report
   if who == "person" and window.input == true and window.running ~= nil and window.away ~= true and now ~= nil and now.state == "works" then

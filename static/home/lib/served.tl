@@ -1,6 +1,6 @@
 --- The programs that serve files to all other programs, such as the conversations with agents at /mnt/agent. Each is `services/NAME.tl`, which listens at the
---- socket of the service NAME ([`cosmic.service`]). The program of the windows starts them, and starts one again that has ended. A person can change
---- the program of one, or write an own one and add its line here.
+--- socket of the service NAME ([`cosmic.service`]). The program of the windows starts them, the small ones in
+--- one program (lib/together.tl), and starts one again that has ended. A person can change the program of one, or write an own one and add its line here.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -49,11 +49,14 @@ function Served.mount(): (true) | (nil, Failure)
   return true
 end
 
---- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors, or nil if this task is cancelled.
-local function run(one: Served.One): string?
-  local program = Own.CAME .. "/services/" .. one.name .. ".tl"
+--- Runs the program `services/NAME.tl` with `words` until it ends. Returns the end of what it wrote about its errors, or nil if this task is cancelled.
+function Served.run(name: string, words: {string}): string?
+  local argv: mut {string} = { assert(Proc.executable()), Own.CAME .. "/services/" .. name .. ".tl" }
+  for _, word in ipairs(words) do
+    argv[#argv + 1] = word
+  end
   -- After the first child with a process group of its own, each wait for any child wakes this program once a second.
-  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Own.CAME, env = Env.all(), stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
+  local handle, why = Child.start(argv, { cwd = Own.CAME, env = Env.all(), stdin = "null", stdout = "null", stderr = "capture", capture_limit = 4096, ends_with_parent = true, process_group = false, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle
   local result, lost = held:wait()
@@ -67,7 +70,7 @@ function Served.keep(one: Served.One, ended: function(why: string, rest: integer
   local rest, last = SOON, ""
   repeat
     local began = Clock.monotonic_ns()
-    local why = run(one)
+    local why = Served.run(one.name, {})
     if why == nil then return end
     if Clock.monotonic_ns() - began > LONG then rest, last = SOON, "" end
     if why ~= last then ended(why, rest) end
