@@ -154,9 +154,9 @@ public final class Page: NSView, Owner, Stage {
       speed.did(seen, it.took ?? 0); windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
     case .ready, .restart, .switch, .lock, .snarf: break
-    case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    case .screen: answers(it)
-    case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
+    case .sel: session.tells(it, dot: one?.dot, on: one?.on)
+    case .screen: session.answer(it) { ["data": try shot(of: it.id).base64EncodedString()] }
+    case .info: session.tells(it, "app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
     case .map: show_map()
 
     case .layout: lay(it.columns ?? [], next: it.id)
@@ -316,7 +316,7 @@ public final class Page: NSView, Owner, Stage {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
     window?.appearance = style.scheme == "dark" ? NSAppearance(named: .darkAqua) : style.scheme == "light" ? NSAppearance(named: .aqua) : nil
     window?.backgroundColor = look.top
-    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look
+    bar.color = look.top; under.color = look.top; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
   public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }

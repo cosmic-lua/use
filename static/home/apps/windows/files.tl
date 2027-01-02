@@ -13,6 +13,7 @@ local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
+local Pictures = require("lib.pictures")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
@@ -177,26 +178,18 @@ local function read(path: string): (string) | (nil, Failure)
     elseif file == "status" then
       return going.status
     elseif file == "info" then
-      going.info = nil
-      Model.tell({ kind = "info" })
-      for _ = 1, 300 do
-        if going.info ~= nil or Clock.sleep(Clock.ms(10)) == nil then break end
-      end
-      local info = going.info
-      if info == nil then return nil, Failure.new("the host does not say how it is") end
-      return info .. "\n"
+      local answer, why = Model.asks:ask({ kind = "info" })
+      if answer == nil then return nil, why end
+      return assert(Json.encode(Json.object_of(answer["facts"]) or {})) .. "\n"
     end
   elseif part.windows == nil and file == "sel" then
     -- The host does not know a hidden window.
     if part.waits ~= nil then return "" end
-    part.choosing = true
-    Model.tell({ kind = "sel", id = part.id })
-    for _ = 1, 300 do
-      if part.choosing ~= true or Clock.sleep(Clock.ms(10)) == nil then break end
-    end
-    if part.choosing == true then
-      return nil, Failure.new(path .. ": the host does not say what is selected")
-    end
+    -- The answer counts from the moment when it comes. The person can select something else before this task goes on.
+    local answer, why = Model.asks:ask({ kind = "sel", id = part.id }, function(answer: {string: Json.Value})
+      Commands.selects(part, Json.object_of(answer["dot"]) or {}, Json.integer_of(answer["on"]))
+    end)
+    if answer == nil then return nil, why end
     -- A place that this program shows, such as that of a link, is not what the person selected.
     local its = part.selected
     return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else Edits.quoted_of(part, its) end
@@ -313,25 +306,9 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     return true
   end
-  if person and path == "page/info" then
-    going.info = data
-    return true
-  end
-  if person and path == "page/snarf" then
-    if going.snarf ~= nil then going.snarf!.answers(data) end
-    return true
-  end
-  if person and path == "page/screen" then
-    if going.pictures ~= nil then going.pictures!.answers(data) end
-    return true
-  end
+  -- This is no act of the person, so the active window stays the same.
+  if person and path == "page/answer" then return Model.asks:answers(data) end
   if person and path == "page/copied" then return Snarf.copied(data) end
-  -- The answer to `sel`. It is no act of the person, so the active window stays the same.
-  local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
-  if chosen ~= nil then
-    going.shown = on
-    return going.selects(chosen, data)
-  end
   if path == "page/drop" then return Start.dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
@@ -353,9 +330,8 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     going.acts = going.acts + 1
   end
   if file == "ctl" then
-    going.shown = on
     for line in String.lines(data) do
-      local ok, why = Commands.control(if part == false then nil else part end, line, if person then "person" else "program" end)
+      local ok, why = Commands.control(if part == false then nil else part end, line, if person then "person" else "program" end, on)
       if ok == nil then
         local its = Acts.of(line)
         if person and (its == nil or its.stays ~= true) then
@@ -755,9 +731,7 @@ function Files.acme_page(): Acme.Page
     end,
     values = function(id: string): (string) | (nil, Failure) return read(id .. "/values") end,
     picture = function(id: string): (string) | (nil, Failure)
-      local pictures = going.pictures
-      if pictures == nil then return nil, Failure.new("there are no pictures") end
-      return pictures.take(id)
+      return Pictures.take(Model.asks, id)
     end,
     follow = function(id: string): Acme.Events
       local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
@@ -783,11 +757,12 @@ function Files.acme_page(): Acme.Page
         end
       end }
     end,
-    start = function(line: string, from?: string, column?: string): (string) | (nil, Failure)
+    start = function(line: string, from?: string, column?: string, binds?: string): (string) | (nil, Failure)
       local part = if from ~= nil then parts[from] else Layout.active_column() end
       if part == nil then return nil, Failure.new("from: there is no window " .. from!) end
-      going.begun = ""
+      going.begun, going.binds = "", binds
       local ok, why = Commands.control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end, "program")
+      going.binds = nil
       going.stir()
       if ok == nil then return nil, why end
       return going.begun

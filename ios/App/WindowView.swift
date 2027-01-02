@@ -73,7 +73,7 @@ final class WindowView: UIView, Owner {
 
   func dress() {
     guard let look = page?.look else { return }
-    backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
+    backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.tag
     body.look = look; sheet.look = look; tag_.look = look; writer.dress(look); status.look = look; says.look = look; handle.look = look; ink.again(); groups.again(); setNeedsLayout()
   }
 

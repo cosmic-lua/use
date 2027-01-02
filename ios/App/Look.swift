@@ -24,6 +24,8 @@ struct Look {
   }
   /// Whether the page is bright, so that iOS writes the time above it in black.
   var bright: Bool { var white: CGFloat = 0; top.getWhite(&white, alpha: nil); return white > 0.5 }
+  /// The background of a sign for the state of a program, as in static/style.css: gray while it works, the color of links if it is done, and orange if it needs the person.
+  func sign(_ state: String?) -> UIColor? { ["works": soft.withAlphaComponent(0.5), "done": link, "waits": gone, "failed": gone][state ?? ""] }
   func color(of kind: String) -> UIColor { syntax[kind] ?? text }
   /// The color with a name of `Paper.Face`.
   func named(_ name: String) -> UIColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link][name] ?? text }

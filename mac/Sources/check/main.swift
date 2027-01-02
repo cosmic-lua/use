@@ -34,8 +34,8 @@ expect("a color grows with its word, and the next ones move", colors.from == [0,
 // The clipboard as files, in a clipboard that no other program uses.
 let board = NSPasteboard.withUniqueName()
 func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
-  let asks = json(["kind": "snarf", "n": 7, "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
-  return try! JSONSerialization.jsonObject(with: Data(Snarf.answer(it, board).utf8)) as! [String: Any]
+  let asks = json(["kind": "snarf", "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
+  do { return try Snarf.answer(it, board) } catch { return ["error": error.localizedDescription] }
 }
 func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
 func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
@@ -362,8 +362,14 @@ if weekly {
   // The node waits 20 s for the join before it refuses such a name.
   let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
   expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
+  // Only the node itself gives this answer, so the connection went by its files.
+  let byFiles = prints("(bind /net.alt/tcp /net/tcp; cosmic fetch http://nosuch/ 2>&1)")
+  expect("a person can make programs connect by the files of the node", byFiles.contains("has not joined its tailnet yet"), byFiles)
 }
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
+// A person can make programs connect by the files of the node, also while the machine is on no tailnet.
+let boundNet = prints("(bind /net.alt/tcp /net/tcp; ls /net/tcp; cosmic fetch http://no.such.invalid/ 2>&1); echo then; ls /net/tcp")
+expect("the files of the node lead to the network of this computer", boundNet.hasPrefix("clone\n") && !boundNet.contains("refused") && !boundNet.contains("tailnet") && boundNet.contains("no.such.invalid") && boundNet.contains("then\nover"), boundNet)
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
@@ -495,7 +501,7 @@ open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find wh
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
 page.ask("steps.md", "printf now; sleep 0.1; echo works 40% Find where the requests and the startup are recorded, and more words than a tag has room for > /mnt/acme/$winid/status; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
-expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "works" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
+until("its handle shows that it works, and the tag for how long", page.sign("+printf") as Any) { page.sign("+printf").map { $0.state == "works" && $0.words.contains(/[0-9]s/) } == true }
 page.press("Del", in: "+printf")
 // The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
 open("apps/Flow/main.tl"); page.insert("""

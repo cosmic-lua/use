@@ -18,6 +18,7 @@ end
 
 local enum Name
   "back"
+  "binds"
   "change"
   "clean"
   "cleartag"
@@ -173,6 +174,7 @@ Acts.ALL = {
   { name = "now", on = { "window" }, about = "does the same, and the receiver stops its work for it" },
   { name = "say", on = { "window" } },
   { name = "folder", on = { "window" }, example = "folder /machine/my files", about = "names the folder of the window, if its name cannot show it, because the folder has a space or a `|`" },
+  { name = "binds", on = { "window" }, example = "binds bind /n/other /mnt/agent", off = true, about = "runs these `bind`, `mount` and `unmount`, with `&&` between them, before the program of the window goes on after the page loads again. In the shell of a window or a script, the variable `BINDS` has such a line of what was bound there" },
   { name = "hidden", on = { "window" }, example = "hidden api.example.com sk- Type a key", about = "shows [a field for a key](/use/guide/12-connections.md)" },
   { name = "typed", on = { "window" } },
   { name = "forget", on = { "window" }, like = "forget api.example.com", needs = "Keys", about = "shows a button that deletes the key of a host" },

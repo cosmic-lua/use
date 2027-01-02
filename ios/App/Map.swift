@@ -114,8 +114,8 @@ final class Map: UIView {
   func drops(_ n: Int = .max) { if let dropped, n >= dropped { ends() } }
 }
 
-/// The box at the start of a tag, with the number of the column or the letter of the window. That of a window shows the state of its program, with the forms of
-/// static/style.css.
+/// The box at the start of a tag, with the number of the column or the letter of the window. That of a window shows the state of its program, by its
+/// background (`Look.sign`).
 final class Handle: UIControl {
   var look: Look { didSet { setNeedsDisplay() } }
   var label = "" { didSet { if label != oldValue { accessibilityValue = label; setNeedsDisplay() } } }
@@ -128,18 +128,9 @@ final class Handle: UIControl {
   required init?(coder: NSCoder) { fatalError() }
   override var isHighlighted: Bool { didSet { setNeedsDisplay() } }
   override func draw(_: CGRect) {
-    let words = NSAttributedString(string: label, attributes: [.font: look.face(11, bold: true, mono: true), .foregroundColor: sign == "waits" ? look.paper : look.ink]), size = words.size(), wide = max(18, size.width + 8)
+    let fill = look.sign(sign), words = NSAttributedString(string: label, attributes: [.font: look.face(11, bold: true, mono: true), .foregroundColor: fill == nil || sign == "works" ? look.ink : look.paper]), size = words.size(), wide = max(18, size.width + 8)
     let box = CGRect(x: 12, y: ((look.tall + 14 - 18) / 2).rounded(), width: min(wide, bounds.width - 14), height: 18).insetBy(dx: 0.5, dy: 0.5)
-    (sign == "waits" ? look.gone : look.paper).setFill(); UIRectFill(box); (isHighlighted ? look.link : sign == "waits" || sign == "failed" ? look.gone : look.soft).setStroke(); UIBezierPath(rect: box).stroke()
+    look.paper.setFill(); UIRectFill(box); if let fill { fill.setFill(); UIRectFillUsingBlendMode(box, .normal) }; (isHighlighted ? look.link : fill ?? look.soft).setStroke(); UIBezierPath(rect: box).stroke()
     words.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
-    // A line on the lower edge: with gaps while the program works, full after its end, and as teeth after an error.
-    guard let sign, ["works", "done", "failed"].contains(sign), let context = UIGraphicsGetCurrentContext() else { return }
-    let line = CGRect(x: box.minX - 0.5, y: box.maxY - 1.5, width: box.width + 1, height: 3); context.saveGState(); defer { context.restoreGState() }
-    context.clip(to: line); look.tag.setFill(); UIRectFill(line); (sign == "failed" ? look.gone : look.link).setFill()
-    if sign == "done" { UIRectFill(line); return }
-    for x in stride(from: line.minX, to: line.maxX, by: 6) {
-      if sign == "works" { UIRectFill(CGRect(x: x, y: line.minY, width: 4, height: 3)); continue }
-      let tooth = UIBezierPath(); tooth.move(to: CGPoint(x: x, y: line.maxY)); tooth.addLine(to: CGPoint(x: x + 3, y: line.minY)); tooth.addLine(to: CGPoint(x: x + 6, y: line.maxY)); tooth.close(); tooth.fill()
-    }
   }
 }

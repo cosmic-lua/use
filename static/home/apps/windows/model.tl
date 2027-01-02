@@ -2,6 +2,7 @@
 
 local Acme = require("lib.acme")
 local Acts = require("lib.acts")
+local Asks = require("lib.asks")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -27,8 +28,6 @@ local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Sheet = require("lib.sheet")
 local Shown = require("lib.shown")
-local type Pictures = require("lib.pictures")
-local type Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local State = require("lib.state")
@@ -121,6 +120,10 @@ local record Part
   mut wakes?: boolean
   --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
+  --- What the shell binds before each line of this window, such as `bind /n/other /mnt/agent`.
+  mut binds?: string
+  --- The same for its program when it goes on after the page loads again. The line itself can have bound more, such as `(bind two one; Counter)`.
+  mut rebinds?: string
   mut asker?: string
   --- The lines that ran from the bar of the tag. In a window of output, the oldest one is the line that made it.
   mut past?: Past.Lines
@@ -162,8 +165,6 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
-  --- Whether a program waits for the host to say what is selected.
-  mut choosing?: boolean
   --- The times of the comments on the window.
   mut said?: {string}
   --- What the words after the bar of the tag are for (lib/line.tl).
@@ -193,6 +194,9 @@ local record Part
   mut status?: string
   --- What the program reported about its work (lib/state.tl).
   mut report?: State.Report
+  --- The state that its sign shows, and since when, in nanoseconds since 1970.
+  mut sign?: string
+  mut signed?: integer
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
@@ -220,6 +224,8 @@ local record Resumes
   line: string
   folder: string
   inner?: string
+  --- What the shell binds first, if it is not what the window has.
+  binds?: string
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.
@@ -256,6 +262,8 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
+  --- What `binds` in `new/ctl` said for the line that starts now.
+  mut binds?: string
   --- Moves the cursor to a window that has its first output.
   mut leads: function(window: Part)
   --- The number of things that the person has done, and that number when they last ran a line in a tag.
@@ -350,9 +358,6 @@ local record Going
   mut commented: function(window: Part, who: Acts.Who): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
   mut enters: function(window: Part, who: Acts.Who)
-  mut selects: function(window: Part, rest: string): (true) | (nil, Failure)
-  --- The number of the last update of the text that the host had when it wrote the present lines of `ctl`.
-  mut shown?: integer
   mut does: function(window: Part, key: string, what: {string: Json.Value}, who: Acts.Who): (true) | (nil, Failure)
   mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
@@ -378,12 +383,6 @@ local record Going
   mut drawn: function(window: Part)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
-  --- The last answer of the host to `info`, or nil while it has not come.
-  mut info?: string
-  --- The clipboard as files.
-  mut snarf?: Snarf.Served
-  --- The pictures of the page and of the windows.
-  mut pictures?: Pictures.Served
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
@@ -421,6 +420,8 @@ local record Model
   columns: mut {Part}
   mut page_tag: string
   going: Going
+  --- The questions to the host.
+  asks: Asks.Asks
   --- What Enter does in the field for a message (settings.tl): `send` or `line`.
   mut enter: string
   WORDS: {string: boolean}
@@ -498,9 +499,7 @@ local going: Going = {
   comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
     return true
   end,
-  commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
-    return true
-  end, enters = function(_: Part, _: Acts.Who)
+  commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, enters = function(_: Part, _: Acts.Who)
   end,
   does = function(_: Part, _: string, _: {string: Json.Value}, _: Acts.Who): (true) | (nil, Failure)
     return true
@@ -546,6 +545,7 @@ function Model.changed(what: Host.Message)
   Model.tell(what)
 end
 
+Model.asks = Asks.new(Model.tell)
 Model.enter = "send"
 
 --- Moves the cursor to a window, if the person did the act that shows it.

@@ -7,7 +7,7 @@
 --- The folder also has the history, which lib/snarfs.tl stores: `log`, `event`, and a folder for each copy, by its id. The host sends what the person copies,
 --- cuts and pastes in the windows as a write to `page/copied`: JSON with `how`, which is `copy` or `paste`, and `forms`, the bytes in base64 by type.
 ---
---- A question is the message `snarf` of lib/host.tl. The host writes the answer to `page/snarf`.
+--- A question is the message `snarf` of lib/host.tl ([`Asks`]).
 
 local Asks = require("lib.asks")
 local Channel = require("cosmic.channel")
@@ -15,7 +15,6 @@ local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
-local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
 local Service = require("cosmic.service")
@@ -84,8 +83,6 @@ local record Snarf
 
   --- What [`Snarf.serve`] returns.
   record Served
-    --- Takes the answer of the host to a question.
-    answers: function(text: string)
     --- Ends the files.
     close: function()
   end
@@ -95,9 +92,6 @@ Snarf.TEXT, Snarf.AT = "/dev/snarf", "/mnt/snarf"
 
 --- The forms that a listing shows, because all hosts know them. A listing does not ask what the clipboard has: some browsers ask the person at each look.
 local KNOWN <const>: {string: {string}} = { text = { "html", "plain" }, image = { "png" } }
-
---- The time that an answer can take. If the browser wants a press, the page waits less for it (static/snarf.js).
-local PATIENCE <const> = Clock.seconds(90)
 
 --- Asks the host, and returns its answer. `how`, `name` and `forms` are those of the message.
 local type Ask = function(how: string, name?: string, forms?: {string: string}): ({string: Json.Value}) | (nil, Failure)
@@ -374,11 +368,9 @@ function Snarf.waits(path: string): boolean
   return rest ~= "log" and rest ~= "README" and not Snarfs.has(rest:match("^[^/]*") or "")
 end
 
---- Serves both paths, in a task of [`Poll.run`]. `tell` sends a message to the host. The task that calls this must be the one that takes the lines of the
---- host: it cannot wait for an answer that it must take itself, so it cannot use the clipboard. `trouble` shows a text to the person.
-function Snarf.serve(tell: function(message: Host.Message), trouble: function(text: string)): (Snarf.Served) | (nil, Failure)
+--- Serves both paths, in a task of [`Poll.run`]. `trouble` shows a text to the person.
+function Snarf.serve(asks: Asks.Asks, trouble: function(text: string)): (Snarf.Served) | (nil, Failure)
   failed = trouble
-  local asks = Asks.new(tell, "the clipboard", PATIENCE)
   local function ask(how: string, name?: string, forms?: {string: string}): ({string: Json.Value}) | (nil, Failure)
     return asks:ask({ kind = "snarf", how = how, name = name, forms = forms })
   end
@@ -405,7 +397,6 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
     end
   end)
   return {
-    answers = function(line: string) asks:answers(line) end,
     close = function()
       text:close()
       forms:close()

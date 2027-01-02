@@ -298,7 +298,7 @@ local function piped(window: Part, line: string, at: Edit.Range, who: Acts.Who):
   end
   local cwd = window.folder or Start.folder_of(window)
   local env = Start.shell_env(cwd, window.id, window.id)
-  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
+  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", Start.before(env, window.binds or "") .. rest },
     { cwd = cwd, env = env, input = if how == "|" then Bytes.data(old) else "" end, stdout = "capture", stderr = "capture", ends_with_parent = true, timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
   going.children[handle.pid] = true

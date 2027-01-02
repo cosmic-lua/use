@@ -6,7 +6,7 @@
 --- - `tag` is the tag, `body` the text of a window, and `draft` the message that the person writes in the field below it.
 --- - `ctl` runs one command for each line.
 --- - `status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
---- - `sel` is the answer to the question what the person has selected, and `info` to the one how the host is ([`Host.Facts`] in lib/host.tl).
+--- - `page/answer` takes the answers to all questions of this program, such as what the person has selected (lib/asks.tl).
 ---
 --- In a rendered body, the view of the same name draws a code block `form`, `meter` or `chart` (lib/views.tl). A change in a form changes the text of
 --- the body.
@@ -130,7 +130,7 @@ local function store()
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", binds = part.binds or "", rebinds = part.rebinds or Json.null, past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
       column = part.windows ~= nil,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -258,6 +258,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true, where = some(one["where"]), order = some(one["order"]), ran = some(one["ran"]), past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.binds, part.rebinds = some(one["binds"]), Json.string_of(one["rebinds"])
     part.name, part.draft = Json.string_of(one["name"]), Json.string_of(one["draft"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     -- The program can have been stopped between the text and its record. What counts in the text then does not fit.
@@ -375,6 +376,7 @@ end)
 
 Poll.run(function()
   going.screen = assert(Screen.open())
+  Model.asks.takes = coroutine.running()
   -- Whether something has happened since the last look at the windows.
   local stirs, stirred = Poll.notifier(), true
   going.stir = function()
@@ -396,17 +398,15 @@ Poll.run(function()
   local theme_faults = going.dress(themed)
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
-  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+  local snarfed, unsnarfed = Snarf.serve(Model.asks, function(text: string)
     Start.trouble(Layout.active_column(), text)
   end)
-  going.snarf = snarfed
-  local pictured, unpictured = Pictures.serve(Model.tell, function(pid: integer): string?
+  local pictured, unpictured = Pictures.serve(Model.asks, function(pid: integer): string?
     for id, one in pairs(parts) do
       if one.running ~= nil and one.running!.pid == pid then return id end
     end
     return nil
   end)
-  going.pictures = pictured
   local served, unserved = Served.mount()
   local was = back()
   if was then
@@ -672,8 +672,8 @@ Poll.run(function()
   -- What a program does as it ends changes nothing that is stored. Some end as soon as their files close, and the record of how they go on must stay.
   going.over = true
   if going.files ~= nil then going.files!.close() end
-  if going.snarf ~= nil then going.snarf!.close() end
-  if going.pictures ~= nil then going.pictures!.close() end
+  if snarfed ~= nil then snarfed.close() end
+  if pictured ~= nil then pictured.close() end
   for _, task in ipairs(serving) do
     task:cancel()
   end
