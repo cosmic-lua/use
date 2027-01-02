@@ -669,8 +669,13 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     end
   end
   if chosen == "" and (from < bar or line == "") then return true end
+  -- The line is for the list that it has opened, and not for the program of the window.
+  local lists = part ~= nil and going.picking ~= nil and going.picking!.id == part.id
+  if chosen == "" and lists and line:find("%s%-%-help$") == nil then
+    return going.pick(part, line)
+  end
   -- A program that takes lines gets all of them, also one that is a command here. Option executes it.
-  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil) and (going.picking == nil or going.picking!.id ~= part.id)
+  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil) and not lists
   if chosen == "" and part ~= nil and is_window and (runs or part.input ~= true or text_held ~= "") then
     -- A command for the text is not a comment on it. `Edit` can also be the first word of a comment.
     local words = Edits.text_command(line)
@@ -1575,7 +1580,9 @@ going.picks = function(part: Part?)
   if now ~= nil and (not lists or now.id ~= id) then
     going.picking = nil
     going.picked(now.id)
-    going.mode(parts[now.id], false)
+    local its = parts[now.id]
+    if its ~= nil then its.lists = nil end
+    going.mode(its, false)
     now = nil
   end
   if not lists then return end
@@ -1612,6 +1619,7 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
         going.retag(part, String.trim(Model.left_of(if part ~= nil then part.tag else Model.page_tag end)) .. " | " .. line:back())
         going.mode(part, text == "end")
       end
+      if part ~= nil then part.lists = nil end
       return true
     end
     if query == "" then
@@ -1662,7 +1670,7 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     -- The window of the command can have closed in the meantime.
     if on ~= "page" and parts[on] == nil then return true end
     -- A command of the tag of a window is a press on it: a program that takes lines would get any other word as a message.
-    return Commands.control(parts[on], (if one.on ~= nil and on ~= "page" then "press " else "run " end) .. one.does)
+    return Commands.control(parts[on], (if one.on ~= nil and on ~= "page" then "press " else "exec " end) .. one.does)
   end
   local window = parts[one.does]
   if window ~= nil and line == "" then

@@ -12,7 +12,7 @@ class Sheet: Reader {
   /// The folds that are open, by their number, and the present short forms of times.
   private(set) var open: Set<Int> = []
   /// Whether each fold is open at first, as its view said last.
-  private var folded: [Bool] = []
+  private var begins: [Bool] = []
   private var short: [String: String] = [:]
   private var controls: [Control] = []
   private var mapped: Letters?
@@ -71,8 +71,8 @@ class Sheet: Reader {
   private func make(again: (Part) -> Bool = { _ in false }) {
     let all = rendered.nodes, first = all.flatMap(\.folds)
     // A fold keeps what the person opened or closed, until its view says something else.
-    for (n, its) in first.enumerated() where n < folded.count ? its != folded[n] : its { if its { open.insert(n) } else { open.remove(n) } }
-    folded = first
+    for (n, its) in first.enumerated() where n < begins.count ? its != begins[n] : its { if its { open.insert(n) } else { open.remove(n) } }
+    begins = first
     // Without one element for each heading, it is not clear which section belongs to an element.
     let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {

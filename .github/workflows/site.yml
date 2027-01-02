@@ -27,7 +27,16 @@
           with: {"persist-credentials": false},
         },
         {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
-        # They wait more than they compute, so more of them run than there are cores. The first line compiles the largest programs once, for all.
+        # What the desks of earlier runs compiled, by the hash of the source. A pull request starts from main's copy.
+        {
+          uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
+          with: {
+            path: "${{ runner.temp }}/desk-cache",
+            key: "desk-${{ hashFiles('bin/cosmic.pin') }}-${{ github.sha }}-${{ github.run_attempt }}",
+            "restore-keys": "desk-${{ hashFiles('bin/cosmic.pin') }}-",
+          },
+        },
+        # More of them run than there are cores, as some wait. The first test compiles the largest programs once, for all.
         # No test can have a sandbox on this runner. COSMIC_TEST_SANDBOX says so for tests/computer_test.tl, which starts a program outside of its tree.
         {
           name: "run the tests",
