@@ -355,6 +355,10 @@ let again = prints("cat /net/tailnet/status"); expect("the node starts again wit
 let inside = prints("cosmic fetch http://nosuch/ 2>&1"), outside = prints("cosmic fetch http://no.such.invalid/ 2>&1")
 expect("the node takes a name of the tailnet, and leaves others to this computer", inside.contains("refused") && !outside.contains("refused") && outside.contains("no.such.invalid"), (inside, outside))
 expect("and ends when the person leaves", node(prints("echo logout > /net/tailnet/ctl; cat /net/tailnet/status")) == "Stopped")
+// Programs connect by the files of /net also while the machine is on no tailnet, and a person can put another network there.
+let off = prints("cosmic fetch http://no.such.invalid/ 2>&1; cat /net/tcp/clone"), other = prints("mkdir -p /tmp/alt/tcp; (bind /tmp/alt/tcp /net/tcp; ls /net/tcp; echo none); ls /net/tcp")
+expect("/net leads to the network of this computer", !off.contains("refused") && off.contains("no.such.invalid") && off.contains(/\n\d+\n/), off)
+expect("and another network can be at /net", other.hasPrefix("none\n") && other.contains("clone"), other)
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.

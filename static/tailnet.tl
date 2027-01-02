@@ -46,6 +46,8 @@ local Url = require("cosmic.url")
 local type Object = {string: Json.Value}
 
 local WAYS <const>, ASKS <const>, FILES <const>, NET <const> = 1, 2, 3, 4
+--- Whether this node can use the network of a computer: an app tells that by the word `computer`. A page has no such network.
+local COMPUTER <const> = arg[1] == "computer"
 local CONTROL <const> = "https://controlplane.tailscale.com"
 --- The time that a connection waits for the node to start, and then for the other machine.
 local WAIT <const> = Clock.seconds(20)
@@ -299,16 +301,20 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
 end
 
 --- The tailnet of the page as the one network of /net. The page can join and leave while programs use the files, so each question goes to the network
---- that is there at that time.
+--- that is there at that time. In an app, [`NetFiles.tree`] leads what this does not claim to the network of the computer.
 local class Present is Router.Network
   --- Returns the network that is there now.
   function now(self): Router.Network?
     return router().networks[1]
   end
 
-  --- It takes each host, because a page has no other network, and `dial` tells why a host is not reached.
-  function claims(self, _: string): boolean
-    return true
+  --- In a page it takes each host, because there is no other network, and `dial` tells why a host is not reached.
+  function claims(self, host: string): boolean
+    if not COMPUTER then return true end
+    if self:now() == nil then return false end
+    joins(host)
+    -- A name without a dot is meant for the tailnet, and nobody else should hear it.
+    return router():way(host).network ~= nil or host:find("[.:]") == nil
   end
 
   function lookup(self, host: string): string?
@@ -318,7 +324,8 @@ local class Present is Router.Network
   end
 
   function carries_rest(self): boolean
-    return true
+    local network = self:now()
+    return not COMPUTER or (network ~= nil and network:carries_rest())
   end
 
   function ranges(self): {string}

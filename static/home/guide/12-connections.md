@@ -43,6 +43,8 @@ It has the host, the start of a key, and the words in the field. `FROMID` is the
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 
+Programs make their connections by the files in `/net/tcp`. You can put another network there, such as that of a machine at `/net.alt`: `bind /net.alt/tcp /net/tcp`. In `( )` with a command, only that command uses it.
+
 Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
 
 ## your computer

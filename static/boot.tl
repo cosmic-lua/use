@@ -98,10 +98,7 @@ end
 if able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
-end
--- [`Net.dial`] then connects by the node. At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet. In
--- the apps, what is not in the tailnet goes by the network of the computer, which the host knows and these files do not.
-if disk == nil and able("Tailnet") then
+  -- [`Net.dial`] then connects by the node. At /net itself, the service would answer for / and /net too, and a page on no tailnet gives no answer.
   assert(Directory.mount("/net/tcp", Net.unix("/srv/net"), { part = "tcp" }))
 end
 if disk == nil and able("Keys") then
