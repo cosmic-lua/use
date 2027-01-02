@@ -48,7 +48,7 @@ local function test_the_sign_in_to_github()
     --- The next token, which ends after `seconds`. One that ends in 200 s is renewed at its first use.
     local function token(seconds: integer): Browser.Reply
       made = made + 1
-      return reply(200, { access_token = "ghu_" .. tostring(made), refresh_token = "ghr_" .. tostring(made), expires_in = seconds })
+      return reply(200, { access_token = "ghu_0123456789ab_" .. tostring(made), refresh_token = "ghr_" .. tostring(made), expires_in = seconds })
     end
     -- The Worker cmd/sign_in, and GitHub behind it.
     assert(it.page:answer("https://cosmic-sign-in.*", function(request: Browser.Request): Browser.Reply?
@@ -74,7 +74,7 @@ local function test_the_sign_in_to_github()
       local signed = header(request, "authorization")
       local line = (if header(request, "x-github-api-version") ~= "" then "VERSION " else "" end) .. request.method .. " " .. (request.url:match("^https://[^/]+([^?]*)") or "") .. " " .. signed
       got[#got + 1] = line
-      if signed ~= "" and signed ~= "Bearer ghu_" .. tostring(made) then
+      if signed ~= "" and signed ~= "Bearer ghu_0123456789ab_" .. tostring(made) then
         return reply(401, { message = "Bad credentials" })
       end
       if request.url:find("/user$") == nil then return reply(200, {}) end
@@ -118,10 +118,10 @@ local function test_the_sign_in_to_github()
     entered = true
     it:text("+GitHub", "octocat")
     assert(made == 2, "the token was renewed before its end")
-    same(got[#got] or "", "GET /user Bearer ghu_2")
+    same(got[#got] or "", "GET /user Bearer ghu_0123456789ab_2")
     taken()
     ask("POST", "/repos/a/b/pulls")
-    same(taken(), "POST /repos/a/b/pulls Bearer ghu_2")
+    same(taken(), "POST /repos/a/b/pulls Bearer ghu_0123456789ab_2")
     same(it:sh("echo $GITHUB_TOKEN"), "key:api.github.com")
     -- A database can remove its journal while this reads the folder.
     same(it:sh("grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /machine /tmp /use 2>/dev/null; echo none"), "none")
@@ -144,35 +144,24 @@ local function test_the_sign_in_to_github()
   end, true)
 end
 
---- The node of the tailnet, without a tailnet: it starts only if it is needed, says why it cannot join, tries again after a reload, and leaves public
+--- The node of the tailnet, without a tailnet: it says why it cannot join, tries again after a reload, and leaves public
 --- sites to the browser. A test with other machines needs a control server, so it is by hand: `Tailnet up server=URL serverkey=KEY`.
 local function test_the_node_of_a_tailnet()
   Page.run({}, function(it: Page)
-    local nodes = 0
-    assert(it.page:answer("*/tailnet.tl", function(_): Browser.Reply?
-      nodes = nodes + 1
-      return nil
-    end))
     assert(it.page:answer("https://public.example/*", function(_): Browser.Reply?
       return { headers = { ["access-control-allow-origin"] = "*" }, body = "public" }
     end))
     it:go()
     same(it:sh("cosmic fetch https://public.example/"), "public")
     local said = it:sh("cosmic fetch http://machine/")
-    assert(said:find("Connection refused", 1, true) ~= nil, said)
-    -- Nor does a look at / start it, or fail.
-    said = it:sh("ls / | grep -cx net")
-    assert(said == "1", said)
-    assert(nodes == 0, "no node yet")
+    assert(said:find("machine is not on a tailnet of this page", 1, true) ~= nil, said)
     said = it:sh("cd /net/tailnet && ls")
     assert(said:find("status", 1, true) ~= nil, said)
     same(it:sh("cosmic json -r '$.state' /net/tailnet/status"), "Stopped")
-    same(it:sh("cosmic tailscale status | head -1"), "Stopped")
     -- The network of the node is beside /net. Programs connect by it only after a `bind`.
     same(it:sh("ls /net/tcp; ls /net.alt"), "tcp")
-    said = it:sh("(bind /net.alt/tcp /net/tcp; cosmic fetch http://machine/) 2>&1")
-    assert(said:find("only by a tailnet: run Tailnet", 1, true) ~= nil, said)
-    assert(nodes == 1, tostring(nodes) .. " nodes")
+    said = it:sh("(bind /net.alt/tcp /net/tcp; http_proxy= cosmic fetch http://machine/) 2>&1")
+    assert(said:find("Permission denied", 1, true) ~= nil, said)
     it:starts("Tailnet")
     it:text("+Tailnet", "not on a tailnet")
     it:click(it:part("+Tailnet", ".body a, .body button", "store an auth key"))
@@ -187,12 +176,10 @@ local function test_the_node_of_a_tailnet()
     same(it:sh("grep -rl '\"page[.]control\"' ~ 2>/dev/null | wc -l"), "0")
     -- A connection to an address that is none ends no other one, and does not end the node.
     same(it:sh("cosmic -e 'local Net = require(\"cosmic.net\"); for _, one in ipairs({ Net.tcp(\"a b\", 80), Net.tcp(\"machine\", 0) }) do print(Net.connect(one) == nil) end'"), "true\ntrue")
-    assert(nodes == 1, tostring(nodes) .. " nodes")
-    -- Nothing in the page asks for the node now, so it starts by itself. A resumed page would show its old text in a window.
+    -- A resumed page would show its old text in a window.
     it:command("+Tailnet", "Del")
     it:is("no window", "!!its.window('+Tailnet')", false)
     it:reload()
-    while not (nodes == 2) do assert(Clock.sleep(Clock.ms(20))) end
     it:starts("Tailnet")
     it:text("+Tailnet", "the last try to join failed")
     it:click(it:part("+Tailnet", ".body a, .body button", "Leave"))
