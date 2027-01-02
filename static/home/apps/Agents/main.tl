@@ -49,7 +49,9 @@ end
 local function page(): string
   local out: mut {string} = { "[New agent](<!new>)\n" }
   local rows, count = Talks.list(MOST)
-  if rows == nil then
+  if rows == nil and Talks.alone() then
+    out[#out + 1] = "The agent service at " .. Talks.AT .. " has no list of its conversations."
+  elseif rows == nil then
     out[#out + 1] = "**" .. Talks.AT .. "** does not answer now."
   elseif #rows == 0 then
     out[#out + 1] = "There are no conversations yet."

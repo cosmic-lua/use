@@ -722,9 +722,13 @@ function Start.shell_env(cwd: string, id: string, from: string): mut {string: st
 end
 
 --- Returns what the shell with the variables `env` runs before its line: the functions for the apps, then `binds`. The line does not run without these,
---- because it would use other files than the person wants.
-function Start.before(env: {string: string}, binds: string): string
-  return assert(env["COMMANDS"]) .. (if binds ~= "" then "{ " .. binds .. "; } || exit; " else "" end)
+--- because it would use other files than the person wants. If `waits` is true, the shell tries each second until these work: after the page loads again, a
+--- service can come later.
+function Start.before(env: {string: string}, binds: string, waits?: boolean): string
+  local line = Own.bound(binds)
+  if line == "" then return assert(env["COMMANDS"]) end
+  return assert(env["COMMANDS"]) .. (if waits == true then "(" .. line .. ") || until (" .. line .. ") 2> /dev/null; do sleep 1; done; " else "" end) ..
+    "{ " .. line .. "; } || exit; "
 end
 
 --- Keeps the time in the tag of a window right while its program works.
@@ -791,7 +795,16 @@ function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
   -- A program that ran in a shell goes on in one.
   local inner = (window.ran or ""):match("^%S+") == "win" and not Own.has(its.line:match("^%S+") or "")
-  Start.shell(window, window.ran or its.line, nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
+  if not inner then
+    Start.shell(window, window.ran or its.line, nil, nil, nil, its)
+    return
+  end
+  -- What the program had bound is not for the shell around it.
+  local all, own = window.rebinds or "", window.binds or ""
+  window.rebinds = own
+  local more = if all == own then "" elseif own ~= "" and String.starts_with(all, own .. " && ") then all:sub(#own + 5) else all end
+  local line = if more ~= "" then "(" .. more .. " && " .. its.line .. ")" else its.line end
+  Start.shell(window, window.ran or its.line, nil, nil, nil, { line = "win", folder = its.folder, inner = line })
 end
 
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
@@ -895,7 +908,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
   else
-    argv = { argv[1]!, "sh", "-c", Start.before(env, bound) .. Lines.listing(runs) }
+    argv = { argv[1]!, "sh", "-c", Start.before(env, bound, again ~= nil) .. Lines.listing(runs) }
   end
   if again == nil and (window.running ~= nil or window.resumes ~= nil) then forget(window.id) end
   window.resumes = nil

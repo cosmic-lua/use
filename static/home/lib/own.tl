@@ -206,6 +206,38 @@ function Own.plain(line: string, word: boolean): {string}?
   return all
 end
 
+--- Returns the line `binds` of `bind`, `mount` and `unmount` without what an `unmount` in it has taken away, because the service of an old mount can be gone.
+function Own.bound(binds: string): string
+  local out: mut {string} = {}
+  for line in (binds .. " && "):gmatch("(.-) && ") do
+    local path = line:match("^unmount (.+)$")
+    if path == nil then
+      out[#out + 1] = line
+      continue
+    end
+    local stays: mut {string} = {}
+    local used = false
+    for _, one in ipairs(out) do
+      local words = String.split(one, " ")
+      local at = if words[1] == "mount" then words[3] else words[#words] end
+      if at ~= path then
+        stays[#stays + 1] = one
+        used = used or one:find(path, 1, true) ~= nil
+      elseif #words > 2 and words[1] ~= "mount" and words[#words - 1] == path then
+        used = true
+      end
+    end
+    if used or #stays == #out then
+      out[#out + 1] = line
+    else
+      -- What was there before these lines goes too.
+      stays[#stays + 1] = "{ unmount " .. path .. " 2> /dev/null || :; }"
+      out = stays
+    end
+  end
+  return table.concat(out, " && ")
+end
+
 --- Returns the names of all apps.
 function Own.apps(): {string}
   local out: mut {string} = {}

@@ -67,7 +67,7 @@ local record Win
   --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something.
   --- It appears in `column`, the name or the number of a column, if given. What the shell that started this program has bound is bound there too.
   run: function(line: string, column?: string): (string) | (nil, Failure)
-  --- Does the same in the folder of the window `from`, as if the person typed the line there.
+  --- Does the same in the folder of the window `from`.
   start: function(line: string, from: string, column?: string): (string) | (nil, Failure)
   --- Makes a column at the end, and returns its name: `name`, or with a number after it if there is one with that name.
   column: function(name: string): string
@@ -333,9 +333,8 @@ function Win.resumes(words?: {string}, folder?: string)
   for _, word in ipairs(words or arg) do
     argv[#argv + 1] = word
   end
-  -- The line can have bound something before this program, and the record has no place for that.
-  local binds = Env.get("BINDS") or ""
-  if binds ~= "" then local _, _ = Win.write(Win.own .. "/ctl", "binds " .. binds) end
+  -- The line can have bound something before this program, and the record has no place for that. An empty one takes back what an earlier program said.
+  local _, _ = Win.write(Win.own .. "/ctl", "binds " .. (Env.get("BINDS") or ""))
   local line, why = Json.encode({ dir = folder or assert(sys.getcwd()), argv = argv })
   if line ~= nil then
     local ok, unwritten = Fs.write("/prog/self/resume", line .. "\n")

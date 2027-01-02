@@ -70,15 +70,20 @@ local far <const> = (Own.mounted(Talks.AT) or ""):gsub("^%l+://", ""):gsub(":%d+
 --- What the words of this program say: the conversation or "", the company or `any`, the model or "", and the effort or "".
 local function given(): string, string, string, string
   local first, second, third = arg[1] or "", arg[2] or "", arg[3] or ""
+  if far ~= "" and Talks.alone() then
+    -- The apps, such as Claude, give their company first.
+    local name, more = first, second
+    if first == "any" or first == "claude" or first == far or Talks.COMPANIES[first] ~= nil then
+      name, more = second, third
+    end
+    local its = Talks.settings(name)
+    if its ~= nil then return name, "any", its["model"] or "", its["effort"] or "" end
+    return "", "any", name, more
+  end
   -- The other computer can answer later, as after the page loads again. So this does not ask it.
   local id = if Talks.is_id(second) then second else first end
   if far ~= "" and Talks.is_id(id) and Talks.model(id) == nil then
     return id, if id == second then first else "any" end, "", ""
-  end
-  if far ~= "" and Talks.alone() then
-    local its = Talks.settings(first)
-    if its ~= nil then return first, "any", its["model"] or "", its["effort"] or "" end
-    return "", "any", first, second
   end
   local is_company = first == "any" or first == "claude" or Talks.COMPANIES[first] ~= nil or Talks.offers(first)
   -- `Claude ID` shows a conversation too, also while that service is away.

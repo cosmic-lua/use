@@ -49,7 +49,8 @@ function Talks.answers(): boolean
 end
 
 --- Returns whether what answers at /mnt/agent is one agent service, as after `bind /n/claude /mnt/agent`. It has no list of all conversations, no other agents,
---- and no file `loop` for the tools of this machine. Its models are its own. This does not ask another machine, which can be silent.
+--- and no file `loop` for the tools of this machine. Its models are its own. The answer is no for an address such as `tcp://mack:564`, because that
+--- machine can be silent, and this would wait for it.
 function Talks.alone(): boolean
   local there = Own.mounted(Talks.AT)
   return there ~= nil and there:find("://", 1, true) == nil and Talks.answers() and Fs.stat(Talks.AT .. "/index") == nil
