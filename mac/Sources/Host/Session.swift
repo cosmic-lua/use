@@ -1,14 +1,9 @@
 import Foundation
-import os
 
-/// What happens to the machine, for the log of the system. It holds nothing of the person.
-private let journal = Logger(subsystem: "as.cosmic.app", category: "machine")
-
-/// What belongs to one environment: its name, its folders, the key of the person's keys (`Factotum`), what runs its machine, and its programs while it is closed. Without `nap`, each start
-/// starts them anew. Without `computer`, the programs reach no services of this computer.
+/// What belongs to one environment: its name, its folders, the key of the person's keys (`Factotum`), and what runs its machine. Without `computer`, the programs reach no services of this computer.
 public struct Environment {
-  public let name: String, places: Places, computer: Computer?, keys: Secret, carry: Carry, nap: Nap?
-  public init(name: String, places: Places, computer: Computer? = nil, keys: Secret, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.computer = computer; self.keys = keys; self.carry = carry; self.nap = nap }
+  public let name: String, places: Places, computer: Computer?, keys: Secret, carry: Carry
+  public init(name: String, places: Places, computer: Computer? = nil, keys: Secret, carry: Carry) { self.name = name; self.places = places; self.computer = computer; self.keys = keys; self.carry = carry }
 }
 
 /// What an app draws: its page. All calls come on the main thread.
@@ -24,8 +19,8 @@ public protocol Stage: AnyObject {
   func passes(_ step: Session.Step)
 }
 
-/// The machine of the open environment, from its start to its end: saved while the app is closed, locked, and started again. This is the same for each
-/// app, and an app only draws what its `Stage` gets. All functions run on the main thread.
+/// The machine of the open environment, which it starts, locks, ends and starts again. This is the same for each app, and an
+/// app only draws what its `Stage` gets. All functions run on the main thread.
 public final class Session {
   public enum Step {
     /// A start begins, which can first ask the person. It ends in `ended` or `ready`.
@@ -33,8 +28,8 @@ public final class Session {
     /// The person took this time to confirm that they are there, in seconds.
     case confirmed(Double)
     case runs
-    /// The window program has sent its first state. With `resumed`, a saved machine went on.
-    case ready(resumed: Bool)
+    /// The window program has sent its first state.
+    case ready
     /// The machine ends now.
     case ends
     /// Another environment is open.
@@ -55,11 +50,7 @@ public final class Session {
   private var tailnet: Tailnet?
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
-  /// When a saved machine went on, until its window program answers.
-  private var waits: Date?
-  /// Whether a saved machine went on, and whether the machine runs the original programs, which the next start does not.
-  private var resumed = false, plain = false
-  /// Whether the machine is saved while the app is in the background.
+  /// Whether iOS can have stopped the app in the background.
   private var asleep = false
   /// Whether the program has sent its first state.
   public private(set) var ready = false
@@ -68,8 +59,6 @@ public final class Session {
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
   public private(set) var calls = 0, seen = 0
   private var writing: [String: Int] = [:]
-  /// The seconds that a saved machine has to answer. In a new process on GitHub's slow simulator it needs two.
-  private static let patience = 5.0
   private var vault: Vault { Vault(opened.places) }
   private var factotum: Factotum { Factotum(opened.places, secret: opened.keys, carry: opened.carry) }
   public var locked: Bool { key != nil }
@@ -82,7 +71,7 @@ public final class Session {
 
   // MARK: Start and end
 
-  /// Starts the machine, or goes on with a saved one. With `plain` it runs the original of each program. A locked machine first asks the person.
+  /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
     starts += 1; (writing, calls, seen, ready, asleep) = ([:], 0, 0, false, false); stage?.passes(.starts); stage?.blank("Loading cosmic")
     let start = starts, found = Result { try vault.record }
@@ -99,12 +88,9 @@ public final class Session {
       }
     }
   }
-  /// With `over`, what the last machine has shown is still there.
-  private func run(_ plain: Bool, over: Bool = false) {
+  private func run(_ plain: Bool) {
     if let computer = opened.computer { Task { await computer.look() } }
-    (self.plain, ready, waits, resumed) = (plain, false, nil, false); stage?.passes(.runs)
-    let kept = opened.nap?.take(disk: key), saved = plain ? nil : kept
-    if plain { opened.nap?.forget() }
+    ready = false; stage?.passes(.runs)
     leaves(); let tailnet = Tailnet(factotum); self.tailnet = tailnet
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
@@ -115,44 +101,25 @@ public final class Session {
         self.stage?.heard()
       }
       machine.failed = { [weak self, weak machine] why, faults in
-        guard let self, machine === self.machine else { return }
-        // A saved machine that ends before it answers starts anew.
-        if self.waits != nil { journal.error("the saved machine ended: \(why, privacy: .public)"); self.waits = nil; self.start() } else { self.failed(why, faults) }
+        if let self, machine === self.machine { self.failed(why, faults) }
       }
-      if try machine.start(saved: saved) {
-        waits = Date(); resumed = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak machine] in
-          if let self, let machine, machine === self.machine, self.waits != nil { journal.error("the saved machine did not answer"); self.stop(); self.start() }
-        }
-      } else if over { stage?.blank("Loading cosmic") }
+      try machine.start()
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
   public func stop() { stage?.passes(.ends); let machine = machine; self.machine = nil; machine?.stop(); leaves() }
   /// Ends the node of the tailnet, which is for one machine.
   private func leaves() { tailnet?.stop(); tailnet = nil }
-  /// Ends the machine as the app closes. The next start goes on with its programs.
-  public func close() {
-    // A machine that hangs, or that did not start, is not worth saving.
-    guard let nap = opened.nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -Self.patience }) ?? ready else { return stop() }
-    stage?.passes(.ends)
-    // Another version of the app starts the programs anew, with what they have stored.
-    calls += 1; machine.stores(n: calls)
-    self.machine = nil
-    // A program that waits for the node could not be saved.
-    leaves()
-    if nap.save(machine, disk: key) { journal.notice("the machine was saved") } else { journal.error("the machine was not saved") }
-  }
-  /// Saves the machine until `wakes`. What it has shown stays.
-  public func sleeps() { if machine != nil { close(); asleep = true } }
-  /// Goes on after `sleeps`. The program then sends all that it shows again.
-  public func wakes() { if asleep { asleep = false; (writing, seen) = ([:], calls); run(plain, over: true) } }
-  /// Closes this environment as the app does, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
+  /// The app is in the background, where iOS can stop it, or end it without a word. So the programs store their state now.
+  public func sleeps() { if let machine { calls += 1; machine.stores(n: calls); asleep = true } }
+  /// Goes on after `sleeps`. The connections of the node can be gone, so a new one starts.
+  public func wakes() { if asleep { asleep = false; tailnet?.again() } }
+  /// Closes this environment, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
   private func opens(_ name: String) {
     if name == opened.name { return say("This environment is open already") }
     let next = environment(name)
     do { try FileManager.default.createDirectory(at: next.places.disk, withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
-    close(); (opened, key) = (next, nil); stage?.passes(.switched); start()
+    stop(); (opened, key) = (next, nil); stage?.passes(.switched); start()
   }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
@@ -242,12 +209,7 @@ public final class Session {
     case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
-      if it.n == 0, let since = waits {
-        waits = nil; journal.notice("the saved machine answered after \(-since.timeIntervalSinceNow) s\(it.error.map { ": " + $0 } ?? "", privacy: .public)")
-        if it.error != nil { stop(); return start() }
-        tailnet?.wakes()
-      }
-    case .ready: ready = true; tailnet?.wakes(); folders.ran(opened.name); stage?.passes(.ready(resumed: resumed))
+    case .ready: ready = true; tailnet?.wakes(); folders.ran(opened.name); stage?.passes(.ready)
     case .restart: stop(); return start()
     case .switch: return opens(it.name ?? "")
     // The key of this app is in the Secure Enclave, so there is no passkey to make.

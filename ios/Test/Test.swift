@@ -130,14 +130,14 @@ final class Test: XCTestCase {
     let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); stands(); picture("19 time")
     XCTAssert(clock.staticTexts["full time"].waitForExistence(timeout: 5), "no box with the full time")
     runs("Info"); stands(); picture("20 info")
-    // A program goes on after the app was long in the background, and also after iOS has ended the app there. The first one shows its windows at once.
+    // A program goes on after the app was long in the background. After iOS has ended the app there, the shell starts again in its window.
     runs("cd practice && win"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'practice/+win'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
     waits(shell); typed.tap(); typed.typeText("x=kept\n"); stands()
-    func back(_ how: String, _ more: String) {
+    func back(_ how: String, _ x: String) {
       XCUIDevice.shared.press(.home); sleep(45); if how == "ended" { app.terminate(); app.launch() } else { app.activate() }
-      waits(shell, 60); stands(); picture("20 back \(how)"); typed.tap(); typed.typeText("echo $x-\(more)\n"); says(typed, "\nkept-\(more)"); picture("20 goes on \(how)")
+      waits(shell, 60); stands(); picture("20 back \(how)"); typed.tap(); typed.typeText("echo $x-\(how)\n"); says(typed, "\n\(x)-\(how)"); picture("20 goes on \(how)")
     }
-    back("saved", "1"); back("ended", "2")
+    back("waited", "kept"); back("ended", "")
     shell.buttons["Del"].tap(); XCTAssert(shell.waitForNonExistence(timeout: 5), "the shell did not close")
     // An environment has other files, and the app opens it again at its next start.
     let work = app.descendants(matching: .any)["ready work"]
