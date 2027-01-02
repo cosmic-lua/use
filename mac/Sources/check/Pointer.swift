@@ -4,7 +4,7 @@ import Desk
 import Host
 import ImageIO
 
-@MainActor func pointer() {
+func pointer() {
   // A stand-in for the pointer moves, and not the mouse of this computer.
   let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
 

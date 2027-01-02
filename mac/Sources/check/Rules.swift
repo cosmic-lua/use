@@ -3,7 +3,7 @@ import AppKit
 import Desk
 import Host
 
-@MainActor func rules() {
+func rules() {
   // The arithmetic.
   expect("a flex box divides by shares", divided(100, shares: [1, 3], least: 10, most: [.infinity, .infinity]) == [25, 75])
   expect("a part keeps its minimum", divided(100, shares: [0.01, 1], least: 34, most: [.infinity, .infinity]) == [34, 66])

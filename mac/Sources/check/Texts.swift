@@ -3,7 +3,7 @@ import AppKit
 import Desk
 import Host
 
-@MainActor func texts() {
+func texts() {
   // Rendered texts: every kind of element, forms, folds, selections.
   let rendered = """
   # A *title* with `code`

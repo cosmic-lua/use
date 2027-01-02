@@ -2,7 +2,6 @@
 // the address of a `cosmic machine --page`, with its code.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
-import ImageIO
 import Desk
 import Host
 import Inside
