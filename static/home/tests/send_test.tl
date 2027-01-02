@@ -43,6 +43,29 @@ local function test_a_message_with_several_lines_goes_from_the_field_of_the_wind
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
 end
 
+--- Enter sends the whole line to a program that takes lines. With Option, the line runs here, or only the part of it that is selected.
+local function test_enter_sends_a_line_and_option_executes_it()
+  Desk.run(function(desk)
+    desk:line("page", "Echo")
+    desk:status("+Echo", "idle")
+    desk:line("+Echo", "Show 2 Windows")
+    desk:text("+Echo", "heard Show 2 Windows\n")
+    desk:line("+Echo", "Map")
+    desk:text("+Echo", "heard Map\n")
+    desk:bar("+Echo", "New b.txt")
+    desk:enter("+Echo", '"runs":true')
+    desk:window("b.txt")
+    desk:bar("+Echo", "printf one")
+    desk:enter("+Echo", '"runs":true')
+    desk:text("+printf", "one")
+    assert(desk:window("+Echo").body:find("printf", 1, true) == nil, desk:picture())
+    -- In the text, a word runs too, and is no message.
+    desk:type("+Echo", "pwd")
+    desk:ctl("+Echo", "execute 1")
+    desk:text("+pwd", desk.home)
+  end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
 --- A setting says what Enter does in the field for a message, and a window there follows it.
 local function test_the_setting_for_enter()
   Desk.run(function(desk)

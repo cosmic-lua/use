@@ -74,13 +74,13 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## keys
 
-On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](/use/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there:
+On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](/use/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there, or Option and Enter:
 
 - Cmd+Enter: `Run`.
 - Cmd+Shift+Enter: `Now`.
 - Cmd+Option+M: `Comment`.
 - Cmd+K: `Bar`. Press it again, or press Escape, to return to the text.
-- Cmd+P: `Go`, a list of the windows and files. Type a few letters, choose with Up and Down, and press Enter. Tab writes the chosen name, and Escape ends it.
+- Cmd+P: `Go`, a list of the windows and files, in the tag of the window where you are, or in the apps in the tag at the top. Type a few letters, choose with Up and Down, and press Enter. Tab writes the chosen name, and Escape ends it.
 - Cmd+Shift+P: `Do`, the same list for commands and programs, with the key of each. The commands of the active window and of the page come first. In Firefox, this key opens a private window, so type `Do`.
 - Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
 - Cmd+S: `Put`.
@@ -97,7 +97,7 @@ Some keys have no line there: Tab completes the word at the cursor in a tag or i
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
 - Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
-- Option and a click run the word at the mouse, or the selection. Cmd and a click, or Option, Shift and a click, follow it.
+- Option and a click run the word at the mouse, or the selection. After the bar of a tag, they execute the whole line, also in the tag of a shell or an agent, where Enter sends the line to the program. Option and Enter do the same. Cmd and a click, or Option, Shift and a click, follow it.
 - While the button that selects is down, Option cuts and Cmd pastes ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z`, or click it, to see it in full. The page shows how long ago it was.
 

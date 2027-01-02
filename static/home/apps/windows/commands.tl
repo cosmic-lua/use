@@ -156,6 +156,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     going.nearest(window, true)
     return true
   end,
+  -- The person opened `Go` or `Do` with a key, so the tag has the list also if its program takes lines.
+  lists = function(window: Part): (true) | (nil, Failure)
+    window.lists = true
+    return true
+  end,
   -- For the apps in mac/ and ios/: a click on a time shows the full time in its place. Another click shows the time since then. The page shows it in a
   -- box (times.js).
   whole = function(_: Part, rest: string): (true) | (nil, Failure)
@@ -551,6 +556,7 @@ local type Does = function(Part?, string): (true) | (nil, Failure)
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
 --- - `body`: for Enter in the text of a console, only this
+--- - `runs`: whether the person executes the line, with Option. Otherwise a program that takes lines gets it
 ---
 --- With `comment`, the line is a comment in any case.
 local function enter(part: Part?, what: {string: Json.Value}, does: Does, comment?: boolean): (true) | (nil, Failure)
@@ -629,11 +635,17 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   -- After Cmd+K, the whole line is selected. That is the line, and not a part of it.
   if chosen == line and from >= bar then chosen = "" end
   if chosen ~= "" and to < bar then return does(part, "press " .. chosen) end
+  local runs = what["runs"] == true
   for _, one in ipairs(Model.commands(tag, is_window)) do
-    if from >= one.from - 1 and from <= one.last then return does(part, "press " .. one.word) end
+    -- After the bar, Enter is for the whole line.
+    if from < bar and from >= one.from - 1 and from <= one.last then
+      return does(part, "press " .. one.word)
+    end
   end
   if chosen == "" and (from < bar or line == "") then return true end
-  if chosen == "" and part ~= nil and is_window and (part.input ~= true or text_held ~= "") then
+  -- A program that takes lines gets all of them, also one that is a command here. Option executes it.
+  local sends = part ~= nil and is_window and not runs and (part.input == true or part.console ~= nil) and (going.picking == nil or going.picking!.id ~= part.id)
+  if chosen == "" and part ~= nil and is_window and (runs or part.input ~= true or text_held ~= "") then
     -- A command for the text is not a comment on it. `Edit` can also be the first word of a comment.
     local words = Edits.text_command(line)
     if words ~= nil and (line:sub(1, 4) ~= "Edit" or text_held == "" or Edit.is_command(words)) then
@@ -642,7 +654,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
       return Edits.edited(part, words)
     end
   end
-  if chosen == "" and part ~= nil and is_window then
+  if chosen == "" and part ~= nil and is_window and not runs then
     -- Words that the person typed over a selection in the body are a comment on it (`asking`). A line that they typed in the tag itself runs. If the
     -- program takes lines, words typed in the body without a selection go to the program.
     if asking and (text_held ~= "" or assert(mode).comment or part.input ~= true) then
@@ -660,7 +672,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   done()
   if chosen == "" then used() end
   going.asked = going.acts
-  return does(part, "run " .. if chosen ~= "" then chosen else line end)
+  return does(part, (if runs then "exec " elseif sends then "feeds " else "run " end) .. if chosen ~= "" then chosen else line end)
 end
 
 --- Returns the values of the forms in a window by name, or nil if a view has not read the text yet.
@@ -873,7 +885,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       end
     end
     if name == "" then return true end
-    return Commands.control(part, "run " .. name)
+    return Commands.control(part, "exec " .. name)
   end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
@@ -899,15 +911,21 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
   local here = part ~= nil and (rest ~= "" or (word == "draw" and part.sheet ~= nil and part.sheet!.tool ~= nil))
   local able, lack = Able.does(if here then "" else word end)
   if able == nil then return nil, lack end
-  if word == "run" or word == "press" then
+  -- `run LINE` is for the program of the window if that takes lines, and no command of the page. `feeds LINE` is for it in any case, and `exec LINE` never.
+  if word == "run" or word == "press" or word == "exec" or word == "feeds" then
     rest = String.trim(rest)
+    -- A line that the person executes does not take the place of a program that runs.
+    local function shell(window: Part, values?: {string: Json.Value})
+      Start.shell(window, rest, if word == "exec" and window.running ~= nil then true else nil end, values)
+    end
+    local executes, sends = word == "exec", word == "feeds" and part ~= nil and part.windows == nil
     -- A word of the tags does the same wherever it is typed. A person's own version comes first, and runs as any other app.
     local first = rest:match("^%S+") or ""
-    local mine = Own.mine(first)
-    local its = if mine then nil else Words.of(rest) end
+    local mine = Own.mine(first) and not sends
+    local its = if mine or sends then nil else Words.of(rest) end
     -- This line runs the app, which does not know of the list that the word has opened.
     if rest:find("^[GD]o%s+%-%-help$") ~= nil then assert(going.pick(part, "gone")) end
-    if its ~= nil and its.soon and (word == "run" or its.page or its.takes == "must") then
+    if its ~= nil and its.soon and (word ~= "press" or its.page or its.takes == "must") then
       return Commands.control(going.target(part, its), its.does)
     end
     if part == nil then
@@ -939,7 +957,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       end)
       return true
     end
-    local words = if part.windows == nil and part.input ~= true and not mine then Edits.text_command(rest) else nil end
+    local words = if part.windows == nil and (executes or part.input ~= true) and not mine and not sends then Edits.text_command(rest) else nil end
     if words ~= nil then return Edits.edited(part, words) end
     -- A program does not get the words that this program adds to its tag. It can have buttons with the other names.
     local ours = WORDS[rest] == true and Words.of(rest) ~= nil and WINDOW[rest:lower()] ~= nil
@@ -953,7 +971,7 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
       if pressed and Model.by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if (part.console == nil or #part.followers > (part.deaf or 0)) and going.returns ~= true and (not ours or (input and not pressed)) then
+      if not executes and (part.console == nil or #part.followers > (part.deaf or 0)) and going.returns ~= true and (not ours or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = false
@@ -974,19 +992,23 @@ function Commands.control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if its ~= nil then return Commands.control(going.target(part, its), its.does) end
     if mine then
-      Start.shell(part, rest, nil, values)
+      shell(part, values)
+      return true
+    end
+    if sends and part.console ~= nil then
+      Edits.console_enters(part, rest, false)
       return true
     end
     if goes_to(rest, part) then return true end
     if is_file(rest, (part.folder or Start.folder_of(part)) .. "/") then
       return Start.open(part, rest)
     end
-    if part.console ~= nil then
+    if part.console ~= nil and not executes then
       -- The program can be a shell with a state of its own.
       Edits.console_enters(part, rest, false)
       return true
     end
-    Start.shell(part, rest, nil, values)
+    shell(part, values)
     return true
   end
   if part == nil then
@@ -1300,7 +1322,7 @@ going.does = function(window: Part, key: string, what: {string: Json.Value}, doe
     text = String.trim(window.body:match("[^\n]*", Lines.start(window.body, Lines.at(window.body, dot.from))) or "")
   end
   if text == "" then return true end
-  return does(window, "run " .. if window.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
+  return does(window, (if what["runs"] == true then "exec " else "run " end) .. if window.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
 end
 
 going.commented = function(window: Part): (true) | (nil, Failure)
@@ -1330,6 +1352,7 @@ going.target = function(part: Part?, word: Words.Word): Part?
   if does == "windows" then
     return if part == nil or part.windows ~= nil then part else Layout.column_of(part) end
   end
+  if does == "pick" and part ~= nil and part.windows == nil then return part end
   if word.page or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" then
@@ -1470,7 +1493,7 @@ going.picks = function(part: Part?)
   local line = Model.right_of(if part ~= nil then part.tag else Model.page_tag end)
   line = line:gsub("^%s+", "")
   local word, query = line:match("^(%a%a)%s+(.*)$")
-  local lists = (word == "Go" or word == "Do") and (part == nil or part.input ~= true) and not Own.mine(word!)
+  local lists = (word == "Go" or word == "Do") and (part == nil or part.input ~= true or part.lists == true) and not Own.mine(word!)
   local now = going.picking
   if now ~= nil and (not lists or now.id ~= id) then
     going.picking = nil
@@ -1489,7 +1512,7 @@ going.picks = function(part: Part?)
 end
 
 --- `pick WHAT` handles the list below `Go` and `Do`:
---- - `Go` or `Do`: lets the page write that word in its tag. If the list is there, takes the chosen line
+--- - `Go` or `Do`: lets the host write that word in the tag of the window, or of the page. If the list is there, takes the chosen line
 --- - `Go WORDS` or `Do WORDS`: takes the chosen line, or the best one for these words
 --- - a number: takes that line
 --- - `up`, `down`: chooses another line
@@ -1515,7 +1538,7 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
       return true
     end
     if query == "" then
-      Model.tell({ kind = "does", id = "page", how = word })
+      Model.tell({ kind = "does", id = if part ~= nil and part.windows == nil then part.id else "page" end, how = word })
       return true
     end
     local items = going.choices(word!)
@@ -1549,7 +1572,9 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     if right == "" or String.starts_with(right .. " ", list.word .. " ") then
       going.retag(its, tag .. back)
     end
-    going.mode(its, text == "end" or (its == nil and text ~= "gone"))
+    local keyed = its == nil or its.lists == true
+    if its ~= nil then its.lists = nil end
+    going.mode(its, text == "end" or (keyed and text ~= "gone"))
   end
   if text == "end" or text == "gone" then return true end
   if one == nil then

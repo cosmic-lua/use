@@ -201,6 +201,8 @@ local record Part
   mut stops?: boolean
   --- Whether the window closes as soon as its program has no more work ([`Start.del`]).
   mut leaving?: boolean
+  --- Whether the person opened the list of `Go` or `Do` in its tag with a key.
+  mut lists?: boolean
   --- How many of the followers handle only `Stop`, and no presses.
   mut deaf?: integer
   --- Whether the page has colors for the text, and whether new colors are being computed.

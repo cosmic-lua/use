@@ -60,6 +60,23 @@ local function types(desk: Desk, id: string, line: string)
   desk:write(id .. "/tag", tag)
 end
 
+--- The list opens in the window where the person is. There, Enter chooses, also if the program of the window takes lines.
+local function test_the_key_opens_the_list_in_a_window_that_takes_lines()
+  Desk.run(function(desk)
+    desk:line("home.md", "win")
+    desk:text("+win", "$ ")
+    local id = desk:id_of("+win")
+    desk:ctl(id, "run Go")
+    desk:heard("does", function(said): boolean return said.id == id and said.how == "Go" end)
+    desk:ctl(id, "lists")
+    types(desk, id, "Go zet")
+    assert(String.starts_with(listed(desk), ">sub/zeta.txt"), listed(desk))
+    desk:enter("+win")
+    desk:window("sub/zeta.txt")
+    assert(listed(desk) == "" and desk:window("+win").body == "$ ", desk:picture())
+  end, { files = { ["sub/zeta.txt"] = "z\n" } })
+end
+
 local function test_go_finds_windows_and_files()
   Desk.run(function(desk)
     desk:line("home.md", "New sub/plan.md")
