@@ -10,8 +10,8 @@ for _, name in ipairs(assert(Fs.list(out))) do
   local db = assert(Sqlite.open(out .. "/" .. base .. ".db"))
   local calls: mut {Json.Value} = {}
   for _, row in ipairs(assert(db:rows("SELECT input, substr(text, 1, 1500), is_error FROM outputs ORDER BY number"))) do
-    calls[#calls + 1] = { input = Json.decode(row:text(1)) or "", text = row:text(2), is_error = row:integer(3) == 1 }
+    calls[#calls + 1] = { input = Json.decode_object(row:text(1)) or {}, text = row:text(2), is_error = row:integer(3) == 1 }
   end
   assert(db:close())
-  print(assert(Json.encode({ run = Json.decode(assert(Fs.read(out .. "/" .. name))) or "", answer = assert(Fs.read(out .. "/" .. base .. ".md")), calls = Json.array(calls) })))
+  print(assert(Json.encode({ run = Json.decode_object(assert(Fs.read(out .. "/" .. name))) or {}, answer = assert(Fs.read(out .. "/" .. base .. ".md")), calls = Json.array(calls) })))
 end
