@@ -3,9 +3,13 @@
 ---     Comments [WHERE]               shows the comments in this window
 ---     Comments list [--all] [WHERE]  prints them, with --all also the closed ones
 ---     Comments add NAME TEXT WORDS   makes a comment on TEXT, some words of the text NAME
+---     Comments suggest NAME TEXT NEW [WORDS]
+---                                    suggests NEW in the place of TEXT
 ---     Comments answer ID WORDS       adds an answer
 ---     Comments close ID [WORDS]      closes a comment, with a last answer
 ---     Comments open ID               opens it again
+---     Comments show ID               shows a comment in this window, with a field for an answer
+---     Comments on MARK               the same for a new one. MARK is JSON as /mnt/marks/new takes it
 ---
 --- WHERE is a folder, with all files below it, or one text. Without it, these are the comments on all open windows. An ID is the name of a text and the
 --- id of the comment, such as `plan.md#k3x9a7bq`, or only the id. `Work WHERE` in the tag of an agent gives the comments to that agent.
@@ -20,6 +24,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Talk = require("lib.talk")
 local Win = require("lib.win")
 
 local own <const> = Win.own
@@ -34,17 +39,12 @@ local function change(id: string, words: string, closed?: boolean)
   if ok == nil then fails(why) end
 end
 
---- Returns `text` as a quote of Markdown.
-local function quote(text: string): string
-  return "> " .. text:gsub("\n", "\n> ") .. "\n"
-end
-
 --- Returns a button.
 local function button(name: string, line: string): string
   return "[" .. name .. "](<!" .. line .. ">)"
 end
 
---- Returns the text of the window. With `all`, it has the closed comments too.
+--- Returns the text of the window: a line for each comment as `grep` prints it, which opens the comment. With `all`, it has the closed comments too.
 local function page(where: string, found: {Comments.Found}, all: boolean): string
   local open = 0
   for _, one in ipairs(found) do
@@ -52,21 +52,15 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
   end
   local closed = #found - open
   local on = if where == "" then "on the open windows" else "in " .. where end
-  local out: mut {string} = { String.counted(open, "open comment") .. " " .. on .. "." .. (if closed == 0 then "" elseif all then " " .. button("Hide the closed ones", "closed") else " " .. button("Show " .. tostring(closed) .. " closed", "closed") end) .. "\n" }
-  if where == "" then
-    out[1] = out[1]! .. "\n`Comments ./` in a tag also shows those on the other files of its folder.\n"
-  end
+  local out: mut {string} = { "```quiet", String.counted(open, "open comment") .. " " .. on .. (if closed == 0 then "" elseif all then " · " .. button("hide the closed ones", "closed") else " · " .. button(tostring(closed) .. " closed", "closed") end), "```", "", "```lines" }
   for _, item in ipairs(found) do
-    if item.closed and not all then continue end
-    local address = item.name .. ":" .. item.lines
-    local id = item.id
-    -- The full path, because a name such as `~/plan.md` is not one in every link.
-    out[#out + 1] = "---\n\n" .. (if item.link == "" then button(address, "answer " .. id) else "[" .. address .. "](<" .. item.link .. ":" .. item.lines .. item.fragment .. ">)" end) .. " " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. (if item.old ~= nil then " [Old text](<" .. item.old! .. ">)" else "" end) .. "\n"
-    out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
-    for _, said in ipairs(item.says) do
-      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
-    end
+    local last = item.says[#item.says]
+    if (item.closed and not all) or last == nil then continue end
+    -- Signs of Markdown in the words are only letters here.
+    local words = String.as_utf8(last.text:gsub("%s+", " "):sub(1, 300)):gsub("[%[%]*_`<>\\|#~&!]", "\\%0")
+    out[#out + 1] = button(item.name .. ":" .. item.lines, "show " .. item.id) .. ": " .. (if last.by ~= nil then last.by .. ": " else "" end) .. words .. (if #item.says > 1 then " (" .. tostring(#item.says) .. ")" else "" end) .. (if item.closed then " · closed" else "" end)
   end
+  out[#out + 1] = "```\n"
   return table.concat(out, "\n")
 end
 
@@ -110,10 +104,8 @@ local function show(where: string)
     local word, id = (Json.string_of(event["text"]) or ""):match("^(%a+) ?(.*)$")
     if word == "closed" then
       all = not all
-    elseif word == "answer" then
+    elseif word == "show" then
       change(id!, "")
-    elseif word == "close" or word == "open" then
-      change(id!, "", word == "close")
     else
       continue
     end
@@ -130,12 +122,19 @@ if verb == "list" then
 elseif verb == "add" and #arg >= 4 then
   local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 4))
   if ok == nil then fails(why) end
+elseif verb == "suggest" and #arg >= 4 then
+  local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 5), nil, arg[4]!)
+  if ok == nil then fails(why) end
 elseif verb == "answer" and #arg >= 3 then
   change(arg[2]!, table.concat(arg, " ", 3))
 elseif (verb == "close" or verb == "open") and #arg >= 2 then
   change(arg[2]!, table.concat(arg, " ", 3), verb == "close")
-elseif #arg <= 1 and verb ~= "add" and verb ~= "answer" and verb ~= "close" and verb ~= "open" then
+elseif verb == "show" and #arg == 2 then
+  Poll.run(function() Talk.show(arg[2]!) end)
+elseif verb == "on" and #arg == 2 then
+  Poll.run(function() Talk.new(arg[2]!) end)
+elseif #arg <= 1 and verb ~= "add" and verb ~= "suggest" and verb ~= "answer" and verb ~= "close" and verb ~= "open" and verb ~= "show" and verb ~= "on" then
   Poll.run(function() show(verb) end)
 else
-  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID")
+  fails("write one of these lines: Comments [WHERE], Comments list [--all] [WHERE], Comments add NAME TEXT WORDS, Comments suggest NAME TEXT NEW [WORDS], Comments answer ID WORDS, Comments close ID [WORDS], Comments open ID, Comments show ID, Comments on MARK")
 end

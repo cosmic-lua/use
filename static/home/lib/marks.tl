@@ -63,6 +63,7 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/
 - `path` is the whole path of the text. The text of an agent window is `/mnt/acme/ID/body`.
 - `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write only what you know, such as `{"quote": "two cups"}`, `{"line": 12}` or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
 - `text` is the first text of the conversation, only in what you write to `new`.
+- `edit` is a suggested edit: the words that should stand in the place of `quote`, or "" to delete these. The window of the comment shows both, and `Apply` there changes the text. A write to `mark` can change it.
 - `shapes` is the drawing, a list of shapes. A circle and an arrow that belong together are one mark.
 - `dump` is the path of the text as it was at that time, such as `/n/dump/2026/1231/machine/plan.md`. It is the saved text, so what was not saved then is not there. A mark does not have it if the text is in no file, or if its disk keeps no earlier texts (`/n/dump/README`). It stays while the mark is at the same point. In what you write it does nothing.
 - `by` is the name of the agent that made the mark. The person has none.
@@ -112,6 +113,7 @@ local record Marks
     text?: string
     said?: {Pins.Said}
     dump?: string
+    edit?: string
   end
   --- The service. `close` closes its database.
   record Open
@@ -136,6 +138,7 @@ local record Drawn
   on: Quote.Point
   shapes: {Pins.Shape}
   dump?: string
+  edit?: string
 end
 local DRAWN <const> = Shape.record_of("Drawn")
 
@@ -289,7 +292,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     end))
     return {
       id = id, path = row:text(2), state = if row:text(3) == "closed" then "closed" else "open" end, at = time_of(row:integer(4)), by = row:as_text(5), on = its.on,
-      shapes = Json.array(its.shapes), said = Json.array(said), dump = its.dump,
+      shapes = Json.array(its.shapes), said = Json.array(said), dump = its.dump, edit = its.edit,
     }
   end
 
@@ -387,7 +390,7 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
       local kept, _ = keep(its_path)
       dump = kept
     end
-    return { on = its.on, shapes = its.shapes, dump = dump }
+    return { on = its.on, shapes = its.shapes, dump = dump, edit = draft.edit or (if was ~= nil then was.edit else nil end) }
   end
 
   --- Makes the mark that `text` has as JSON, and returns its id.

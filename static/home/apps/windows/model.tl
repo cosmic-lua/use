@@ -96,6 +96,8 @@ local record Part
   mut input?: boolean
   --- What the person has typed for that program in the field of the window.
   mut draft?: string
+  --- The comment that the window shows (apps/Comment).
+  mut talks?: string
   --- The line above that field, as Markdown.
   mut above?: string
   mut waiting?: mut {string}
@@ -356,6 +358,9 @@ local record Going
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
   --- Shows a comment in the window of its text.
   mut comments: function(id: string, who: Acts.Who): (true) | (nil, Failure)
+  mut applies: function(id: string, who: Acts.Who): (true) | (nil, Failure)
+  --- Writes a text to a path of a window, as a program does (files.tl).
+  mut writes: function(path: string, data: string): (true) | (nil, Failure)
   --- Makes or changes a comment.
   mut comment: function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
@@ -500,7 +505,9 @@ local going: Going = {
   end, held = function(_: Part): string return "" end, drawn = function(_: Part)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
+  comments = function(_: string, _: Acts.Who): (true) | (nil, Failure) return true end, applies = function(_: string, _: Acts.Who): (true) | (nil, Failure)
+    return true
+  end, writes = function(_: string, _: string): (true) | (nil, Failure) return true end, comment = function(_: Part, _: string, _: Acts.Who): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part, _: Acts.Who): (true) | (nil, Failure) return true end, enters = function(_: Part, _: Acts.Who)
@@ -582,8 +589,12 @@ function Model.name_of(part: Part): string
 end
 
 --- Returns true if the window shows the output of a line and not a file.
-function Model.prints(window: Part): boolean
-  return Model.name_of(window):match("^%+") ~= nil or Model.name_of(window):match("/%+[^/]*$") ~= nil
+function Model.prints(window: Part): boolean return Model.is_output(Model.name_of(window)) end
+
+--- Returns whether `name` is that of no file: `+ls`, `practice/+ls`, or `plan.md:4+Comment` for the comment on a line.
+function Model.is_output(name: string): boolean
+  local last = Fs.basename(name)
+  return last:sub(1, 1) == "+" or last:find(":%d[%d,]*%+%w+$") ~= nil
 end
 
 --- Returns the index of a word in `words`, or nil.

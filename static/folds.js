@@ -1,4 +1,4 @@
-// The visible part of a text, where the sections that a person collapsed are hidden, and empty lines make room for the comments (comments.js). The program of the windows holds the sections (home/lib/sections.tl) and
+// The visible part of a text, where the sections that a person collapsed are hidden. The program of the windows holds the sections (home/lib/sections.tl) and
 // sends them (`sections` in home/lib/host.tl). All positions are in UTF-16 units.
 
 /** Returns the parts of the text that the closed ones of `sections` hide, in order. A section inside a closed one is not listed. */
@@ -26,28 +26,17 @@ export function moved(sections, {from, past, text}) {
 /** Returns the position `at` after such a change. A position in the changed letters is then behind them. */
 export function shifted(at, {from, past, text}) { return at <= from ? at : at >= past ? at + text.length - (past - from) : from + text.length; }
 
-/** Converts positions between a text and the text that the field shows: without the hidden `parts`, and with the empty lines of `gaps`. A gap has the end of a line (`at`) and the number of its `lines`. */
+/** Converts positions between a text and the text that the field shows: without the hidden `parts`. */
 export class Shown {
-  constructor(text, parts, gaps = []) {
-    this.of = text; this.parts = parts; this.gaps = gaps;
-    /** What is different, in order: the letters from `from` to before `to` are not there, and `more` new lines are. */
-    this.others = [...gaps.map(({at, lines}) => ({from: at, to: at, more: lines})), ...parts.map(({from, to}) => ({from, to, more: 0}))].sort((a, b) => a.from - b.from);
-    let at = 0; this.text = this.others.map(({from, to, more}) => { const its = text.slice(at, from); at = to; return its + '\n'.repeat(more); }).join('') + text.slice(at);
+  constructor(text, parts) {
+    this.of = text; this.parts = parts;
+    let at = 0; this.text = parts.map(({from, to}) => { const its = text.slice(at, from); at = to; return its; }).join('') + text.slice(at);
   }
-  /** Returns the visible position for a position in the text. The end of a line is before its gap. */
-  out(at) { let now = at; for (const {from, to, more} of this.others) { if (at <= from) break; now += more - (Math.min(at, to) - from); } return now; }
-  /** Returns the position in the text for a visible position. At a hidden part, this is the position before it, or behind it if `behind` is true. In a gap, it is the end of its line, where a hidden part can also begin. */
-  in(at, behind) {
-    for (const {from, to, more} of this.others) {
-      if (at < from || (at === from && !behind)) break;
-      if (more && at <= from + more) return behind ? this.parts.find(one => one.from === from)?.to ?? from : from;
-      at += to - from - more;
-    }
-    return at;
-  }
-  /** Returns the gap that has the visible position `at`, as its first and its last position in the lines after it, or undefined. */
-  gap(at) { const its = this.gaps.find(one => { const from = this.out(one.at); return at > from && at <= from + one.lines; }); return its && {from: this.out(its.at), past: this.out(its.at) + its.lines + 1}; }
-  /** The visible end of the text, without a gap after it. */
+  /** Returns the visible position for a position in the text. */
+  out(at) { let now = at; for (const {from, to} of this.parts) { if (at <= from) break; now -= Math.min(at, to) - from; } return now; }
+  /** Returns the position in the text for a visible position. At a hidden part, this is the position before it, or behind it if `behind` is true. */
+  in(at, behind) { for (const {from, to} of this.parts) { if (at < from || (at === from && !behind)) break; at += to - from; } return at; }
+  /** The visible end of the text. */
   get last() { const part = this.parts.at(-1); return this.out(part?.to === this.of.length ? part.from : this.of.length); }
   /** Returns the visible start of the last collapsed heading if its section goes on to the end of the text, or else -1. */
   get final() { const last = this.parts.at(-1); return last?.to === this.of.length ? this.out(last.at) : -1; }
@@ -67,9 +56,7 @@ export class Shown {
     // The cursor is not always at the end of the new words, for example with an input method.
     if (past < 0 || old.slice(past) !== now.slice(now.length - (old.length - past))) ({from, past, text} = change(old, now));
     const began = picked && picked[1] > picked[0] && picked[1] >= this.last ? picked[0] : Infinity;
-    const start = this.in(from, past > from), {final} = this; let end = past >= this.last && (began < final || (began === final && !text)) ? this.of.length : Math.max(start, this.in(past));
-    // The person deleted only a line of a gap: the key deletes the line break behind it.
-    if (end === start && past > from && !text) end = Math.min(start + 1, this.of.length);
+    const start = this.in(from, past > from), {final} = this, end = past >= this.last && (began < final || (began === final && !text)) ? this.of.length : Math.max(start, this.in(past));
     return {from: start, past: end, text, all: this.of.slice(0, start) + text + this.of.slice(end)};
   }
 }

@@ -250,23 +250,24 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     desk:line("home.md", "Comments")
     desk:text("+Comments", "0 open comments on the open windows")
     assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
-    desk:text("+Comments", "> two cups")
+    desk:text("+Comments", ">): enough?\n")
     desk:drawn("+Comments", "enough?")
+    -- The address opens the comment, and shows its words.
     desk:follow("+Comments", "s.md:3")
     desk:selected("s.md", "two cups")
-    -- `Answer` goes to the comment on the page.
-    local after = #desk.said
-    desk:follow("+Comments", "Answer")
-    local id = id_of(desk, "s.md", 1, "you: enough?")
-    desk:heard("answer", function(said): boolean return said.how == id end, after)
-    assert(comment(desk, "s.md", { id = id, words = "for eight" }) == nil)
-    desk:text("+Comments", "for eight")
-    desk:follow("+Comments", "Close")
+    desk:text("s.md:3+Comment", "> two cups\n\n**you:** enough?\n")
+    desk:say("s.md:3+Comment", "for eight")
+    desk:text("+Comments", "for eight (2)")
+    desk:text("s.md:3+Comment", "**you:** for eight")
+    desk:press("s.md:3+Comment", "Close")
     talks(desk, "s.md", "")
     desk:text("+Comments", "0 open comments")
-    desk:follow("+Comments", "Show 1 closed")
-    desk:text("+Comments", "for eight")
-    desk:follow("+Comments", "Open again")
+    desk:follow("+Comments", "1 closed")
+    desk:text("+Comments", "for eight (2) · closed")
+    -- A closed comment opens too.
+    desk:follow("+Comments", "s.md:3")
+    desk:text("s.md:3+Comment", "closed, [open again]")
+    desk:follow("s.md:3+Comment", "open again")
     talks(desk, "s.md", "you: enough?; you: for eight")
     desk:text("+Comments", "1 open comment on")
     -- A text that no window shows opens at its comment.
@@ -275,8 +276,9 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     desk:press("+Comments2", "Del")
     desk:line("home.md", "Comments food/")
     desk:text("+Comments2", "fresh ones?")
-    desk:follow("+Comments2", "Answer")
+    desk:follow("+Comments2", "food/t.md:1")
     desk:text("food/t.md", "Some peas.")
+    desk:text("food/t.md:1+Comment", "fresh ones?")
     assert(desk:commented("food/t.md", "fresh ones?") == "peas")
     desk:selected("food/t.md", "peas")
   end, { files = { ["s.md"] = TEXT, ["food/t.md"] = "Some peas.\n" } })
@@ -286,16 +288,19 @@ local function test_the_commands_know_whether_words_are_a_comment()
   Desk.run(function(desk)
     local away <const> = ' {"here":false}'
     desk:line("home.md", "plumb s.md")
-    -- `Comment` asks for the words, and the words go to the comment, whichever key ends them.
-    for i, word in ipairs({ "Comment", "Run", "Now" }) do
-      -- After a comment, nothing is selected.
+    -- `Comment` opens a window for the words.
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", "do Comment" .. away)
+    desk:text("s.md:3+Comment", "> two cups\n")
+    assert(#desk:window("s.md").marked == 0, "no comment without words")
+    desk:say("s.md:3+Comment", "number 1")
+    assert(desk:commented("s.md", "number 1") == "two cups")
+    desk:text("s.md:3+Comment", "**you:** number 1")
+    -- A host that has the words in the tag can make a comment of them, whichever key ends them.
+    for i, word in ipairs({ "Run", "Now" }) do
       desk:select("s.md", "two cups")
-      local after = #desk.said
-      desk:ctl("s.md", "do Comment" .. away)
-      desk:heard("mode", function(said): boolean
-        return said.how == "comment" and said.jump == true
-      end, after)
-      local id, words = desk:window("s.md").id, "number " .. tostring(i)
+      desk:ctl("s.md", "words")
+      local id, words = desk:window("s.md").id, "number " .. tostring(i + 1)
       desk:write(id .. "/tag", "s.md Source Get Del | " .. words)
       desk:ctl("s.md", "do " .. word .. ' {"here":true,"fresh":true}')
       assert(desk:commented("s.md", words) == "two cups")
@@ -312,7 +317,11 @@ local function test_the_commands_know_whether_words_are_a_comment()
     local shown = #desk.said
     desk:ctl("s.md", "do Comment" .. away)
     local first = id_of(desk, "s.md", 1, "you: number 1\nyou: number 2\nyou: number 3\nyou: Edit this")
-    desk:heard("answer", function(said): boolean return said.how == first end, shown)
+    desk:heard("focus", function(said): boolean
+      return (desk.parts[said.id or ""] or desk:window("s.md")).tag:find("+Comment", 1, true) ~= nil
+    end, shown)
+    desk:text("s.md:3+Comment", "number 1")
+    assert(first ~= "")
     desk:ctl("home.md", "do Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
@@ -342,8 +351,196 @@ local function test_an_open_block_in_a_comment_does_not_take_the_buttons_behind_
     desk:over("+Comments")
     desk:commented("food/t.md", "enough?\n```\nhalf a block")
     desk:line("home.md", "Comments ./food")
-    desk:text("+Comments", "> enough?\n> ```\n> half a block")
+    desk:follow("+Comments", "food/t.md:3")
+    desk:text("food/t.md:3+Comment", "**you:** enough?\n```\nhalf a block\n```\n")
   end, { files = { ["food/t.md"] = TEXT } })
+end
+
+--- An agent that repeats what it hears.
+local ECHO <const> = [[
+local State = require("lib.state")
+local Win = require("lib.win")
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
+Win.resumes()
+State.idle()
+for text in Win.texts() do print("heard " .. text) end
+]]
+
+local function test_a_comment_that_names_an_agent_goes_to_it()
+  Desk.run(function(desk)
+    desk:line("home.md", "Sayer")
+    desk:status("+Sayer", "idle")
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:say("s.md:3+Comment", "is this enough?")
+    desk:text("s.md:3+Comment", "is this enough?")
+    desk:say("s.md:3+Comment", "+Sayer and +Nobody, what do you think?")
+    desk:text("+Sayer", "what do you think?")
+    local heard = desk:text("+Sayer", "on \"two cups\"").body
+    assert(heard:find("is this enough?", 1, true) ~= nil, heard)
+    desk:text("s.md:3+Comment", "sent to +Sayer, no window +Nobody takes messages")
+    -- Its answer comes to the window of the comment.
+    local id = assert(heard:match("Window%.answer%(\"(%w+)\""), heard)
+    desk:line("home.md", "Comments answer " .. id .. " yes, for eight")
+    desk:text("s.md:3+Comment", "yes, for eight")
+  end, { files = { ["s.md"] = TEXT, ["apps/Sayer/main.tl"] = ECHO } })
+end
+
+--- A program that reads its texts late. What the person types before that is not lost.
+local LATE <const> = [[
+local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Win = require("lib.win")
+while Fs.stat(Env.get("HOME")! .. "/go") == nil do assert(Clock.sleep(Clock.ms(20))) end
+assert(Win.write(Win.own .. "/consctl", "fieldon"))
+for text in Win.texts() do print("heard " .. text) end
+]]
+
+local function test_the_first_letters_of_a_comment_are_not_lost()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:say("s.md:3+Comment", "enough?")
+    desk:put("go", "")
+    desk:text("s.md:3+Comment", "heard enough?")
+  end, { files = { ["s.md"] = TEXT, ["apps/Comments/main.tl"] = LATE } })
+end
+
+local function test_close_sends_the_words_in_the_field_first()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:text("s.md:3+Comment", "> two cups")
+    desk:say("s.md:3+Comment", "a +1 for this")
+    -- `+1` is no name of an agent.
+    local body = desk:text("s.md:3+Comment", "a +1 for this").body
+    assert(body:find("no window", 1, true) == nil, body)
+    desk:draft("s.md:3+Comment", "done, for eight")
+    desk:press("s.md:3+Comment", "Close")
+    desk:line("home.md", "Comments")
+    desk:text("+Comments", "1 closed")
+    desk:follow("+Comments", "1 closed")
+    desk:text("+Comments", "done, for eight (2) · closed")
+    -- The same right after a text that was sent, and for a new comment.
+    desk:select("s.md", "the beans")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:text("s.md:5+Comment", "> the beans")
+    desk:say("s.md:5+Comment", "all of them")
+    desk:draft("s.md:5+Comment", "or half")
+    desk:press("s.md:5+Comment", "Close")
+    desk:text("+Comments", "or half (2) · closed")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+--- Two comments on one line have two windows with two names. The window of a comment stays when its text goes away.
+local function test_a_comment_whose_text_goes_away()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:say("s.md:3+Comment", "enough?")
+    desk:text("s.md:3+Comment", "enough?")
+    desk:select("s.md", "two")
+    desk:ctl("s.md", 'do Comment {"here":false}')
+    desk:text("s.md:3+Comment2", "> two\n")
+    -- The address in the second name leads to the words too.
+    local before = #desk.said
+    desk:ctl("s.md:3+Comment2", "plumb s.md:3+Comment2")
+    desk:heard("show", function(said): boolean return said.id == desk:window("s.md").id end, before)
+    desk:press("s.md:3+Comment2", "Close")
+    desk:press("s.md", "Del")
+    desk:line("home.md", "mv s.md t.md; echo moved")
+    desk:text("+mv", "moved")
+    desk:say("s.md:3+Comment", "still here")
+    desk:text("s.md:3+Comment", "still here")
+    desk:text("s.md:3+Comment", "the text is not there any more")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_click_on_the_words_of_a_comment_opens_it()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:window("s.md")
+    assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
+    id_of(desk, "s.md", 1, "you: enough?")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 2))
+    desk:text("s.md:3+Comment", "**you:** enough?")
+    -- Again, it shows the same window. `Del` leaves the comment open.
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 2))
+    local _, count = desk:picture():gsub("%+Comment ", "")
+    assert(count == 1, desk:picture())
+    desk:press("s.md:3+Comment", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("s.md:3+Comment") == nil then true else nil end
+    end)
+    -- Its words are selected now, and a click on them opens it again.
+    desk:selected("s.md", "two cups")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 2))
+    desk:text("s.md:3+Comment", "enough?")
+    -- Its name has the line of the words, also after a change of the text.
+    desk:type("s.md", "New\n" .. desk:window("s.md").body)
+    desk:text("s.md:4+Comment", "enough?")
+    desk:press("s.md:4+Comment", "Del")
+    talks(desk, "s.md", "you: enough?")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_suggested_edit_is_applied_in_one_step()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:press("s.md", "Edit")
+    desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'we are six'; echo made]])
+    desk:text("+Comments", "made")
+    talks(desk, "s.md", "you: we are six")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "> two cups\n\n**instead:**\n\n> three cups\n\n**you:** we are six")
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md", "three cups")
+    talks(desk, "s.md", "")
+    desk:press("s.md", "Undo")
+    assert(desk:window("s.md").body == TEXT, desk:window("s.md").body)
+    -- It refuses after the words have changed.
+    desk:line("home.md", [[Comments suggest s.md 'two cups' ''; echo more]])
+    desk:text("+Comments", "more")
+    talks(desk, "s.md", "you: I suggest this edit.")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "**instead:** nothing")
+    local changed = TEXT:gsub("two cups", "2 cups")
+    desk:type("s.md", changed)
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md:3+Comment", "the words have changed")
+    assert(desk:window("s.md").body == changed)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+--- The edit is for its own place, and not for other ones with the same words.
+local function test_an_edit_does_not_go_to_another_place()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb s.md")
+    desk:press("s.md", "Edit")
+    desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'we are six'; echo made]])
+    desk:text("+Comments", "made")
+    talks(desk, "s.md", "you: we are six")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:text("s.md:3+Comment", "we are six")
+    desk:type("s.md", "# Other\n\nWash two cups, please.\n")
+    desk:press("s.md:3+Comment", "Apply")
+    desk:text("s.md:3+Comment", "the edit does not fit")
+    assert(desk:window("s.md").body:find("Wash two cups", 1, true) ~= nil)
+    -- A long text without spaces is no reason to refuse.
+    local long = ("\u{65e5}"):rep(100)
+    desk:type("s.md", long .. "two cups" .. long .. "\n")
+    desk:line("home.md", [[Comments suggest s.md 'two cups' 'three cups' 'yes'; echo again]])
+    desk:text("+Comments", "again")
+    desk:press("s.md:3+Comment", "Del")
+    desk:ctl("s.md", "look " .. tostring(desk:place("s.md", "two cups") + 1))
+    desk:press(desk:text("s.md:1+Comment", "yes").id, "Apply")
+    desk:text("s.md", "three cups")
+  end, { files = { ["s.md"] = TEXT } })
 end
 
 local function test_a_comment_from_before_the_text_had_a_file()

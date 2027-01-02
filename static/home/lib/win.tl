@@ -81,7 +81,7 @@ local record Win
   say: function(id: string, words: string): (true) | (nil, Failure)
   --- Waits until the program of a window ends or does not work any more. Returns its state and its words, such as `waits needs a key`.
   wait: function(id: string): (string) | (nil, Failure)
-  --- Returns the events of the window of this program: `press`, with the word and the values of the forms, and what else happens there. A program that
+  --- Returns the events of the window of this program: `press`, with the word, the values of the forms and the `draft` in its field, and what else happens there. A program that
   --- wants the lines that the person types in the tag too sets `lines`. Otherwise they do what they do in any window.
   events: function(lines?: boolean): function(): Event?
   --- Says how this program goes on in its window after the page loads again, and with the next text after a failure: in `folder`, or the present one, with

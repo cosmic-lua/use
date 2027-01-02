@@ -18,6 +18,7 @@ end
 
 local enum Name
   "above"
+  "apply"
   "back"
   "binds"
   "change"
@@ -101,6 +102,8 @@ local enum Name
   "swap"
   "switch"
   "tag"
+  "talk"
+  "talks"
   "tap"
   "tidy"
   "top"
@@ -224,6 +227,9 @@ Acts.ALL = {
   { name = "picture", on = { "page" }, like = "picture sky.png" },
   -- Comments and drawings.
   { name = "comment", on = { "window", "page" }, like = "comment {\"text\":\"old\",\"words\":\"Why?\"}" },
+  { name = "apply", on = { "page" }, like = "apply k3x9a7bq", about = "makes the edit that a comment suggests" },
+  { name = "talk", on = { "window" }, like = "talk k3x9a7bq" },
+  { name = "talks", on = { "window" } },
   { name = "draw", on = ANY, needs = "Draw", example = "draw pen", about = "starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it" },
   { name = "stroke", on = { "window" } },
   { name = "erase", on = { "window" }, like = "erase k3x9a7bq", about = "removes a mark" },

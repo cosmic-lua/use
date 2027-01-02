@@ -179,8 +179,6 @@ class Tag {
       if (finger) {
         const word = this.under(event);
         if (word) this.press(word.toString()); else if (this.under(event, true)) return;
-        // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
-        else if (owner.held?.text && !owner.held.jumped && !this.mode) owner.begin();
         return;
       }
       const {pressed} = this, word = pressed && !pressed.drags && this.on(event)?.toString(); this.pressed = undefined; if (!word) return;
@@ -1207,11 +1205,11 @@ class Window {
     const picks = () => { this.picked = [this.typed.selectionStart, this.typed.selectionEnd]; };
     // Undo and redo of the browser change other places than the selection.
     this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
-    this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
+    this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.parts.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.tag.does('enter', '{"body":true}'); const {length} = this.text; this.held = null; this.point(length, length); lit(); } });
     this.typed.addEventListener('keydown', event => {
-      const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this; this.pressing = key;
+      const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this;
       // An answer to an earlier Tab must not move the cursor back.
       if (!event.defaultPrevented) this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
@@ -1237,12 +1235,12 @@ class Window {
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
-      if (!this.visible.others.some(one => one.from < to && one.to > from || one.more && one.from >= from && one.from < to)) return;
+      if (!this.visible.parts.some(one => one.from < to && one.to > from)) return;
       event.preventDefault(); event.clipboardData.setData('text/plain', this.text.slice(from, to));
       if (type === 'cut') { const {typed} = this; picks(); typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
     });
     // A drag would move only the visible text.
-    this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.others.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
+    this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.parts.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
     this.signs.addEventListener('mousedown', event => event.preventDefault());
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
     new ResizeObserver(() => { this.sign(); this.pitch = undefined; this.trims(); }).observe(this.typed);
@@ -1283,7 +1281,6 @@ class Window {
     for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box === this.box) this.lines(); }, 150); });
     for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => { if (!mouse && !event.target.closest('input')) this.drop(); this.count(event); });
     document.addEventListener('selectionchange', () => {
-      this.over_gap();
       if (this.selected()) this.hold();
     });
     const hold = () => {
@@ -1303,14 +1300,12 @@ class Window {
     });
     this.typed.addEventListener('pointerdown', () => { this.before = this.held; if (mouse) { this.held = null; lit(); } });
     for (const box of [this.body, this.typed]) this.touches(box);
-    // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
+    // A rendered body is not editable, so typed text goes to the message of a program, or to the end of a text that belongs only to the person.
     this.body.addEventListener('keydown', event => {
       if (event.target !== this.body) return;
       if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
-      event.preventDefault();
-      // In a text that belongs only to the person, typing continues at the end, unless text is selected.
-      if (this.input && !this.held) { this.draft.focus(); document.execCommand('insertText', false, event.key); }
-      else if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
+      if (this.input) { event.preventDefault(); this.draft.focus(); document.execCommand('insertText', false, event.key); }
+      else if (this.free) { event.preventDefault(); this.compose(event.key); }
     });
     this.body.addEventListener('click', event => {
       const {target} = event;
@@ -1642,8 +1637,6 @@ class Window {
   }
   /** Whether the tag has the words that the person types for the body. */
   get asking() { return this.tag.mode === 'comment' || this.tag.mode === 'words'; }
-  /** Makes the tag ready for words for the text, which begin with `text`. The program returns the previous line afterwards. */
-  begin(text = '', cursor = true) { if (!this.asking) this.tag.mode = 'words'; this.tag.does('words', ''); this.tag.put(text, cursor); }
   /** Returns the places of the shown words in the source. */
   places() {
     if (!this.rendered) this.mirror();
@@ -1666,49 +1659,21 @@ class Window {
   sections = []; coming = null; visible = new Shown('', []);
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
   look_at(text) {
-    const {visible: {of}} = this;
-    if (this.gaps.length && text !== of) { const its = change(of, text); this.gaps = this.gaps.map(one => ({...one, to: shifted(one.to, its)})); }
     if (text.includes('\r')) { this.visible = new Shown(text, []); return; }
-    const parts = hidden(this.sections), lines = new Map();
-    for (const {to, lines: more} of this.gaps) { const at = this.line_end(to, text); if (at !== undefined) lines.set(at, (lines.get(at) ?? 0) + more); }
-    this.visible = new Shown(text, parts, [...lines].map(([at, more]) => ({at, lines: more})).sort((a, b) => a.at - b.at));
+    this.visible = new Shown(text, hidden(this.sections));
   }
-  /** The empty lines that the field has for the comments: the end of their words (`to`) and the number of `lines` below the line of these. */
-  gaps = [];
   /** Returns the end of the line of the source that has the position `at`, or undefined if a collapsed section hides it. */
   line_end(at, text = this.text) { const found = text.indexOf('\n', at), end = found < 0 ? text.length : found; return hidden(this.sections).some(({from, to}) => end > from && end <= to) ? undefined : end; }
-  /** Makes room below lines of the source for the comments: `high` pixels below the line of the words that end at `to`. The first line in view stays. */
-  gap(all) {
-    if (this.rendered || this.composing) return;
-    const {typed, box} = this, one = all.length ? parseFloat(getComputedStyle(typed).lineHeight) : 1, gaps = all.map(({to, high}) => ({to, lines: Math.ceil(high / one)}));
-    if (JSON.stringify(gaps) === JSON.stringify(this.gaps)) return;
-    const [start, end] = this.cursor, whole = !typed.value, first = box.scrollTop ? this.first() : undefined, line = first && {at: this.visible.in(first.at), y: spot(first.node, first.at).top - box.getBoundingClientRect().top}, {scrollTop} = box;
-    this.gaps = gaps; this.look_at(this.text); if (this.visible.text === typed.value) return;
-    typed.value = this.visible.text; if (!whole) this.point(start, end); this.mapped = null; this.mirror(); const {last} = this; if (this.colored && last?.text === this.text) this.color(last.at, last.units);
-    box.scrollTop = scrollTop; const now = line && this.place_of(line.at); if (now) box.scrollTop += now.top - box.getBoundingClientRect().top - line.y;
-    this.level(); this.sign(); this.fit(); this.follow_end(); room(); lit();
-  }
-  /** Moves the cursor out of the empty lines for the comments. The keys up and down go on to the next line of the text. */
-  over_gap() {
-    const {typed, visible: shown} = this; if (!shown.gaps.length || document.activeElement !== typed || this.composing) return;
-    const {selectionStart: from, selectionEnd: to, selectionDirection: way} = typed, moving = () => way === 'backward' ? typed.selectionStart : typed.selectionEnd, gap = shown.gap(moving()); if (!gap) return;
-    const {pressing} = this, up = pressing === 'ArrowUp', walks = up || pressing === 'ArrowDown';
-    if (walks) for (let n = gap.past - gap.from; n > 0 && shown.gap(moving()); n--) getSelection().modify(from === to ? 'move' : 'extend', up ? 'backward' : 'forward', 'line');
-    const still = shown.gap(moving()); if (!still || from !== to) return;
-    // Behind the last line, there is no next one.
-    const at = (walks ? !up : pressing === 'ArrowRight') && still.past <= shown.text.length ? still.past : still.from; typed.setSelectionRange(at, at);
-  }
   /** Takes what the person typed. While an input method works (`composing`), the text of the field stays as it is. */
   edited(composing) {
     const {typed, text: old, base, picked} = this, {visible, sections} = base ?? this;
-    // Without a collapsed section and a comment, the field has the whole text. The browser has changed all line breaks in it to `\n`.
-    const others = visible.others.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
+    // Without a collapsed section, the field has the whole text. The browser has changed all line breaks in it to `\n`.
+    const others = visible.parts.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
     const at = others ? from + text.length : typed.selectionEnd, closed = sections.some(one => one.closed);
     if (!composing) this.base = this.picked = undefined;
     this.held = this.lighted = null; this.slide(old, all); this.text = this.latest = all; this.mapped = null;
     this.sections = old.includes('\r') ? [] : moved(sections, edit); this.look_at(all);
     if (this.visible.text !== typed.value && !composing) { typed.value = this.visible.text; this.point(at, at); }
-    else if (!composing && this.visible.gap(typed.selectionEnd)) this.point(at, at);
     // The program opens the section that hides the new words.
     if (all !== old) write(`${this.id}/body`, all, this.ends, closed ? at : undefined);
     this.ends = undefined;
@@ -1985,7 +1950,6 @@ class Window {
   /** Puts `coming` in the place of `gone` blocks of the rendered text from the number `from` on (`Host.Block`). Equal elements stay in place, which prevents a flash and keeps the selection. */
   draw({from: first = 1, gone = this.blocks.length, ahead = 0, blocks: coming = []}) {
     this.text = this.latest; this.ahead = ahead; this.body.querySelectorAll('.picked').forEach(unpick);
-    this.drawing.comments.loose();
     const left = this.blocks.slice(first - 1, first - 1 + gone), old = left.map(({element}) => element), before = this.blocks[first - 1 + gone]?.element ?? null;
     const next = coming.map(({html}) => { const its = document.createElement('template'); its.innerHTML = html; its.content.querySelectorAll('img[data-file]').forEach(pictured); return its.content.firstElementChild; });
     let from = 0, end = 0;
@@ -2007,7 +1971,6 @@ class Window {
     const behind = old[old.length - end] ?? before;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, behind);
     this.mapped = null;
-    // The comments make their room before anything is measured.
     if (this.drawing.sent.comments.length) this.drawing.draw();
     this.fit(); lit(); this.found(); this.follow_end();
     // The rendered text can come after the state of the window.
@@ -2504,7 +2467,8 @@ const heard = {
     if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  answer({how, text}, one) { one?.drawing.comments.open(how, text); },
+  // Another host has a field for the answer to a comment on the text. Here, a window of its own has it.
+  answer() {},
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   map() { map.open(); },

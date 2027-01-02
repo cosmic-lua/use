@@ -243,8 +243,6 @@ extension Page {
   }
   /// The letters of a text after the cursor.
   public func rest(_ name: String) -> String? { named(name).map { $0.body.content.substring(from: NSMaxRange($0.body.selectedRange())) } }
-  /// Whether the tag of a window says that it has the words of a comment.
-  public func comments(_ name: String) -> Bool { named(name)?.status.comment == true }
   public func escape() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
   /// Types into the text of a window at the position after `words`, or at its start.
   public func type(_ letters: String, in name: String, after words: String = "") {
