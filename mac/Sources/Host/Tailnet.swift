@@ -24,6 +24,8 @@ public final class Tailnet: @unchecked Sendable {
   public var on: Bool? { turn.withLock { kept == nil ? nil : on_ } }
   /// Starts the node if the machine is on a tailnet.
   public func wakes() { DispatchQueue.global().async { [self] in if known() { _ = node() } } }
+  /// Ends the node, and starts a new one if the machine is on a tailnet.
+  public func again() { let was = turn.withLock { let was = run; run = nil; turn.broadcast(); return was }; was?.carrier.end(); wakes() }
   /// Ends the node. Programs cannot connect by it from now on.
   public func stop() { let was = turn.withLock { let was = run; (over, run) = (true, nil); turn.broadcast(); return was }; was?.carrier.end() }
 

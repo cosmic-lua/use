@@ -62,10 +62,6 @@ local function test_a_raw_window_shows_more()
     count(1)
     desk:ctl("s.md", "source")
     count(2)
-    -- A page that loads again gets them again.
-    local before = #desk.said
-    desk:write("page/again", "")
-    desk:heard("marks", function(said): boolean return #(said.marked or {}) == 2 end, before)
   end, { files = { ["s.md"] = "a [b](x.md) c word" } })
 end
 

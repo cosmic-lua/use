@@ -21,7 +21,6 @@ local Kinds = require("lib.kinds")
 local Line = require("lib.line")
 local Lines = require("lib.lines")
 local Marked = require("lib.marked")
-local Own = require("lib.own")
 local Palette = require("lib.palette")
 local Past = require("lib.past")
 local Poll = require("cosmic.poll")
@@ -286,8 +285,6 @@ local record Going
   mut entry: function(part: Part, text: string, after: integer)
   --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
   mut ran: function(part: Part?, line: string)
-  --- The source when this program started.
-  source: string
   --- The Markdown at the right of the page's tag.
   mut status: string
   --- Shows words of the host there for a moment, such as why a command does nothing in an app. Then the status returns.
@@ -476,7 +473,7 @@ local going: Going = {
   returns = false, notes = function(_: Part, _: {string: Json.Value})
   end, log = function(_: Part?, _: string, _?: {{Json.Value}})
   end,
-  unkept = false, full = false, stir = function() end, source = Own.source("windows"), status = "", notice = function(_: string)
+  unkept = false, full = false, stir = function() end, status = "", notice = function(_: string)
   end, noticed = 0, view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
@@ -1011,7 +1008,8 @@ function Model.drawn(window: Part, reach?: integer)
     local path = Model.place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), Model.name_of(window))
-    if Model.kind_of(path) ~= "image" then return nil end
+    -- A host asks for the file by a line of `ctl`, which has no place for a line break.
+    if Model.kind_of(path) ~= "image" or path:find("\n", 1, true) ~= nil then return nil end
     local there = Fs.stat(path)
     if there == nil then return nil end
     return { path = path, stamp = tostring(there.mtime_ns) }
