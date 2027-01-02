@@ -14,12 +14,11 @@
 --- in. `up authkey=` uses none. Any program here can then join without you. For another server, `cat /mnt/factotum/README` tells how.
 ---
 --- `Tailnet WORDS` writes WORDS to `ctl` and then prints the login address or the state, such as `Tailnet up name=desk`. `Tailnet status` only prints.
---- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself
---- runs outside of the machine of this page, and its keys are in the store of your keys. `Lock` encrypts them too.
+--- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The keys of the
+--- node are in the store of your keys, which no program can read. `Lock` encrypts them too.
 
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
-local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -31,8 +30,6 @@ local Table = require("lib.table")
 local Win = require("lib.win")
 
 local NET <const> = "/net/tailnet"
---- Whether the host is the page, whose browser signs in to the sites for which the person gave a key.
-local PAGE <const> = Env.get("DISK") == nil
 local own = Win.own
 
 local type Object = {string: Json.Value}
@@ -129,7 +126,7 @@ local function drawn(said: string): (string) | (nil, Failure)
     add("- " .. code(Json.string_of(one) or ""))
   end
   if text_in(status, "exit") ~= "" then
-    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. (if PAGE then ", except the sites for which you gave a key" else "" end) .. ". [Stop that](<!exit>)")
+    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. ". [Stop that](<!exit>)")
   end
   local names, peers = all_in("peers")
   if names == nil then return nil, peers end
@@ -141,7 +138,7 @@ local function drawn(said: string): (string) | (nil, Failure)
     add("## services")
     add(services(offered, its))
   end
-  add("Any program here can use these names. `cosmic fetch http://NAME` gets a page, and `cosmic tailscale ping NAME` shows the way to a machine.")
+  add("Any program here can use these names. `cosmic fetch http://NAME` gets a page.")
   return table.concat(out)
 end
 

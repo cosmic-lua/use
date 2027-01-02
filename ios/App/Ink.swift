@@ -54,7 +54,7 @@ final class Ink: UIView, UITextFieldDelegate, UIGestureRecognizerDelegate {
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     // The comments are in the text, and the person can use them while drawing.
-    guard tool != nil, let its = super.hitTest(point, with: event), its !== self || !owner.groups.holds(convert(point, to: owner.view)) else { return nil }
+    guard tool != nil, let its = super.hitTest(point, with: event), its !== self || !owner.remarks.holds(convert(point, to: owner.view)) else { return nil }
     return its
   }
   // The pointer begins at once, so the swipes of the page do not. Two fingers also scroll and show the map.

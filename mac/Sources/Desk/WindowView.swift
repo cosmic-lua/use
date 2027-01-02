@@ -22,7 +22,7 @@ final class WindowView: Plain, Owner {
   /// The marks that are drawn on the text.
   private(set) lazy var ink = Ink(self)
   /// The comments on the text.
-  private(set) lazy var groups = Groups(self)
+  private(set) lazy var remarks = Remarks<RemarkLine>{ [unowned self] in needsLayout = true }
   /// The field for messages to the program of the window, which shows only if that takes them.
   private(set) lazy var writer = Writer(self, body.look)
   let bar = Plain()
@@ -98,6 +98,11 @@ final class WindowView: Plain, Owner {
   private var free: CGFloat { let its = widths; return its.status + its.says }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - 12 - handle.wide - free, 60)) + 1 }
+  /// The height that the window has for now over what the layout gives it, for a tag in use.
+  var more: CGFloat = 0
+  /// The height of the tag that the program hears: that of the tag at rest.
+  var restHeight: CGFloat { tag_.rested(barHeight - 1) + 1 }
+  private var told: CGFloat = 0
   /// The height of a tag with one row. The rows below the first one lie over the text, which does not move when they come and go.
   private var oneRow: CGFloat { (page?.look.tall ?? 0) + 13 }
   /// The height of the text that the tag covers, at the top and at the bottom. The person can scroll that much further.
@@ -112,7 +117,7 @@ final class WindowView: Plain, Owner {
   /// The height that the window has at most: one with the output of a program is not higher than its text, and one of which only the tag shows is not higher
   /// than that.
   var most: CGFloat {
-    let high = tag_.isFocused ? oneRow : barHeight
+    let high = restHeight
     return how == "tag" ? high : state.fits && how == nil ? high + max(takes, 76) + 1 : .infinity
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
@@ -135,7 +140,7 @@ final class WindowView: Plain, Owner {
     let high = barHeight, wide = bounds.width, (right, middle) = widths, below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0
     // The program needs the new height of a tag for a window of a fixed height.
-    if bar.frame.height != high { page?.room() }
+    let rest = restHeight; if told != rest { told = rest; page?.room() }
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
@@ -144,7 +149,7 @@ final class WindowView: Plain, Owner {
     let foot = state.input ? writer.high(in: wide, of: bounds.height) : 0, place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base - foot, 0))
     if state.input { writer.frame = NSRect(x: 0, y: place.maxY, width: wide, height: foot) }
     // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
-    let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
+    let start = !tag_.used && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
     if another || over != self.over || start && self.top != -Double(over.top) {
       // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
       let was = self.top; placing = true
@@ -154,8 +159,14 @@ final class WindowView: Plain, Owner {
       }
       placing = false; last = self.top; if another { followEnd() }
     }
-    groups.place()
+    remark()
     ink.frame = convert(scroll.contentView.bounds, from: scroll.contentView); ink.again()
+  }
+
+  /// Puts the lines of the comments beside their words.
+  private func remark() {
+    guard let look = page?.look else { return }; let view = view, letters = rendered ? sheet.letters : nil
+    remarks.place(edge: view.bounds.width - 8, step: 18, tall: look.mono.pointSize * 1.4, seat: { seat($0, closed: body.parts, letters: letters, head: sheet.head, paragraph: sheet.paragraph) }, end: view.end) { RemarkLine(self) }
   }
 
   // MARK: The program
@@ -175,7 +186,7 @@ final class WindowView: Plain, Owner {
   private func came() {
     if let coming { outline(coming.sections, units: coming.units) }
     // The rendered text follows in its own message.
-    ink.again(); groups.again(); if rendered { return }
+    ink.again(); remarks.again(); if rendered { return }
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
     first(); followEnd()
   }
@@ -196,7 +207,7 @@ final class WindowView: Plain, Owner {
     let same = sections == body.sections, at = top
     quietly { body.outline(sections); if rendered && !same { sheet.outline(sections) } }
     // The text can be shorter now.
-    if !same { top = at; groups.again(); page?.room() }
+    if !same { top = at; remarks.again(); page?.room() }
   }
   /// Opens the sections that hide the position `at` of the source.
   private func reveal(_ at: Int) {
@@ -205,7 +216,7 @@ final class WindowView: Plain, Owner {
   }
   /// Is called when the rendered text has changed.
   func drawn() {
-    ink.again(); groups.again(); page?.full.stand()
+    ink.again(); remarks.again(); page?.full.stand()
     if !rendered { return }
     if let one = held {
       let range = sheet.selectedRange(), its = sheet.letters.source(range)
@@ -233,7 +244,7 @@ final class WindowView: Plain, Owner {
   /// Shows the source in place of the rendered text, or the other way round.
   private func turned() {
     let had = window?.firstResponder === body || window?.firstResponder === sheet
-    let part = held; held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false; if rendered { sheet.outline(body.sections) }; groups.again()
+    let part = held; held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false; if rendered { sheet.outline(body.sections) }; remarks.again()
     mark(marking); found(matches); if had { window?.makeFirstResponder(view) }
     // The same part of the source stays selected.
     if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }
@@ -311,7 +322,7 @@ final class WindowView: Plain, Owner {
   func typed() {
     held = nil; body.lighted = nil; pressing = false
     if !body.hasMarkedText() { missed = false }
-    body.sign(); groups.again()
+    body.sign(); remarks.again()
     // The program opens the section that hides the new words.
     page?.write("\(id)/body", text, lines: ends, at: body.sections.contains { $0.closed } ? NSMaxRange(body.selectedRange()) : nil); ends = 0; page?.room()
     if let coming { outline(coming.sections, units: coming.units) }

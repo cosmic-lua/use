@@ -200,7 +200,7 @@ let offer;
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   sel(its, one) { answer(its, () => { if (!one) throw new Error(AWAY); return {dot: one.dot, on: one.on}; }); },
-  info(its) { answer(its, async () => ({facts: {...await facts(), tailnet: its.tailnet}})); },
+  info(its) { answer(its, async () => ({facts: await facts()})); },
   snarf(its) { answer(its, () => clipboard(its, button => page.status.before(button))); },
   screen(its, one) { answer(its, async () => { if (its.id && !one?.element.isConnected) throw new Error(AWAY); return {data: await photo(one?.element)}; }); },
   restart() { ends_first = false; location.reload(); },
@@ -224,7 +224,7 @@ const heard = {
   signs({signs}) { view.signs = signs; view.draw(); for (const one of windows()) view.signed(one.knob, one, '', HANDLE); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
-  words({name, prints, ranges, dim}, one) { if (one) { one.name = name; one.prints = prints; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
+  words({name, prints, ranges, dim, lit, rest}, one) { if (one) { Object.assign(one, {name, prints}); Object.assign(one.tag, {words: ranges, dim, lit, rest}); Tag.mark(); } },
   status({html, work, says}, one) {
     if (!one) return;
     // The time of a work changes each second, with the same width.
@@ -289,8 +289,6 @@ const heard = {
     if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  // Another host has a field for the answer to a comment on the text. Here, a window of its own has it.
-  answer() {},
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   map() { map.open(); },

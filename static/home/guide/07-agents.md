@@ -24,14 +24,16 @@ If your computer has Claude Code, it can be the agent. Then you need no key here
 For this, start two programs on your own computer, each in its own terminal, and open the address that the second one prints:
 
 ```
-cosmic serve claude
-cosmic machine --page 8100 --service claude
+cosmic serve agent
+cosmic machine --page 8100 --service agent
 ```
 
 Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
 
 - `opus answers here by the API of Anthropic`: the agent of cosmic, with your key.
-- `claude/opus answers here`: Claude Code on your computer.
+- `claude/opus answers at your computer`: Claude Code on your computer.
+
+Your computer keeps the conversations with Claude Code, in `/n/agent` here. `Agents` lists them below those of this page.
 
 Claude Code works on if you close the page. Only a command that it runs in this machine then fails. The window shows later what it did, at the latest with your next message. An agent with your key stops with the page.
 
@@ -43,10 +45,10 @@ One computer of your [tailnet](12-connections.md) can serve the conversations fo
 cosmic serve agent --hostname agent
 ```
 
-If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Run `cosmic serve claude` there in a second terminal if Claude Code is to answer too. Then add this line to your file [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
+If it says that there is no such option, the `cosmic` there is older than this option: install a newer release. Claude Code answers too if that computer has it. Then add this line to your script [namespace](/use/namespace), as in [Connections](12-connections.md), on each machine, and load the page again:
 
 ```sh
-mount tcp://agent:564 /mnt/agent
+mount -l tcp://agent:564 /mnt/agent
 ```
 
 `Agents` and `Agent` now work with those conversations, and this page serves none of its own. The agents use the keys and the Claude Code of the computer that serves, and this page needs none. If you close the window, the agent works on, and the next window shows what it did, on any machine.
@@ -82,7 +84,7 @@ You can select words in the transcript and comment on them too. The next `Work` 
 
 The box with the letter, at the left of the tag, shows the state. It is gray while the agent works, blue when an answer is ready, and orange when the agent needs you. The right side of the tag shows how many steps are done and how long the agent works, such as `2/3 54s`. If it does not work, that place shows how full its context is, from 10% on. Click it to see that after each answer, with the tokens and the price. You can also type `Context` in any tag, with the id of a conversation.
 
-- `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back.
+- `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back. Another `Del` in `List` closes it at once, and the agent still works on: `Agents` shows its conversation again.
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
 - `Work` gives the open comments to the agent.
 - `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.
@@ -93,12 +95,12 @@ The machine stores each conversation, also after you close the window. The first
 
 - `Agents` lists all conversations. Click one to show it.
 - `Agent k3x9a7bq` shows the conversation in a window again. Two windows can show the same one.
-- `Agents list` prints them for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
+- `Agents list` prints those of this page for a script. The folder `/mnt/agent/k3x9a7bq` has one as files.
 - `echo archive > /mnt/agent/k3x9a7bq/ctl` takes one out of the list, and `rm -r /mnt/agent/k3x9a7bq` deletes it.
 
-Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code. If another computer serves the conversations, its database has them. Type these lines after the bar of the tag of `plan.md`:
+Each one is also a session in the database of `cosmic agent`, with the same id. The database has your words, the answers, and each command with the output that the model received. This is so for every company. If another computer serves the conversations, its database has them. Your computer has those with Claude Code: its folder here is `/n/agent`, and the lines below show them in a terminal there. Type these lines after the bar of the tag of `plan.md`:
 
-- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`. Those of Claude Code are sessions of the home folder.
+- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a7bq`.
 - `cosmic agent show --session k3x9a7bq --full` shows session `k3x9a7bq`.
 - `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT id, cwd, model FROM sessions"` lists the sessions of all folders.
 

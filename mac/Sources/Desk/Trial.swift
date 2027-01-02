@@ -14,7 +14,7 @@ extension Page {
   public func gives(_ key: String? = nil, in name: String) { guard let one = named(name)?.secret else { return }; if let key { one.stringValue = key }; one.sendAction(one.action, to: one.target) }
   /// The rows of the tag of a window, or of the page, and whether its background holds them all.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
-    guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
+    guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), bar.frame.height >= high + 12) }
     guard let one = named(name) else { return (0, false) }
     let high = one.tag_.textHeight
     return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12)
@@ -44,23 +44,22 @@ extension Page {
   public func signs(_ name: String, over: Bool = true) -> [String] { guard let view = named(name)?.view else { return [] }; view.over = over; view.needsLayout = true; layoutSubtreeIfNeeded(); return view.buttons.map { $0.said.trimmingCharacters(in: .whitespaces) } }
   /// Clicks on the sign `n` of a section, from 0.
   public func folds(_ n: Int, in name: String) { _ = signs(name); if let all = named(name)?.view.buttons, n < all.count { all[n].does(nil) } }
-  /// The comments on a window: the sign of each, and its texts if it is open.
-  public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.map { ([$0.sign.said] + ($0.superview == nil ? [] : $0.said)).joined(separator: "; ") } ?? [] }
+  /// The lines of the comments on a window.
+  public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.remarks.visible.map(\.sign.said) ?? [] }
   /// The id of the first comment.
-  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.first?.id }
-  /// The space between the line of `above` and the first group, and between the group and the line of `below`.
-  public func room(_ above: String, _ below: String, in name: String) -> [Double] {
-    layoutSubtreeIfNeeded(); guard let one = named(name), let group = one.groups.visible.first(where: { $0.superview != nil }), let top = place(above, in: name), let foot = place(below, in: name) else { return [] }
-    return [Double(group.frame.minY - top.maxY), Double(foot.minY - group.frame.maxY)]
+  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.remarks.visible.first?.id }
+  /// The space between the end of `words` and the first comment, how far its middle is from that of their line, and the space to the edge of the text.
+  public func beside(_ words: String, in name: String) -> [Double] {
+    layoutSubtreeIfNeeded(); guard let one = named(name), let line = one.remarks.visible.first?.sign.place, let box = place(words, in: name) else { return [] }
+    return [Double(line.minX - box.maxX), Double(line.midY - box.midY), Double(one.view.bounds.width - line.maxX)]
   }
-  /// Types an answer to the comment `n`, or presses `Answer`, `Close` or its sign.
-  public func answer(_ words: String, to n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { window?.makeFirstResponder(all[n].answer); all[n].answer.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
-  public func remark(_ what: String, _ n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { all[n].press(what) } }
+  /// Presses the first comment.
+  public func remark(in name: String) { layoutSubtreeIfNeeded(); named(name)?.remarks.visible.first?.sign.does(nil) }
   /// Types a message to the program of a window, as a person who has clicked on its rendered text. `message` is what the field has.
   public func say(_ words: String, in name: String) { layoutSubtreeIfNeeded(); if let one = named(name) { one.begins(words) } }
   public func message(_ name: String) -> String? { named(name).flatMap { $0.writer.isHidden ? nil : $0.writer.field.string } }
   /// The words in the field that has the cursor.
-  public var answering: String? { (window?.firstResponder as? Answer)?.string }
+  public var answering: String? { (window?.firstResponder as? Entry)?.string }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
@@ -281,9 +280,25 @@ extension Page {
     guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
     click(view, at: view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil), times: times, flags: flags)
   }
-  /// Clicks on the command `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that.
-  public func clicks(_ word: String, in name: String?) {
-    layoutSubtreeIfNeeded(); let tag = name.flatMap(named)?.tag_ ?? tag_; guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
+  /// The words of a tag that are in sight, and whether the bar stands right after those before it.
+  public func seen(_ name: String?) -> (words: String, close: Bool) {
+    layoutSubtreeIfNeeded(); let tag = name.flatMap(named)?.tag_ ?? tag_, words = tag.seen, before = String(words.prefix { $0 != "|" }), wide = NSAttributedString(string: before, attributes: tag.attributes).size().width
+    return (words, tag.boxes(tag.content.range(of: "|")).first.map { abs($0.minX - tag.textContainerOrigin.x - wide) < 2 } == true)
+  }
+  /// Moves the mouse to the name in a tag, or away from the tag.
+  public func nears(_ name: String, _ on: Bool) {
+    guard let tag = named(name)?.tag_, let box = tag.boxes(NSRange(location: 0, length: 1)).first else { return }
+    let event = mouse(.mouseMoved, tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil)); if on { return tag.mouseMoved(with: event) }
+    tag.mouseExited(with: NSEvent.enterExitEvent(with: .mouseExited, location: event.locationInWindow, modifierFlags: [], timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
+  }
+  /// The height that the tag of a window leaves free, and the top of its column.
+  public func stays(_ name: String) -> [Double] { layoutSubtreeIfNeeded(); return named(name).map { [Double($0.restHeight), Double($0.convert($0.bounds, to: self).minY)] } ?? [] }
+  /// The place of the cursor in the tag of a window, if it is there.
+  public func cursor(_ name: String) -> Int? { named(name).flatMap { $0.tag_.isFocused ? $0.tag_.selectedRange().location : nil } }
+  /// Clicks on `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that. The commands are open, or the tag `rests`.
+  public func clicks(_ word: String, in name: String?, rests: Bool = false) {
+    let tag = name.flatMap(named)?.tag_ ?? tag_; if !rests { tag.opens(true) }; defer { if !rests { tag.opens(false) } }
+    layoutSubtreeIfNeeded(); guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
     let point = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); puts(point); clicked()
     NSApp.postEvent(mouse(.leftMouseDown, point), atStart: false)
     guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .eventTracking, dequeue: true) else { return }
@@ -336,7 +351,8 @@ extension Page {
   }
   /// Presses the button on a word in the tag of a window.
   public func hold(_ word: String, in name: String, during: @escaping () -> Void = {}) {
-    guard let tag = named(name)?.tag_, let box = tag.boxes(tag.content.range(of: word)).first else { return }
+    guard let tag = named(name)?.tag_ else { return }; tag.opens(true); defer { tag.opens(false) }; layoutSubtreeIfNeeded()
+    guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
     let at = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); hold(tag, from: at, to: at, during: during)
   }
   /// Goes to a window, which the program brings into view.

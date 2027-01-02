@@ -23,7 +23,7 @@ Other people write these texts, so a button in one of these files shows only as 
 
 ## keys
 
-The browser stores each key outside the machine. In the apps for the Mac, the iPhone and the iPad, the app does this. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
+The machine keeps your keys in an encrypted file. A program has only the name of a key, such as `key:api.openai.com`. When the program sends this name to that host, the key takes the place of the name.
 
 [Keys](<!Keys>) lists the hosts that have a key. There you can add a key and delete one. Only you can delete a key: a program can only ask, and then you press the button. To replace a key, delete it and add the new one. In the page, while the window is open, a request that needs a missing key waits, and the window asks you for the key. In the apps such a request does not wait: type `Keys api.example.com` in a tag first, with the host that needs the key.
 
@@ -43,9 +43,9 @@ It has the host, the start of a key, and the words in the field. `FROMID` is the
 
 Programs also find the tailnet as files in `/net/tailnet`: `cat /net/tailnet/status` shows the state, and `ls /net/tailnet/peers` the machines.
 
-`/net.alt/tcp` has the same network as files, as Plan 9 has it. `bind /net.alt/tcp /net/tcp` makes programs connect by these files, or by those of another network that you mounted. In `( )` with a command, only that command uses them: `(bind /net.alt/tcp /net/tcp; cosmic fetch http://NAME)`. Requests by https do not use them, and `mount tcp://HOST:PORT` does not work after such a `bind`.
+`/net.alt/tcp` has the same network as files, as Plan 9 has it. `bind /net.alt/tcp /net/tcp` makes programs connect by these files, or by those of another network that you mounted. In `( )` with a command, only that command uses them: `(bind /net.alt/tcp /net/tcp; http_proxy= cosmic fetch http://NAME)`. The empty `http_proxy` is necessary, because requests go through the store of your keys if it is set, and the store connects by its own network. Requests by https do not use them, and `mount tcp://HOST:PORT` does not work after such a `bind`.
 
-Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. [cosmic tailscale](/docs/help/tailscale.md) shows the machines and the way to each one. If one of them is an exit node, programs can reach all sites through it.
+Programs and agents then reach your other machines by name, for example with `cosmic fetch http://NAME`. `cat /net/tailnet/peers/NAME` shows the way to one. If one of them is an exit node, programs can reach all sites through it.
 
 ## your computer
 
@@ -75,15 +75,21 @@ On the other machine, mount it. The folder then has the files of the first machi
 mount tcp://mack:5642 /mnt/bugs
 ```
 
-To do this at each start and for all programs of the page, write that line in a file [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
-
-A window that you open from a shell has what `mount` and `bind` put there too. In parentheses, `mount` and `bind` count for that line alone. This opens an `Agent` window that speaks with the agent service `claude` of your computer in place of the conversations of this page:
+To do this at each start and for all programs of the page, write that line with `-l` in the script [~/namespace](/use/namespace): copy [/use/own/namespace](/use/own/namespace) and add the line. The page runs it at each start. With `-l`, the page does not wait for the other machine, which can also start later:
 
 ```sh
-(bind /n/claude /mnt/agent && Agent)
+mount -l tcp://mack:5642 /mnt/bugs
 ```
 
-The window keeps this after the page loads again. Such an agent has only its own tools. To give it those of this page, type `Agent claude/opus` instead.
+If it mounts a folder of this page, such as `/mnt/bugs`, the page does not start its own service for that folder.
+
+A window that you open from a shell has what `mount` and `bind` put there too. In parentheses, `mount` and `bind` count for that line alone. This opens an `Agent` window with the conversations, the keys and the Claude Code of your computer in place of those of this page:
+
+```sh
+(bind /n/agent /mnt/agent && Agent)
+```
+
+The window keeps this after the page loads again. Such an agent works with the files of your computer, and while the window is open, also with this page. An agent that you start with `Claude` works with this page alone.
 
 Each machine that the policy of your tailnet lets through can do all that the files of the service allow. A service knows only the files of its own machine: if it points at a text, as the marks do, it cannot look into yours.
 

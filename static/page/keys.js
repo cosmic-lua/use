@@ -30,7 +30,7 @@ function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
 addEventListener('keydown', event => {
   if (event.isComposing) return;
   const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
-  if (!does || at.matches('.secret, .label, .answer') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
+  if (!does || at.matches('.secret, .label') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
   if (at.matches('.draft') && (does === 'Run' || does === 'Now')) { event.preventDefault(); current.send(does === 'Now'); return; }
   const owner = tag?.owner ?? active() ?? page;
   if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();

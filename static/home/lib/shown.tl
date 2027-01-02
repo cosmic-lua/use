@@ -409,15 +409,6 @@ function Shown.line(text: string): string
   return inner(table.concat(out))
 end
 
---- Renders a text of a comment: who wrote it and how long ago, then the text, in the same line if it begins with a paragraph.
---- `old` is the address of a link to the text that the comment was about.
-function Shown.said(by: string, at: string, text: string, old?: string): string
-  local html = Shown.html(text)
-  local safe = Html.raw(Html.escape(at))
-  local who = "<b>" .. Html.raw(Html.escape(by)) .. "</b> " .. (if at == "" then "" else timed(safe) .. safe .. "</time> " end) .. (if old ~= nil then Shown.line("[old text](<" .. old .. ">)") .. " " else "" end)
-  return if String.starts_with(html, "<p>") then "<p>" .. who .. html:sub(4) else "<p>" .. String.trim(who) .. "</p>" .. html end
-end
-
 --- Renders a line of Markdown with a link for each address in it. With `from`, the byte of the line in its text, the HTML has the signs of lib/places.tl.
 function Shown.linked_line(text: string, from?: integer): string
   local line = String.trim(text)

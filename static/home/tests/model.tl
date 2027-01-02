@@ -149,4 +149,9 @@ function Model.run(answers: function(said: string, role: string): string | Model
   end)
 end
 
+--- Returns the id of the conversation that the window `name` shows.
+function Model.talk_of(desk: Desk, name: string): string
+  return assert(desk:text(name, "The conversation is /").body:match("The conversation is /%w+/agent/(%w+)"))
+end
+
 return Model
