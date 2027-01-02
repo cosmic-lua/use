@@ -223,6 +223,8 @@ local record Resumes
   line: string
   folder: string
   inner?: string
+  --- What the shell binds first, if it is not what the window has.
+  binds?: string
 end
 
 --- What the modules of this program share: the state of the page, and functions that a module calls before a later one defines them.

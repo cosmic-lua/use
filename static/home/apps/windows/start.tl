@@ -801,10 +801,10 @@ function Start.again(window: Part, its: Model.Resumes)
   end
   -- What the program had bound is not for the shell around it.
   local all, own = window.rebinds or "", window.binds or ""
-  window.rebinds = own
   local more = if all == own then "" elseif own ~= "" and String.starts_with(all, own .. " && ") then all:sub(#own + 5) else all end
-  local line = if more ~= "" then "(" .. more .. " && " .. its.line .. ")" else its.line end
-  Start.shell(window, window.ran or its.line, nil, nil, nil, { line = "win", folder = its.folder, inner = line })
+  -- The service of a mount can come later.
+  local line = if more ~= "" then "(until { " .. Own.bound(more) .. "; } 2> /dev/null; do sleep 1; done; " .. its.line .. ")" else its.line end
+  Start.shell(window, window.ran or its.line, nil, nil, nil, { line = "win", folder = its.folder, inner = line, binds = own })
 end
 
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
@@ -824,7 +824,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if there == nil or not there.is_dir then break end
     line, cwd_before, cwd = rest, cwd, path
   end
-  local bound = (if again ~= nil then from.rebinds else going.binds end) or from.binds or ""
+  local bound = (if again ~= nil then again.binds or from.rebinds else going.binds end) or from.binds or ""
   local moves = cwd ~= (from.folder or Start.folder_of(from))
   -- A word needs no window, unless it prints something.
   local quiet = Own.word(line:match("^%S+") or "")

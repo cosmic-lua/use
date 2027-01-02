@@ -134,8 +134,14 @@ local function test_the_shell_keeps_no_bind_of_a_line_in_it()
     desk:types("+win", "(bind two one; sh talk.sh)\n")
     desk:text("+win", "hears two\n")
     local again = Desk.again(desk)
-    again:text("+win", "hears two\n$ (bind ")
+    again:text("+win", "hears two\n$ (until { bind ")
     again:text("+win", "goes on with two\n")
+    -- The page loads once more before the program says how it goes on: the record of the window still has the bind.
+    again = Desk.again(again)
+    again:wait("the second start", function(): true?
+      local _, count = again:window("+win").body:gsub("goes on with two\n", "")
+      return if count == 2 then true else nil end
+    end)
     again:types("+win", "words\n")
     again:text("+win", "words\n$ ")
     again:types("+win", "cat one/who.txt\n")
@@ -145,7 +151,7 @@ local function test_the_shell_keeps_no_bind_of_a_line_in_it()
     last:text("+win", "cat one/who.txt\n\none\n$ ")
     last:close()
   end, { files = { ["one/who.txt"] = "one\n", ["two/who.txt"] = "two\n",
-    ["talk.sh"] = "echo binds $BINDS > /mnt/acme/$winid/ctl\necho '{\"dir\":\"'$PWD'\",\"argv\":[\"sh\",\"talk.sh\",\"goes on with\"]}' > /prog/self/resume\necho ${1:-hears} $(cat one/who.txt)\nread it\n" } })
+    ["talk.sh"] = "[ $1 ] || echo binds $BINDS > /mnt/acme/$winid/ctl\necho '{\"dir\":\"'$PWD'\",\"argv\":[\"sh\",\"talk.sh\",\"goes on with\"]}' > /prog/self/resume\necho ${1:-hears} $(cat one/who.txt)\nread it\n" } })
 end
 
 local function test_an_unmount_takes_an_old_mount_out_of_the_line()
@@ -153,6 +159,7 @@ local function test_an_unmount_takes_an_old_mount_out_of_the_line()
   assert(Own.bound("") == "")
   assert(Own.bound("mount /s /o part && bind /a /b && unmount /o") == "bind /a /b && " .. quiet)
   assert(Own.bound("bind -b /a /o && bind /b /o && unmount /o && mount /t /o") == quiet .. " && mount /t /o")
+  assert(Own.bound(quiet .. " && mount /s /o && unmount /o") == quiet and Own.bound("mount /s /o && unmount /o && mount /s /o && unmount /o") == quiet)
   -- Another line needs it, or it is from before.
   for _, line in ipairs({ "mount /s /o && bind /o/x /b && unmount /o", "unmount /o && bind /a /b" }) do
     assert(Own.bound(line) == line, line)
