@@ -295,6 +295,7 @@ local function the_source_of_a_selection(it: Page)
     it:is("the words", "its.held('a.md')", "two")
     it:command("a.md", "Source")
     it:is("their place " .. tostring(n), "(it => it && it.checkVisibility({visibilityProperty: true}) && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
+    if n == 5 then assert(it:sh("cat " .. it:files("a.md") .. "/rdsel") == "two") end
     it:command("a.md", "View")
     it:is("the rendered text again", "its.window('a.md').querySelector('.body').hidden", false)
   end
@@ -328,9 +329,30 @@ local function a_selection_over_a_table(it: Page)
   it:is("a word of a cell", "[its.held('p.md'), " .. PICKED .. ".length]", { "span", 0 })
 end
 
+--- Tab completes a word in a tag, and the cursor is then at its end.
+local function tab_in_a_tag(it: Page)
+  it:sh("mkdir d; touch d/plan.md d/plane.md")
+  local AT <const> = "(() => { const {focusNode, focusOffset} = getSelection(); return its.tag('home.md').contains(focusNode) && its.tag('home.md').textContent.split('| ')[1] + (focusOffset === focusNode.length ? '' : ` ${focusOffset}`); })()"
+  it:js("its.put('home.md', 'cat d/p')")
+  it:press("Tab")
+  it:is("what both have", AT, "cat d/plan")
+  it:press("Tab")
+  it:is("the first", AT, "cat d/plan.md")
+  it:press("Escape")
+  it:is("Escape brings back the word", AT, "cat d/p")
+  it:press("Tab")
+  it:is("again", AT, "cat d/plan")
+  it:click(it:part("home.md", ".status a", "plane.md"))
+  it:is("a press on a match", AT, "cat d/plane.md ")
+  it:is("the list is gone", "!!its.window('home.md').querySelector('.status a[href^=\"!Complete\"]')", false)
+  it:press("Shift+Tab")
+  it:is("without a completion, Shift+Tab leaves the tag", "document.activeElement === its.tag('home.md')", false)
+end
+
 local function test_selections()
   Page.run({}, function(it: Page)
     it:step("select all in a tag", select_all_in_a_tag)
+    it:step("tab in a tag", tab_in_a_tag)
     it:step("the cursor goes to the output", the_cursor_goes_to_the_output)
     it:step("a click on a command keeps the cursor", a_click_on_a_command_keeps_the_cursor)
     it:step("a selection stays in one window", a_selection_stays_in_one_window)

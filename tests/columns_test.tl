@@ -336,6 +336,43 @@ local function the_map(it: Page)
   it:is("Map again goes back", MAP, 0)
 end
 
+--- A drag of the line between two columns divides their space, and a new column has the cursor.
+local function the_line_between_two_columns(it: Page)
+  more(it, 1)
+  it:is("the cursor is in the new tag", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+  local WIDTHS <const> = "its.all('.column').map(it => Math.round(it.getBoundingClientRect().width)).join()"
+  it:drag(it:at("() => { const {x} = its.all('.column')[1].getBoundingClientRect(); return {x, y: 400}; }"), { x = 470, y = 400 })
+  it:is("other widths", WIDTHS, "470,530")
+  it:reload()
+  it:is("also after a reload", WIDTHS, "470,530")
+end
+
+--- Drags in the map: a window to an empty column, and a whole column by its bar. phone_test.tl drops a window below another one.
+local function drag_in_the_map(it: Page)
+  it:line("home.md", "echo hi")
+  it:text("+echo", "hi\n")
+  more(it, 3)
+  local ORDER <const> = "its.order()"
+  it:is("before", ORDER, "home.md/+echo///")
+  it:hit("Map")
+  it:is("the map", MAP, 1)
+  local function middle(name: string): Browser.Point
+    return it:at("name => its.middle(its.window(name))", name)
+  end
+  local function column(n: integer, down: integer): Browser.Point
+    return it:at("(n, down) => { const {x, y, width} = its.all('.column')[n].getBoundingClientRect(); return {x: x + width / 2, y: y + down}; }", n, down)
+  end
+  it:drag(middle("home.md"), column(3, 60))
+  it:is("to an empty column", ORDER, "/+echo//home.md/")
+  it:drag(column(3, -10), it:at("() => { const {x, y} = its.all('.column')[0].getBoundingClientRect(); return {x: x + 5, y: y + 100}; }"))
+  it:is("a column by its bar", ORDER, "home.md//+echo//")
+  it:drag(middle("home.md"), { x = 700, y = 300 }, function() it:press("Escape") end)
+  it:pause()
+  it:is("Escape ends only the drag", "[" .. ORDER .. ", " .. MAP .. "]", { "home.md//+echo//", 1 })
+  it:click(middle("home.md"))
+  it:is("a click still goes in", "[" .. MAP .. ", its.current()]", { 0, "home.md" })
+end
+
 local function test_columns()
   Page.run({}, function(it: Page)
     it:step("the tag of a column", the_tag_of_a_column)
@@ -344,12 +381,19 @@ local function test_columns()
     it:step("a scroll goes to the next column", a_scroll_goes_to_the_next_column)
     it:step("the numbers of the columns", the_numbers_of_the_columns)
     it:step("the columns of a scroll go", the_columns_of_a_scroll_go)
+  end)
+end
+
+local function test_the_map_of_the_columns()
+  Page.run({}, function(it: Page)
     it:step("the map", the_map)
+    it:step("drag in the map", drag_in_the_map)
   end)
 end
 
 local function test_windows_of_a_column()
   Page.run({}, function(it: Page)
+    it:step("the line between two columns", the_line_between_two_columns)
     it:step("a scroll goes through the windows", a_scroll_goes_through_the_windows)
     it:step("a drag ends a given size", a_drag_ends_a_given_size)
     it:step("the source keeps its place for another width", the_source_keeps_its_place_for_another_width)

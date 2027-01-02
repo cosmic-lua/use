@@ -215,7 +215,7 @@ local class Page
     self:over("+echo")
   end
 
-  --- Runs one part of a test, and then makes the page as it was at the start. A page that starts has to compile its programs first, so small
+  --- Runs one part of a test, and then does [`Page.clear`]. A page that starts has to compile its programs first, so small
   --- tests of one kind share a page. `what` names the part if it fails.
   function step(self, what: string, does: function(it: Page))
     local done, why = pcall(does, self)
@@ -223,7 +223,8 @@ local class Page
     self:clear()
   end
 
-  --- Closes all windows but home.md, and removes the other columns, the comments and the files that the test made.
+  --- Closes all windows but home.md, and removes the other columns, the comments and the files that the test made. What the page remembers by
+  --- itself stays: the history, the lines before, the number of columns in view, and the closed sections of a file with the same name.
   function clear(self)
     assert(self.page:resize(1000, 700))
     self:sh("for id in $(grep -v '\"name\":\"home.md\"' /mnt/acme/index | cut -d '\"' -f 4); do [ $id = $winid ] || rm -r /mnt/acme/$id; done; rm -rf /mnt/marks/* $(ls | grep -vxE 'apps|home.md|lib|practice|services|views')")
