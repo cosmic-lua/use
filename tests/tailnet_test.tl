@@ -190,8 +190,10 @@ local function test_a_dial_by_the_files_of_net_in_an_app(tmp: string)
     local _, _ = Fs.write(at .. "/ctl", UP)
     outside("no.such.invalid")
     for _, host in ipairs({ "mack", "mack.example.ts.net", "100.64.0.9" }) do
+      local began = Clock.monotonic_ns()
       local said = why(host)
       assert(said:find("has not joined its tailnet yet", 1, true) ~= nil, said)
+      assert(Clock.monotonic_ns() - began < Clock.ms(3800), host .. " waits twice")
     end
     assert(Fs.write(at .. "/ctl", "logout"))
     outside("mack")

@@ -6,7 +6,7 @@ import Foundation
 public final class Tailnet: @unchecked Sendable {
   /// The name of the node's state beside the keys.
   private static let name = "tailnet"
-  /// The port of the node for connections, and those for each socket: that of tailscaled, and those of the files at /net/tailnet and /net/tcp (static/boot.tl).
+  /// The port of the node for connections, and those for each socket: that of tailscaled, and those of the files at /net/tailnet and /net.alt/tcp (static/boot.tl).
   private static let ways = 1, sockets = ["unix:/var/run/tailscale/tailscaled.sock": 2, "unix:/srv/tailnet": 3, "unix:/srv/net": 4]
   /// What reads and keeps the states of all machines, one after the other. So a machine that starts has what the last one kept.
   private static let keeping = DispatchQueue(label: "tailnet.keep")
