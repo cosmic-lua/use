@@ -254,7 +254,7 @@ final class Page: UIView, Owner, Stage, UIScrollViewDelegate, UIGestureRecognize
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
-    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look; choices.look = look
+    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.top; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look; choices.look = look
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
   }

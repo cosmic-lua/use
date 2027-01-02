@@ -192,6 +192,9 @@ local record Part
   mut status?: string
   --- What the program reported about its work (lib/state.tl).
   mut report?: State.Report
+  --- The state that its sign shows, and since when, in nanoseconds since 1970.
+  mut sign?: string
+  mut signed?: integer
   --- The starts of the works whose time a task keeps right in the tag.
   mut clocked?: mut {integer: boolean}
   --- Whether the program handles `Stop` itself.
