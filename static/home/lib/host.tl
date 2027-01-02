@@ -559,7 +559,6 @@ local record Host
     free?: number
     --- Whether a key of the person encrypts the disk.
     locked?: boolean
-    tailnet?: boolean
   end
 
   --- A line of the list below a tag, and the words at its right end, such as a key.

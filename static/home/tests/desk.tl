@@ -186,7 +186,7 @@ local class Desk
     local kind, id = said.kind, said.id or ""
     local text, html = said.text or "", said.html or ""
     if kind == "info" then
-      self:answer(said, { facts = { app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }), tailnet = false } })
+      self:answer(said, { facts = { app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, name = "home", names = Json.array({ "work", "home" }) } })
       return
     end
     if kind == "snarf" then
