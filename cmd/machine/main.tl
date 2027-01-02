@@ -70,6 +70,6 @@ return function(argv: {string}): integer
     return 2
   end
   if argv[1] ~= nil then machine(argv[1]!) end
-  Builds.make("static", MACHINE .. "/compiled", { "static/lock.tl" })
+  Builds.make("static", MACHINE .. "/compiled", { "static/lock.tl", "static/tailnet.tl" })
   return 0
 end

@@ -41,6 +41,10 @@ local record Pins
     pen?: string
     --- The words of a text that is drawn.
     text?: string
+    --- The words inside a box or a circle, and those that a line goes through or underlines, as the window showed them. Words that follow each other in a
+    --- line of the text are one string.
+    encloses?: {string}
+    crosses?: {string}
   end
   --- A mark, as each line of JSON has it.
   record Mark

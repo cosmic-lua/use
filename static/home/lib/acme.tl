@@ -135,7 +135,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
 - `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
 - `hidden HOST BEGINS WORDS` shows [a field for a key](/use/guide/12-connections.md), and `forget HOST` a button that deletes the key.
-- `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
+- `draw` starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
 
 For `page`: `newcol`, `tidy`, `map`, `lock` and `restart` do what the words in the tag at the top do.
 ]]

@@ -51,6 +51,8 @@ public final class Session {
   public let folders: Folders
   private let environment: (_ name: String) -> Environment, seal: Seal, able: [String]
   public private(set) var machine: Machine?
+  /// The way of its programs to a tailnet.
+  private var tailnet: Tailnet?
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
   /// When a saved machine went on, until its window program answers.
@@ -103,9 +105,10 @@ public final class Session {
     (self.plain, ready, waits, resumed) = (plain, false, nil, false); stage?.passes(.runs)
     let kept = opened.nap?.take(disk: key), saved = plain ? nil : kept
     if plain { opened.nap?.forget() }
+    leaves(); let tailnet = Tailnet(factotum); self.tailnet = tailnet
     do {
       try FileManager.default.createDirectory(at: opened.places.disk, withIntermediateDirectories: true); try vault.clean()
-      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer]), disk: key, keys: try factotum.key()); self.machine = machine
+      let machine = Machine(try opened.carry.machine(["/boot/main.tl"] + able, plain, key != nil, opened.computer == nil ? [:] : ["COMPUTER": opened.places.computer], tailnet), disk: key, keys: try factotum.key()); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }
@@ -125,7 +128,9 @@ public final class Session {
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
-  public func stop() { stage?.passes(.ends); let machine = machine; self.machine = nil; machine?.stop() }
+  public func stop() { stage?.passes(.ends); let machine = machine; self.machine = nil; machine?.stop(); leaves() }
+  /// Ends the node of the tailnet, which is for one machine.
+  private func leaves() { tailnet?.stop(); tailnet = nil }
   /// Ends the machine as the app closes. The next start goes on with its programs.
   public func close() {
     // A machine that hangs, or that did not start, is not worth saving.
@@ -134,6 +139,8 @@ public final class Session {
     // Another version of the app starts the programs anew, with what they have stored.
     calls += 1; machine.stores(n: calls)
     self.machine = nil
+    // A program that waits for the node could not be saved.
+    leaves()
     if nap.save(machine, disk: key) { journal.notice("the machine was saved") } else { journal.error("the machine was not saved") }
   }
   /// Saves the machine until `wakes`. What it has shown stays.
@@ -151,7 +158,7 @@ public final class Session {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")], [Piece(text: " Your files stay in ~/")])
   }
-  private func ended(_ why: String, _ faults: String, _ ways: [Piece], _ note: [Piece] = []) { machine = nil; stage?.ended(why, faults, ways + folders.others(than: opened.name) + note) }
+  private func ended(_ why: String, _ faults: String, _ ways: [Piece], _ note: [Piece] = []) { machine = nil; leaves(); stage?.ended(why, faults, ways + folders.others(than: opened.name) + note) }
   /// Follows one of the `ways` of `Stage.ended`.
   public func goes(_ link: String?) { if let name = Folders.name(in: link) { opens(name) } else { start(plain: link == "!plain") } }
 
@@ -213,7 +220,7 @@ public final class Session {
   }
   /// Answers the message `info`. `app` is the name of the app, and `size` that of its page in points.
   public func tells(_ app: String, size: CGSize, scale: Double?) {
-    write("page/info", Facts.text(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, name: opened.name, folders: folders))
+    write("page/info", Facts.text(app, size: size, scale: scale, disk: opened.places.disk, locked: locked, tailnet: tailnet?.on, name: opened.name, folders: folders))
   }
   /// Does what belongs to the machine, and gives the rest to the app.
   private func heard(_ it: Message) {
@@ -226,8 +233,9 @@ public final class Session {
       if it.n == 0, let since = waits {
         waits = nil; journal.notice("the saved machine answered after \(-since.timeIntervalSinceNow) s\(it.error.map { ": " + $0 } ?? "", privacy: .public)")
         if it.error != nil { stop(); return start() }
+        tailnet?.wakes()
       }
-    case .ready: ready = true; folders.ran(opened.name); stage?.passes(.ready(resumed: resumed))
+    case .ready: ready = true; tailnet?.wakes(); folders.ran(opened.name); stage?.passes(.ready(resumed: resumed))
     case .restart: stop(); return start()
     case .switch: return opens(it.name ?? "")
     // The key of this app is in the Secure Enclave, so there is no passkey to make.
