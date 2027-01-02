@@ -65,7 +65,7 @@ local function sign_in(it: Page, at: string)
 end
 
 --- The page of a computer: the sign-in with a passkey, and the services of that computer as files. What the windows do with an agent there is in
---- static/home/tests/agent_test.tl, and what the computer gives to a page is in cmd/cosmic/machine_page_tool_test.tl of cosmic.
+--- static/home/tests/agent_computer_test.tl, and what the computer gives to a page is in cmd/cosmic/machine_page_tool_test.tl of cosmic.
 local function test_the_page_of_a_computer()
   Page.run({}, function(it: Page)
     it:passkeys()
