@@ -485,27 +485,6 @@ class Parts {
     for (const part of this.across ? all : seen) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; }
     if (!this.across && was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
   }
-  /** Removes `part`. The part before it gets the space, or the part after it if it was the first. A drag can put it back here (`put`). */
-  remove(part) {
-    const {seen} = this, at = seen.indexOf(part), left = seen.filter(one => one !== part), next = left[Math.max(at - 1, 0)];
-    if (part === this.first) this.first = left[0];
-    this.all = this.all.filter(one => one !== part); this.left = left;
-    if (next) next.size += part.size;
-  }
-  /** Inserts `part` at `place`, in screen pixels. It takes the rest of the part at that place. */
-  put(part, place) {
-    const {start, room} = this.box, {least} = this, seen = this.left ?? this.seen, total = seen.reduce((sum, one) => sum + one.size, 0), add = at => { this.all.splice(at, 0, part); this.left = undefined; this.first = this.all[this.to(part)]; };
-    if (total === 0) { part.size = room; add(this.all.length); return; }
-    let from = start;
-    if (place < start + least / 2) {
-      const first = seen[0], most = first.size - least;
-      part.size = Math.max(Math.min(part.size, most), least); first.size = Math.max(first.size - part.size, least); add(this.all.indexOf(first));
-      return;
-    }
-    const over = seen.find((one, n) => { if (place < from + one.size || n === seen.length - 1) return true; from += one.size; return false; }), whole = over.size;
-    over.size = Math.max(Math.min(place - from, whole - least), least); part.size = Math.max(whole - over.size, least);
-    add(this.all.indexOf(over) + 1);
-  }
   /**
    * Returns a way of the windows from their present sizes to those with which `part` has two thirds of the space. The page goes only a part of it, while
    * a scroll meets resistance, and then the program says the new sizes (`next`).
@@ -528,12 +507,32 @@ class Parts {
 
 /** Puts the two lines of `bar` above and below its buttons from `first` to `last`, which are those in view. They move with the view. */
 function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
-/** Ends the sizes that `size` gave: the person has set other ones. */
-function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
 /** Returns the column with the windows `parts`. */
 const column_of = parts => columns.all.find(({windows}) => windows === parts);
-/** The drag of a window or a column that goes on now, so that a layout of the program can come during it (`lay`). */
+/** The drag of a handle or a line that goes on now ([`Drag`]). */
 let dragged;
+/**
+ * A drag of a handle or a line of `part`. The page draws what the program answers (`try` in home/lib/host.tl). `act(event)` returns the act for the
+ * place of the pointer. It gets true after a change of the layout by something else. The next one waits until the page draws the last answer, and only the newest counts.
+ */
+class Drag {
+  constructor(part, {far, act, ends}) {
+    const signal = (this.over = new AbortController()).signal; Object.assign(this, {part, act, ends, moved: false});
+    const last = dragged; last?.stop(); last?.ends(); dragged = this;
+    addEventListener('pointermove', event => { this.last = event; if (!this.moved && !far(event)) return; if (!this.moved) { this.moved = true; report(); } this.shows(act(event)); }, {signal});
+    addEventListener('pointerup', () => { this.stop(); if (this.moved && this.wants) write(`${part.id}/ctl`, this.wants); else if (this.moved) write(`${part.id}/ctl`, 'try'); ends(this.moved); }, {signal});
+    addEventListener('pointercancel', () => { this.stop(); if (this.moved) write(`${part.id}/ctl`, 'try'); ends(); }, {signal});
+  }
+  shows(act) { this.wants = act; if (this.waits === undefined && act !== this.sent) { this.sent = act; this.waits = write(`${this.part.id}/ctl`, `try ${act}`); } }
+  /** The program has done the call `n`, and the page has its answer. */
+  did(n) { if (n === this.waits) requestAnimationFrame(() => { this.waits = undefined; if (dragged === this) this.shows(this.wants); }); }
+  /** Something else has changed the layout, so the program needs the new heights, and then the act again. */
+  again() {
+    if (parts.get(this.part.id) !== this.part) { this.stop(); this.ends(); return; }
+    if (this.moved) { report(); this.sent = undefined; this.shows(this.act(this.last)); }
+  }
+  stop() { this.over.abort(); dragged = undefined; room(); }
+}
 /** What the handle of a window or a column does. */
 const HANDLE = 'Drag to move, click to change the size';
 /** Returns the box that drags `part`. `into(event)` returns the Parts under the pointer. */
@@ -541,41 +540,31 @@ function handle(part, into) {
   const box = document.createElement('button'), press = () => write(`${part.id}/ctl`, 'size'); box.className = 'handle'; box.ariaLabel = HANDLE;
   box.addEventListener('pointerdown', down => {
     if (down.button !== 0) return;
-    down.preventDefault();
-    const drag = new AbortController(), {signal} = drag, before = new Map();
-    let moved = false, {first} = view, onto, to = part.within;
-    const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size, one.how]), from: parts.first}); } };
-    hold(part.within);
-    // Restore the original layout before each move, so that the path of the pointer has no effect on the result.
-    const back = () => { for (const [parts, {was, from}] of before) { parts.all = was.map(([one, size, how]) => { one.size = size; if (one.how !== how) { one.how = how; one.fit?.(); } return one; }); parts.first = from; parts.left = undefined; } view.first = first; };
+    down.preventDefault(); view.climb?.end?.();
+    let onto, to = part.within;
+    const drag = new Drag(part, {
+      far: ({clientX: x, clientY: y}) => Math.hypot(x - down.clientX, y - down.clientY) >= 4,
+      act(event) {
+        document.documentElement.classList.add('dragging'); box.classList.add('held'); view.frame();
+        // On the number of a column, the window waits for the release of the button.
+        onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
+        if (onto) return '';
+        to = into(event) ?? to;
+        return to.across ? `drop ${Math.round(event.clientX - to.box.start)}` : `drop ${column_of(to).id} ${Math.round(event.clientY - to.box.start)}`;
+      },
+      ends(moved) {
+        clearInterval(onward); onto?.classList.remove('onto'); document.documentElement.classList.remove('dragging'); box.classList.remove('held');
+        if (moved && onto) write(`${part.id}/ctl`, `move ${columns.all[onto.dataset.n - 1]?.id ?? onto.dataset.n}`); else if (moved === false) press();
+      },
+    });
     // While the pointer rests at a side of the page, the next column comes from there.
-    let last, side = 0, since = 0; const onward = setInterval(() => {
-      if (!moved || small.matches || !view.more) return;
-      const {left, right} = columns.element.getBoundingClientRect(), by = last.clientX > right - 30 ? 1 : last.clientX < left + 30 ? -1 : 0;
+    let side = 0, since = 0; const onward = setInterval(() => {
+      if (!drag.moved || small.matches || !view.more) return;
+      const {left, right} = columns.element.getBoundingClientRect(), by = drag.last.clientX > right - 30 ? 1 : drag.last.clientX < left + 30 ? -1 : 0;
       if (by !== side) { side = by; since = performance.now(); }
       if (!by || performance.now() - since < 600) return;
       since = performance.now(); write('page/ctl', `turn ${by}`);
     }, 50);
-    // After a layout of the program, the drag goes on from there.
-    dragged = {back, again() { before.clear(); if (parts.get(part.id) !== part) { end(); return; } hold(part.within); ({first} = view); if (moved) move(last); }};
-    const end = () => { dragged = undefined; clearInterval(onward); onto?.classList.remove('onto'); drag.abort(); document.documentElement.classList.remove('dragging'); box.classList.remove('held'); };
-    const move = event => {
-      last = event;
-      if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
-      moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held'); view.frame();
-      // On the number of a column, the window waits for the release of the button.
-      onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
-      if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
-      to = into(event) ?? part.within;
-      hold(to); back(); for (const parts of before.keys()) loose(parts);
-      const from = [...before].find(([, {was}]) => was.some(([one]) => one === part))[0];
-      if (to.across) view.put(part, event.clientX);
-      else if (from.all.length > 1 || from !== to) { from.remove(part); to.put(part, event.clientY); }
-      for (const parts of before.keys()) parts.lay();
-    };
-    addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${columns.all[onto.dataset.n - 1]?.id ?? onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
-    addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(); } });
   return box;
@@ -586,14 +575,11 @@ function edge(part) {
   const line = made('edge');
   line.addEventListener('pointerdown', down => {
     view.climb?.end?.();
-    const {within} = part, {across, seen, least} = within, before = seen[seen.indexOf(part) - 1];
+    const {within} = part, {across, seen} = within, before = seen[seen.indexOf(part) - 1];
     if (down.button !== 0 || !before) return;
-    down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
-    const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, wide = seen.map(({size}) => size), n = seen.indexOf(part), at = event => across ? event.clientX : event.clientY;
-    line.classList.add('held'); before.sized = part.sized = true; loose(within);
-    for (const one of [before, part]) one.element.style.maxHeight = '';
-    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) { wide[n - 1] = before.size; wide[n] = part.size; const all = sum(wide, 0, wide.length); view.places = wide.map(one => one / all); } within.lay(); }, {signal});
-    for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); write(`${part.id}/ctl`, `divide ${before.size}`); }, {signal});
+    down.preventDefault(); line.setPointerCapture(down.pointerId); line.classList.add('held');
+    const {width, height} = before.element.getBoundingClientRect(), by = event => across ? event.clientX - down.clientX : event.clientY - down.clientY;
+    new Drag(part, {far: event => by(event) !== 0, act: event => `divide ${Math.round((across ? width : height) + by(event))}`, ends() { line.classList.remove('held'); }});
   });
   return line;
 }
@@ -773,13 +759,6 @@ const view = {
     };
     requestAnimationFrame(step);
   },
-  /** Moves the column `part` to the place at `x`. The other columns in view make room, and every place keeps its width. */
-  put(part, x) {
-    const {all} = columns, wide = this.widths(), others = all.filter(one => one !== part), {at} = this;
-    let n = 0, side = columns.element.getBoundingClientRect().left;
-    while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
-    others.splice(at + n, 0, part); columns.all = others; this.first = others[at];
-  },
   /** A drag of the number `n` onto another one exchanges the two columns. */
   swap(n, down) {
     if (down.button !== 0) return;
@@ -830,12 +809,15 @@ const space = () => ({width: columns.element.clientWidth, least: columns.least, 
  */
 let telling;
 function room() {
-  clearTimeout(telling);
-  telling = setTimeout(() => {
-    for (const part of parts.values()) if (part.kind === 'window') part.fit();
-    const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.tag.room ?? part.element.firstChild.offsetHeight, text: part.height, ...part.within && !view.climb?.end && !part.within.whole && part.within.seen.includes(part) ? {high: part.element.getBoundingClientRect().height} : {}, ...parseFloat(part.element.style.maxHeight) ? {most: parseFloat(part.element.style.maxHeight)} : {}});
-    write('page/room', JSON.stringify({...space(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
-  }, 60);
+  clearTimeout(telling); telling = undefined;
+  // What a drag shows is not the layout of the program yet.
+  if (!dragged) telling = setTimeout(report, 60);
+}
+function report() {
+  clearTimeout(telling); telling = undefined;
+  for (const part of parts.values()) if (part.kind === 'window') part.fit();
+  const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.tag.room ?? part.element.firstChild.offsetHeight, text: part.height, ...part.within && !view.climb?.end && !part.within.whole && part.within.seen.includes(part) ? {high: part.element.getBoundingClientRect().height} : {}, ...parseFloat(part.element.style.maxHeight) ? {most: parseFloat(part.element.style.maxHeight)} : {}});
+  write('page/room', JSON.stringify({...space(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
 }
 new ResizeObserver(() => { view.lay(); write('page/room', JSON.stringify(space())); room(); }).observe(columns.element);
 /** Returns the right end of the tag of `owner`. */
@@ -1523,7 +1505,7 @@ class Window {
    * A window with the output of a program is not taller than its text, but has at least two lines. New text and its height come in the same
    * picture. Otherwise the text would not fit for a moment, and would move and show its scrollbar.
    */
-  fit() { const {how} = this, tag = this.tag.room ?? this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !this.sized && how !== 'all' ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
+  fit() { const {how} = this, tag = this.tag.room ?? this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !how ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows}; }
   /** Restores such a position. */
@@ -1952,12 +1934,12 @@ class Window {
   }
 }
 
-/** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to. */
-function lay(rows, next) {
+/** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to. With `tries`, it is the answer to a drag. */
+function lay(rows, next, tries) {
   // A scroll waits for this layout, and goes on from the sizes that show now.
   const rises = view.rises?.windows.all.includes(parts.get(next)) ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
   if (rises) rises.its.one = parts.get(next);
-  if (rises || column_of(view.rises?.windows)?.id === next) view.rises = undefined; view.climb?.end?.(); dragged?.back(); map.drops?.();
+  if (rises || column_of(view.rises?.windows)?.id === next) view.rises = undefined; view.climb?.end?.(); map.drops?.();
   const seen = new Set(), here = current?.element.contains(document.activeElement);
   const part = ({id, size, letter}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; it.letter = letter; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
@@ -1985,7 +1967,7 @@ function lay(rows, next) {
   // So does the tag of a column that is out of view now.
   const left = columns.all.find(one => one.tag.element === document.activeElement);
   if (left && !visible(left) && !map.on) { left.tag.element.blur(); if (current && visible(current)) current.box.focus({preventScroll: true}); }
-  dragged?.again();
+  if (!tries) dragged?.again();
   if (rises && !map.on) view.rise(rises, high, low);
 }
 
@@ -2369,9 +2351,9 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+  did({n, error}) { seen = n; dragged?.did(n); if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
-  layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
+  layout({columns, id, tries}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id, tries); },
   strip({rows}) { if (rows) view.rows = rows; },
   signs({signs}) { view.signs = signs; view.draw(); for (const one of parts.values()) if (one.kind === 'window') view.signed(one.knob, one, '', HANDLE); },
   // A line that a program wrote is not one that the person typed.

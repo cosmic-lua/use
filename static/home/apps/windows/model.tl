@@ -77,6 +77,8 @@ local record Part
   mut tag: string
   --- The share of the space.
   mut size: number
+  --- Whether the person gave the window its height by a drag of a line. It can then be higher than its text.
+  mut own?: boolean
   --- The commands that were last added to the tag.
   mut offered: string
   --- The commands in the tag that have nothing to do now, with a space between them.
@@ -318,10 +320,10 @@ local record Going
   mut rank: function(all: mut {Part}, one: Part, at: integer)
   --- Moves a window to a place among the other windows of `column`.
   mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
-  --- Puts a window into `column` where the person dropped it, `y` points below the first window in view.
-  mut dropped: function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
-  --- Gives the window before `window`, or the column before a column, the size `size`. Both keep their space.
-  mut divided: function(part: Part, size: number): (true) | (nil, Failure)
+  --- Does the line `act` of a drag: `drop COLUMN Y` or `divide SIZE` for a window, `drop X` or `divide SIZE` for a column.
+  mut drags: function(part: Part, act: string): (true) | (nil, Failure)
+  --- Sends the page the layout that it has after such an act, or without an act the present one, and changes nothing.
+  mut tries: function(part: Part, act: string): (true) | (nil, Failure)
   mut swaps: function(column: Part, name: string): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
@@ -482,7 +484,7 @@ local going: Going = {
   end,
   rank = function(_: mut {Part}, _: Part, _: integer)
   end, placed = function(_: Part, _: Part?, _: integer): (true) | (nil, Failure) return true end,
-  dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure)
+  drags = function(_: Part, _: string): (true) | (nil, Failure) return true end, tries = function(_: Part, _: string): (true) | (nil, Failure)
     return true
   end,
   swaps = function(_: Part, _: string): (true) | (nil, Failure) return true end,

@@ -54,6 +54,17 @@ local function test_the_view_moves_by_columns()
   assert(view:width_of(1) == 0.6 and view:width_of(2) == 0.4 and view:width_of(4) == 0.4)
 end
 
+local function test_a_column_goes_to_the_place_under_the_pointer()
+  local view = made(1000, "abcd")
+  assert(view:place_at(-5) == 1 and view:place_at(599) == 1 and view:place_at(600) == 2 and view:place_at(2000) == 2)
+  local back = view:kept()
+  assert(view:turn(2) and view:divide(4, 500))
+  is(view, "3,4 500+500")
+  assert(view:place_at(10) == 3)
+  back()
+  is(view, "1,2 600+400")
+end
+
 local function test_as_many_columns_as_fit()
   local view = made(1000, "abcd", 3)
   is(view, "1,2,3 333+333+333")
