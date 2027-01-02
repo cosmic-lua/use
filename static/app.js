@@ -570,19 +570,19 @@ class Parts {
 function framed(bar, first, last) { if (first && last) { bar.style.setProperty('--from', `${first.offsetLeft}px`); bar.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`); } }
 /** Returns the column with the windows `parts`. */
 const column_of = parts => columns.all.find(({windows}) => windows === parts);
-/** The drag of a handle or a line that goes on now ([`Drag`]). */
-let dragged;
+/** The drag of a handle or a line that goes on now ([`Drag`]), and the number of the call that ended the last one. */
+let dragged, settled = 0;
 /**
  * A drag of a handle or a line of `part`. The page draws what the program answers (`try` in home/lib/host.tl). `act(event)` returns the act for the
- * place of the pointer. It gets true after a change of the layout by something else. The next one waits until the page draws the last answer, and only the newest counts.
+ * place of the pointer. The next one waits until the page draws the last answer, and only the newest counts.
  */
 class Drag {
   constructor(part, {far, act, ends}) {
     const signal = (this.over = new AbortController()).signal; Object.assign(this, {part, act, ends, moved: false});
     const last = dragged; last?.stop(); last?.ends(); dragged = this;
     addEventListener('pointermove', event => { this.last = event; if (!this.moved && !far(event)) return; if (!this.moved) { this.moved = true; report(); } this.shows(act(event)); }, {signal});
-    addEventListener('pointerup', () => { this.stop(); if (this.moved && this.wants) write(`${part.id}/ctl`, this.wants); else if (this.moved) write(`${part.id}/ctl`, 'try'); ends(this.moved); }, {signal});
-    addEventListener('pointercancel', () => { this.stop(); if (this.moved) write(`${part.id}/ctl`, 'try'); ends(); }, {signal});
+    addEventListener('pointerup', () => { this.stop(); if (this.moved) settled = write(`${part.id}/ctl`, this.wants || 'try'); ends(this.moved); }, {signal});
+    addEventListener('pointercancel', () => { this.stop(); if (this.moved) settled = write(`${part.id}/ctl`, 'try'); ends(); }, {signal});
   }
   shows(act) { this.wants = act; if (this.waits === undefined && act !== this.sent) { this.sent = act; this.waits = write(`${this.part.id}/ctl`, `try ${act}`); } }
   /** The program has done the call `n`, and the page has its answer. */
@@ -871,8 +871,8 @@ const space = () => ({width: columns.element.clientWidth, least: columns.least, 
 let telling;
 function room() {
   clearTimeout(telling); telling = undefined;
-  // What a drag shows is not the layout of the program yet.
-  if (!dragged) telling = setTimeout(report, 60);
+  // What a drag shows is not the layout of the program until that has done its end.
+  if (!dragged && seen >= settled) telling = setTimeout(() => { if (seen >= settled) report(); }, 60);
 }
 function report() {
   clearTimeout(telling); telling = undefined;
@@ -2337,7 +2337,7 @@ function restart() {
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); if (map.on) { map.on = false; map.turn(false); }
   view.mine = view.rises = undefined;
-  lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
+  lay([]); writing.clear(); sent.clear(); seen = settled = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {kind, id, name}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(name === 'new'); }
 machine.addEventListener('message', locks);
@@ -2414,7 +2414,7 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; dragged?.did(n); if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+  did({n, error}) { seen = n; dragged?.did(n); if (settled && n >= settled) { settled = 0; room(); } if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns, id, tries}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id, tries); },
   strip({rows}) { if (rows) view.rows = rows; },

@@ -71,7 +71,7 @@ local record Host
     --- During the drag, `try` and the same act, such as `try divide 300`, gets the layout that the act would give. It has `tries`, and nothing else changes.
     --- `try` alone gets the present layout in this way. A host sends the next one only after it has drawn the answer to the last one, and then only the
     --- newest. A layout without `tries` that comes meanwhile is a change by something else, so the host sends the heights in `page/room` and then its act
-    --- again. What a host reports in `page/room` must be from a layout without `tries`. After a drag in the map, a host shows what the person dragged
+    --- again, or ends the drag. What a host reports in `page/room` must be from a layout without `tries`. After a drag in the map, a host shows what the person dragged
     --- at its new place until the next layout comes. For each window, `page/room` has the height of its tag,
     --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
