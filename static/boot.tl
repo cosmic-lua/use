@@ -174,7 +174,7 @@ end
 if able("Tailnet") then
   assert(Fs.mkdirs("/net"))
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
-  -- `Net.dial` needs only this folder. At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet.
+  -- [`Net.dial`] needs only this folder. At /net itself, the service would answer for / and /net too, and it answers nothing while the page is on no tailnet.
   assert(Directory.mount("/net/tcp", Net.unix("/srv/net"), { part = "tcp" }))
 end
 if disk == nil and able("Keys") then

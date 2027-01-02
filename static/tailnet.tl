@@ -8,7 +8,7 @@
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
 --- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
---- - `NET` serves the files of [`cosmic.net.srv`], of which boot.tl mounts `/net/tcp`, by which `Net.dial` of a program makes its connections over TCP.
+--- - `NET` serves the files of [`cosmic.net.srv`], of which boot.tl mounts `/net/tcp`, by which [`Net.dial`] of a program makes its connections over TCP.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
 --- The service of the keys (keys.mjs) keeps the state for the next page, and has the auth key of the person. Programs can read neither. Each line of
