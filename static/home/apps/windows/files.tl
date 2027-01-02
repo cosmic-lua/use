@@ -15,6 +15,7 @@ local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Time = require("cosmic.time")
 local Updates = require("lib.updates")
 
@@ -131,7 +132,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     if zone ~= nil and zone.name ~= Shown.zone.name then
       Shown.zone = zone
       for _, one in pairs(parts) do
-        if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then Model.drawn(one) end
+        if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then Texts.drawn(one) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do
@@ -197,7 +198,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     if part == false then
       Model.tell({ kind = "status", id = "page", html = Shown.line(data) })
     else
-      Model.told_status(part)
+      Texts.told_status(part)
       going.log(part, "state")
       Start.happened(part, { kind = "status", text = data })
     end
@@ -240,7 +241,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     if own == true then
       part.steps, part.undone = nil, nil
     else
-      Model.remember(part, body, person)
+      Texts.remember(part, body, person)
     end
     if person and part.console ~= nil then
       Edits.console_typed(part, body, lines)
@@ -248,20 +249,20 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
         going.completed()
       end
     else
-      Model.console_moved(part, body)
+      Texts.console_moved(part, body)
       part.body = body
     end
-    if person then Model.tabbed(part) end
+    if person then Texts.tabbed(part) end
     if person and part.sheet ~= nil then part.sheet!:follow(body) end
     if person then going.remarked(part) end
     if person and part.sections ~= nil then
-      Model.outline_of(part)
+      Texts.outline_of(part)
       if cursor ~= nil then
         local bytes, more = Lines.byte(data, cursor), Updates.difference(data, body)
         bytes = if more.at <= bytes then bytes + #more.now - #more.was else bytes end
-        Model.outline_open(part, bytes)
+        Texts.outline_open(part, bytes)
         -- A change at the start of the line below a closed section can add or remove a line break in it.
-        Model.outline_open(part, bytes - 1)
+        Texts.outline_open(part, bytes - 1)
       end
     end
     part.old = nil
@@ -275,10 +276,10 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   end
   going.unkept = true
   if not person then
-    Model.sent_body(part)
-    Model.drawn(part)
+    Texts.sent_body(part)
+    Texts.drawn(part)
   end
-  if person then Model.colored(part) end
+  if person then Texts.colored(part) end
   if new_at > 0 then Start.light(part, new_at, new_bytes) end
   if person or own ~= true then
     Start.happened(part, { kind = file, typed = person })

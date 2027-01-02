@@ -3,6 +3,7 @@
 local Acts = require("lib.acts")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
+local Consoles = require("apps.windows.consoles")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Folder = require("lib.folder")
@@ -17,6 +18,7 @@ local Selecting = require("apps.windows.selecting")
 local Start = require("apps.windows.start")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Units = require("lib.units")
 
 local type Part = Model.Part
@@ -45,7 +47,7 @@ Commands.does.window = {
   end,
   source = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
-    Model.stated(window)
+    Texts.stated(window)
     return true
   end,
   select = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
@@ -75,14 +77,14 @@ Commands.does.window = {
   end,
   -- `fold AT` collapses the section of the heading at a position, or opens it, and `fold AT all` does so with all of its level.
   fold = function(window: Part, rest: string): (true) | (nil, Failure)
-    Model.outline_of(window):turn(Lines.byte(window.body, Selecting.numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))
+    Texts.outline_of(window):turn(Lines.byte(window.body, Selecting.numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))
     going.unkept = true
-    Model.outline_sent(window)
+    Texts.outline_sent(window)
     return true
   end,
   -- `reveal AT` opens the sections that hide a position.
   reveal = function(window: Part, rest: string): (true) | (nil, Failure)
-    Model.outline_open(window, Lines.byte(window.body, Selecting.numbers(rest)[1] or 0))
+    Texts.outline_open(window, Lines.byte(window.body, Selecting.numbers(rest)[1] or 0))
     return true
   end,
   more = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
@@ -175,12 +177,12 @@ Commands.does.window = {
   -- box (times.js).
   whole = function(_: Part, rest: string): (true) | (nil, Failure)
     Shown.whole[rest] = Shown.whole[rest] ~= true
-    Model.told_times(rest)
+    Texts.told_times(rest)
     return true
   end,
   view = function(window: Part): (true) | (nil, Failure)
     window.rendered = true
-    Model.stated(window)
+    Texts.stated(window)
     return true
   end,
   get = function(window: Part): (true) | (nil, Failure) return Start.get(window) end,
@@ -302,13 +304,13 @@ Commands.does.window = {
   -- `clean` and `dirty` say whether the text has unsaved changes.
   clean = function(window: Part): (true) | (nil, Failure)
     window.changed = false
-    Model.stated(window)
+    Texts.stated(window)
     Model.offer(window)
     return true
   end,
   dirty = function(window: Part): (true) | (nil, Failure)
     window.changed = true
-    Model.stated(window)
+    Texts.stated(window)
     Model.offer(window)
     return true
   end,
@@ -328,8 +330,8 @@ Commands.does.window = {
       local at = cons:draft(assert(window.console))
       if String.trim(window.body:sub(at + 1)) == "" then return true end
       if not String.ends_with(window.body, "\n") then
-        Model.console_puts(window, #window.body + 1, "", "\n", true)
-        Model.sent_body(window, "\n")
+        Consoles.puts(window, #window.body + 1, "", "\n", true)
+        Texts.sent_body(window, "\n")
       end
       window.steps, window.undone = nil, nil
       cons:send(#window.body, true)
@@ -350,7 +352,7 @@ Commands.does.window = {
     local host, begins, words = rest:match("^(%S+) (%S+) (.*)$")
     local prompt = (words or "") .. ". The key goes only to " .. (host or "")
     window.asks = if host ~= nil and begins ~= nil then { host = host, begins = begins, prompt = prompt, wrong = "This is not a valid key. " .. prompt } else nil end
-    Model.stated(window)
+    Texts.stated(window)
     return true
   end,
   -- `talk ID` shows the comment ID on this window.
@@ -375,18 +377,18 @@ Commands.does.window = {
       return nil, Failure.new("forget: write `forget HOST`, such as `forget api.example.com`")
     end
     window.asks = { host = rest, begins = "", prompt = "", wrong = "", forget = true }
-    Model.stated(window)
+    Texts.stated(window)
     return true
   end,
   forgot = function(window: Part, rest: string): (true) | (nil, Failure)
     window.asks = nil
-    Model.stated(window)
+    Texts.stated(window)
     Start.happened(window, { kind = "forgot", text = rest })
     return true
   end,
   typed = function(window: Part, rest: string): (true) | (nil, Failure)
     window.asks = nil
-    Model.stated(window)
+    Texts.stated(window)
     Start.happened(window, { kind = "typed", text = rest })
     return true
   end,

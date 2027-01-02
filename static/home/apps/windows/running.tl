@@ -3,6 +3,7 @@
 local Acts = require("lib.acts")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Consoles = require("apps.windows.consoles")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -15,6 +16,7 @@ local Proc = require("cosmic.proc")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local Start = require("apps.windows.start")
+local Texts = require("apps.windows.texts")
 local String = require("cosmic.string")
 local Apps = require("lib.apps")
 
@@ -69,7 +71,7 @@ local function clocked(window: Part)
     while parts[window.id] == window do
       local first = window.report
       if first == nil or first.since ~= since then break end
-      if woke then Model.told_status(window) end
+      if woke then Texts.told_status(window) end
       woke = true
       local text, left = State.worked(first, Clock.now_ns())
       if text == nil or Clock.sleep(left) == nil then break end
@@ -80,7 +82,7 @@ end
 
 going.stated = function(window: Part)
   local first = window.report
-  Model.told_status(window)
+  Texts.told_status(window)
   clocked(window)
   going.log(window, "state")
   Start.happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
@@ -228,7 +230,7 @@ function Running.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean
   local handle, why = Child.start(argv,
     { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", ends_with_parent = true, timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  Model.console_ends(window, again ~= nil or window.ran == line)
+  Consoles.ends(window, again ~= nil or window.ran == line)
   if window.ran ~= line then window.folder = nil end
   if window.console == nil then
     window.folder = if cwd:find("[%s|]") ~= nil then cwd else nil end
@@ -237,32 +239,32 @@ function Running.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean
   if window.input ~= true and window.console == nil then
     window.steps, window.undone = nil, nil
     if window.rendered or window.body == "" then
-      Model.set_body(window, "")
+      Texts.set_body(window, "")
     else
       window.old = true
     end
   end
   if handle == nil then
     Layout.appear(window)
-    Model.add_output(window, tostring(why) .. "\n")
+    Consoles.add_output(window, tostring(why) .. "\n")
     return
   end
   going.children[handle.pid] = true
   window.running, window.rendered, window.begins = handle, false, true
   if window.report ~= nil then
     window.report = nil
-    Model.told_status(window)
+    Texts.told_status(window)
   end
-  Model.stated(window)
+  Texts.stated(window)
   Layout.listed()
   going.log(window, "state")
   Poll.spawn(function()
     if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
       window.begins = nil
-      if parts[window.id] == window then Model.stated(window) end
+      if parts[window.id] == window then Texts.stated(window) end
       -- The old text does not stay under a program that works for longer.
       if Clock.sleep(Clock.ms(700)) ~= nil and window.running == handle and window.old == true then
-        Model.set_body(window, "")
+        Texts.set_body(window, "")
       end
     end
   end)
@@ -287,7 +289,7 @@ function Running.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean
         if first then rename() end
         first = false
         if window.away ~= true or window.quiet == true then Layout.appear(window) end
-        Model.add_output(window, data)
+        Consoles.add_output(window, data)
         going.leads(window)
       end
     end
@@ -310,21 +312,21 @@ function Running.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean
       Poll.spawn(function() Start.forget(window.id) end)
     end
     window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
-    Model.console_ends(window, window.resumes ~= nil)
+    Consoles.ends(window, window.resumes ~= nil)
     if parts[window.id] == nil then return end
-    if window.old == true then Model.set_body(window, "") end
+    if window.old == true then Texts.set_body(window, "") end
     local reported = window.report ~= nil
     -- A result stays until the person has seen it, so its window stays too.
     local left = State.is_result(window.report)
     if left then Layout.appear(window) else window.report = nil end
     if window.status ~= nil or reported then
       window.status = nil
-      Model.told_status(window)
+      Texts.told_status(window)
     end
     Start.happened(window, { kind = "ended" })
     if status ~= 0 and not (takes and status == 130) then
       Layout.appear(window)
-      Model.add_output(window, "exit " .. tostring(status) .. "\n")
+      Consoles.add_output(window, "exit " .. tostring(status) .. "\n")
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.
@@ -340,9 +342,9 @@ function Running.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean
       Start.close(window)
       return
     end
-    Model.stated(window)
+    Texts.stated(window)
     -- A text can have come while the program ended.
-    if window.wakes == true then Model.console_wakes(window) end
+    if window.wakes == true then Consoles.wakes(window) end
   end)
 end
 

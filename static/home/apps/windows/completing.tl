@@ -14,6 +14,7 @@ local Poll = require("cosmic.poll")
 local Shown = require("lib.shown")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Words = require("lib.words")
 
 local type Part = Model.Part
@@ -30,13 +31,13 @@ going.completed = function()
   if was.id == "page" then
     Model.tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
   elseif part ~= nil and part.windows == nil then
-    Model.told_status(part)
+    Texts.told_status(part)
   elseif part ~= nil then
     Model.tell({ kind = "status", id = part.id, html = "" })
   end
 end
 
---- This module has no names of its own: it fills the record `going` (model.tl).
+--- This module has no names of its own: it fills the record `going` (parts.tl).
 local record Completing end
 
 --- `complete WHAT` completes the word at the cursor in a tag. WHAT is JSON:
@@ -82,7 +83,7 @@ going.complete = function(part: Part?, text: string, who: Acts.Who): (true) | (n
   --- Shows the matches.
   local function list(now: Complete.Going)
     if part ~= nil and part.windows == nil then
-      Model.told_status(part)
+      Texts.told_status(part)
     else
       Model.tell({ kind = "status", id = id, html = Complete.list(now) })
     end

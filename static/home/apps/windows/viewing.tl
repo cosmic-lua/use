@@ -11,6 +11,7 @@ local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Shown = require("lib.shown")
+local Texts = require("apps.windows.texts")
 local Stream = require("cosmic.stream")
 local sys = require("cosmic.sys")
 
@@ -18,7 +19,7 @@ local type Drawn = Model.Drawn
 local going <const> = Model.going
 local parts <const> = Model.parts
 local HOME <const> = Model.HOME
-local asked_for <const> = Model.asked_for
+local asked_for <const> = Texts.asked_for
 
 local record Viewing end
 
@@ -133,14 +134,14 @@ function Viewing.run()
     local all = table.concat(now, "\n")
     if all == stamp then return end
     local first = stamp == ""
-    stamp, Model.views, Model.drawings, Model.made_count, broken = all, there, {}, 0, {}
+    stamp, Model.views, Texts.drawings, Texts.made_count, broken = all, there, {}, 0, {}
     going.stir()
     ended()
     if first then return end
     for _, one in pairs(parts) do
       if one.windows == nil then
         one.recent, one.page = nil, nil
-        if one.rendered then Model.drawn(one) end
+        if one.rendered then Texts.drawn(one) end
       end
     end
   end
@@ -149,10 +150,10 @@ function Viewing.run()
     Own.follow({ Own.CAME .. "/views", Own.CAME .. "/lib" }, look)
   end)
   local queue: Channel.Queue<true> = Channel.new({ capacity = 1, overflow = "drop_newest" })
-  Model.calls = queue
+  Texts.calls = queue
   -- Draw the blocks that appeared before this program ran.
   for _, one in pairs(parts) do
-    if one.windows == nil and one.rendered then Model.drawn(one) end
+    if one.windows == nil and one.rendered then Texts.drawn(one) end
   end
   while true do
     local key, one = next(asked_for)
@@ -176,15 +177,15 @@ function Viewing.run()
       end
       its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields, text = one.text }
     end
-    Model.made_count = Model.made_count + 1
-    if Model.made_count > 1000 then Model.drawings, Model.made_count = {}, 1 end
-    Model.drawings[its_key] = its
+    Texts.made_count = Texts.made_count + 1
+    if Texts.made_count > 1000 then Texts.drawings, Texts.made_count = {}, 1 end
+    Texts.drawings[its_key] = its
     local window = parts[one.window]
     if window ~= nil then
       local recent = window.recent or {}
       recent[one.at] = its
       window.recent = recent
-      Model.drawn(window)
+      Texts.drawn(window)
     end
   end
   looking:cancel()

@@ -8,6 +8,7 @@ local Json = require("cosmic.json")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Shown = require("lib.shown")
+local Texts = require("apps.windows.texts")
 local Poll = require("cosmic.poll")
 local Sections = require("lib.sections")
 local Settings = require("lib.settings")
@@ -457,14 +458,14 @@ function Layout.told(part: Part)
       end
     end
     if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
-    Model.outline_sent(part)
+    Texts.outline_sent(part)
     if part.above ~= nil then
       Model.tell({ kind = "above", id = part.id, html = Shown.line(part.above!) })
     end
     if part.draft ~= nil then Model.tell({ kind = "draft", id = part.id, text = part.draft! }) end
-    Model.sent_body(part)
+    Texts.sent_body(part)
     part.told, part.placed = false, nil
-    Model.drawn(part)
+    Texts.drawn(part)
     going.remarked(part, true)
     local sheet = going.sheet(part)
     if #sheet.marks > 0 or sheet.tool ~= nil then going.drawn(part) end
@@ -592,7 +593,7 @@ function Layout.appear(window: Part)
   Layout.laid()
   Layout.told(window)
   -- The program can have reported something before.
-  Model.told_status(window)
+  Texts.told_status(window)
   Model.offer(window)
   if window.led == going.acts then
     going.leads(window)

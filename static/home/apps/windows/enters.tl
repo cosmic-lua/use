@@ -11,6 +11,7 @@ local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Past = require("lib.past")
 local String = require("cosmic.string")
+local Texts = require("apps.windows.texts")
 local Words = require("lib.words")
 
 local type Part = Model.Part
@@ -159,7 +160,7 @@ going.enters = function(window: Part, who: Acts.Who)
     if String.trim(line) ~= "" then Edits.console_enters(window, line, false, who) end
   else
     Edits.console_typed(window, body .. "\n", 1)
-    Model.sent_body(window)
+    Texts.sent_body(window)
     Model.offer(window)
   end
   Model.tell({ kind = "latest", id = window.id })
