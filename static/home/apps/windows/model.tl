@@ -433,7 +433,7 @@ local record Model
   mut calls: Channel.Queue<true>?
 end
 
-local HOME <const> = Env.get("HOME") or "/home"
+local HOME <const> = Env.get("HOME") or "/machine"
 Model.HOME = HOME
 local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 Model.MOST = MOST

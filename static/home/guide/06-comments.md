@@ -55,7 +55,7 @@ A mark is on words. It moves with them if you change the text around them or the
 All that you draw between `Draw` and `Done` is one mark. Comments and drawings are not in your text, and there is no file beside it. They are in the folder `/mnt/marks`, where agents and programs read them and add their own ([Marks as files](/mnt/marks/README)). This puts a box and an arrow on the plan:
 
 ```sh
-echo '{"path": "/home/practice/plan.md", "shapes": [{"kind": "box", "on": {"quote": "snacks"}},
+echo '{"path": "/machine/practice/plan.md", "shapes": [{"kind": "box", "on": {"quote": "snacks"}},
   {"kind": "arrow", "on": {"quote": "snacks"}, "to": {"quote": "Friday"}}]}' > /mnt/marks/new
 ```
 

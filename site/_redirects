@@ -1,9 +1,5 @@
 # Which file answers an address, as Cloudflare reads it: `:name` is the rest of a part of a path. The first line that fits counts.
 / /index.html 200
-# Addresses of the earlier desktop. The page changes them to `/`. They are no redirects, because the service worker of that desktop cannot pass one on.
-/invite /index.html 200
-/your /index.html 200
-/your/:name /index.html 200
 # An environment with its own files (lock.js).
 /~:name /index.html 200
 # The sign-in to `cosmic machine --page`.
