@@ -63,6 +63,8 @@ public final class Page: NSView, Owner, Stage {
   private var signs_: [String: Message.Sign] = [:]
   /// The drag of a handle or a line that goes on now.
   private var dragging: Drag?
+  /// The number of the call that ended the last drag. What the app shows before is not the layout of the program yet.
+  private var settles = 0
   /// Counts the layouts of the program, without those that only answer a drag. A drag goes on from a new one, because it can name other windows.
   private var layouts = 0
 
@@ -151,7 +153,7 @@ public final class Page: NSView, Owner, Stage {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did:
-      speed.did(seen, it.took ?? 0); dragging?.did(seen); windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
+      speed.did(seen, it.took ?? 0); dragging?.did(seen); if settles > 0, seen >= settles { settles = 0; room() }; windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
     case .strip, .ready, .restart, .switch, .lock, .snarf: break
     case .sel: session.tells(it, dot: one?.dot, on: one?.on)
@@ -280,7 +282,7 @@ public final class Page: NSView, Owner, Stage {
     }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; if up != nil || next == climbs { climbs = nil }
-    if let id = hand.carried, let n = strip.column(of: id), strip.columns[n].id != from { hand.carried = nil; hold(id) }
+    if !tries, let id = hand.carried, let n = strip.column(of: id), strip.columns[n].id != from { hand.carried = nil; hold(id) }
     if !tries, let id = hand.sized, id == next || next == nil { hand.sized = nil; hold(id) }
     if let closed, left.contains(closed.id), !hand.returns(from: closed.id) { self.next(closed.column, closed.n) }
   }
@@ -411,11 +413,12 @@ public final class Page: NSView, Owner, Stage {
   /// Ends all moves: everything is at its place.
   private func stands() { lands(); glide.stop(); slide = 0; needsLayout = true; layoutSubtreeIfNeeded() }
   /// Ends a drag: the program does what it shows.
-  private func done() { if let its = dragging { dragging = nil; asks(its.id, its.act) } }
+  private func done() { if let its = dragging { dragging = nil; asks(its.id, its.act); settles = calls } }
   /// Follows the mouse that was pressed on the box of the window or column `id`. The program answers a click with another size.
   func drag(_ id: String, _ down: NSEvent) {
     var layouts = layouts, moved = false, at = down.locationInWindow, side = (by: 0, since: 0.0)
-    let one = windows[id]
+    // The column that has it in the layout of the program.
+    let one = windows[id]; var home = strip.column(of: id)
     let ends = { [self] in numbers.dragging = false; numbers.onto = nil; needsLayout = true }
     func move() {
       moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; needsLayout = true
@@ -435,7 +438,7 @@ public final class Page: NSView, Owner, Stage {
       // After a layout of the program, the drag goes on from there. The program can also have closed what is dragged.
       if self.layouts != layouts {
         if strip.column(of: id) == nil { dragging = nil; room(); return ends() }
-        layouts = self.layouts; if moved { dragging = nil; stands(); move() }
+        layouts = self.layouts; home = strip.column(of: id); if moved { dragging = nil; stands(); move() }
       }
       guard let event else { continue }
       at = event.locationInWindow
@@ -444,7 +447,11 @@ public final class Page: NSView, Owner, Stage {
     }
     let onto = numbers.onto; ends()
     hand.clicked(); hand.asks()
-    if let onto { dragging = nil; if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(strip.columns.indices.contains(onto - 1) ? strip.columns[onto - 1].id : String(onto))") }
+    if let onto {
+      // A move to the column that has it already gets no layout, so the app asks for the present one first.
+      dragging = nil; if home != onto - 1 { hand.carried = id }; write("\(id)/ctl", "try"); settles = calls
+      return write("\(id)/ctl", "move \(strip.columns.indices.contains(onto - 1) ? strip.columns[onto - 1].id : String(onto))")
+    }
     hand.sized = id; if moved { done() } else { write("\(id)/ctl", "size") }
   }
   /// Returns the act that drops a window or a column at `point` of the area below the tag of the page.
@@ -465,9 +472,8 @@ public final class Page: NSView, Owner, Stage {
   var first: WindowView? { strip.seen.lazy.flatMap { self.strip.columns[$0].windows }.first { $0.seen }.flatMap { windows[$0.id] } }
   /// Reports the space, which the program uses to place a new window: the height of each column, and of the tag and the full text of each window.
   func room() {
-    // What a drag shows is not the layout of the program yet.
-    guard rooming == nil, dragging == nil else { return }
-    rooming = .scheduledTimer(withTimeInterval: 0.06, repeats: false) { [weak self] _ in self?.rooming = nil; if self?.dragging == nil { self?.report() } }
+    guard rooming == nil, dragging == nil, seen >= settles else { return }
+    rooming = .scheduledTimer(withTimeInterval: 0.06, repeats: false) { [weak self] _ in self?.rooming = nil; if let self, self.dragging == nil, self.seen >= self.settles { self.report() } }
   }
   private func report() {
     rooming?.invalidate(); rooming = nil; if session.machine == nil || !rests { return }; needsLayout = true; layoutSubtreeIfNeeded()
