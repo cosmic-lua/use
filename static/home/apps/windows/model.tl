@@ -287,7 +287,7 @@ local record Going
   mut recent: function(): Part?
   --- Returns the window, the column or the page (nil) for a word that the person typed in the tag of `part`. A word for a column is for the column of
   --- a window, and a word for a window is for the last active one.
-  mut target: function(part: Part?, word: Words.Word): Part?
+  mut target: function(part: Part?, line: Words.Line): Part?
   --- Sends the page the shortcuts, and the names of the words of which the person has an own version.
   mut keys: function()
   --- The last theme without an error.
@@ -447,7 +447,7 @@ local going: Going = {
   remarked = function(_: Part, _?: boolean)
   end, paged = function(_: Part, _: Shown.Page, _?: boolean)
   end,
-  recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
+  recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Line): Part?
     return part
   end,
   begun = "", acts = 0, asked = -1, past = Past.new(), typing = function(_: Part?): Line.Line
@@ -565,7 +565,10 @@ function Model.after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, Source = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Look = true, Draw = true }
+local WORDS: mut {string: boolean} = {}
+for _, one in ipairs(Words.ALL) do
+  if one.ours == true then WORDS[one.name] = true end
+end
 Model.WORDS = WORDS
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.

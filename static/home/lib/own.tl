@@ -149,7 +149,7 @@ function Own.app(name: string): string
   return Own.CAME .. "/apps/" .. name .. "/main.tl"
 end
 
---- Returns true if there is an app with that name.
+--- Returns true if there is a file of an app with that name. A word of the tags has none ([`Apps.has`]).
 function Own.has(name: string): boolean
   return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.app(name)) ~= nil
 end
@@ -168,55 +168,6 @@ function Own.own(): {string}
   end
   table.sort(out)
   return out
-end
-
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
-function Own.word(name: string): boolean
-  if not Own.has(name) then return false end
-  local text, _ = Fs.read(Own.app(name))
-  local source = text or ""
-  return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
-end
-
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
---- of the tags, fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
-function Own.plain(line: string, word: boolean): {string}?
-  if word then
-    local _, quotes = line:gsub("'", "")
-    if quotes > 1 or line:find('[;|<>$`"\\\n]') ~= nil or (line .. " "):find("&[&%s]") ~= nil then
-      return nil
-    end
-  elseif line:find("[^%w%s_./:@%%+,=\128-\255-]") ~= nil or line:find("\n", 1, true) ~= nil then
-    return nil
-  end
-  local all: mut {string} = {}
-  for one in line:gmatch("%S+") do
-    all[#all + 1] = one
-  end
-  local first = all[1]
-  if first == nil or not Own.has(first) then return nil end
-  return all
-end
-
---- Returns the names of all apps.
-function Own.apps(): {string}
-  local out: mut {string} = {}
-  local names, _ = Fs.list(Own.CAME .. "/apps")
-  for _, name in ipairs(names or {}) do
-    if Own.has(name) then out[#out + 1] = name end
-  end
-  return out
-end
-
---- Returns the shell functions that precede each line: one for each app. An app starts in /use ([`Own.app`]) and gets the original folder in
---- FROM (lib/win.tl). Scripts get the same functions.
-function Own.commands(): string
-  local out: mut {string} = {}
-  for _, name in ipairs(Own.apps()) do
-    out[#out + 1] = name .. '() { (cd ' .. Own.CAME .. ' && FROM="$OLDPWD" cosmic ' .. Own.app(name) .. ' "$@"); }\n'
-  end
-  out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
-  return table.concat(out)
 end
 
 return Own

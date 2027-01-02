@@ -16,7 +16,6 @@ local Json = require("cosmic.json")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
-local Words = require("lib.words")
 local sys = require("cosmic.sys")
 
 local record Win
@@ -62,8 +61,6 @@ local record Win
   acts: function(id: string, line: string)
   --- Does the same, and returns the failure.
   act: function(id: string, line: string): (true) | (nil, Failure)
-  --- Does the word `name` of the tags (lib/words.tl) with the words of this program, where the line ran.
-  word: function(name: string)
   --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something.
   --- It appears in `column`, the name or the number of a column, if given.
   run: function(line: string, column?: string): (string) | (nil, Failure)
@@ -223,12 +220,6 @@ end
 function Win.acts(id: string, line: string)
   local ok, why = Win.act(id, line)
   if ok == nil then fails(why) end
-end
-
-function Win.word(name: string)
-  local line = table.concat({ name, table.unpack(arg) }, " ")
-  if Words.of(line) == nil then fails(Words.wrong(name)) end
-  Win.acts(Win.from(), line)
 end
 
 --- Writes `lines` to `new/ctl`, and returns the id of the window that this made.

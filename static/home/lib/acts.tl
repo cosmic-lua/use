@@ -172,7 +172,7 @@ Acts.ALL = {
   { name = "send", on = { "window" }, about = "sends the text, as `Send` does" },
   { name = "now", on = { "window" }, about = "does the same, and the receiver stops its work for it" },
   { name = "say", on = { "window" } },
-  { name = "folder", on = { "window" }, example = "folder /home/my files", about = "names the folder of the window, if its name cannot show it, because the folder has a space or a `|`" },
+  { name = "folder", on = { "window" }, example = "folder /machine/my files", about = "names the folder of the window, if its name cannot show it, because the folder has a space or a `|`" },
   { name = "hidden", on = { "window" }, example = "hidden api.example.com sk- Type a key", about = "shows [a field for a key](/use/guide/12-connections.md)" },
   { name = "typed", on = { "window" } },
   { name = "forget", on = { "window" }, like = "forget api.example.com", needs = "Keys", about = "shows a button that deletes the key of a host" },
@@ -224,10 +224,10 @@ Acts.ALL = {
   -- Windows and columns.
   { name = "del", on = { "window" }, off = true, about = "closes the window" },
   { name = "hide", on = { "window" }, off = true, about = "takes the window of a running program off the page" },
-  { name = "show", on = PARTS, about = "returns it, and brings a window or a column into view" },
+  { name = "show", on = PARTS, about = "returns it. After `do ID`, it also brings a window or a column into view" },
   { name = "size", on = PARTS, about = "makes the window large. `size all`, `size share` and `size tag` do what `Maximize`, `Share` and `Collapse` do" },
   { name = "focus", on = { "window" }, moves = true },
-  { name = "move", on = PARTS, like = "move 3", stays = true, about = "moves a window to a column. `move b` and `move 3b` name the place too, and `move work 1` the column and the place. In the `ctl` of a column, it moves the column" },
+  { name = "move", on = PARTS, like = "move 3", stays = true, about = "moves a window to a column. `move b` and `move 3b` name the place too, and `move work 1` the column and the place. For a column, it is the new number of the column" },
   { name = "swap", on = PARTS, like = "swap 3", about = "swaps two columns, or with `swap 3b` two windows" },
   { name = "drop", on = { "window" }, like = "drop k3f9a2xq 120", stays = true },
   { name = "divide", on = PARTS, like = "divide 120", number = true, stays = true },
@@ -238,7 +238,7 @@ Acts.ALL = {
   { name = "delcol", on = { "column" }, about = "removes the column" },
   { name = "tidy", on = { "page" }, about = "closes the output of programs that have ended, and empty columns" },
   -- The view.
-  { name = "window", on = ANY, like = "window b", moves = true, about = "goes to a window: its id, or its letter in this column" },
+  { name = "window", on = ANY, like = "window k3f9a2xq", moves = true, about = "goes to a window by its id. After `do ID`, a letter such as `b` is a window in the same column" },
   { name = "column", on = { "page" }, like = "column 3", moves = true, about = "goes to a column: its name or its number" },
   { name = "columns", on = { "page" }, like = "columns 3", number = true, moves = true, about = "shows so many columns" },
   { name = "windows", on = { "column", "page" }, moves = true, example = "windows 3", about = "shows so many windows in each column" },
@@ -291,15 +291,19 @@ function Acts.take(name: string, rest: string, place: Acts.Place): (Acts.Act) | 
 end
 
 function Acts.readme(): string
-  local lists: mut {Place: mut {string}} = { window = {}, column = {}, page = {} }
+  local lists: mut {string: mut {string}} = { window = {}, column = {}, page = {}, view = {} }
   for _, one in ipairs(Acts.ALL) do
     if one.about == nil then continue end
     local line = "- `" .. (one.like or one.example or one.name) .. "`: " .. one.about! .. "."
-    if #one.on > 1 then line = line .. " For a " .. table.concat(one.on, " or a ") .. "." end
-    local list = lists[one.on[1]!]!
+    if one.moves ~= true and #one.on > 1 then
+      line = line .. " For a " .. table.concat(one.on, " or a ") .. "."
+    end
+    local list = lists[if one.moves == true then "view" else one.on[1]! end]!
     list[#list + 1] = line
   end
-  return "For a window:\n\n" .. table.concat(lists["window"]!, "\n") .. "\n\nFor a column:\n\n" .. table.concat(lists["column"]!, "\n") .. "\n\nFor the page, in `columns/ctl` and `screens/main/ctl`:\n\n" .. table.concat(lists["page"]!, "\n") .. "\n"
+  return "For a window, in `ID/ctl`:\n\n" .. table.concat(lists["window"]!, "\n") .. "\n\nFor the page, in `columns/ctl` and `screens/main/ctl`:\n\n" .. table.concat(lists["page"]!, "\n") ..
+    "\n\nFor the view, only in `screens/main/ctl`:\n\n" .. table.concat(lists["view"]!, "\n") ..
+    "\n\nFor a column, in `screens/main/ctl` after `do` and the name of the column, such as `do work delcol`:\n\n" .. table.concat(lists["column"]!, "\n") .. "\n"
 end
 
 return Acts
