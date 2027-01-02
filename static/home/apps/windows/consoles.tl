@@ -1,5 +1,5 @@
 --- The windows that a program prints to, and those with a console, where the text that the person types goes to the program (lib/cons.tl).
---- If another change moves the text, `Texts.console_moved` (texts.tl) moves the start of the typed text.
+--- If another change moves the text, [`Texts.console_moved`] moves the start of the typed text.
 
 local Cons = require("lib.cons")
 local Fs = require("cosmic.fs")
