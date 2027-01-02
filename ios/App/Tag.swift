@@ -149,7 +149,7 @@ final class Tag: Text, UITextViewDelegate {
   func enter(_ key: String? = nil, here: Bool = true, runs: Bool = false) {
     let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
     let what: [String: Any] = ["tag": content as String, "from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "runs": runs]
-    does(key.map { "key \($0)" } ?? "enter", json(what))
+    does(key.map { "do \($0)" } ?? "enter", json(what))
     // The output of the line is behind the keyboard.
     if key == nil && (mode == nil || lists) { resignFirstResponder() }
   }

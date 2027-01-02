@@ -148,11 +148,11 @@ local function test_new_files_of_the_page_come()
   Desk.run(function(desk)
     desk:line("home.md", "cp -r /use/original/apps/Clock apps; echo '-- mine' >> apps/Clock/main.tl; echo copied")
     desk:text("+cp", "copied")
-    local sent: {string: Json.Value} = { ["apps/Clock/main.tl"] = "-- new\n", ["apps/Less/main.tl"] = "-- new\n" }
+    local sent: {string: Json.Value} = { ["apps/Clock/main.tl"] = "-- new\n", ["apps/Info/main.tl"] = "-- new\n" }
     desk:write("page/came", assert(Json.encode(sent)))
     assert(desk.refused == nil, desk.refused)
     assert(assert(desk:file("apps/Clock/main.tl")):find("%-%- mine\n$") ~= nil)
-    assert(Fs.read("/use/original/apps/Clock/main.tl") == "-- new\n" and Fs.read("/use/apps/Less/main.tl") == "-- new\n")
+    assert(Fs.read("/use/original/apps/Clock/main.tl") == "-- new\n" and Fs.read("/use/apps/Info/main.tl") == "-- new\n")
   end)
 end
 

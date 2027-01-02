@@ -130,7 +130,7 @@ local function store()
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", binds = part.binds or "", rebinds = part.rebinds or Json.null, past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
       column = part.windows ~= nil,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -258,6 +258,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true, where = some(one["where"]), order = some(one["order"]), ran = some(one["ran"]), past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.binds, part.rebinds = some(one["binds"]), Json.string_of(one["rebinds"])
     part.name, part.draft = Json.string_of(one["name"]), Json.string_of(one["draft"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     -- The program can have been stopped between the text and its record. What counts in the text then does not fit.
@@ -421,7 +422,7 @@ Poll.run(function()
     local moved, unmoved = Kept.leave()
     if moved == nil then unread = tostring(unmoved) end
     local column = Layout.new_column()
-    local ok, why = Start.open(column, "home.md")
+    local ok, why = Start.open(column, "home.md", "program")
     if ok == nil then Start.trouble(column, tostring(why)) end
     if unread ~= "" then Start.trouble(column, unread) end
   end
@@ -445,7 +446,7 @@ Poll.run(function()
   end
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then
-    Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"))
+    Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"), "program")
   end
   local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
   for port, told in pairs(Edits.PORTS) do
@@ -669,7 +670,8 @@ Poll.run(function()
       Model.sent_body(typed)
     end
   end
-  -- What a program does as it ends changes nothing that is stored.
+  -- What a program does as it ends changes nothing that is stored. Some end as soon as their files close, and the record of how they go on must stay.
+  going.over = true
   if going.files ~= nil then going.files!.close() end
   if going.snarf ~= nil then going.snarf!.close() end
   if going.pictures ~= nil then going.pictures!.close() end
@@ -684,7 +686,6 @@ Poll.run(function()
   others:cancel()
   taking:cancel()
   keep()
-  going.over = true
   -- The programs end with this one. Each has a moment to end by itself.
   --- Sends `signal` to all programs of the shell and what they started. Returns whether there were any.
   local function told_all(signal: integer): boolean

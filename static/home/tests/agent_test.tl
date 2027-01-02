@@ -200,7 +200,7 @@ local function test_a_text_is_sent_to_an_agent()
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
     local had = desk:window("+Plan").on
-    desk:ctl("+Plan", 'key Run {"here":false}')
+    desk:ctl("+Plan", 'do Run {"here":false}')
     -- What the person types before the page knows that the text has gone belongs to the next message.
     desk:type("+Plan", "first thing, and more", had)
     desk:text("+OpenRouter", "I heard ")
@@ -214,7 +214,7 @@ local function test_a_text_is_sent_to_an_agent()
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
     desk:select("+Plan", "two")
-    desk:ctl("+Plan", 'key Now {"here":true}')
+    desk:ctl("+Plan", 'do Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
       return if model.told[#model.told]!:sub(-3) == "two" then true else nil end
     end)
@@ -287,8 +287,10 @@ local function test_an_agent_keeps_its_tools_without_its_window()
     assert(desk:has("+OpenRouter") == nil, desk:picture())
     desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo > over; until [ -e after ]; do sleep 0.1; done; echo it went on")
     desk:text("+until", "it went on")
-    desk:line("home.md", "until ! cat /mnt/acme/index | grep OpenRouter; do sleep 0.1; done; echo closed")
-    desk:text("+until", "closed")
+    desk:over("+until")
+    -- The index also has the line of this window, which the pattern does not match.
+    desk:line("home.md", "until ! grep '[O]penRouter' /mnt/acme/index > /dev/null; do sleep 0.1; done; echo it closed")
+    desk:text("+until", "it closed")
   end)
 end
 

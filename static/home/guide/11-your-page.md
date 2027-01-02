@@ -3,10 +3,10 @@
 The page is made of files in the folder [/use](/use/): its settings and all its programs. Each start restores that folder. To change something for good, make a file in your home folder. The page then uses your file instead. Your file takes in the original one by its name, and adds to it. So it has only your changes, and the rest stays up to date. `/use/original` is the folder `/use` without your programs, and `require("original.theme")` in a file gives what `/use/original/theme.tl` holds. Agents can do this too, so you can ask an agent for a change.
 
 - A settings file goes into the home folder itself. This page shows how to begin one.
-- An app goes into `~/apps`, with all its files: `cp -r /use/original/apps/Map ~/apps`.
+- An app goes into `~/apps`, with all its files: `cp -r /use/original/apps/Clock ~/apps`.
 - A module of the programs goes into `~/lib`, such as `~/lib/win.tl`. All programs then use yours. It can require the original, as `require("original.lib.win")`.
 
-To go back to the original, delete your version, such as with `rm -r ~/apps/Map`. A folder in `~/apps` hides the whole app of that name, also if it is empty.
+To go back to the original, delete your version, such as with `rm -r ~/apps/Clock`. A folder in `~/apps` hides the whole app of that name, also if it is empty.
 
 ## colors
 

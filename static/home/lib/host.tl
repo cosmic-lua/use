@@ -13,7 +13,7 @@
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
---- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `key Run STATE` and so on, wherever the cursor is. STATE is
+--- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `do Run STATE` and so on, wherever the cursor is. STATE is
 --- JSON: the text of the tag as the host shows it, `tag`, the selection there, `from` and `to`, whether the cursor is there, `here`, and whether the person
 --- has typed there, `fresh`. The program can have changed the tag since then. The line
 --- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a

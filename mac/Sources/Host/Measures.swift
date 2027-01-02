@@ -45,6 +45,6 @@ public final class Measures {
     if file != "ctl" { return file }
     let words = data[(data.lastIndex(of: "\n").map(data.index(after:)) ?? data.startIndex)...].split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
     guard let how = words.first else { return file }
-    return how == "press" || how == "key" ? "\(how) \(words.count > 1 ? words[1] : "")" : String(how)
+    return how == "press" || how == "do" ? "\(how) \(words.count > 1 ? words[1] : "")" : String(how)
   }
 }
