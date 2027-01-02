@@ -78,7 +78,6 @@ local sys = require("cosmic.sys")
 
 do
   -- These modules fill records of the modules above, and have no value of their own.
-  require("apps.windows.acts_of_windows")
   require("apps.windows.acts_of_page")
   require("apps.windows.picking")
   require("apps.windows.completing")

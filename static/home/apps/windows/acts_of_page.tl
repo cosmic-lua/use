@@ -15,6 +15,7 @@ local Model = require("apps.windows.model")
 local Settings = require("lib.settings")
 local Start = require("apps.windows.start")
 local Words = require("lib.words")
+require("apps.windows.acts_of_windows")
 
 local type Part = Model.Part
 local going <const> = Model.going
