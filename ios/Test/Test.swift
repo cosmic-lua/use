@@ -147,7 +147,7 @@ final class Test: XCTestCase {
     // The person gives a key in a field. It is outside of the machine, whose programs see only its name, and it stays after a lock.
     runs("Keys api.example.com"); let keys = app.otherElements["window +Keys"], secret = keys.secureTextFields["key"]; waits(keys); waits(secret); secret.tap(); secret.typeText("a-key-of-mine\n")
     XCTAssert(secret.waitForNonExistence(timeout: 20), "the key was not taken"); stands(); picture("20g key"); keys.buttons["Del"].tap(); XCTAssert(keys.waitForNonExistence(timeout: 5), "Keys did not close")
-    // The node of a tailnet runs beside the machine. It is on none here.
+    // The node of the machine is on no tailnet here.
     runs("cat /net/tailnet/status"); let state = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+cat'")).firstMatch; waits(state, 30)
     let stopped = expectation(for: NSPredicate { _, _ in (state.textViews.element(boundBy: 1).value as? String ?? "").contains("Stopped") }, evaluatedWith: nil); wait(for: [stopped], timeout: 30)
     state.buttons["Del"].tap(); XCTAssert(state.waitForNonExistence(timeout: 5), "cat did not close")
