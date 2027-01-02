@@ -111,6 +111,8 @@ local function lay(to: string)
   assert(Fs.remove_tree(to .. "/home/o"))
   assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
   copy("static/boot.tl", to .. "/boot/main.tl")
+  assert(Fs.mkdirs(to .. "/node"))
+  copy("static/tailnet.tl", to .. "/node/tailnet.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   assert(Fs.mkdirs(to .. "/lock"))
@@ -172,7 +174,7 @@ local function computer(): (Child.Handle, Child.Handle, string)
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }
-  local claude = assert(Child.start({ cosmic, "-e", 'assert(require("cosmic.agent.claude_code.srv").run())' }, options))
+  local claude = assert(Child.start({ cosmic, "serve", "claude" }, options))
   local process = assert(Child.start({ cosmic, "machine", "--page", port, "--service", "claude", "--service", out .. "/services/notes.sock" }, options))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, claude, line

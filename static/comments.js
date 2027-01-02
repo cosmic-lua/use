@@ -30,11 +30,11 @@ export class Comments {
     let y; element.addEventListener('touchstart', event => { y = event.touches[0].clientY; }, {passive: true});
     element.addEventListener('touchmove', event => { const now = event.touches[0].clientY; if (!one.rendered) one.box.scrollBy(0, y - now); y = now; }, {passive: true});
     // A selection in the text goes on below a group.
-    one.element.addEventListener('pointerdown', event => { if (!this.holds(event.target)) element.inert = one.box.contains(event.target); }, true);
+    one.element.addEventListener('pointerdown', event => { if (!this.holds(event.target) && !drawing.tool) element.inert = one.box.contains(event.target); }, true);
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { element.inert = false; }, true);
   }
   /** Returns whether `node` is in a group or a sign. */
-  holds(node) { return this.element.contains(node); }
+  holds(node) { return this.element.contains(node) && !this.drawing.layer.contains(node); }
   /** Whether an open group lies over the text, because the field of a text with `\r` cannot have empty lines for it. It then opens only for a press. */
   get covers() { const {one} = this; return !one.rendered && one.text.includes('\r'); }
   /** Makes the sign and the group of a comment. */
@@ -69,12 +69,12 @@ export class Comments {
     it.field.focus({preventScroll: true});
     const its = it.group.getBoundingClientRect(), {top, bottom} = box.getBoundingClientRect(); if (its.bottom > bottom) box.scrollTop += Math.min(its.bottom - bottom + BELOW, its.top - top - 40);
   }
-  /** Draws `all`, the comments with their words at the present places. */
-  draw(all) {
+  /** Draws `all`, the comments with their words at the present places. `more` says that the drawing has marks, which are in this element too. */
+  draw(all, more) {
     const {one, element, shown} = this;
     for (const its of all) { let it = shown.get(its.id); if (!it) { it = this.make(its.id); it.field.value = its.draft ?? ''; } this.fill(it, its); }
     for (const it of [...shown.values()]) if (!all.some(({id}) => id === it.id)) { it.sign.remove(); it.group.remove(); this.sizes.unobserve(it.group); shown.delete(it.id); }
-    const within = shown.size ? one.rendered ? one.body : one.plain : null;
+    const within = shown.size || more ? one.rendered ? one.body : one.plain : null;
     if (element.parentNode !== within) { this.loose(); if (!within) element.remove(); else if (one.rendered) within.prepend(element); else within.append(element); }
     if (!one.rendered) this.loose();
     if (!shown.size) { this.loose(); one.gap([]); return; }

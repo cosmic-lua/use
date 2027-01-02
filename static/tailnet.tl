@@ -1,5 +1,6 @@
 --- The node of this page on a tailnet: the page is then one of its machines. It runs beside the machine of the page and not in it, so the keys of the
---- node are out of reach of every program there, and all programs use the one node. tailnet.js starts it and leads connections to it.
+--- node are out of reach of every program there, and all programs use the one node. tailnet.js starts it and leads connections to it. In the apps
+--- mac/Sources/Host/Tailnet.swift does that, and what is said of the page here is true for an app too.
 ---
 --- It listens at three ports, which only tailnet.js reaches:
 ---
@@ -9,14 +10,15 @@
 --- - `FILES` serves the files of `/net/tailnet` over 9P ([`cosmic.tailscale.srv`]), with which programs read and change the state.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`.
 ---
---- /kept.json holds the state of an earlier page. The service of the keys (keys.mjs) keeps the state, and the auth key of the person. Programs can read
---- neither. Each line of the standard output is a JSON object for the page:
+--- The service of the keys (keys.mjs) keeps the state for the next page, and has the auth key of the person. Programs can read neither. Each line of
+--- the standard output is a JSON object for the page:
 ---
+--- - `id` and `state`, which is true: the node needs the state of an earlier page. It asks for that first.
 --- - `id` and `keep`, the state to keep, with `on`, which tells whether the page is on a tailnet.
 --- - `id` and `auth_key`, the URL of the control server whose auth key the node needs.
 --- - `whole`, the ID of a connection that came to its end and was not cut.
 ---
---- A line on the standard input answers the one with the same `id`: `value` is the auth key, if there is one, and `error` tells what failed.
+--- A line on the standard input answers the one with the same `id`: `value` is the auth key or the state, if there is one, and `error` tells what failed.
 
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
@@ -135,9 +137,6 @@ local class Kept is Tailnet.State
 end
 
 local kept: Kept = { values = {} }
-for name, value in pairs(assert(Json.decode_object(assert(Fs.read("/kept.json"))))) do
-  if value is string then kept.values[name] = value end
-end
 
 --- The node, from the start of a join until the page leaves the tailnet.
 local node: Tailnet.Node? = nil
@@ -532,6 +531,13 @@ end
 --- Joins the tailnet if an earlier page was on it, and leads the connections of the programs.
 local function begin()
   Poll.spawn(listen)
+  local earlier, unread = ask({ state = true })
+  if earlier == nil then error(unread.message) end
+  if earlier ~= false then
+    for name, value in pairs(assert(Json.decode_object(earlier))) do
+      if value is string then kept.values[name] = value end
+    end
+  end
   if kept:chosen("on") == "yes" then
     assert(join(if kept:chosen("keyless") == "yes" then "" else nil end))
   end
