@@ -61,7 +61,7 @@ Two other values of `--service` give much more. With `--service /cmd`, this page
 
 Each folder in `/mnt` and `/n` with a `README` is a service, and a machine of your tailnet can use those of another one. So one machine can keep the [feedback](/mnt/bugs/README) or the conversations of all.
 
-On the machine that has the service, offer it at a port. A page in a browser and the apps cannot offer a service, but `cosmic machine` can:
+On the machine that has the service, offer it at a port. For a service of the machine itself, such as the earlier days at `/n/dump`, write the path `/dev/machine/dump` in place of the name. A page in a browser and the apps cannot offer a service, but `cosmic machine` can:
 
 ```sh
 echo 'serve bugs 5642' > /net/tailnet/ctl
