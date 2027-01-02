@@ -1,15 +1,17 @@
 --- Agents, with a model that the test plays (tests/model.tl).
 
-local AgentService = require("cosmic.agent.service")
 local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
+local Files = require("cosmic.agent.srv")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
+local type Runner = require("cosmic.agent.runner")
+local Sessions = require("cosmic.agent.sessions")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
@@ -34,7 +36,7 @@ end
 
 --- Returns the id of the conversation that the window `name` shows.
 local function talk_of(desk: Desk, name: string): string
-  return assert(desk:text(name, "/mnt/agent/").body:match("/mnt/agent/(%w+)"))
+  return assert(desk:text(name, "The conversation is /").body:match("The conversation is /%w+/agent/(%w+)"))
 end
 
 --- The conversation is in the database of `cosmic agent`, and an agent that starts again continues it.
@@ -364,21 +366,26 @@ local function test_two_windows_of_one_agent()
   end)
 end
 
---- An agent of a service works in the folder of its window also if only a bind of the window has that folder.
+--- Returns the conversations of the person's computer, where `runner` is Claude Code. They are kept in the folder `dir`.
+local function computer(dir: string, runner: Runner): Files.Set
+  return assert(Files.open({ db = assert(Sessions.open(dir .. "/sessions.db")), cwd = dir, runners = { claude = runner } }))
+end
+
+--- Claude Code of the computer works in the folder of its window also if only a bind of the window has that folder.
 local function test_an_agent_in_a_folder_of_a_bind()
   Poll.run(function()
     local sockets <const> = assert(Fs.mkdtemp("sockets-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+    local talks = computer(sockets, { answers = function(turn: Runner.Turn): (true) | (nil, Failure)
       local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
       local begun = assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params }))
       local first = assert(Json.string_of(assert(Json.object_of(begun["result"]))["instructions"]))
       return turn:reply(first:match("Your folder is [^\n]*")!)
-    end, tools = { "machine" } }, sockets .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
+    end, tools = { "machine" } })
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/agent.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/agent", Net.unix(sockets .. "/agent.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "mkdir -p one two/sub; (bind two one && cd one/sub && Claude opus)")
-      desk:text("+mkdir", "answers here")
+      desk:text("+mkdir", "answers at your computer")
       desk:say("+mkdir", "one")
       desk:text("+mkdir", "/one/sub. A name")
     end)
@@ -829,7 +836,7 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Agent", "needs a key of Google")
     -- Without a way to the computer there is no Claude Code. Its window says so, and offers the models that need only a key.
     desk:line("home.md", "Claude")
-    desk:text("+Claude", "no way to the agent service **claude**")
+    desk:text("+Claude", "no way to the **Claude Code** of your computer")
     desk:say("+Claude", "hello there")
     desk:text("+Claude", "Your words wait")
     desk:line("+Claude", "opus")
@@ -844,37 +851,37 @@ end
 --- The computer names the service, and its program does not run.
 local function test_a_service_that_is_not_started()
   Poll.run(function()
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(assert(Fs.mkdtemp("sockets-")) .. "/claude.sock")))
+    local _mounted <close> = assert(Directory.mount("/n/agent", Net.unix(assert(Fs.mkdtemp("sockets-")) .. "/agent.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "Claude opus")
-      desk:text("+Claude", "no way to the agent service **claude**")
+      desk:text("+Claude", "no way to the **Claude Code** of your computer")
     end)
   end)
 end
 
---- An agent service of the computer answers in the same window, and a second window shows the same conversation.
+--- The Claude Code of the computer answers in the same window, and a second window shows the same conversation.
 local function test_a_service_of_the_computer()
   Poll.run(function()
     local sockets <const> = assert(Fs.mkdtemp("sockets-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+    local talks = computer(sockets, { answers = function(turn: Runner.Turn): (true) | (nil, Failure)
       if turn.text:find("^may") ~= nil then
         local verdict, why = turn:question("c1", "run", { line = "ls" })
         if verdict == nil then return nil, why end
       end
       return turn:reply("heard " .. turn.text:upper())
-    end, tools = { "machine" } }, sockets .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
+    end, tools = { "machine" } })
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/agent.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/agent", Net.unix(sockets .. "/agent.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "Agent")
       desk:text("+Agent", "Claude Code of your computer")
       desk:line("home.md", "Claude opus high")
-      desk:text("+Claude", "claude/opus answers here, with high effort")
+      desk:text("+Claude", "claude/opus, with high effort, answers at your computer")
       desk:line("+Claude", "one")
       desk:text("+Claude", "heard ONE")
       desk:status("+Claude", "done")
       desk:press("+Claude", "Key")
-      desk:text("+Claude", "uses its own sign-in and no key")
+      desk:text("+Claude", "Your computer uses its own keys")
       desk:line("home.md", "Claude " .. talk_of(desk, "+Claude"))
       desk:text("+Claude2", "heard ONE")
       desk:line("+Claude2", "may I")
@@ -885,27 +892,77 @@ local function test_a_service_of_the_computer()
       assert(desk:window("+Claude").body:find("May the agent", 1, true) == nil, desk:picture())
       -- Nobody touches the windows, and both show what a program sends to the agent.
       local id = talk_of(desk, "+Claude")
-      desk:line("home.md", "echo foo > /mnt/agent/" .. id .. "/cons")
+      desk:line("home.md", "echo foo > /n/agent/" .. id .. "/cons")
       desk:text("+Claude", "heard FOO")
       desk:text("+Claude2", "heard FOO")
       desk:wait("the same text in both", function(): true?
         return if desk:window("+Claude").body == desk:window("+Claude2").body then true else nil end
       end)
-      desk:line("home.md", "ls /mnt/agent | grep '[0-9]'; echo listed")
+      desk:line("home.md", "ls /n/agent | grep '[0-9]'; echo listed")
       assert(desk:text("+ls", "listed").body == id .. "\nlisted\n", "a word that names nothing began a conversation: " .. desk:picture())
+      desk:line("home.md", "Agents")
+      assert(desk:text("+Agents", "## your computer").body:find("There are no conversations yet", 1, true) ~= nil, desk:picture())
+      desk:press("+Claude2", "Del")
+      desk:follow("+Agents", "one")
+      assert(desk:has("+Claude2") == nil)
+      desk:press("+Claude", "Del")
+      desk:follow("+Agents", "one")
+      desk:text("+Claude", "The conversation is /n/agent/" .. id)
+      desk:press("+Agents", "Del")
       -- A conversation stays with its service.
       desk:line("+Claude", "Model sonnet")
-      desk:text("+Claude", "begin a new one for sonnet")
+      desk:text("+Claude", "begin a new one for 'sonnet'")
     end)
+  end)
+end
+
+--- Before the first text, a model of the other kind takes the window to the other conversations.
+local function test_a_new_conversation_goes_to_the_computer_and_back()
+  Model.serves(function(said, _) return "here " .. said end, function(env)
+    local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+    local talks = computer(sockets, { answers = function(turn: Runner.Turn): (true) | (nil, Failure)
+      return turn:reply("heard " .. turn.text)
+    end, tools = { "machine" } })
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/agent.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/agent", Net.unix(sockets .. "/agent.sock")))
+    Desk.within(function(desk)
+      desk:line("home.md", "Agent maker/played")
+      desk:text("+Agent", "openrouter/maker/played answers here")
+      desk:line("+Agent", "Model claude/opus")
+      desk:text("+Agent", "claude/opus answers at your computer")
+      desk:line("+Agent", "Model maker/played")
+      desk:text("+Agent", "openrouter/maker/played answers here")
+      desk:line("+Agent", "Model claude/opus")
+      desk:text("+Agent", "claude/opus answers at your computer")
+      desk:line("+Agent", "hello")
+      desk:text("+Agent", "heard hello")
+      local id = talk_of(desk, "+Agent")
+      desk:line("home.md", "Agent " .. id)
+      desk:text("+Agent2", "heard hello")
+      -- One that got a text from elsewhere stays.
+      desk:line("home.md", "Agent maker/played")
+      local other = talk_of(desk, "+Agent3")
+      desk:line("home.md", "echo from a program > /mnt/agent/" .. other .. "/cons")
+      desk:text("+Agent3", "here from a program")
+      desk:line("+Agent3", "Model claude/opus")
+      desk:text("+Agent3", "begin a new one for 'claude/opus'")
+      desk:line("home.md", "rm -r /mnt/agent/" .. other)
+      desk:line("home.md", "Context " .. id)
+      desk:text("+Context", "There is no answer yet whose tokens are known")
+      -- The empty conversations are gone.
+      desk:line("home.md", "ls /mnt/agent /n/agent | grep '[0-9]'; echo listed")
+      assert(desk:text("+ls", "listed").body == id .. "\nlisted\n", desk:picture())
+    end, { keys = { "openrouter.ai" }, env = env })
   end)
 end
 
 local function test_a_word_that_names_nothing_is_refused()
   Desk.run(function(desk)
     desk:line("home.md", "Agent acme")
-    desk:text("+Agent", "no such conversation, company, model or agent service: acme")
+    desk:text("+Agent", "no such conversation, company or model: acme")
     desk:line("home.md", "Claude k3f9a2xq")
-    desk:text("+Claude", "no such conversation or model: k3f9a2xq")
+    desk:text("+Claude", "Your computer does not answer")
+    desk:text("+Claude", "cosmic serve agent")
   end)
 end
 
@@ -1009,7 +1066,7 @@ end
 local function test_the_first_text_of_an_agent_elsewhere()
   Poll.run(function()
     local sockets <const> = assert(Fs.mkdtemp("sockets-"))
-    local talks = assert(AgentService.new({ answers = function(turn: AgentService.Turn): (true) | (nil, Failure)
+    local talks = computer(sockets, { answers = function(turn: Runner.Turn): (true) | (nil, Failure)
       local params: {string: Json.Value} = { protocolVersion = "2025-06-18" }
       local begun = assert(turn:mcp({ jsonrpc = "2.0", id = 1, method = "initialize", params = params }))
       local first = assert(Json.string_of(assert(Json.object_of(begun["result"]))["instructions"]))
@@ -1021,16 +1078,16 @@ local function test_the_first_text_of_an_agent_elsewhere()
         return turn:reply(tostring(#first) .. first)
       end
       return turn:reply(first:match("Your conversation is [^\n]*")! .. runs('print(Window.sh("echo [$winid $agentid]; pwd"))'))
-    end, tools = { "machine" } }, sockets .. "/kept.db"))
-    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/claude.sock"), talks.at))
-    local _mounted <close> = assert(Directory.mount("/n/claude", Net.unix(sockets .. "/claude.sock")))
+    end, tools = { "machine" } })
+    local _service <close> = assert(Directory.listen(Net.unix(sockets .. "/agent.sock"), talks.at))
+    local _mounted <close> = assert(Directory.mount("/n/agent", Net.unix(sockets .. "/agent.sock")))
     Desk.within(function(desk)
       desk:line("home.md", "practice/plan.md")
       desk:line("practice/plan.md", "Claude opus")
       desk:line("practice/+Claude", "one")
       desk:text("practice/+Claude", "practice\\n")
       desk:text("practice/+Claude", "[" .. desk:window("practice/+Claude").id .. " " .. talk_of(desk, "practice/+Claude") .. "]")
-      desk:text("practice/+Claude", "Your conversation is /mnt/agent/" .. talk_of(desk, "practice/+Claude") .. ". Your folder is ")
+      desk:text("practice/+Claude", "Your conversation is /n/agent/" .. talk_of(desk, "practice/+Claude") .. ". Your folder is ")
     end)
   end)
 end

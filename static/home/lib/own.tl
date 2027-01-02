@@ -86,7 +86,7 @@ function Own.mounted(at: string): string?
     if there:find("^%l+://") ~= nil then return there end
     local own, _ = Service.socket(Fs.basename(at))
     if there == own then return nil end
-    if Fs.dirname(there) == Service.sockets() then
+    if Fs.dirname(there) == Service.sockets() or Fs.dirname(there) == Service.MACHINE .. "/host" then
       return (Fs.basename(there):gsub("%.sock$", ""))
     end
   end
