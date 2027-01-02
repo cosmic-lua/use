@@ -482,7 +482,10 @@ Poll.run(function()
           if more == "" then
             rest = takes(rest)
             -- The program that ran those of the agent can be gone with its window.
-            if changed and not looped then gives() end
+            if changed then
+              look()
+              if not looped then gives() end
+            end
             local grown, _ = sys.read(event, 65536)
             if grown == nil or grown == "" then break end
             changed = grown:find('"status"', 1, true) ~= nil
