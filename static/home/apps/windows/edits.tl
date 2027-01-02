@@ -389,19 +389,25 @@ function Edits.viewing()
   local function answer(name: string, text: string): ({string: Json.Value}) | (nil, string)
     for try = 1, 20 do
       if broken[name] ~= nil then return nil, broken[name] or "" end
-      if running == nil then
+      local starts = running == nil
+      if starts then
         local ok, why = start()
         if ok == nil then return nil, why end
       end
       local handle, next_line = assert(running), assert(each)
       local _, _ = assert(handle.stdin_stream):write(assert(Json.encode({ name = name, text = text, zone = Shown.zone.name })) .. "\n")
       local slow = false
-      local late = Poll.spawn(function()
-        if Clock.sleep(Clock.seconds(10)) ~= nil then
-          slow = true
-          local _, _ = sys.kill(handle.pid, sys.SIGKILL)
-        end
-      end)
+      -- To compile all views can take longer than to draw one, above all on a phone.
+      local most = if starts then 60 else 10 end
+      local function limit(): Poll.Task
+        return Poll.spawn(function()
+          if Clock.sleep(Clock.seconds(most)) ~= nil then
+            slow = true
+            local _, _ = sys.kill(handle.pid, sys.SIGKILL)
+          end
+        end)
+      end
+      local late = limit()
       local printed: mut {string} = {}
       while true do
         local line = next_line()
@@ -409,6 +415,11 @@ function Edits.viewing()
         local got_it, _ = Json.decode_object(line)
         if got_it ~= nil then
           late:cancel()
+          if got_it["ready"] == true then
+            most = 10
+            late = limit()
+            continue
+          end
           return got_it
         end
         printed[#printed + 1] = line
@@ -416,7 +427,9 @@ function Edits.viewing()
       late:cancel()
       ended()
       local said = table.concat(printed, "\n")
-      if slow then return nil, "views/" .. name .. ".tl: the view was stopped after 10 seconds" end
+      if slow then
+        return nil, "views/" .. name .. ".tl: the view was stopped after " .. tostring(most) .. " seconds"
+      end
       -- Leave out the view that does not compile, so that the others can draw.
       local found = false
       for bad in said:gmatch("views/([%w_]+)%.tl:%d") do
