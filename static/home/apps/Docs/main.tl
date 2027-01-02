@@ -241,7 +241,7 @@ for _, one in ipairs(open) do
     assert(Win.act(one.id, "cursor"))
     return
   end
-  assert(Win.write(one.id .. "/ctl", "delete"))
+  assert(Win.write(one.id .. "/ctl", "del"))
   local tag = assert(Win.read(own .. "/tag"))
   assert(Win.write(own .. "/ctl", "tag " .. tag:gsub("^%+Docs%d+", "+Docs")))
 end

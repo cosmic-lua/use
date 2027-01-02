@@ -20,6 +20,7 @@ local enum Name
   "back"
   "change"
   "clean"
+  "cleartag"
   "column"
   "columns"
   "comment"
@@ -30,7 +31,7 @@ local enum Name
   "dirty"
   "divide"
   "docs"
-  "does"
+  "do"
   "dot"
   "draw"
   "drop"
@@ -52,7 +53,6 @@ local enum Name
   "hidden"
   "hide"
   "jumped"
-  "key"
   "leaves"
   "left"
   "less"
@@ -97,6 +97,7 @@ local enum Name
   "stroke"
   "swap"
   "switch"
+  "tag"
   "tap"
   "tidy"
   "top"
@@ -107,7 +108,6 @@ local enum Name
   "whole"
   "window"
   "windows"
-  "word"
   "words"
 end
 
@@ -117,6 +117,10 @@ local record Act
   on: {Place}
   --- The whole line as an example, if the act needs words after its name.
   like?: string
+  --- An example with the words that it can have, if it needs none.
+  example?: string
+  --- What it does, for the README of /mnt/acme. An act without this is only for a host.
+  about?: string
   --- Whether the first of these words is a number.
   number?: boolean
   --- Whether it moves the view. In /mnt/acme, only the `ctl` of a screen does that.
@@ -140,6 +144,8 @@ local record Acts
   of: function(line: string): Acts.Act?
   --- Returns true if the act works there.
   has: function(name: string, place: Acts.Place): boolean
+  --- Returns the lists of the acts for a person or a program that writes to `ctl`, as Markdown.
+  readme: function(): string
   --- Returns the act `name` with the words `rest` for a window, a column or the page, or what is wrong with that line.
   take: function(name: string, rest: string, place: Acts.Place): (Acts.Act) | (nil, Failure)
 end
@@ -149,37 +155,35 @@ local PARTS <const>: {Place} = { "window", "column" }
 
 Acts.ALL = {
   -- The text of a window.
-  { name = "get", on = { "window" } },
-  { name = "put", on = { "window" } },
-  { name = "undo", on = { "window" } },
-  { name = "redo", on = { "window" } },
-  { name = "edit", on = { "window" }, like = "edit ,s/old/new/g" },
-  { name = "sort", on = { "window" }, like = "sort size" },
-  { name = "clean", on = { "window" } },
-  { name = "dirty", on = { "window" } },
-  { name = "source", on = { "window" } },
-  { name = "view", on = { "window" } },
+  { name = "get", on = { "window" }, about = "reads the file again" },
+  { name = "put", on = { "window" }, about = "saves the text" },
+  { name = "undo", on = { "window" }, about = "takes the last change of the text back" },
+  { name = "redo", on = { "window" }, about = "makes that change again" },
+  { name = "edit", on = { "window" }, like = "edit ,s/old/new/g", about = "changes the text, and ignores what you selected" },
+  { name = "sort", on = { "window" }, like = "sort size", about = "sorts the list of a folder by `size`, `changed` or `name`" },
+  { name = "clean", on = { "window" }, about = "says that the text has no unsaved changes" },
+  { name = "dirty", on = { "window" }, about = "says that it has some" },
+  { name = "source", on = { "window" }, about = "shows the source of the text" },
+  { name = "view", on = { "window" }, about = "shows the text as a page" },
   { name = "change", on = { "window" }, like = "change {\"block\":1}" },
   -- Its program.
-  { name = "stop", on = { "window" } },
-  { name = "stops", on = { "window" } },
-  { name = "send", on = { "window" } },
-  { name = "now", on = { "window" } },
+  { name = "stop", on = { "window" }, about = "stops the program of the window" },
+  { name = "stops", on = { "window" }, about = "tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`" },
+  { name = "send", on = { "window" }, about = "sends the text, as `Send` does" },
+  { name = "now", on = { "window" }, about = "does the same, and the receiver stops its work for it" },
   { name = "say", on = { "window" } },
-  { name = "folder", on = { "window" } },
-  { name = "hidden", on = { "window" } },
+  { name = "folder", on = { "window" }, example = "folder /home/my files", about = "names the folder of the window, if its name cannot show it, because the folder has a space or a `|`" },
+  { name = "hidden", on = { "window" }, example = "hidden api.example.com sk- Type a key", about = "shows [a field for a key](/use/guide/12-connections.md)" },
   { name = "typed", on = { "window" } },
-  { name = "forget", on = { "window" }, like = "forget api.example.com", needs = "Keys" },
+  { name = "forget", on = { "window" }, like = "forget api.example.com", needs = "Keys", about = "shows a button that deletes the key of a host" },
   { name = "forgot", on = { "window" } },
   { name = "seen", on = { "window" } },
   -- Lines and words of tags.
-  { name = "run", on = ANY },
-  { name = "press", on = ANY },
-  { name = "word", on = ANY },
-  { name = "does", on = { "window" } },
-  { name = "key", on = ANY },
+  { name = "run", on = ANY, example = "run make", about = "runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model" },
+  { name = "press", on = ANY, example = "press Get", about = "does what a click on that word does" },
+  { name = "do", on = ANY, like = "do Del", about = "does a word of the tags" },
   { name = "enter", on = ANY },
-  { name = "line", on = { "window" } },
+  { name = "line", on = { "window" }, example = "line make test", about = "shows words after the bar. They do not run" },
   { name = "start", on = PARTS, like = "start make", off = true },
   { name = "start-in", on = PARTS, like = "start-in 3 make", off = true },
   { name = "execute", on = { "window" }, like = "execute 120", number = true },
@@ -204,50 +208,52 @@ Acts.ALL = {
   { name = "fold", on = { "window" }, like = "fold 120", number = true },
   { name = "reveal", on = { "window" }, like = "reveal 120", number = true },
   { name = "whole", on = { "window" } },
-  { name = "top", on = { "window" } },
+  { name = "top", on = { "window" }, about = "goes to the start of the text" },
   { name = "cursor", on = { "window" } },
   -- Files and links.
-  { name = "open", on = PARTS, like = "open plan.md", off = true },
-  { name = "new", on = ANY },
+  { name = "open", on = PARTS, like = "open plan.md", off = true, about = "opens a file, or an address such as `plan.md:5`" },
+  { name = "new", on = ANY, example = "new plan.md", about = "opens a file that can be missing" },
   { name = "plumb", on = ANY, off = true },
   { name = "docs", on = { "page" } },
   { name = "picture", on = { "page" }, like = "picture sky.png" },
   -- Comments and drawings.
   { name = "comment", on = { "window", "page" }, like = "comment {\"text\":\"old\",\"words\":\"Why?\"}" },
-  { name = "draw", on = ANY, needs = "Draw" },
+  { name = "draw", on = ANY, needs = "Draw", example = "draw pen", about = "starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it" },
   { name = "stroke", on = { "window" } },
-  { name = "erase", on = { "window" }, like = "erase k3x9a7bq" },
+  { name = "erase", on = { "window" }, like = "erase k3x9a7bq", about = "removes a mark" },
   -- Windows and columns.
-  { name = "del", on = { "window" }, off = true },
-  { name = "hide", on = { "window" }, off = true },
-  { name = "show", on = PARTS },
-  { name = "size", on = PARTS },
+  { name = "del", on = { "window" }, off = true, about = "closes the window" },
+  { name = "hide", on = { "window" }, off = true, about = "takes the window of a running program off the page" },
+  { name = "show", on = PARTS, about = "returns it, and brings a window or a column into view" },
+  { name = "size", on = PARTS, about = "makes the window large. `size all`, `size share` and `size tag` do what `Maximize`, `Share` and `Collapse` do" },
   { name = "focus", on = { "window" }, moves = true },
-  { name = "move", on = PARTS, like = "move 3", stays = true },
-  { name = "swap", on = PARTS, like = "swap 3" },
+  { name = "move", on = PARTS, like = "move 3", stays = true, about = "moves a window to a column. `move b` and `move 3b` name the place too, and `move work 1` the column and the place. In the `ctl` of a column, it moves the column" },
+  { name = "swap", on = PARTS, like = "swap 3", about = "swaps two columns, or with `swap 3b` two windows" },
   { name = "drop", on = { "window" }, like = "drop k3f9a2xq 120", stays = true },
   { name = "divide", on = PARTS, like = "divide 120", number = true, stays = true },
-  { name = "name", on = { "column" }, like = "name work" },
-  { name = "newcol", on = { "page" } },
-  { name = "delcol", on = { "column" } },
-  { name = "tidy", on = { "page" } },
+  { name = "name", on = PARTS, like = "name plan.md", about = "gives the window or the column another name" },
+  { name = "tag", on = { "window" }, like = "tag plan.md Get Del make |", about = "sets the whole tag. The words become commands. Without the bar, what comes after it stays" },
+  { name = "cleartag", on = { "window" }, about = "removes what comes after the bar" },
+  { name = "newcol", on = { "page" }, example = "newcol work", about = "makes a column at the end" },
+  { name = "delcol", on = { "column" }, about = "removes the column" },
+  { name = "tidy", on = { "page" }, about = "closes the output of programs that have ended, and empty columns" },
   -- The view.
-  { name = "window", on = PARTS, like = "window b", moves = true },
-  { name = "column", on = { "page" }, like = "column 3", moves = true },
-  { name = "columns", on = { "page" }, like = "columns 3", number = true, moves = true },
-  { name = "windows", on = { "column", "page" }, moves = true },
+  { name = "window", on = ANY, like = "window b", moves = true, about = "goes to a window: its id, or its letter in this column" },
+  { name = "column", on = { "page" }, like = "column 3", moves = true, about = "goes to a column: its name or its number" },
+  { name = "columns", on = { "page" }, like = "columns 3", number = true, moves = true, about = "shows so many columns" },
+  { name = "windows", on = { "column", "page" }, moves = true, example = "windows 3", about = "shows so many windows in each column" },
   { name = "first", on = { "column" }, moves = true, stays = true },
-  { name = "left", on = { "page" }, moves = true },
-  { name = "right", on = { "page" }, moves = true },
+  { name = "left", on = { "page" }, moves = true, about = "moves the view by one column" },
+  { name = "right", on = { "page" }, moves = true, about = "moves it back" },
   { name = "turn", on = { "page" }, like = "turn 1", moves = true },
-  { name = "back", on = { "page" }, moves = true },
+  { name = "back", on = { "page" }, moves = true, about = "goes to where you were before" },
   { name = "go", on = { "page" }, like = "go 1", moves = true },
   { name = "jumped", on = { "page" }, like = "jumped {\"from\":{},\"to\":{}}" },
-  { name = "map", on = ANY, moves = true },
+  { name = "map", on = ANY, moves = true, about = "shows all windows small" },
   -- The page itself.
-  { name = "lock", on = { "page" }, needs = "Lock" },
-  { name = "switch", on = { "page" } },
-  { name = "restart", on = { "page" } },
+  { name = "lock", on = { "page" }, needs = "Lock", about = "locks the page" },
+  { name = "switch", on = { "page" }, example = "switch work", about = "goes to another environment" },
+  { name = "restart", on = { "page" }, about = "loads the page again" },
   { name = "store", on = ANY },
 }
 
@@ -282,6 +288,18 @@ function Acts.take(name: string, rest: string, place: Acts.Place): (Acts.Act) | 
     return nil, Failure.new(name .. ": write a line such as " .. act.like!)
   end
   return act
+end
+
+function Acts.readme(): string
+  local lists: mut {Place: mut {string}} = { window = {}, column = {}, page = {} }
+  for _, one in ipairs(Acts.ALL) do
+    if one.about == nil then continue end
+    local line = "- `" .. (one.like or one.example or one.name) .. "`: " .. one.about! .. "."
+    if #one.on > 1 then line = line .. " For a " .. table.concat(one.on, " or a ") .. "." end
+    local list = lists[one.on[1]!]!
+    list[#list + 1] = line
+  end
+  return "For a window:\n\n" .. table.concat(lists["window"]!, "\n") .. "\n\nFor a column:\n\n" .. table.concat(lists["column"]!, "\n") .. "\n\nFor the page, in `columns/ctl` and `screens/main/ctl`:\n\n" .. table.concat(lists["page"]!, "\n") .. "\n"
 end
 
 return Acts

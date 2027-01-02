@@ -52,7 +52,7 @@ rm -r k3f9a2xq                     # closes the window, as `del` in its ctl does
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit`, which does not use it, is safer.
 - `rdsel` has the text that the person selected in the window, as it is in `body`, with the signs of Markdown. It is empty if they selected nothing, and for a place that the page shows, such as a match of a search. A read does not use or change `addr`.
 - `tag` is the line at the top. What you write is added at its end. In a window without a name it is the name.
-- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and the others [below](#commands-for-ctl). A read gives the line of `index`.
+- `ctl` takes commands such as `name plan.md`, `get`, `put`, `del` and `move 3`, and the others [below](#commands-for-ctl). `addr=dot` takes the place that the person selected into `addr`, and `dot=addr` selects `addr` and goes there. A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`. `waits`, `works`, `done`, `failed` or `idle` as the first word is the [state of the program](#report-a-state).
@@ -115,9 +115,9 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `columns/index` has a line of JSON for each column, in their order: `name`, `state` (the most urgent one of its programs) and `windows` (their ids).
 - `echo hello > columns/work/new/body` makes a window in that column. `mv columns/3/k3f9a2xq columns/work/` moves one there, below the others. `echo 'move work 1' > columns/ctl` moves the column to the first place.
 - `screens/main/view` says what you see, as JSON: `show` (how many columns and windows you want to see; a column can have its own number of windows), `first` (the first column in view), `top` (the first window in view of each such column) and `active` (the window where you are).
-- `screens/main/ctl` moves the view: `column NAME`, `window ID`, or `show 2 columns 3 windows`. No other file moves it, so a program can fill a column that nobody looks at.
+- `screens/main/ctl` takes the [commands for the page](#commands-for-ctl), and moves the view: `column NAME`, `window ID`, `columns 2` or `windows 3`. The cursor stays where it is. No other file moves the view, so a program can fill a column that nobody looks at.
 - `screens/main/status` shows a short text at the top right of the page, and `screens/main/tag` is the tag at the top.
-- `do ID LINE` in `screens/main/ctl` does what you would do: LINE is one of the commands below, and `page` in place of the id is for the whole page. It can move the view: `echo 'do page newcol' > screens/main/ctl`.
+- `do ID LINE` in `screens/main/ctl` does what you would do: LINE is one of the commands below or a word of the tags, and `page` in place of the id is for the whole page. It can move the view: `echo 'do page newcol' > screens/main/ctl`.
 - `columns/layout` has all columns and windows with their sizes, as JSON. A write restores a layout. Windows that opened since then stay on the page:
 
   ```sh
@@ -127,19 +127,9 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 
 ## commands for ctl
 
-- `get`, `put`, `undo`, `redo`, `stop`, `view` and `source` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
-- `tag plan.md Get Del make |` sets the whole tag. The words become commands. Without the bar, what comes after it stays.
-- `open FILE` and `new FILE` do what the lines in a tag do.
-- `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
-- `line WORDS` shows words after the bar. They do not run.
-- `hide` takes the window of a running program off the page, and `show` returns it.
-- `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
-- `stops` tells the page that the program handles `Stop` itself, as an event. After `stops only`, a press does what it does without a program that reads `event`.
-- `hidden HOST BEGINS WORDS` shows [a field for a key](/use/guide/12-connections.md), and `forget HOST` a button that deletes the key.
-- `draw` starts to draw. `draw pen`, `draw arrow`, `draw box`, `draw text` and `draw erase` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
+Each line is one command. A word of the tags works too, as in `do Del`.
 
-For `page`: `newcol`, `tidy`, `map`, `lock` and `restart` do what the words in the tag at the top do.
-]]
+]] .. Acts.readme()
 
 local record Acme
   --- The folder of the files.
@@ -219,8 +209,8 @@ local record Acme
     --- Reads or replaces a text that belongs to no window, such as `page/layout`.
     get: function(path: string): (string) | (nil, Failure)
     set: function(path: string, text: string): (true) | (nil, Failure)
-    --- Runs a line of `ctl` for a window or a column, or for the page without an id.
-    control: function(id: string?, line: string): (true) | (nil, Failure)
+    --- Runs a line of `ctl` for a window or a column, or for the page without an id. The view stays where it is, unless `moves` is true.
+    control: function(id: string?, line: string, moves?: boolean): (true) | (nil, Failure)
     tag: function(id: string, tag: string): (true) | (nil, Failure)
     --- Replaces the text from the byte `from` to the one before `past`. `moves` returns the new place of a place in the text, a number of bytes before
     --- it, where the text has changes on both sides of the output point.
@@ -258,11 +248,6 @@ local record Acme
     show: function(): Acme.Shown
     --- The window where the person is, or "".
     active: function(): string
-    --- Returns the form of a path for a tag.
-    short: function(path: string): string
-    --- Brings a column or a window into view.
-    bring: function(id: string)
-    setting: function(name: string, n: integer): (true) | (nil, Failure)
   end
 end
 
@@ -272,8 +257,6 @@ Acme.AT = "/mnt/acme"
 local NEW <const>: {string} = { "body", "consctl", "ctl", "status", "tag" }
 --- What `WINDOW/` has.
 local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "marks", "outpoint", "rdsel", "status", "tag", "values", "window", "xdata" }
---- What a screen does without a window: the moves of its view, and what only a host can do.
-local SCREENS <const>: {string: boolean} = { back = true, draw = true, left = true, lock = true, map = true, restart = true, right = true, switch = true }
 --- The other files of a screen, and the texts behind them ([`Page.get`]).
 local TEXTS <const>: {string: string} = { info = "page/info", status = "page/status", tag = "page/tag" }
 --- The one screen that the program has today. Step 3 of the plan gives each page and app its own.
@@ -529,64 +512,21 @@ local class Files
 
   --- `ctl` of a screen: only a write here moves the view.
   function screen(self, line: string): (true) | (nil, Failure)
-    local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
-    if word == nil or rest == nil then return true end
-    if SCREENS[word] == true then return self.page.act(nil, String.trim(line)) end
-    if word == "do" then
-      -- `do ID LINE` runs a line of `ctl` as if the person did it in that window or column. `page` is the whole page.
-      local id, act = rest:match("^(%S+)%s+(.+)$")
-      if id == nil or act == nil then
-        return nil, Failure.new("do: write the id of a window or page, and a line of ctl, such as do page newcol")
-      end
-      local column = if id ~= "page" then self:column(id) else nil end
-      return self.page.act(if column ~= nil then column.id elseif id ~= "page" then id else nil end, act)
-    end
-    if word == "column" then
-      local column = self:column(rest)
-      if column == nil then return nil, Failure.new("column: there is no column " .. rest) end
-      self.page.bring(column.id)
-      return true
-    elseif word == "window" then
-      if self.page.window(rest) == nil then return nil, no_window(rest) end
-      self.page.bring(rest)
-      return true
-    elseif word == "show" then
-      local set = 0
-      for n, what in rest:gmatch("(%d+)%s+(%a+)") do
-        local name = if what:find("^column") ~= nil then "columns" elseif what:find("^window") ~= nil then "windows" else "" end
-        if name == "" then
-          return nil, Failure.new("show: write a line such as show 2 columns 3 windows")
-        end
-        local ok, why = self.page.setting(name, math.tointeger(tonumber(n)) or 1)
-        if ok == nil then return nil, why end
-        set = set + 1
-      end
-      if set == 0 then
-        return nil, Failure.new("show: write a line such as show 2 columns 3 windows")
-      end
-      return true
-    end
-    return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, draw, lock, switch NAME and restart")
+    local id, act = line:match("^%s*do%s+(%S+)%s+(.+)$")
+    if id == nil or act == nil then return self.page.control(nil, String.trim(line), true) end
+    -- `do ID LINE` does what the person would do in that window or column. `page` is the whole page.
+    if act:find("^%u") ~= nil then act = "do " .. act end
+    local column = if id ~= "page" then self:column(id) else nil end
+    return self.page.act(if column ~= nil then column.id elseif id ~= "page" then id else nil end, act)
   end
 
-  --- `ctl` of a window: the commands of acme(4), and those of the page (`README`).
+  --- `ctl` of a window: the acts of lib/acts.tl, and those on `addr`.
   function control(self, id: string, line: string): (true) | (nil, Failure)
-    local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
+    local word = line:match("^%s*(%S+)")
     local window = self.page.window(id)
-    if word == nil or rest == nil then return true end
+    if word == nil then return true end
     if window == nil then return nil, no_window(id) end
-    if word == "name" then
-      if rest:find("^~?/") ~= nil then rest = self.page.short(rest) end
-      return self.page.tag(id, rest .. (if window.name ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end))
-    elseif word == "tag" then
-      -- Without a bar, what the person types after the bar stays.
-      local typed = if rest:find("|", 1, true) == nil then " " .. (window.tag:match("|.*$") or "") else "" end
-      return self.page.tag(id, rest .. typed .. (if String.ends_with(rest, "|") then " " else "" end))
-    elseif word == "cleartag" then
-      return self.page.tag(id, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ")
-    elseif word == "delete" then
-      return self.page.control(id, "del")
-    elseif word == "dot=addr" or word == "show" then
+    if word == "dot=addr" then
       return self.page.control(id, "edit " .. String.trim(address_of(window.body, self:place(window))))
     elseif word == "addr=dot" then
       local dot, why = self.page.dot(id)
@@ -595,7 +535,7 @@ local class Files
       if now ~= nil then self.places[id] = { at = dot, of = now.body } end
       return true
     end
-    local ok, why = self:rest(id, word, line)
+    local ok, why = self:rest(id, word, String.trim(line))
     if ok == nil then
       -- What the system says has no name in it.
       return nil, if why.errno ~= 0 and (word == "get" or word == "put") then Failure.new(window.name .. ": " .. why.message) else why end
@@ -607,7 +547,7 @@ local class Files
   function rest(self, id: string?, word: string, line: string): (true) | (nil, Failure)
     local act = Acts.of(word)
     if act ~= nil and act.moves == true then
-      return nil, Failure.new(word .. ": this would move the view. Write column NAME, window ID or show 2 columns 3 windows to screens/" .. SCREEN .. "/ctl")
+      return nil, Failure.new(word .. ": this would move the view. Only screens/" .. SCREEN .. "/ctl does that, with a line such as column NAME, window ID or columns 3")
     end
     return self.page.control(id, line)
   end

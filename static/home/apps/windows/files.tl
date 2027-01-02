@@ -8,13 +8,11 @@ local Commands = require("apps.windows.commands")
 local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
-local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Own = require("lib.own")
-local Settings = require("lib.settings")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
@@ -28,7 +26,6 @@ local parts <const> = Model.parts
 local columns <const> = Model.columns
 local going <const> = Model.going
 local MOST <const> = Model.MOST
-local WORDS <const> = Model.WORDS
 local sizes <const> = Layout.sizes
 
 --- What reads and writes them.
@@ -390,35 +387,8 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     return true
   elseif file == "tag" then
-    local tag = data:gsub("\n.*$", "")
-    if part == false then
-      Model.page_tag = tag
-    else
-      -- The line from before the change can return.
-      local _ = going.typing(part)
-      -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
-      if not person and part.windows == nil and Model.prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
-        part.holds = Model.name_of(part)
-      end
-      local before = Model.name_of(part)
-      part.tag = tag
-      -- The new name of a window names its folder. The program of a console says which one it has.
-      if part.windows == nil and part.console == nil and Model.name_of(part) ~= before then
-        part.folder = nil
-      end
-    end
-    local its = if part == false then "page" else part.id end
-    if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
-      going.completed()
-    end
-    local mine = if part == false then nil else part end
-    if person then
-      going.typed(mine)
-      going.picks(mine)
-    else
-      local line = Model.right_of(tag)
-      going.typing(mine):put(String.trim(line))
-    end
+    Commands.tag(if part == false then nil else part end, data, if person then "person" else "program" end)
+    return true
   elseif part == false then
     if file == "layout" then
       return Files.lay(data)
@@ -489,19 +459,12 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   end
   going.unkept = true
   if not person then
-    if part ~= false and file == "body" then
-      Model.sent_body(part)
-      Model.drawn(part)
-    else
-      Model.tell({ kind = "tag", id = if part == false then "page" else part.id end, text = data })
-    end
+    Model.sent_body(part)
+    Model.drawn(part)
   end
-  if file == "tag" then
-    Model.worded(if part == false then "page" else part.id end, if part == false then Model.page_tag else part.tag end, if part ~= false and part.windows == nil then part else nil end)
-  end
-  if part ~= false and (person or file == "tag") then Model.colored(part) end
-  if part ~= false and new_at > 0 then Start.light(part, new_at, new_bytes) end
-  if part ~= false and part.windows == nil and (person or own ~= true) then
+  if person then Model.colored(part) end
+  if new_at > 0 then Start.light(part, new_at, new_bytes) end
+  if person or own ~= true then
     Start.happened(part, { kind = file, typed = person })
   end
   return true
@@ -573,7 +536,7 @@ function Files.acme_page(): Acme.Page
       going.stir()
       return window.id
     end,
-    control = function(id: string?, line: string): (true) | (nil, Failure)
+    control = function(id: string?, line: string, moves?: boolean): (true) | (nil, Failure)
       local part: Part? = if id ~= nil then parts[id] else nil end
       if id ~= nil and part == nil then
         return nil, Failure.new("the window " .. id .. " is closed")
@@ -585,6 +548,11 @@ function Files.acme_page(): Acme.Page
       local view = going.view
       local first, tops, before, acts = view.first, view.tops, going.recently, going.acts
       local ok, why = Commands.control(part, line, "program")
+      if moves == true then
+        going.stir()
+        if ok == nil then return nil, why end
+        return true
+      end
       local moved = view.first ~= first and parts[first] ~= nil
       if moved then view.first = first end
       for its, top in pairs(tops) do
@@ -608,11 +576,6 @@ function Files.acme_page(): Acme.Page
       return with(id, function(_: Part): (true) | (nil, Failure)
         return Files.write(id .. "/tag", tag, false)
       end)
-    end,
-    short = function(path: string): string
-      local name = Start.short(Model.place(path))
-      -- A word of the tags is no name.
-      return if WORDS[name] == true then "~/" .. name else name end
     end,
     replace = function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
@@ -864,13 +827,6 @@ function Files.acme_page(): Acme.Page
     end,
     active = function(): string
       return if parts[going.recently] ~= nil then going.recently else "" end
-    end,
-    bring = function(id: string)
-      going.bring(id)
-      going.stir()
-    end,
-    setting = function(name: string, n: integer): (true) | (nil, Failure)
-      return Settings.set("page", name, n)
     end,
   }
 end

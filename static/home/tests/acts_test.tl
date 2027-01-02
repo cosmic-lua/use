@@ -25,6 +25,8 @@ local function test_a_wrong_line_says_what_to_write()
   is("move", "3", "column", "works")
   is("move", "", "window", "move: write a line such as move 3")
   is("fold", "here", "window", "fold: write a line such as fold 120")
+  is("do", "Del", "window", "works")
+  is("show", "", "column", "works")
   is("newcol", "", "window", "newcol: this is a command for a page, and not for a window")
   is("fly", "", "page", "fly: there is no such command of ctl")
 end
