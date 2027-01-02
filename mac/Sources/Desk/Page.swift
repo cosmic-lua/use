@@ -28,7 +28,8 @@ public final class Page: NSView, Owner, Stage {
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain()
+  let bar = Plain()
+  private let under = Plain()
   let numbers: Numbers
   let status: Status
   private var failure: Failure?

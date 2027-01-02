@@ -23,21 +23,21 @@ final class Tag: Text, UITextViewDelegate {
     (self.words, self.dim, self.lit, self.rest) = (words, dim, lit, rest); shows(); color(); setNeedsLayout()
   }
   /// The letters that are not in sight.
-  private var hidden = Hidden()
+  private var gone = Hidden()
   /// Whether a tap has opened the commands. The next tap outside closes them (`Page.hitTest`).
   private(set) var opened = false
   /// Shows the commands, or hides them.
   func opens(_ now: Bool) { if now == opened { return }; opened = now; if now { owner?.page?.opened = self }; shows() }
   /// Hides the commands while nobody uses the tag.
   private func shows() {
-    let now = opened || isFirstResponder ? Hidden() : Hidden(rest, of: content); if now == hidden { return }
-    hidden = now; let all = NSRange(location: 0, length: content.length)
+    let now = opened || isFirstResponder ? Hidden() : Hidden(rest, of: content); if now == gone { return }
+    gone = now; let all = NSRange(location: 0, length: content.length)
     layoutManager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil); layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
     color(); setNeedsDisplay(); setNeedsLayout()
     var above = superview; while let one = above, one !== owner?.page { one.setNeedsLayout(); above = one.superview }; owner?.page?.setNeedsLayout()
   }
   @objc(layoutManager:shouldGenerateGlyphs:properties:characterIndexes:font:forGlyphRange:) func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: UIFont, forGlyphRange range: NSRange) -> Int {
-    hidden.glyphs(manager, glyphs, properties, characterIndexes, font as CTFont, range)
+    gone.glyphs(manager, glyphs, properties, characterIndexes, font as CTFont, range)
   }
   /// The lines of the list that the program has for `Go` and `Do`, and the number of the chosen one, from 1.
   var choices: [Message.Choice] = [], chosen = 0
@@ -86,7 +86,7 @@ final class Tag: Text, UITextViewDelegate {
     return textHeight + 14
   }
   /// The width of the text as one row.
-  var row: CGFloat { NSAttributedString(string: hidden.seen(content), attributes: attributes).size().width.rounded(.up) + textContainerInset.left + textContainerInset.right + 2 }
+  var row: CGFloat { NSAttributedString(string: gone.seen(content), attributes: attributes).size().width.rounded(.up) + textContainerInset.left + textContainerInset.right + 2 }
   /// Keeps the cursor in view in a row that moves to the side.
   func textViewDidChangeSelection(_: UITextView) {
     guard isFirstResponder, superview is Slide else { return }
@@ -97,7 +97,7 @@ final class Tag: Text, UITextViewDelegate {
     textStorage.addAttribute(.foregroundColor, value: look.ink, range: NSRange(location: 0, length: content.length))
     for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true || lit.contains(word) ? look.link : look.soft, range: word) }
     for word in dim where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: look.soft.withAlphaComponent(0.45), range: word) }
-    if hidden.sign { textStorage.addAttribute(.foregroundColor, value: lit.isEmpty ? look.soft : look.link, range: hidden.range) }
+    if gone.sign { textStorage.addAttribute(.foregroundColor, value: lit.isEmpty ? look.soft : look.link, range: gone.range) }
     typingAttributes = attributes
   }
 
@@ -141,9 +141,9 @@ final class Tag: Text, UITextViewDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     var all: [(String, CGRect)] = []
-    let rests = hidden.sign, head = rests ? boxes(hidden.head).first ?? .zero : .zero, edge = head.maxX + 6; dots.isHidden = !rests; after.isHidden = !rests
+    let rests = gone.sign, head = rests ? boxes(gone.head).first ?? .zero : .zero, edge = head.maxX + 6; dots.isHidden = !rests; after.isHidden = !rests
     if rests { dots.tint = look.link; after.tint = .clear; dots.frame = CGRect(x: 0, y: 0, width: edge, height: bounds.height); after.frame = CGRect(x: edge, y: 0, width: max(bounds.width - edge, 0), height: bounds.height) }
-    for word in words where NSMaxRange(word) <= content.length && hidden.shows(word) { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
+    for word in words where NSMaxRange(word) <= content.length && gone.shows(word) { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
     while presses.count > all.count { presses.removeLast().removeFromSuperview() }
     while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
     for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; one.lit = window_?.ink.tool.map { $0.rawValue == name.lowercased() } == true ? look.pen.withAlphaComponent(0.45) : nil; if one.frame != box { one.frame = box } }

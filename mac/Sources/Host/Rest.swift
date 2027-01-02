@@ -25,7 +25,7 @@ public struct Hidden: Equatable {
   /// The letters up to the end of `…`: a press on them is for the commands.
   public var head: NSRange { NSRange(location: 0, length: range.location + 1) }
   /// The text as it is in sight.
-  public func seen(_ text: NSString) -> String { text.replacingCharacters(in: range, with: sign ? "…" : "") }
+  public func seen(_ text: NSString) -> String { NSMaxRange(range) > text.length ? text as String : text.replacingCharacters(in: range, with: sign ? "…" : "") }
 
   /// Gives the layout of a text its glyphs without the hidden ones. Returns their number, or 0 if none of these is hidden.
   public func glyphs(_ manager: NSLayoutManager, _ glyphs: UnsafePointer<CGGlyph>, _ properties: UnsafePointer<NSLayoutManager.GlyphProperty>, _ letters: UnsafePointer<Int>, _ font: CTFont, _ part: NSRange) -> Int {
