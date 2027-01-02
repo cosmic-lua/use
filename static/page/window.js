@@ -169,7 +169,7 @@ export class Window extends Body {
     if (was && was.startContainer === range.startContainer && was.startOffset === range.startOffset && was.endContainer === range.endContainer && was.endOffset === range.endOffset) return;
     this.held = {text: range.toString(), ...this.places().source(range), range}; picked();
   }
-  /** Returns the position in the source under the mouse. */
+  /** Returns the position in the source under the mouse. Plain text has none in a browser without `caretPositionFromPoint`. */
   under_mouse({clientX, clientY}) {
     const {typed, under} = this, {offsetNode, offset} = (this.rendered || document.caretPositionFromPoint ? caret(clientX, clientY) : undefined) ?? {}, places = this.places();
     let node = offsetNode, at = offset;

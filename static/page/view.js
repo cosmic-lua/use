@@ -9,7 +9,7 @@ import {current} from './selection.js';
 /** Returns the remainder of `n / of`, which is never negative. */
 const mod = (n, of) => (n % of + of) % of;
 /** A scroll moves the view after this many pixels. Before that, the page follows by this share of the way. */
-export const ENOUGH = 80, RESIST = .35;
+export const ENOUGH = 80; const RESIST = .35;
 /**
  * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
  * sends after they have left. A scroll that became much slower and then faster is a new one. One

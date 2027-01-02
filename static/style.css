@@ -170,7 +170,7 @@ code { font-family: var(--mono); font-size: 1em; } :not(pre) > code { padding: 0
 pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
 pre code { font-size: calc(var(--rendered-code)*1em); }
 hr { margin: calc(var(--rendered-section)*1em) 0 calc(var(--rendered-paragraph)*1em); border: 0; border-top: 1px solid var(--line); }
-/* The element contains the full time, for a selection. The page shows the time since then (page/). */
+/* The element contains the full time, for a selection. The page shows the time since then (app.js). */
 /* A time shows how long ago it is. The dots say that there is more: times.js shows it in full in a box above the page. */
 time { font-size: 0; cursor: default; outline: 0; } time::after { content: attr(data-short); font-size: calc(var(--size)*var(--rendered-time)); color: var(--soft); text-decoration: underline dotted 1px; text-underline-offset: .25em; } time:focus-visible::after { outline: 1px solid var(--link); outline-offset: 2px; }
 .full { position: fixed; inset: auto; margin: 0; padding: 3px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--round); background: var(--paper); color: var(--text); font: calc(var(--size)*var(--rendered-time))/1.5 var(--sans); box-shadow: 0 6px 20px #0004; }
