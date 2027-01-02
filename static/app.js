@@ -2432,13 +2432,13 @@ const heard = {
 };
 /** Whether the machine ends by itself when the page closes, and not at once. */
 let ends_first = crossOriginIsolated && !NEW;
-/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that does
- * not begin with it in 3 s did not load, or hangs. */
+/** Ends the machine when the page closes, once its window program has stored its state. The browser lets the worker finish while this handler waits. A worker that showed
+ * the page can be busy for a while. Another one that does not begin with it in 3 s did not load. */
 addEventListener('pagehide', () => {
   if (ends_first) {
     const flag = new Int32Array(new SharedArrayBuffer(8)), since = performance.now();
     machine.postMessage({leaves: flag});
-    while (!Atomics.load(flag, 0) && performance.now() - since < (Atomics.load(flag, 1) ? 10000 : 3000));
+    while (!Atomics.load(flag, 0) && performance.now() - since < (ready || Atomics.load(flag, 1) ? 10000 : 3000));
   }
   // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
   ends_first = false; machine.terminate();
