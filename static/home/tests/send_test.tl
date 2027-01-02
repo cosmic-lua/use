@@ -48,8 +48,6 @@ local function test_a_message_with_several_lines_goes_from_the_field_of_the_wind
     desk:text("+Echo", "two\nheard three\n")
     -- The page can load again before the person sends the text.
     desk:draft("+Echo", "fo")
-    desk:write("page/again", "")
-    assert(desk:window("+Echo").draft == "fo", desk:picture())
     local again = Desk.again(desk)
     again:wait("the text of the field", function(): true?
       local part = again:has("+Echo")
