@@ -16,9 +16,6 @@ local FOLDER <const> = Own.HOME .. "/.windows"
 --- The size of a part. The disk of the machine stores a file in pieces of this size, and writes a whole piece for each change in it.
 local PIECE <const> = 16384
 
---- The file that held the whole state in older versions.
-local BEFORE <const> = Own.HOME .. "/.windows.json"
-
 --- What this program wrote last in each file.
 local written: mut {string: string} = {}
 --- The file with the text of each window.
@@ -115,10 +112,9 @@ function Kept.text(id: string, name: string): string?
   return text
 end
 
---- Returns the state of the page, or nil if there is none. An older version stored it in one file, with the windows in it.
+--- Returns the state of the page, or nil if there is none.
 function Kept.page(): string?
-  local before, _ = Fs.read(BEFORE)
-  return Kept.read("page.json") or before
+  return Kept.read("page.json")
 end
 
 --- Removes all files whose names are not in `names`. A file that another program removed is written again at the next store.
@@ -132,16 +128,11 @@ function Kept.only(names: {string: boolean})
   for name in pairs(written) do
     if names[name] ~= true or has[name] ~= true then written[name] = nil end
   end
-  if Fs.stat(BEFORE) ~= nil then local _, _ = Fs.remove(BEFORE) end
 end
 
---- Moves the state to `.windows.old`, or `.windows.json.old`, so that the next one begins from nothing.
+--- Moves the state to `.windows.old`, so that the next one begins from nothing.
 function Kept.leave(): (true) | (nil, Failure)
   written, texts = {}, {}
-  if Fs.stat(BEFORE) ~= nil then
-    local moved, why = Fs.rename(BEFORE, BEFORE .. ".old")
-    if moved == nil then return nil, why end
-  end
   -- Without this file, the folder is a state that was never complete, and an older one can wait in the other folder.
   if Fs.stat(FOLDER .. "/page.json") == nil then return true end
   local gone, why = Fs.remove_tree(FOLDER .. ".old")
