@@ -26,7 +26,7 @@ local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
-local Words = require("lib.words")
+local Apps = require("lib.apps")
 local sys = require("cosmic.sys")
 
 local type Part = Model.Part
@@ -698,7 +698,7 @@ end
 --- Returns the variables of a line of the shell in the folder `cwd`, for the window `id`.
 function Start.shell_env(cwd: string, id: string, from: string): mut {string: string}
   local env = Env.all()
-  env["PWD"], env["winid"], env["FROMID"], env["COMMANDS"] = cwd, id, from, Own.commands()
+  env["PWD"], env["winid"], env["FROMID"], env["COMMANDS"] = cwd, id, from, Apps.functions()
   return env
 end
 
@@ -765,7 +765,7 @@ end
 function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
   -- A program that ran in a shell goes on in one.
-  local inner = (window.ran or ""):match("^%S+") == "win" and not Own.has(its.line:match("^%S+") or "")
+  local inner = (window.ran or ""):match("^%S+") == "win" and not Apps.has(its.line:match("^%S+") or "")
   Start.shell(window, window.ran or its.line, "program", nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
 end
 
@@ -787,7 +787,7 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
   end
   local moves = cwd ~= (from.folder or Start.folder_of(from))
   -- A word needs no window, unless it prints something.
-  local quiet = Own.word(line:match("^%S+") or "")
+  local quiet = Apps.quiet(line:match("^%S+") or "")
   local called = Start.short(((if cwd:find("[%s|]") ~= nil then Start.folder_of(from) else cwd end):gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
@@ -856,12 +856,13 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
   -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
   local argv, there: mut {string}, string = { assert(Proc.executable()) }, cwd
   local runs = if again ~= nil then again.line else line end
-  local plain = Own.plain(runs, Words.has(runs:match("^%S+") or ""))
+  local plain = Apps.plain(runs)
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
-    local program = Own.app(plain[1]!)
     there = Own.CAME
-    argv[#argv + 1] = program
+    for _, one in ipairs(Apps.run(plain[1]!)) do
+      argv[#argv + 1] = one
+    end
     for i = 2, #plain do
       argv[#argv + 1] = plain[i]!
     end

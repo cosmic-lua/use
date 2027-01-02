@@ -461,13 +461,14 @@ end
 
 local function test_each_word_works_in_each_tag()
   for _, one in ipairs(Words.ALL) do
-    local line = if one.takes == "must" then one.like else one.name end
-    assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
-    assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Win.' .. (if one.name == "New" then "acts(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
+    assert(Words.of(one.like or one.name) ~= nil, one.name)
+    assert(one.more == true or one.reads ~= nil or Words.of(one.name .. " and more words") == nil, one.name)
+    -- A file of an app would run in its place.
+    assert((one.about ~= nil) == (one.name ~= "New") and (Fs.stat("apps/" .. one.name) ~= nil) == (one.name == "New"), one.name)
   end
   Desk.run(function(desk)
     for _, one in ipairs(Words.ALL) do
-      local line = if one.takes == "must" then one.like else one.name end
+      local line = one.like or one.name
       for _, place in ipairs({ "window", "column", "page" }) do
         -- The words that close something need a window again.
         if desk:has("home.md") == nil then desk:line("page", "home.md") end

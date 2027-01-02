@@ -40,7 +40,7 @@ local record Complete
     comment: boolean
     --- Whether the first word of the tag is a name.
     named: boolean
-    --- The commands of this tag, and the names of the windows, as this window can write them.
+    --- The words of the tags with the other commands of this tag, and the names of the windows, as this window can write them.
     commands: {string}
     windows: {string}
     --- The number of columns.
@@ -222,8 +222,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   if bar ~= nil and shown ~= nil and not asked.comment then
     return { word = word, matches = plain(begin_with(if shown == "" then numbers(4) else { "Columns", "Windows" } end, word)) }
   end
-  -- These two are apps, so they are not in the list. They are words of a window, and `Swap` also one of a column.
-  local takes = asked.named and (command == "Move" or command == "Swap")
+  local takes = false
   for _, one in ipairs(asked.commands) do
     takes = takes or one == command
   end

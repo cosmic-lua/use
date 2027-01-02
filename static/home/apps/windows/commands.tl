@@ -1,5 +1,6 @@
 --- The commands of `ctl`, for a window, a column and the page, and the lists of the tags.
 
+local Apps = require("lib.apps")
 local Able = require("lib.able")
 local Acts = require("lib.acts")
 local Clock = require("cosmic.clock")
@@ -454,15 +455,15 @@ local function goes_to_window(part: Part?, name: string, who: Acts.Who): (true) 
 end
 
 --- Does a word of the tags that the person wrote in the tag of `part`, or that an app does there.
-local function does_word(part: Part?, its: Words.Word, who: Acts.Who): (true) | (nil, Failure)
+local function does_word(part: Part?, its: Words.Line, who: Acts.Who): (true) | (nil, Failure)
   local there = going.target(part, its)
-  if not its.asks then return Commands.control(there, its.does, who) end
-  if there == nil then return nil, Failure.new(its.name .. ": there is no window") end
+  if its.word.asks ~= true then return Commands.control(there, its.does, who) end
+  if there == nil then return nil, Failure.new(its.word.name .. ": there is no window") end
   local sought = its.does:match("^look%s+(.+)$")
   local act = Acts.of(its.does)
   -- For a program, this program does what it can.
   if who == "person" or (sought == nil and (act == nil or Does.window[act.name] == nil)) then
-    Model.tell({ kind = "does", id = there.id, how = its.name .. its.does:sub(#its.name + 1) })
+    Model.tell({ kind = "does", id = there.id, how = its.word.name .. its.does:sub(#its.word.name + 1) })
     return true
   end
   if sought == nil then return Commands.control(there, its.does, who) end
@@ -485,7 +486,7 @@ local function runs(part: Part?, how: string, rest: string, who: Acts.Who): (tru
   if rest:find("^[GD]o%s+%-%-help$") ~= nil then
     assert(going.pick(part, "gone", who))
   end
-  if its ~= nil and its.soon and (how == "run" or its.page or its.takes == "must") then
+  if its ~= nil and its.word.soon == true and (how == "run" or its.word.page == true or its.word.reads ~= nil) then
     return does_word(part, its, who)
   end
   if part == nil then
@@ -523,7 +524,7 @@ local function runs(part: Part?, how: string, rest: string, who: Acts.Who): (tru
     local pressed, input = how == "press", part.input == true
     -- The name of a window in a tag leads to that window, even if a program handles the presses there.
     if pressed and goes_to(rest, part, who) then return true end
-    if pressed and its ~= nil and (its.name == "Map" or its.name == "Lock") then
+    if pressed and its ~= nil and (its.word.name == "Map" or its.word.name == "Lock") then
       return Commands.control(nil, its.does, who)
     end
     if pressed and who == "person" then
@@ -1450,19 +1451,19 @@ going.keys = function()
   Model.tell({ kind = "shortcuts", shortcuts = going.shortcuts, own = if #own > 0 then own else nil end })
 end
 
-going.target = function(part: Part?, word: Words.Word): Part?
-  local does = word.does:match("^%S+")!
+going.target = function(part: Part?, line: Words.Line): Part?
+  local does, word = line.does:match("^%S+")!, line.word
   -- The tag where the person types decides whether the number is for the page or for a column.
   if does == "windows" then
     return if part == nil or part.windows ~= nil then part else Layout.column_of(part) end
   end
-  if word.page or (part == nil and does == "draw") then return nil end
+  if word.page == true or (part == nil and does == "draw") then return nil end
   if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" then
     return if part == nil then Layout.active_column() elseif part.windows ~= nil then part else Layout.column_of(part) end
   end
   -- `size` alone is the handle of a column, but words such as `Share` are for a window.
-  local to_column = does ~= "size" and not word.asks and Acts.has(does, "column")
+  local to_column = does ~= "size" and word.asks ~= true and Acts.has(does, "column")
   if part ~= nil and (part.windows == nil or to_column) then return part end
   return if to_column then Layout.active_column() else going.recent() end
 end
@@ -1559,7 +1560,7 @@ going.choices = function(word: string, part?: Part): {Palette.Item}
       add(window.id, window.tag, if window.windows == nil then window else nil end)
     end
     if part == nil then add("page", Model.page_tag) end
-    return Palette.commands(near, Own.apps(), Own.app, going.shortcuts or {}, #columns)
+    return Palette.commands(near, going.shortcuts or {}, #columns)
   end
   local all: mut {Palette.Item} = {}
   local windows: mut {Part} = {}
@@ -1820,14 +1821,8 @@ going.complete = function(part: Part?, text: string, who: Acts.Who): (true) | (n
   end
   table.sort(names)
   local commands_here: mut {string} = {}
-  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Draw", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "Source", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map" }
-    else { "New", "Map", "Delcol" } end
-  for _, one in ipairs(Able.of(known)) do
-    commands_here[#commands_here + 1] = one
-  end
-  for _, one in ipairs({ "Left", "Right", "Column" }) do
-    commands_here[#commands_here + 1] = one
+  for _, one in ipairs(Words.ALL) do
+    if not Able.lacks(one.name) then commands_here[#commands_here + 1] = one.name end
   end
   -- The other words that are in this tag already, such as `Model`.
   for _, one in ipairs(Model.commands(tag, is_window)) do
@@ -1851,7 +1846,7 @@ going.complete = function(part: Part?, text: string, who: Acts.Who): (true) | (n
     end,
     programs = function(): {string}
       local all: mut {string} = {}
-      for _, name in ipairs(Able.of(Own.apps())) do
+      for _, name in ipairs(Able.of(Apps.all())) do
         all[#all + 1] = name
       end
       local shells, unread = Complete.shell()
