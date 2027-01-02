@@ -1,7 +1,7 @@
 --- Shows all conversations with agents in a window, the newest first, and follows them. Press one to show it.
 ---
----     Agents         shows them in this window
----     Agents list    prints them: the id, the model, the state and the first words
+---     Agents         shows them in this window, and those of the person's computer
+---     Agents list    prints those of this page: the id, the model, the state and the first words
 
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -27,7 +27,7 @@ local function print_all()
   -- A computer that is gone without a word never answers.
   local trouble = Talks.AT .. " does not answer"
   local asks = Poll.spawn(function()
-    local rows, count = Talks.list(MOST)
+    local rows, count = Talks.list(Talks.AT, MOST)
     if rows == nil then
       trouble = tostring(count)
       return
@@ -45,19 +45,20 @@ local function print_all()
   if trouble ~= "" then fails(trouble) end
 end
 
---- Returns the text of the window.
-local function page(): string
-  local out: mut {string} = { "[New agent](<!new>)\n" }
-  local rows, count = Talks.list(MOST)
-  if rows == nil and Talks.alone() then
-    out[#out + 1] = "The agent service at " .. Talks.AT .. " has no list of its conversations."
-  elseif rows == nil then
-    out[#out + 1] = "**" .. Talks.AT .. "** does not answer now."
+--- What the button of a conversation of the person's computer sends before its id.
+local COMPUTERS <const> = "computer "
+
+--- Returns the list of the conversations at `at`, whose buttons send `before` and the id.
+local function listed(at: string, before: string): string
+  local out: mut {string} = {}
+  local rows, count = Talks.list(at, MOST)
+  if rows == nil then
+    out[#out + 1] = "**" .. at .. "** does not answer now."
   elseif #rows == 0 then
     out[#out + 1] = "There are no conversations yet."
   else
     for _, row in ipairs(rows) do
-      out[#out + 1] = Talks.item(row)
+      out[#out + 1] = Talks.item(row, before)
     end
     if count > #rows then
       out[#out + 1] = "\nThese are the newest " .. tostring(#rows) .. " of " .. tostring(count) .. "."
@@ -66,19 +67,36 @@ local function page(): string
   return table.concat(out, "\n") .. "\n"
 end
 
+--- Calls `does`, and returns its text, or `other` if that takes 10 seconds. A computer that is gone without a word never answers.
+local function within(does: function(): string, other: string): string
+  local text = other
+  local asks = Poll.spawn(function() text = does() end)
+  local _, _ = asks:join(Clock.seconds(10))
+  asks:cancel()
+  return text
+end
+
 --- Shows the list, and follows it until the window closes.
 local function show()
   local presses = Win.events()
   Win.resumes()
   Poll.spawn(function()
     Talks.wait()
-    local written = ""
+    local written, computers = "", ""
+    -- So that a silent computer does not hold the list of this page.
+    if Talks.far() == "" then
+      Poll.spawn(function()
+        repeat
+          computers = within(function(): string
+            return if Talks.answers(Talks.COMPUTER) then "\n## your computer\n\n" .. listed(Talks.COMPUTER, COMPUTERS) else "" end
+          end, "")
+        until Clock.sleep(Clock.seconds(3)) == nil
+      end)
+    end
     repeat
-      -- A computer that is gone without a word never answers.
-      local text = "**" .. Talks.AT .. "** does not answer now.\n"
-      local asks = Poll.spawn(function() text = page() end)
-      local _, _ = asks:join(Clock.seconds(10))
-      asks:cancel()
+      local text = "[New agent](<!new>)\n\n" .. within(function(): string
+        return listed(Talks.AT, "")
+      end, "**" .. Talks.AT .. "** does not answer now.\n") .. computers
       if text ~= written then assert(Win.write(own .. "/body", text)) end
       written = text
     until Clock.sleep(Clock.seconds(3)) == nil
@@ -89,19 +107,23 @@ local function show()
     local text = Json.string_of(event["text"]) or ""
     if text == "new" then
       assert(Win.start("Agent", own))
-    elseif Talks.is_id(text) then
+      continue
+    end
+    local id = if String.starts_with(text, COMPUTERS) then text:sub(#COMPUTERS + 1) else text end
+    if Talks.is_id(id) then
+      local at = if id ~= text then Talks.COMPUTER else Talks.AT end
       local there: string? = nil
       for _, one in ipairs(assert(Win.all())) do
         -- The first line of its window names the conversation.
         local body = if one.runs then Win.read(one.id .. "/body") else nil end
-        if body ~= nil and there == nil and (body:match("^[^\n]*") or ""):find(Talks.AT .. "/" .. text, 1, true) ~= nil then
+        if body ~= nil and there == nil and (body:match("^[^\n]*") or ""):find(at .. "/" .. id, 1, true) ~= nil then
           there = one.id
         end
       end
       if there ~= nil then
         assert(Win.act(there, "show"))
       else
-        assert(Win.start("Agent " .. text, own))
+        assert(Win.start((if id ~= text then "Claude " else "Agent " end) .. id, own))
       end
     end
   end
