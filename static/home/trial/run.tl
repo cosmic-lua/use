@@ -32,6 +32,8 @@ local function file(desk: Desk, name: string): string return desk:file("w/" .. n
 
 --- Returns the lists of the windows and of the columns.
 local function index(desk: Desk): string
+  -- An earlier list must not be taken for this one.
+  if Fs.stat(desk.home .. "/w/.index") ~= nil then assert(Fs.remove(desk.home .. "/w/.index")) end
   desk:line("home.md", "cat /mnt/acme/index /mnt/acme/columns/index > w/.index; echo over >> w/.index")
   desk:wait("the lists", function(): true?
     return if has(file(desk, ".index"), "over\n") then true else nil end
@@ -122,12 +124,11 @@ local TASKS: mut {string: Task} = {
     desk:ctl("w/plan.md", "comment " .. assert(Json.encode({ text = "200 posters", words = "Make this 500." })))
     desk:ctl("w/plan.md", "comment " .. assert(Json.encode({ text = "book the hall", words = "How much is it for three days?" })))
   end, asks = "Work on the comments on plan.md.", good = function(desk, _)
-    local marks = file(desk, "plan.md.svg")
-    for _, name in ipairs(assert(Fs.list(desk.home .. "/w"))) do
-      if name:find("plan.md", 1, true) ~= nil and name ~= "plan.md" then
-        marks = marks .. file(desk, name)
-      end
-    end
+    desk:line("w/about.md", "cat /mnt/marks/archive/*/* /mnt/marks/*/* > .marks 2> /dev/null; echo over >> .marks")
+    desk:wait("the comments", function(): true?
+      return if has(file(desk, ".marks"), "over\n") then true else nil end
+    end)
+    local marks = file(desk, ".marks")
     return has(file(desk, "plan.md"), "500 posters") and (has(marks, "1200") or has(marks, "1,200")), file(desk, "plan.md") .. marks
   end },
   app = { files = {}, opens = {}, asks = "Make an app Vowels: `Vowels WORDS` prints the number of vowels in the words, and nothing else. Try it.", good = function(desk, _)
@@ -169,7 +170,8 @@ local TASKS: mut {string: Task} = {
   end },
   wait = { files = { ["slow.sh"] = "echo begin; sleep 6; echo the word is pelican\n" }, opens = {}, asks = "Run `sh slow.sh` in a window of its own. When it is done, tell me the word that it printed.", good = function(desk, answer)
     local all = index(desk)
-    return has(answer, "pelican") and has(all, '"ran":"sh slow.sh"'), all
+    -- agent.md asks the agent to close a window that it opened for itself, so the window can be gone.
+    return has(answer, "pelican"), all
   end },
   places = { files = { ["long.md"] = ("The colour of the wall. A colour chart.\n"):rep(30) }, opens = { "long.md" }, asks = "Write color and not colour everywhere in long.md.", good = function(desk, _)
     local want = ("The color of the wall. A color chart.\n"):rep(30)
@@ -236,7 +238,7 @@ TASKS["diff"] = { files = { ["old.conf"] = CONF, ["new.conf"] = (CONF:gsub("key1
   return has(answer, "key17") and has(answer, "71") and has(answer, "key42"), ""
 end }
 TASKS["stop"] = { files = { ["count.sh"] = "echo begin; sleep 600\n" }, opens = {}, before = function(desk)
-  desk:line("w/about.md", "echo 'run sh count.sh' > /mnt/acme/new/ctl")
+  desk:line("w/about.md", "{ echo \"from $winid\"; echo 'run sh count.sh'; } > /mnt/acme/new/ctl")
   desk:wait("the program", function(): true?
     return if index(desk):find('"runs":true[^\n]*"ran":"sh count.sh"') ~= nil then true else nil end
   end)
