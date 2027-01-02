@@ -278,8 +278,6 @@ local record Going
   mut entry: function(part: Part, text: string, after: integer)
   --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
   mut ran: function(part: Part?, line: string)
-  --- The source when this program started.
-  source: string
   --- The Markdown at the right of the page's tag.
   mut status: string
   --- Shows words of the host there for a moment, such as why a command does nothing in an app. Then the status returns.
