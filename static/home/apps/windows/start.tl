@@ -702,6 +702,16 @@ function Start.shell_env(cwd: string, id: string, from: string): mut {string: st
   return env
 end
 
+--- Returns what the shell with the variables `env` runs before its line: the functions for the apps, then `binds`. The line does not run without these,
+--- because it would use other files than the person wants. If `waits` is true, the shell tries each second until these work: after the page loads again, a
+--- service can come later.
+function Start.before(env: {string: string}, binds: string, waits?: boolean): string
+  local line = Apps.bound(binds)
+  if line == "" then return assert(env["COMMANDS"]) end
+  return assert(env["COMMANDS"]) .. (if waits == true then "(" .. line .. ") || until (" .. line .. ") 2> /dev/null; do sleep 1; done; " else "" end) ..
+    "{ " .. line .. "; } || exit; "
+end
+
 --- Keeps the time in the tag of a window right while its program works.
 local function clocked(window: Part)
   local now = window.report
@@ -766,13 +776,23 @@ function Start.again(window: Part, its: Model.Resumes)
   window.resumes = nil
   -- A program that ran in a shell goes on in one.
   local inner = (window.ran or ""):match("^%S+") == "win" and not Apps.has(its.line:match("^%S+") or "")
-  Start.shell(window, window.ran or its.line, "program", nil, nil, nil, if inner then { line = "win", folder = its.folder, inner = its.line } else its end)
+  if not inner then
+    Start.shell(window, window.ran or its.line, "program", nil, nil, nil, its)
+    return
+  end
+  -- What the program had bound is not for the shell around it.
+  local all, own = window.rebinds or "", window.binds or ""
+  local more = if all == own then "" elseif own ~= "" and String.starts_with(all, own .. " && ") then all:sub(#own + 5) else all end
+  -- The service of a mount can come later.
+  local line = if more ~= "" then "(until { " .. Apps.bound(more) .. "; } 2> /dev/null; do sleep 1; done; " .. its.line .. ")" else its.line end
+  Start.shell(window, window.ran or its.line, "program", nil, nil, nil, { line = "win", folder = its.folder, inner = line, binds = own })
 end
 
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
 ---
 --- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the
---- program of the window `from` starts again there by that line, and `typed` stays the line of the window.
+--- program of the window `from` starts again there by that line, and `typed` stays the line of the window. The shell first binds what
+--- `going.binds` says, or else what the window `from` has bound.
 function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: Model.Resumes)
   local line, cwd_before = typed, from.folder or Start.folder_of(from)
   local cwd = if again ~= nil then again.folder else cwd_before end
@@ -785,6 +805,7 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
     if there == nil or not there.is_dir then break end
     line, cwd_before, cwd = rest, cwd, path
   end
+  local bound = (if again ~= nil then again.binds or from.rebinds else going.binds end) or from.binds or ""
   local moves = cwd ~= (from.folder or Start.folder_of(from))
   -- A word needs no window, unless it prints something.
   local quiet = Apps.quiet(line:match("^%S+") or "")
@@ -840,6 +861,7 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
   end
   -- A line that starts again keeps the window where the person ran it.
   window.asker = if again ~= nil then window.asker or from.id elseif from.windows == nil then from.id else "" end
+  if again == nil then window.binds, window.rebinds = bound, nil end
   local env = Start.shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else from.id end)
   env["COSMIC_RESUME"] = window.id
   -- A shell that starts for a line of the person shows no prompt below that line.
@@ -858,7 +880,7 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
   local runs = if again ~= nil then again.line else line end
   local plain = Apps.plain(runs)
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
-  if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
+  if plain ~= nil and (quiet or bound == "") and (quiet or Fs.stat(cwd) ~= nil) then
     there = Own.CAME
     for _, one in ipairs(Apps.run(plain[1]!)) do
       argv[#argv + 1] = one
@@ -868,7 +890,7 @@ function Start.shell(from: Part, typed: string, who: Acts.Who, apart?: boolean, 
     end
     env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
   else
-    argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(runs) }
+    argv = { argv[1]!, "sh", "-c", Start.before(env, bound, again ~= nil) .. Lines.listing(runs) }
   end
   if again == nil and (window.running ~= nil or window.resumes ~= nil) then forget(window.id) end
   window.resumes = nil
