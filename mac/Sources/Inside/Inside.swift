@@ -26,11 +26,11 @@ public final class Inside: Carrier {
   /// Returns what runs the programs of an app at `places`. `parts` is the folder that `cmd/mac/main.tl` or `cmd/ios/main.tl` lays out, with cosmic itself, the first
   /// program, the node of a tailnet and the files of /use. The programs reach the services of `computer`.
   public static func carry(_ places: Places, parts: URL, computer: Computer? = nil) -> Carry {
-    Carry(machine: { plain, locked, more, tailnet in
+    Carry(machine: { first, plain, locked, more, tailnet in
       // A program sends the name of a token, and the machine puts the token in its place.
       let services = try JSONDecoder().decode([Service].self, from: Data(contentsOf: parts.appendingPathComponent("home/services.json")))
       let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-      return try Inside(["machine", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), at: places, parts: parts,
+      return try Inside(["machine", "--screen", "--keys", "/disk/keys.db"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + first, at: places, parts: parts,
         variables: ["PWD=/", "DISK=/disk"] + (plain ? ["PLAIN=1"] : []) + more.map { "\($0)=\($1)" }, more: [("/use", parts.appendingPathComponent("home"))], ways: Ways(computer: computer, tailnet: tailnet))
     }, keys: {
       try Inside(["machine", "--encrypted", "--keys", "/disk/keys.db"], at: places, parts: parts, variables: ["PWD=/disk"], more: [])
