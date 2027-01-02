@@ -251,6 +251,9 @@ final class Test: XCTestCase {
     picture("t12 word of the source"); XCTAssert(copy.waitForExistence(timeout: 5), "no word"); picture("t13 its menu")
     word.tap(); stands(); picture("t14 its sentence"); XCTAssert(copy.waitForExistence(timeout: 5), "no sentence")
     // The first tap beside the text only closes the menu.
-    away.tap(); stands(); away.tap(); stands(); picture("t15 nothing in the source"); word.doubleTap(); word.tap(); stands(); picture("t16 quick taps in the source"); XCTAssert(copy.waitForExistence(timeout: 5), "nothing after quick taps")
+    away.tap(); stands(); away.tap(); stands(); picture("t15 nothing in the source")
+    // The menu of the cursor can lie over the word, as on an iPad.
+    if app.menuItems["Select All"].exists { away.tap(); stands() }
+    word.doubleTap(); word.tap(); stands(); picture("t16 quick taps in the source"); XCTAssert(copy.waitForExistence(timeout: 5), "nothing after quick taps")
   }
 }
