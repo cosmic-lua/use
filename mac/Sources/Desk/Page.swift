@@ -154,9 +154,9 @@ public final class Page: NSView, Owner, Stage {
       speed.did(seen, it.took ?? 0); windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
     // `Session` has done these.
     case .ready, .restart, .switch, .lock, .snarf: break
-    case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    case .screen: answers(it)
-    case .info: session.tells("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
+    case .sel: session.tells(it, dot: one?.dot, on: one?.on)
+    case .screen: session.answer(it) { ["data": try shot(of: it.id).base64EncodedString()] }
+    case .info: session.tells(it, "app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) })
     case .map: show_map()
 
     case .layout: lay(it.columns ?? [], next: it.id)

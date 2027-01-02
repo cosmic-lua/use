@@ -57,8 +57,8 @@ const sent = new Map();
 export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
-  // The number of the last update of the text that this change was made in, or that has the selection.
-  const [, id] = /^(.+)\/(?:body|ctl|sel)$/.exec(path) ?? [], on = parts.get(id)?.on;
+  // The number of the last update of the text that this change was made in, or that has the selection of this line.
+  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -2408,16 +2408,18 @@ machine.onmessage = event => {
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
 const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'draft'};
+const AWAY = 'this window is not on the page: a window opens with its first output';
+/** Answers the question `n` of the program (home/lib/asks.tl) with what `does` returns, or with the error that it throws. */
+async function answer({n}, does) {
+  let its; try { its = await does(); } catch (error) { its = {error: error.message}; }
+  write('page/answer', JSON.stringify({...its, n}));
+}
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
-  sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
-  info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
-  snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
-  screen({n, id}) {
-    const say = answer => write('page/screen', JSON.stringify({n, ...answer})), one = parts.get(id);
-    if (id && !one?.element.isConnected) say({error: 'this window is not on the page: a window opens with its first output'});
-    else photo(one?.element).then(data => say({data}), error => say({error: error.message}));
-  },
+  sel(its, one) { answer(its, () => { if (!one) throw new Error(AWAY); return {dot: one.dot, on: one.on}; }); },
+  info(its) { answer(its, async () => ({facts: {...await facts(), tailnet: its.tailnet}})); },
+  snarf(its) { answer(its, () => clipboard(its, button => page.status.before(button))); },
+  screen(its, one) { answer(its, async () => { if (its.id && !one?.element.isConnected) throw new Error(AWAY); return {data: await photo(one?.element)}; }); },
   restart() { ends_first = false; location.reload(); },
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },
   failed({text, faults, whole}) {

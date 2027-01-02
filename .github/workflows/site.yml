@@ -18,6 +18,19 @@
   concurrency: {group: "site-${{ github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
 
   jobs: {
+    # What fails in seconds. The browser tests wait for it, and so do the jobs on a Mac (machine.yml).
+    check: {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 5,
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
+        {name: "check the tests", "working-directory": "static/home", env: {COSMIC_TREE: "."}, run: "../../bin/cosmic check tests"},
+      ],
+    },
     test: {
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 15,
@@ -26,7 +39,6 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
         # What the desks of earlier runs compiled, by the hash of the source. A pull request starts from main's copy.
         {
           uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
@@ -42,12 +54,13 @@
           name: "run the tests",
           "working-directory": "static/home",
           env: {COSMIC_TREE: ".", COSMIC_TEST_SANDBOX: "0", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"},
-          run: "../../bin/cosmic check tests && ../../bin/cosmic test tests/agent_test.tl:test_a_text_is_sent_to_an_agent && ../../bin/cosmic test --jobs 8 tests",
+          run: "../../bin/cosmic test tests/agent_test.tl:test_a_text_is_sent_to_an_agent && ../../bin/cosmic test --jobs 8 tests",
         },
       ],
     },
     # They use the Chrome of the runner's image. Nothing from this job is published.
     browser: {
+      needs: "check",
       if: "github.ref != 'refs/heads/main'",
       strategy: {"fail-fast": false, matrix: {part: [0, 1, 2]}},
       "runs-on": "ubuntu-24.04",
@@ -59,9 +72,10 @@
         },
         {name: "make the site", run: "bin/cosmic cmd/site make"},
         {
+          # The largest files go to the three parts in turns, there and back, so that each part takes about as long.
           name: "run the browser tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "bin/cosmic test --jobs 3 $(ls tests/*_test.tl | awk \"NR % 3 == $PART\")",
+          run: "bin/cosmic test --jobs 3 $(ls -S tests/*_test.tl | awk \"{ n = (NR - 1) % 6; if (n > 2) n = 5 - n } n == $PART\")",
         },
       ],
     },
@@ -83,7 +97,7 @@
       ],
     },
     deploy: {
-      needs: ["test", "site"],
+      needs: ["check", "test", "site"],
       # Only main gets the token: the environment gives it to no other branch.
       if: "github.ref == 'refs/heads/main'",
       environment: {name: "cloudflare", deployment: false},
