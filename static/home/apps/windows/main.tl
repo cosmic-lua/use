@@ -26,7 +26,9 @@
 --- - `layout.tl`: the columns, the sizes and places of the windows, and the view
 --- - `dragging.tl`: what a drag or a scroll of windows does to the layout
 --- - `viewing.tl`: the program that draws the blocks of a text
---- - `start.tl`: opens, stores and closes windows, and runs programs in them
+--- - `start.tl`: opens, stores and closes windows
+--- - `running.tl`: runs programs in the windows
+--- - `selecting.tl`: what clicks and keys select in a text
 --- - `edits.tl`: presses, searches, typed text, and the edit commands
 --- - `forms.tl`: the values of forms in a text, and the changes of a person to them
 --- - `commands.tl`: the lines of `ctl`, and the commands of the tags
@@ -71,6 +73,7 @@ local Speed = require("lib.speed")
 local Screen = require("lib.screen")
 local Served = require("lib.served")
 local Together = require("lib.together")
+local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Theme = require("lib.theme")
@@ -449,11 +452,11 @@ Poll.run(function()
   Model.tell({ kind = "ready" })
   for _, part in ipairs(Layout.ordered()) do
     -- A press can have started it already.
-    if resuming[part.id] == true and part.resumes ~= nil then Start.again(part, part.resumes!) end
+    if resuming[part.id] == true and part.resumes ~= nil then Running.again(part, part.resumes!) end
   end
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then
-    Start.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"), "program")
+    Running.shell(Layout.in_view(#columns), ". " .. Own.path("start.sh"), "program")
   end
   local serving: mut {Poll.Task} = { Poll.spawn(Edits.plumbing) }
   for port, told in pairs(Edits.PORTS) do

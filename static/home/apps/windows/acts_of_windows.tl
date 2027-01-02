@@ -13,6 +13,7 @@ local Line = require("lib.line")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
 local Shown = require("lib.shown")
+local Selecting = require("apps.windows.selecting")
 local Start = require("apps.windows.start")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -48,48 +49,48 @@ Commands.does.window = {
     return true
   end,
   select = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    Start.click(window, rest, who)
+    Selecting.click(window, rest, who)
     return true
   end,
   reach = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    Start.reach(window, rest, who)
+    Selecting.reach(window, rest, who)
     return true
   end,
   -- `tap AT` is a tap of a finger on the selection, or the second of two quick taps. On the selection, it selects the next larger unit, and otherwise the
   -- word at AT.
   tap = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    local at, its = Start.numbers(rest)[1]!, window.selected or {}
+    local at, its = Selecting.numbers(rest)[1]!, window.selected or {}
     local from, past = Json.integer_of(its["start"]) or 0, Json.integer_of(its["end"]) or 0
     if from < past and at >= from and at <= past then
-      Start.larger(window, ("%d %d"):format(from, past), who, true)
+      Selecting.larger(window, ("%d %d"):format(from, past), who, true)
       return true
     end
     if String.trim(window.body) == "" then
       -- The page waits for an answer to each tap.
-      Start.selects(window, { from = 1, past = 1, level = 2 }, who)
+      Selecting.selects(window, { from = 1, past = 1, level = 2 }, who)
       return true
     end
-    Start.click(window, ("%d 2"):format(at), who)
+    Selecting.click(window, ("%d 2"):format(at), who)
     return true
   end,
   -- `fold AT` collapses the section of the heading at a position, or opens it, and `fold AT all` does so with all of its level.
   fold = function(window: Part, rest: string): (true) | (nil, Failure)
-    Model.outline_of(window):turn(Lines.byte(window.body, Start.numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))
+    Model.outline_of(window):turn(Lines.byte(window.body, Selecting.numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))
     going.unkept = true
     Model.outline_sent(window)
     return true
   end,
   -- `reveal AT` opens the sections that hide a position.
   reveal = function(window: Part, rest: string): (true) | (nil, Failure)
-    Model.outline_open(window, Lines.byte(window.body, Start.numbers(rest)[1] or 0))
+    Model.outline_open(window, Lines.byte(window.body, Selecting.numbers(rest)[1] or 0))
     return true
   end,
   more = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    Start.larger(window, rest, who)
+    Selecting.larger(window, rest, who)
     return true
   end,
   less = function(window: Part, _: string, who: Acts.Who): (true) | (nil, Failure)
-    Start.smaller(window, who)
+    Selecting.smaller(window, who)
     return true
   end,
   -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has named. What the host wrote for the last window meanwhile
@@ -111,7 +112,7 @@ Commands.does.window = {
   -- `find AT` begins a search from the first word after AT. The words are those after `Look` in the tag, now or as soon as the host has written them.
   find = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
     local line = Model.after_bar(window)
-    going.typing(window):look(line, Start.numbers(rest)[1] or 0)
+    going.typing(window):look(line, Selecting.numbers(rest)[1] or 0)
     going.mode(window, false)
     if Line.words(line) ~= nil then going.seeks(window, "", who) end
     return true
@@ -134,7 +135,7 @@ Commands.does.window = {
       going.nearest(window, false, who)
       return true
     end
-    local at = Lines.byte(window.body, Start.numbers(rest)[1] or 0) + 1
+    local at = Lines.byte(window.body, Selecting.numbers(rest)[1] or 0) + 1
     local line = if Model.prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     local chosen = at >= dot.from and at < dot.past
     for _, one in ipairs(going.sheet(window).marks) do
@@ -449,7 +450,7 @@ Commands.does.window = {
   end,
   -- `execute AT` runs the word at a position, as the middle button does in Acme. The page does `Run` if its selection contains the position.
   execute = function(window: Part, rest: string, who: Acts.Who): (true) | (nil, Failure)
-    local place = Lines.byte(window.body, Start.numbers(rest)[1]!) + 1
+    local place = Lines.byte(window.body, Selecting.numbers(rest)[1]!) + 1
     local name = Units.name(window.body, place)
     if window.rendered then
       -- A link shows only its words.

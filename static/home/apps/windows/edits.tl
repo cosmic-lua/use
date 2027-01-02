@@ -18,6 +18,7 @@ local Past = require("lib.past")
 local Plumb = require("lib.plumb")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Running = require("apps.windows.running")
 local Start = require("apps.windows.start")
 local String = require("cosmic.string")
 local Units = require("lib.units")
@@ -292,12 +293,12 @@ local function piped(window: Part, line: string, at: Edit.Range, who: Acts.Who):
   end
   local old = window.body:sub(at.from, at.past - 1)
   if how == ">" then
-    Start.shell(window, rest, who, Model.prints(window), nil, Bytes.data(old))
+    Running.shell(window, rest, who, Model.prints(window), nil, Bytes.data(old))
     return true
   end
   local cwd = window.folder or Start.folder_of(window)
-  local env = Start.shell_env(cwd, window.id, window.id)
-  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", Start.before(env, window.binds or "") .. rest },
+  local env = Running.shell_env(cwd, window.id, window.id)
+  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", Running.before(env, window.binds or "") .. rest },
     { cwd = cwd, env = env, input = if how == "|" then Bytes.data(old) else "" end, stdout = "capture", stderr = "capture", ends_with_parent = true, timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
   going.children[handle.pid] = true
@@ -420,7 +421,7 @@ Edits.PORTS = {
       line = "cd '" .. wdir:gsub("'", "'\\''") .. "' && " .. line
     end
     -- In `from` it would take the place of the text that the person reads.
-    Start.shell(from, line, who, true)
+    Running.shell(from, line, who, true)
   end,
 }
 
