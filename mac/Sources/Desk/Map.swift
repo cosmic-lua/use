@@ -42,7 +42,7 @@ final class Map: NSView {
     plan.windows = []; plan.columns = []
     var x = 0.0
     for (n, column) in strip.columns.enumerated() {
-      let all = column.windows.map { page.windows[$0.id]! }, above = page.columns[column.id]!.barHeight, sizes = divided(room.height - above, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }); var y = above
+      let all = column.windows.map { page.windows[$0.id]! }, above = page.columns[column.id]!.restHeight, sizes = divided(room.height - above, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }); var y = above
       // The tag of the column is in the map too, scaled like the windows.
       let tag = page.columns[column.id]!; if tag.superview !== area { area.addSubview(tag) }
       tag.isHidden = false; tag.above.isHidden = true; tag.below.isHidden = true; tag.handle.label = String(n + 1); tag.place = NSRect(x: x + 1, y: 0, width: wide[n] - 1, height: room.height); tag.stand()

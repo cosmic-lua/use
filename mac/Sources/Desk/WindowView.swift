@@ -98,6 +98,11 @@ final class WindowView: Plain, Owner {
   private var free: CGFloat { let its = widths; return its.status + its.says }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - 12 - handle.wide - free, 60)) + 1 }
+  /// The height that the window has for now over what the layout gives it, for a tag in use.
+  var more: CGFloat = 0
+  /// The height of the tag that the program hears: that of the tag at rest.
+  var restHeight: CGFloat { tag_.rested(barHeight - 1) + 1 }
+  private var told: CGFloat = 0
   /// The height of a tag with one row. The rows below the first one lie over the text, which does not move when they come and go.
   private var oneRow: CGFloat { (page?.look.tall ?? 0) + 13 }
   /// The height of the text that the tag covers, at the top and at the bottom. The person can scroll that much further.
@@ -112,7 +117,7 @@ final class WindowView: Plain, Owner {
   /// The height that the window has at most: one with the output of a program is not higher than its text, and one of which only the tag shows is not higher
   /// than that.
   var most: CGFloat {
-    let high = tag_.isFocused ? oneRow : barHeight
+    let high = restHeight
     return how == "tag" ? high : state.fits && how == nil ? high + max(takes, 76) + 1 : .infinity
   }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
@@ -135,7 +140,7 @@ final class WindowView: Plain, Owner {
     let high = barHeight, wide = bounds.width, (right, middle) = widths, below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0
     // The program needs the new height of a tag for a window of a fixed height.
-    if bar.frame.height != high { page?.room() }
+    let rest = restHeight; if told != rest { told = rest; page?.room() }
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
@@ -144,7 +149,7 @@ final class WindowView: Plain, Owner {
     let foot = state.input ? writer.high(in: wide, of: bounds.height) : 0, place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base - foot, 0))
     if state.input { writer.frame = NSRect(x: 0, y: place.maxY, width: wide, height: foot) }
     // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
-    let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
+    let start = !tag_.used && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
     if another || over != self.over || start && self.top != -Double(over.top) {
       // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
       let was = self.top; placing = true

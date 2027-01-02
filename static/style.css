@@ -45,7 +45,7 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 /* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
-.short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.put { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
+.short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.lit { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
 .line { position: relative; } .line.rests > .short { display: block; flex: 1 1 auto; } .line.rests > .tag { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
 .page > .line > .short { padding-left: var(--pad); }
 /* A finger has no Option, so a line after the bar gets a sign that executes it. */
