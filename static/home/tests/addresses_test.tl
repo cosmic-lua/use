@@ -270,11 +270,11 @@ local function test_the_plumber_starts_again()
   end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["services/plumb.tl"] = [[
 local Fs = require("cosmic.fs")
 local Own = require("lib.own")
-local Plumb = require("lib.plumb")
+local PlumbService = require("lib.plumb_service")
 local Proc = require("cosmic.proc")
 local Service = require("cosmic.service")
 assert(Fs.write(Own.HOME .. "/pid", tostring(Proc.pid())))
-assert(Service.run("plumb", Plumb.service))
+assert(Service.run("plumb", PlumbService.files))
 ]] } })
 end
 

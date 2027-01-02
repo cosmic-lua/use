@@ -16,7 +16,7 @@ local RUNS <const>: {string: function(): (true) | (nil, Failure)} = {
   github = function(): (true) | (nil, Failure) return require("lib.github_files").run("github") end,
   marks = function(): (true) | (nil, Failure) return require("lib.marks").run() end,
   plumb = function(): (true) | (nil, Failure)
-    return require("cosmic.service").run("plumb", require("lib.plumb").service)
+    return require("cosmic.service").run("plumb", require("lib.plumb_service").files)
   end,
 }
 
