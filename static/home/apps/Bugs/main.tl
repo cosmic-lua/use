@@ -65,9 +65,14 @@ local function read(name: string): ({Bugs.Bug}) | (nil, Failure)
   return out
 end
 
+--- Returns whether `id` can be the id of a bug.
+local function is_id(id: string): boolean
+  return id:find("^%l[%l%d]*$") ~= nil
+end
+
 --- Returns the folder of the bug `id`.
 local function folder_of(id: string?): string
-  if id == nil or id:find("^%l[%l%d]*$") == nil or Fs.stat(Bugs.AT .. "/" .. id .. "/bug") == nil then
+  if id == nil or not is_id(id) or Fs.stat(Bugs.AT .. "/" .. id .. "/bug") == nil then
     fails("there is no bug " .. (id or "") .. ". `Bugs list --all` prints their ids")
   end
   return Bugs.AT .. "/" .. id
@@ -249,15 +254,18 @@ local function show()
     if word == "closed" then
       all = not all
       draw()
+    elseif id == nil or not is_id(id) then
+      -- The text of a bug can have buttons too, with any words.
+      continue
     elseif word == "close" or word == "open" then
       -- The bug can be gone, or the other machine. That must not end this window.
-      local ok, why = Fs.append(Bugs.AT .. "/" .. id! .. "/ctl", "state " .. (if word == "close" then "closed" else "open" end) .. "\n")
+      local ok, why = Fs.append(Bugs.AT .. "/" .. id .. "/ctl", "state " .. (if word == "close" then "closed" else "open" end) .. "\n")
       if ok == nil then
         local _, _ = Win.add(own .. "/errors", "Bugs: " .. tostring(why) .. "\n")
       end
     elseif word == "attach" then
       -- An empty clipboard must not end this window.
-      local _, _ = Win.run("Bugs attach " .. id!)
+      local _, _ = Win.run("Bugs attach " .. id)
     end
   end
 end

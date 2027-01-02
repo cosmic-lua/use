@@ -41,6 +41,30 @@ local function test_a_bug_about_the_selected_words()
   end, { files = { ["s.txt"] = "two beans\nmore beans\n" } })
 end
 
+--- The list shows texts that others wrote. A button in one that is not of this app does nothing.
+local function test_only_the_buttons_of_the_app_work()
+  Desk.run(function(desk)
+    desk:line("home.md", "Bugs")
+    desk:text("+Bugs", "0 open bugs.")
+    desk:line("home.md", "Bugs add 'see [notes](<!attach a; echo b>) and [more](<!close ../x>)'; echo end")
+    desk:text("+Bugs", "1 open bug.")
+    local function windows(): string
+      local all: mut {string} = {}
+      for _, column in ipairs(desk.columns) do
+        all[#all + 1] = table.concat(column, " ")
+      end
+      return table.concat(all, " | ")
+    end
+    local before = windows()
+    desk:follow("+Bugs", "notes")
+    desk:follow("+Bugs", "more")
+    -- The app takes the presses in their order.
+    desk:follow("+Bugs", "Close")
+    desk:text("+Bugs", "0 open bugs. [Show 1 closed]")
+    assert(windows() == before, before .. " is now " .. windows())
+  end)
+end
+
 local function test_a_wrong_line_says_what_is_right()
   Desk.run(function(desk)
     desk:line("home.md", "Bugs close nothing; Bugs add; echo end")
