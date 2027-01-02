@@ -70,15 +70,15 @@ local function loop(talk: string): (true) | (nil, Failure)
 end
 
 --- Calls `leave` once the programs of the conversation `talk` belong to no window, or to another one than this program ([`Talks.place`]).
-local function stays(talk: string, leave: function())
-  local began <const> = Talks.place(talk)
-  if began.window == "" or began.window ~= Win.own then
+--- `folder` is the folder of its window.
+local function stays(talk: string, folder: string, leave: function())
+  if Win.own == "" then
     leave()
     return
   end
   local function look()
     local now = Talks.place(talk)
-    if now.window ~= began.window or now.folder ~= began.folder or now.binds ~= began.binds then
+    if now.window ~= Win.own or now.folder ~= folder or now.binds ~= (Env.get("BINDS") or "") then
       leave()
     end
   end
@@ -86,7 +86,7 @@ local function stays(talk: string, leave: function())
     local each = Win.every()
     look()
     for event in each do
-      if event["id"] == began.window and (event["op"] == "del" or event["op"] == "state") then
+      if event["id"] == Win.own and (event["op"] == "del" or event["op"] == "state") then
         look()
       end
     end
@@ -119,9 +119,12 @@ end
 local id <const>, folder <const> = arg[1], arg[2]
 if id ~= nil and folder ~= nil then
   -- The modules are in /use, where this program starts. The names that an agent gives are relative to its folder.
-  assert(sys.chdir(folder))
+  -- The folder of the window can be gone.
+  local there, _ = sys.chdir(folder)
+  local dir = if there then folder else Own.HOME end
+  if dir ~= folder then assert(sys.chdir(dir)) end
   Poll.run(function()
-    assert(Loops.hold(id, folder, function(leave: function()) stays(id, leave) end))
+    assert(Loops.hold(id, dir, function(leave: function()) stays(id, folder, leave) end))
     Proc.exit(0)
   end)
 end

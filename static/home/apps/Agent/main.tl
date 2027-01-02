@@ -14,7 +14,8 @@
 --- with the next line of it.
 ---
 --- The agent works on without its window: services/agent.tl runs its programs (lib/loops.tl). This program only says which window they belong to, in the file
---- `files/window` of the conversation. If two windows show one conversation, that is the one that sent the last text. If another computer has the conversations
+--- `files/window` of the conversation, with its folder and what its shell has bound. They do not get what that shell has exported. If two windows show one
+--- conversation, they belong to the first one, until the other one sends a text. If another computer has the conversations
 --- (a line of the file `namespace` mounts /mnt/agent from it), this program runs those of its agents, which can so use the windows and files here while it shows them.
 ---
 --- `(bind /n/NAME /mnt/agent; Agent)` in a shell shows a conversation with the service NAME alone. MODEL is then a name that it knows, and without one it chooses.
@@ -370,19 +371,21 @@ Poll.run(function()
   --- Whether this program runs those of an agent of another computer.
   local holding = false
   local holds = Poll.lock("the window gives the tools outside of a task")
-  --- Gives the agent the tools of this machine: says that its programs belong to this window, or runs them itself if another computer has the conversation and
-  --- no other program runs them.
+  --- Gives the agent the tools of this machine: says that its programs belong to this window, if they have none or a text goes from here. If another computer
+  --- has the conversation, this program runs them itself, unless another one does.
   local function gives()
     if id == "" or Talks.alone() then return end
-    if far == "" then
-      -- If this fails, so does the next text.
-      local _, _ = Talks.belongs(id, { window = own, folder = folder, binds = Env.get("BINDS") or "" })
-      return
-    end
     -- One at a time: a text must not go before this is done.
     local locked, _ = holds:acquire()
     if locked == nil then return end
     local _released <close> = Defer.new(function() holds:release() end)
+    if far == "" then
+      local its = Talks.place(id).window
+      if #held == 0 and its ~= "" and its ~= own then return end
+      -- If this fails, so does the next text.
+      local _, _ = Talks.belongs(id, { window = own, folder = folder, binds = Env.get("BINDS") or "" })
+      return
+    end
     if holding then return end
     -- The transcript of a model with an API that has no tools of its own computer is about the files of the machine where it began.
     if Talks.company(model) ~= nil and not ((Talks.settings(id) or {})["tools"] or ""):find("own", 1, true) then
@@ -470,7 +473,7 @@ Poll.run(function()
       if event ~= nil and log ~= nil then
         -- Also after /mnt/agent was away.
         gives()
-        local rest = ""
+        local rest, changed = "", false
         while true do
           local more, _ = sys.pread(log, 65536, at + #rest)
           if more == nil then break end
@@ -478,12 +481,11 @@ Poll.run(function()
           -- A first read shows all that is there at once: no old question or old failure comes as if it were new.
           if more == "" then
             rest = takes(rest)
+            -- The program that ran those of the agent can be gone with its window.
+            if changed and not looped then gives() end
             local grown, _ = sys.read(event, 65536)
             if grown == nil or grown == "" then break end
-            if grown:find('"status"', 1, true) ~= nil then
-              look()
-              if far ~= "" and not looped then gives() end
-            end
+            changed = grown:find('"status"', 1, true) ~= nil
           end
         end
       end
@@ -585,12 +587,14 @@ Poll.run(function()
           begins = true
           -- No file can tell that /mnt/agent is there again.
           Poll.spawn(function()
-            repeat
+            while begins do
               if Clock.sleep(Clock.seconds(1)) == nil then return end
-            until Talks.answers()
-            in_turn(function()
-              if begins then local _ = settle() end
-            end)
+              if Talks.answers() then
+                in_turn(function()
+                  if begins then local _ = settle() end
+                end)
+              end
+            end
           end)
         end
         return missing("needs " .. Talks.AT, "")

@@ -96,8 +96,8 @@ function Talks.settings(id: string): {string: string}?
   return out
 end
 
---- Says that the programs of the agent of the conversation `id` belong to the window of `place`, from its next answer on. This waits until those of another
---- window have gone.
+--- Says that the programs of the agent of the conversation `id` belong to the window of `place`, once no answer is to come. If that is so now, this
+--- waits until the program that ran those of another window has gone.
 function Talks.belongs(id: string, place: Talks.Place): (true) | (nil, Failure)
   local path = Talks.AT .. "/" .. id .. "/files/window"
   local text = assert(Json.encode({ window = place.window, folder = place.folder, binds = place.binds })) .. "\n"
@@ -115,7 +115,7 @@ function Talks.belongs(id: string, place: Talks.Place): (true) | (nil, Failure)
 end
 
 --- Returns where the programs of the agent of the conversation `id` belong: what [`Talks.belongs`] said last, without a window that has closed or whose
---- program has ended.
+--- program has ended. The folder can be one that only the binds make.
 function Talks.place(id: string): Talks.Place
   local text, _ = Fs.read(Talks.AT .. "/" .. id .. "/files/window")
   local read, _ = Json.decode_object(text or "")
@@ -124,7 +124,7 @@ function Talks.place(id: string): Talks.Place
   local window, folder = word("window"), word("folder")
   local ctl, _ = Win.read(window .. "/ctl")
   local row, _ = Json.decode_object(ctl or "")
-  return { window = if window ~= "" and row ~= nil and row["runs"] == true then window else "" end, folder = if folder ~= "" and Fs.stat(folder) ~= nil then folder else Own.HOME end, binds = word("binds") }
+  return { window = if window ~= "" and row ~= nil and row["runs"] == true then window else "" end, folder = if folder ~= "" then folder else Own.HOME end, binds = word("binds") }
 end
 
 --- Returns whether the agent service `name` of the computer answers. Each agent service begins a conversation by its file `clone`.
