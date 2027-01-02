@@ -165,6 +165,7 @@ local function test_an_unmount_takes_an_old_mount_out_of_the_line()
   assert(Apps.bound("mount /s /o part && bind /a /b && unmount /o") == "bind /a /b && " .. quiet)
   assert(Apps.bound("bind -b /a /o && bind /b /o && unmount /o && mount /t /o") == quiet .. " && mount /t /o")
   assert(Apps.bound(quiet .. " && mount /s /o && unmount /o") == quiet and Apps.bound("mount /s /o && unmount /o && mount /s /o && unmount /o") == quiet)
+  assert(Apps.bound("mount -l /s /o && unmount /o") == quiet)
   -- Another line needs it, or it is from before.
   for _, line in ipairs({ "mount /s /o && bind /o/x /b && unmount /o", "unmount /o && bind /a /b" }) do
     assert(Apps.bound(line) == line, line)

@@ -25,9 +25,11 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Programs = require("cosmic.proc.srv")
+local Service = require("cosmic.service")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
@@ -840,7 +842,7 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   -- The list of the keys, without their service.
   assert(Fs.write(root .. "/factotum/ctl", Desk.listed(its.keys or {})))
   assert(Directory.bind(root .. "/factotum", Own.FACTOTUM))
-  -- The lines of the file `namespace`.
+  -- The lines of the script `namespace`.
   assert(Directory.bind("/use", "/use/original"))
   for _, folder in ipairs({ "apps", "lib", "services", "views" }) do
     assert(Fs.mkdirs(root .. "/home/" .. folder))
@@ -849,10 +851,14 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
   -- As `cosmic machine` serves them.
   local dump = if disk ~= nil then assert(Dump.open(root .. "/home", { without = { "/.cache" } })) else nil end
-  local past = if dump ~= nil then assert(Directory.serve("/n/dump", dump.at)) else nil end
+  local days = assert(Service.socket("dump"))
+  assert(Fs.mkdirs(Fs.dirname(days)))
+  local past = if dump ~= nil then assert(Directory.listen(Net.unix(days), dump.at)) else nil end
+  local there = if dump ~= nil then assert(Directory.mount("/n/dump", Net.unix(days))) else nil end
   local desk = start(root .. "/home", its)
   does(desk)
   desk:finish()
+  if there ~= nil then there:close() end
   if past ~= nil then past:close() end
   if dump ~= nil then dump.close() end
   if disk ~= nil then assert(disk:close()) end
