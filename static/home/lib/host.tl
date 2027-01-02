@@ -29,8 +29,8 @@
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it saves the
 --- machine, because the input of a saved one does not end.
 ---
---- Some messages are questions: `info`, `sel`, `snarf` and `screen`. They have a number `n`. The host writes one answer to each of them to `page/answer`, as JSON with the
---- same `n`, and with an `error` if it cannot do what the question asks, as for a window that it does not have:
+--- Some messages are questions: `info`, `sel`, `snarf` and `screen`. They have a number `n`. The host writes one answer to each of them to `page/answer`,
+--- as JSON with the same `n`. If it cannot do what the question asks, as for a window that it does not have, the answer has the reason in `error`:
 ---
 ---     {"kind":"sel","id":"k3f9a2xq","n":3}
 ---     {"n":8,"path":"page/answer","data":"{\"n\":3,\"on\":12,\"dot\":{\"text\":\"two cups\",\"start\":4,\"end\":12}}"}

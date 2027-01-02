@@ -6,7 +6,7 @@
 --- - `tag` is the tag, `body` the text of a window, and `draft` the message that the person writes in the field below it.
 --- - `ctl` runs one command for each line.
 --- - `status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
---- - `sel` is the answer to the question what the person has selected, and `info` to the one how the host is ([`Host.Facts`] in lib/host.tl).
+--- - `page/answer` takes the answers to all questions of this program, such as what the person has selected (lib/asks.tl).
 ---
 --- In a rendered body, the view of the same name draws a code block `form`, `meter` or `chart` (lib/views.tl). A change in a form changes the text of
 --- the body.

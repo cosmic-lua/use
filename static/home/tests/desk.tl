@@ -171,6 +171,9 @@ local class Desk
   --- The pictures that the host gives, by the id of a window, and "" for the page. The host refuses another window.
   mut pictures: mut {string: string}
 
+  --- The next answer to `sel`, such as that of a host that has not drawn the last changes of a text yet.
+  mut late?: {string: Json.Value}
+
   --- Answers the question `said` of the program.
   function answer(self, said: Host.Message, its: {string: Json.Value})
     self.sent = self.sent + 1
@@ -206,8 +209,9 @@ local class Desk
       return
     end
     if kind == "sel" then
-      local part = self.parts[id]
-      self:answer(said, if part ~= nil then { dot = part.held or {}, on = part.on or Json.null } else { error = "this window is not on the page" } end)
+      local part, late = self.parts[id], self.late
+      self.late = nil
+      self:answer(said, if late ~= nil then late elseif part ~= nil then { dot = part.held or {}, on = part.on or Json.null } else { error = "this window is not on the page" } end)
       return
     end
     if id == "page" then
@@ -769,7 +773,7 @@ local function start(home: string, options: Desk.Options): Desk
   end
   local started = Test.cosmic({ "/use/apps/windows/main.tl" }, { cwd = "/use", env = env, stdin = "null", stdout = "inherit", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil, pictures = {} }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, screen = screen, id = "", files = files, ready = false, ended = false, closed = false, later = nil, late = nil, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "", board = {}, no_board = nil, pictures = {} }
   screen.draws = function(id: string, lines: {string})
     -- No page answers any more.
     if desk.closed then return end

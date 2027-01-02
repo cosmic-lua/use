@@ -47,6 +47,25 @@ local function test_each_answer_goes_to_the_question_with_its_number()
   end)
 end
 
+local function test_an_answer_that_comes_after_its_question_has_ended()
+  Poll.run(function()
+    local n, took = 0, false
+    local asks = Asks.new(function(message: Host.Message) n = assert(message.n) end)
+    local ended = ""
+    local task = Poll.spawn(function()
+      local _, why = asks:ask({ kind = "sel", id = "a" }, function(_: {string: Json.Value})
+        took = true
+      end)
+      ended = tostring(why)
+    end)
+    while n == 0 do assert(Clock.sleep(Clock.ms(1))) end
+    task:cancel()
+    while ended == "" do assert(Clock.sleep(Clock.ms(1))) end
+    assert(asks:answers(('{"n":%d}'):format(n)))
+    assert(not took and next(asks.waiting) == nil, ended)
+  end)
+end
+
 local function test_the_task_that_takes_the_answers_cannot_ask()
   Poll.run(function()
     local asks = Asks.new(function(_: Host.Message) error("no message goes out") end)

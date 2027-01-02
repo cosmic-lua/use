@@ -43,7 +43,8 @@ local trail <const> = Layout.trail
 
 --- What the lines of `ctl` do.
 local record Commands
-  --- Runs one line of the `ctl` of `part`, or of the page if `part` is nil.
+  --- Runs one line of the `ctl` of `part`, or of the page if `part` is nil. `on` is the number of the last update of the text that the host had when it
+  --- wrote the line.
   control: function(part: Part?, line: string, who: Acts.Who, on?: integer): (true) | (nil, Failure)
 end
 
@@ -116,7 +117,6 @@ local record Does
 end
 Does.window, Does.column, Does.anywhere, Does.page = {}, {}, {}, {}
 
---- Does one line of `ctl`. `on` is the number of the last update of the text that the host had when it wrote the line.
 function Commands.control(part: Part?, line: string, who: Acts.Who, on?: integer): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
   if word == nil or rest == nil then return true end

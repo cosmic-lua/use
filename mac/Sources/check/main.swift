@@ -33,7 +33,7 @@ expect("a color grows with its word, and the next ones move", colors.from == [0,
 let board = NSPasteboard.withUniqueName()
 func snarf(_ how: String, _ more: [String: Any] = [:]) -> [String: Any] {
   let asks = json(["kind": "snarf", "how": how].merging(more) { $1 }), it = try! JSONDecoder().decode(Message.self, from: Data(asks.utf8))
-  return try! Snarf.answer(it, board)
+  do { return try Snarf.answer(it, board) } catch { return ["error": error.localizedDescription] }
 }
 func form(_ type: String) -> Data? { (snarf("read", ["name": type])["forms"] as? [String: String])?[type].flatMap { Data(base64Encoded: $0) } }
 func coded(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
