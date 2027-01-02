@@ -371,8 +371,9 @@ end
 local function test_many_pasted_lines_run()
   Desk.run(function(desk)
     shell(desk)
-    desk:types("+win", "n=0\n" .. ("n=$((n+1))\n"):rep(1000) .. "echo total $n\n")
-    desk:text("+win", "total 1000\n$ ")
+    -- The lines are long, so that they take more than one read.
+    desk:types("+win", "n=0\n" .. ("n=$((n+1)) # " .. ("long "):rep(20) .. "\n"):rep(100) .. "echo total $n\n")
+    desk:text("+win", "total 100\n$ ")
   end)
 end
 
