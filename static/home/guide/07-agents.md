@@ -76,6 +76,7 @@ You can select words in the transcript and comment on them too. The next `Work` 
 
 The box with the letter, at the left of the tag, shows the state. Its lower edge is a dashed line while the agent works, and a full line when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
 
+- `Del` takes the window away. If the agent is working, it goes on with its tools and the window only leaves the page: `List` shows it until the answer is there. If the agent needs you or fails, the window comes back.
 - `Stop` ends the answer, and the messages that wait get none. If the agent is idle, `Stop` ends the program of the window. The conversation stays.
 - `Work` gives the open comments to the agent.
 - `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.

@@ -130,7 +130,7 @@ local function store()
       continue
     end
     local body = if part.windows == nil and (part.changed or part.blank == true or Model.prints(part) or Model.name_of(part) == "") then part.body else nil end
-    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
+    local record: mut {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, leaving = part.leaving == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = part.console or Json.null, folder = part.folder or Json.null, entered = lines_of(part.entered), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = lines_of(part.past), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Start.outline_place(part) else part.where or "" end,
       column = part.windows ~= nil,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -290,7 +290,9 @@ local function back(): boolean
     if part.console ~= nil then
       part.cons, part.updates = Cons.new(false, false), Updates.new()
     end
-    if one["away"] == true then part.away, part.waits = true, "" end
+    if one["away"] == true then
+      part.away, part.waits, part.leaving = true, "", one["leaving"] == true
+    end
     parts[part.id] = part
   end
   if kept["places"] ~= nil then
@@ -317,7 +319,7 @@ local function back(): boolean
     if ok ~= nil and one.away == true and resuming[one.id] ~= true then
       local to = apart or Layout.new_column()
       apart = to
-      one.away, one.waits = nil, nil
+      one.away, one.waits, one.leaving = nil, nil, nil
       Layout.put_in(to, one)
     end
   end

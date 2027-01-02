@@ -275,6 +275,45 @@ local function test_an_agent_shows_the_steps_of_its_task()
   end)
 end
 
+--- The window of an agent that works goes away, and its program goes on with its tools until the answer is there.
+local function test_an_agent_keeps_its_tools_without_its_window()
+  Model.run(function(_, role)
+    if role == "tool" then return "ok" end
+    return Model.sh("echo > begun; while [ ! -e over ]; do sleep 0.1; done; echo > after")
+  end, function(desk)
+    desk:line("+OpenRouter", "go")
+    desk:status("+OpenRouter", "works")
+    desk:press("+OpenRouter", "Del")
+    assert(desk:has("+OpenRouter") == nil, desk:picture())
+    desk:line("home.md", "until [ -e begun ]; do sleep 0.1; done; echo > over; until [ -e after ]; do sleep 0.1; done; echo it went on")
+    desk:text("+until", "it went on")
+    desk:line("home.md", "until ! cat /mnt/acme/index | grep OpenRouter; do sleep 0.1; done; echo closed")
+    desk:text("+until", "closed")
+  end)
+end
+
+--- The window of an agent that fails comes back, also after the page started again.
+local function test_an_agent_that_fails_brings_its_window_back()
+  Model.run(function(_, role)
+    return if role == "tool" then "fail this request" else Model.sh("until [ -e over ]; do sleep 0.1; done") end
+  end, function(desk)
+    desk:line("+OpenRouter", "go")
+    desk:status("+OpenRouter", "works")
+    desk:press("+OpenRouter", "Del")
+    assert(desk:has("+OpenRouter") == nil, desk:picture())
+    desk:line("home.md", "echo > over")
+    desk:window("+OpenRouter")
+    desk:text("+OpenRouter", "The turn failed")
+  end)
+  Model.run(function() return Model.sh("sleep 100") end, function(desk)
+    desk:line("+OpenRouter", "go")
+    desk:status("+OpenRouter", "works")
+    desk:press("+OpenRouter", "Del")
+    local again = Desk.again(desk)
+    again:window("+OpenRouter")
+  end)
+end
+
 local function test_a_script_shows_a_list()
   Model.run(function() return "ok" end, function(desk)
     desk:line("home.md", "printf begins; for n in 1 2; do todo '[x] Build' \"[~] Push $n\" Test; done")
