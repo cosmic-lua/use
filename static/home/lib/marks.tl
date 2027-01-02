@@ -6,9 +6,11 @@
 
 local Bytes = require("lib.bytes")
 local Clock = require("cosmic.clock")
+local Dumps = require("lib.dumps")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local type Net = require("cosmic.net")
 local Pins = require("lib.pins")
 local Quote = require("lib.quote")
 local Rand = require("cosmic.rand")
@@ -538,6 +540,20 @@ function Marks.open(path: string, keep?: function(path: string): (string) | (nil
     }),
     close = function(): (true) | (nil, Failure) return db:close() end,
   }
+end
+
+--- Serves them as the service `marks` until a signal comes ([`Service.run`]), from the database in the folder of the machine's state. It
+--- listens at the socket of that name, or else at `address`.
+function Marks.run(address?: Net.Address): (true) | (nil, Failure)
+  local open: Marks.Open? = nil
+  return Service.run("marks", function(): (Service.At) | (nil, Failure)
+    local opened, why = Marks.open(assert(Fs.state_dir("cosmic")) .. "/marks.db", Dumps.keep)
+    if opened == nil then return nil, why end
+    open = opened
+    return opened.at
+  end, function()
+    if open ~= nil then local _, _ = open!.close() end
+  end, address)
 end
 
 return Marks
