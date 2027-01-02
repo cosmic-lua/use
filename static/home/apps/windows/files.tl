@@ -1,11 +1,9 @@
---- The files of the windows: those that the host reads and writes, and /mnt/acme (lib/acme.tl).
+--- The files of the windows that the host reads and writes.
 
-local Acme = require("lib.acme")
 local Acts = require("lib.acts")
-local Channel = require("cosmic.channel")
+local Arranging = require("apps.windows.arranging")
 local Clock = require("cosmic.clock")
 local Commands = require("apps.windows.commands")
-local Edit = require("lib.edit")
 local Edits = require("apps.windows.edits")
 local Failure = require("cosmic.failure")
 local Forms = require("apps.windows.forms")
@@ -13,11 +11,9 @@ local Json = require("cosmic.json")
 local Layout = require("apps.windows.layout")
 local Lines = require("lib.lines")
 local Model = require("apps.windows.model")
-local Pictures = require("lib.pictures")
 local Shown = require("lib.shown")
 local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
-local State = require("lib.state")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 local Updates = require("lib.updates")
@@ -33,131 +29,6 @@ local sizes <const> = Layout.sizes
 local record Files
 end
 
---- A part and its share in a layout.
-local record Row
-  --- Nil for a column that is gone.
-  part?: Part
-  --- The name of a column that is gone.
-  name?: string
-  --- Whether the page showed the column.
-  seen?: boolean
-  --- The number of windows that a column shows, if it has one of its own.
-  rows?: integer
-  size: number
-  windows: {Row}
-end
-
---- Arranges the columns and windows according to `text`, a layout that a program read before:
---- - A window that is gone is left out. A column that is gone comes back if one of its windows is still there.
---- - A window that came since then stays in its column. If that is not a column of the layout, the window moves to the last one, and its column closes.
-function Files.lay(text: string): (true) | (nil, Failure)
-  local rows, why = Json.decode_array(text)
-  if rows == nil then return nil, why end
-  local seen: mut {string: boolean} = {}
-  --- Returns the part of a row and its share. The part is `false` if it is gone.
-  local function read(row: Json.Value, column: boolean): (Part | false, number) | (nil, Failure)
-    local one = Json.object_of(row) or {}
-    local id, size = Json.string_of(one["id"]) or "", Json.number_of(one["size"]) or 0
-    local part = parts[id]
-    local gone = part == nil or part.waits ~= nil
-    if (not gone and (part!.windows ~= nil) ~= column) or seen[id] == true or not (size > 0) then
-      return nil, Failure.new("layout: " .. id .. " occurs twice, has no size, or is no " .. (if column then "column" else "window" end))
-    end
-    seen[id] = true
-    if gone then return false, size end
-    return part!, size
-  end
-  local all: mut {Row} = {}
-  for _, row in ipairs(rows) do
-    local column, size = read(row, true)
-    if column == nil then return nil, size end
-    local windows: mut {Row} = {}
-    local its = Json.object_of(row) or {}
-    for _, one in ipairs(Json.array_of(its["windows"]) or {}) do
-      local window, share = read(one, false)
-      if window == nil then return nil, share end
-      if window ~= false then
-        windows[#windows + 1] = { part = window, size = share, windows = {}, seen = (Json.object_of(one) or {})["seen"] == true }
-      end
-    end
-    local own = Json.integer_of(its["rows"])
-    if own ~= nil and own < 1 then own = nil end
-    if column ~= false then
-      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true, rows = own }
-    elseif #windows > 0 then
-      all[#all + 1] = { name = Json.string_of(its["name"]), size = size, windows = windows, seen = its["seen"] == true, rows = own }
-    end
-  end
-  --- The windows that the layout does not name, and their columns.
-  local others: mut {{Part}} = {}
-  for _, column in ipairs(columns) do
-    for _, window in ipairs(column.windows or {}) do
-      if seen[window.id] ~= true then others[#others + 1] = { window, column } end
-    end
-  end
-  if #all == 0 then
-    return nil, Failure.new("layout: none of its columns and windows is on the page now")
-  end
-  local before = { table.unpack(columns) }
-  local back: mut {Part} = {}
-  local first, widths: string, mut {number} = "", {}
-  local tops: mut {string: string} = {}
-  local rows_of: mut {string: integer} = {}
-  while #columns > 0 do table.remove(columns) end
-  for _, one in ipairs(all) do
-    local column = one.part
-    if column == nil then
-      column = Layout.new_column(true)
-      -- Another column can have the name by now.
-      if one.name ~= nil and going.column(one.name!) == nil then column.name = one.name end
-      back[#back + 1] = column
-    end
-    columns[#columns + 1] = column
-    if one.rows ~= nil then rows_of[column.id] = one.rows! end
-    if one.seen == true then
-      widths[#widths + 1] = one.size
-      if #widths == 1 then first = column.id end
-    end
-    local windows = assert(column.windows)
-    while #windows > 0 do table.remove(windows) end
-    local had, has = 0.0, 0.0
-    for _, each in ipairs(one.windows) do
-      had, has = had + assert(each.part).size, has + each.size
-    end
-    for _, each in ipairs(one.windows) do
-      local window = assert(each.part)
-      if math.abs((window.size / had) - (each.size / has)) > 0.001 then
-        going.view.given[column.id] = nil
-      end
-      if each.seen == true and tops[column.id] == nil then tops[column.id] = window.id end
-      window.size = each.size
-      windows[#windows + 1] = window
-    end
-  end
-  for _, one in ipairs(others) do
-    Layout.put_in(if seen[one[2]!.id] == true then one[2]! else assert(columns[#columns]) end, one[1]!)
-  end
-  for _, column in ipairs(before) do
-    if seen[column.id] ~= true then
-      parts[column.id] = nil
-      for _, one in pairs(parts) do
-        if one.waits == column.id then one.waits = columns[#columns]!.id end
-      end
-    end
-  end
-  going.view.own = rows_of
-  going.follow()
-  going.view:take(first, widths)
-  for column, id in pairs(tops) do
-    going.view.tops[column] = id
-  end
-  Layout.laid()
-  for _, column in ipairs(back) do
-    Layout.told(column)
-  end
-  return true
-end
-
 --- Resolves the path of a file of the page (false), a column or a window.
 local function find(path: string): (Part | false, string) | (nil, Failure)
   local id, file = path:match("^(%w+)/(%a+)$")
@@ -167,7 +38,8 @@ local function find(path: string): (Part | false, string) | (nil, Failure)
   return part, file
 end
 
-local function read(path: string): (string) | (nil, Failure)
+--- Returns the content of the file `path`.
+function Files.read(path: string): (string) | (nil, Failure)
   local part, file = find(path)
   if part == nil then return nil, file end
   if part == false then
@@ -205,14 +77,14 @@ local function read(path: string): (string) | (nil, Failure)
 end
 
 --- Whether a window is on the page and in view.
-local function in_view(window: Part?): boolean
+function Files.in_view(window: Part?): boolean
   if window == nil or window.windows ~= nil or window.waits ~= nil then return false end
   local column = Layout.column_of(window)
   return going.view:has(Layout.index_of_part(columns, column)) and going.view:shows(column.id, Layout.index_of_part(column.windows or {}, window))
 end
 
 --- Tells the page that `window` is the active one.
-local function names(window: Part)
+function Files.names(window: Part)
   going.named = window.id
   Model.tell({ kind = "active", id = window.id })
 end
@@ -220,11 +92,11 @@ end
 --- Tells a new page which window was the active one. On a phone, only that one is in view.
 function Files.told_active()
   local last = parts[going.recently]
-  if in_view(last) then names(last!) end
+  if Files.in_view(last) then Files.names(last!) end
 end
 
 --- Returns whether a line of `ctl` needs its window on the page.
-local function opens(line: string): boolean
+function Files.opens(line: string): boolean
   local act = Acts.of(line)
   return act == nil or act.off ~= true
 end
@@ -283,7 +155,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   local new_at, new_bytes = 0, 0
   local part, file = find(path)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "status" and file ~= "marks" and (file ~= "ctl" or opens(data)) and (part.away ~= true or part.quiet == true) then
+  if part ~= false and file ~= "status" and file ~= "marks" and (file ~= "ctl" or Files.opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
     if own == true then going.leads(part) end
   end
@@ -335,7 +207,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     return true
   elseif part == false then
     if file == "layout" then
-      return Files.lay(data)
+      return Arranging.lay(data)
     end
     return nil, Failure.new(path .. ": cannot be written")
   elseif part.windows == nil and file == "where" and person then
@@ -422,360 +294,6 @@ end
 function Files.called(line: string): {string: Json.Value}
   local call, _ = Json.decode_object(line)
   return call or {}
-end
-
---- Returns what the files of the windows need (lib/acme.tl).
-function Files.acme_page(): Acme.Page
-  --- Calls `does` with the window `id`.
-  local function with(id: string, does: function(window: Part): (true) | (nil, Failure)): (true) | (nil, Failure)
-    local window = parts[id]
-    if window == nil or window.windows ~= nil then
-      return nil, Failure.new("the window " .. id .. " is closed")
-    end
-    local ok, why = does(window)
-    going.stir()
-    if ok == nil then return nil, why end
-    return true
-  end
-  --- Shows a window whose program had not printed anything yet.
-  local function comes(window: Part)
-    if window.away ~= true or window.quiet == true then Layout.appear(window) end
-  end
-  return {
-    columns = function(): {Acme.Column}
-      local out: mut {Acme.Column} = {}
-      for i, column in ipairs(columns) do
-        local ids: mut {string} = {}
-        local top: integer? = nil
-        for n, one in ipairs(column.windows or {}) do
-          ids[n] = one.id
-          if top == nil and going.view:shows(column.id, n) then top = n end
-        end
-        out[i] = { id = column.id, name = column.name or column.id, windows = ids, top = if going.view:has(i) then top or 1 else nil end }
-      end
-      return out
-    end,
-    hidden = function(): {string}
-      local out: mut {string} = {}
-      for id, one in pairs(parts) do
-        if one.waits ~= nil then out[#out + 1] = id end
-      end
-      table.sort(out)
-      return out
-    end,
-    window = function(id: string): Acme.Window?
-      local one = parts[id]
-      if one == nil or one.windows ~= nil then return nil end
-      local first = one.report
-      return { id = id, tag = one.tag, name = Model.name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.told(first) else one.status or "" end, ran = one.ran or "", runs = one.running ~= nil, rendered = one.rendered, from = one.asker or "", point = one.console, holds = one.cons ~= nil and one.cons!.hold, field = one.input == true }
-    end,
-    dot = function(id: string): (Edit.Range) | (nil, Failure)
-      -- This asks the host, which knows the selection of this moment.
-      local text, why = read(id .. "/sel")
-      local window = parts[id]
-      if text == nil then return nil, why end
-      if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
-      local at = Edits.dot_of(window, "person")
-      -- A place that this program showed is not what the person selected.
-      return if text == "" then { from = at.from, past = at.from } else at end
-    end,
-    make = function(column?: string): string
-      local window = Layout.new_window(parts[column or ""] or Layout.active_column(), " | ")
-      going.stir()
-      return window.id
-    end,
-    control = function(id: string?, line: string, moves?: boolean): (true) | (nil, Failure)
-      local part: Part? = if id ~= nil then parts[id] else nil end
-      if id ~= nil and part == nil then
-        return nil, Failure.new("the window " .. id .. " is closed")
-      end
-      if part ~= nil and part.windows == nil and opens(line) and (part.away ~= true or part.quiet == true) then
-        Layout.appear(part)
-      end
-      -- The view stays where it is, also if a column or a window comes or moves.
-      local view = going.view
-      local first, tops, before, acts = view.first, view.tops, going.recently, going.acts
-      local ok, why = Commands.control(part, line, "program")
-      if moves == true then
-        going.stir()
-        if ok == nil then return nil, why end
-        return true
-      end
-      local moved = view.first ~= first and parts[first] ~= nil
-      if moved then view.first = first end
-      for its, top in pairs(tops) do
-        if view.tops[its] ~= nil and view.tops[its] ~= top and parts[top] ~= nil and Layout.column_of(parts[top]!).id == its then
-          view.tops[its], moved = top, true
-        end
-      end
-      if moved then
-        going.shows(nil, true)
-        -- While the view was elsewhere, a window there can have become the active one. The person can also have chosen one meanwhile.
-        if going.recently ~= before and going.acts == acts and in_view(parts[before]) then
-          going.chooses(parts[before]!)
-          names(parts[before]!)
-        end
-      end
-      going.stir()
-      if ok == nil then return nil, why end
-      return true
-    end,
-    tag = function(id: string, tag: string): (true) | (nil, Failure)
-      return with(id, function(_: Part): (true) | (nil, Failure)
-        return Files.write(id .. "/tag", tag, false)
-      end)
-    end,
-    replace = function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        local cons = window.cons
-        local point, ends: integer?, mut {integer} = nil, {}
-        if moves ~= nil and window.console ~= nil and cons ~= nil then
-          point = moves(window.console!)
-          for i, one in ipairs(cons.sent) do
-            ends[i] = moves(one.at)
-          end
-        end
-        -- A running program that draws its own window needs no `Undo`.
-        local own = Model.prints(window) and window.running ~= nil and window.console == nil
-        local ok, why = Files.write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false, own)
-        if ok == nil then return nil, why end
-        if point == nil or cons == nil then return true end
-        local same = point == window.console
-        window.console = point
-        for i, one in ipairs(cons.sent) do
-          same = same and one.at == ends[i]
-          one.at = ends[i]!
-        end
-        -- `Undo` would lose the output point within a step that has changes on both sides of it.
-        if not same then
-          window.steps, window.undone = nil, nil
-          Model.stated(window)
-        end
-        return true
-      end)
-    end,
-    append = function(id: string, text: string): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        if window.input == true then
-          if String.trim(text) ~= "" then
-            Edits.console_gives(window, (text:gsub("\n+$", "")), nil, false)
-          end
-          return true
-        end
-        if window.cons ~= nil then
-          comes(window)
-          Model.console_sends(window, text)
-          return true
-        end
-        return Files.write(id .. "/body", window.body .. text, false)
-      end)
-    end,
-    early = function(id: string, text: string): boolean
-      local window = parts[id]
-      if window == nil or (window.cons ~= nil and window.input ~= true) then return false end
-      local said = text:gsub("\n+$", "")
-      if String.trim(said) == "" or (window.running == nil and window.input ~= true) then
-        return true
-      end
-      if window.input == true then
-        Edits.console_gives(window, said, nil, false)
-      else
-        local early = window.early or {}
-        early[#early + 1] = said
-        window.early = early
-      end
-      return true
-    end,
-    print = function(id: string, text: string): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        comes(window)
-        Model.add_output(window, text)
-        going.leads(window)
-        return true
-      end)
-    end,
-    take = function(id: string, count: integer): (string, boolean) | (nil, Failure)
-      -- After a new start of the program, the texts are for that one.
-      local first = if parts[id] ~= nil then parts[id]!.cons else nil end
-      while true do
-        local window = parts[id]
-        local cons = if window ~= nil then window.cons else nil end
-        if window == nil or cons == nil or cons ~= first then
-          return nil, Failure.new("the window " .. id .. " is closed, or its program has ended")
-        end
-        if cons.field then
-          local text, ends = cons:next(count)
-          if text ~= nil then return text, ends end
-          local ok, why = cons.news:wait()
-          if ok == nil then return nil, why end
-          continue
-        end
-        local point = assert(window.console)
-        local taken = cons:take(point, count, function(from: integer, last: integer): string
-          return window.body:sub(from, last)
-        end)
-        if taken ~= nil then
-          window.console, going.unkept = point + taken.bytes, true
-          if taken.bytes > 0 then
-            return window.body:sub(point + 1, point + taken.bytes), taken.ends
-          end
-          -- The person removed the text before the program read it.
-          continue
-        end
-        local ok, why = cons.news:wait()
-        if ok == nil then return nil, why end
-      end
-    end,
-    reads = function(id: string): (function()) | (nil, Failure)
-      local window = parts[id]
-      if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
-      local cons = Model.console_of(window)
-      cons.readers = cons.readers + 1
-      comes(window)
-      going.stir()
-      return function()
-        cons.readers = cons.readers - 1
-        Model.console_rests(window, cons)
-        going.stir()
-      end
-    end,
-    hears = function(id: string): boolean
-      local window = parts[id]
-      return window ~= nil and (window.console ~= nil or window.input == true)
-    end,
-    hold = function(id: string, holds: boolean): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        if window.cons == nil and not holds then return true end
-        local cons = Model.console_of(window)
-        cons.hold = holds
-        Model.stated(window)
-        Model.offer(window)
-        Model.console_rests(window, cons)
-        return true
-      end)
-    end,
-    field = function(id: string, field: boolean): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        if (window.input == true) == field then return true end
-        if field then
-          local _ = Model.console_field(window)
-          window.input = true
-        else
-          -- A read that waits for a text ends.
-          if window.cons ~= nil then window.cons!:close() end
-          window.input, window.cons, window.console = nil, nil, nil
-        end
-        Model.stated(window)
-        Model.offer(window)
-        return true
-      end)
-    end,
-    point = function(id: string, bytes: integer): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        if window.cons == nil and window.running == nil then
-          return nil, Failure.new("this window has no output point: no program reads its cons")
-        end
-        if window.input == true then
-          return nil, Failure.new("a window has no output point after fieldon: its program shows the texts itself")
-        end
-        local cons = Model.console_of(window)
-        window.console = bytes
-        -- What is before the point is no text for the program any more.
-        while #cons.sent > 0 and cons.sent[1]!.at <= bytes do table.remove(cons.sent, 1) end
-        return true
-      end)
-    end,
-    errors = function(id: string, text: string)
-      local _, _ = with(id, function(window: Part): (true) | (nil, Failure)
-        Start.trouble(window, text)
-        return true
-      end)
-    end,
-    status = function(id: string, text: string): (true) | (nil, Failure)
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        local report = State.read(text, window.report)
-        if report ~= nil then
-          going.reported(window, report)
-          return true
-        end
-        return Files.write(id .. "/status", text, false)
-      end)
-    end,
-    values = function(id: string): (string) | (nil, Failure) return read(id .. "/values") end,
-    picture = function(id: string): (string) | (nil, Failure)
-      return Pictures.take(Model.asks, id)
-    end,
-    follow = function(id: string): Acme.Events
-      local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
-      local window = parts[id]
-      if window == nil then
-        queue:close()
-      else
-        window.followers[#window.followers + 1] = queue
-        for _, event in ipairs(window.waiting or {}) do
-          local _, _ = queue:try_send(event)
-        end
-        window.waiting = nil
-      end
-      return { queue = queue, close = function()
-        queue:close()
-        if window == nil then return end
-        for i, one in ipairs(window.followers) do
-          if one == queue then
-            table.remove(window.followers, i)
-            window.deaf = math.min(window.deaf or 0, #window.followers)
-            break
-          end
-        end
-      end }
-    end,
-    start = function(line: string, from?: string, column?: string, binds?: string): (string) | (nil, Failure)
-      local part = if from ~= nil then parts[from] else Layout.active_column() end
-      if part == nil then return nil, Failure.new("from: there is no window " .. from!) end
-      going.begun, going.binds = "", binds
-      local ok, why = Commands.control(part, if column ~= nil then "start-in " .. column .. " " .. line else "start " .. line end, "program")
-      going.binds = nil
-      going.stir()
-      if ok == nil then return nil, why end
-      return going.begun
-    end,
-    act = function(id: string?, line: string): (true) | (nil, Failure)
-      local part: Part? = if id ~= nil then parts[id] else nil end
-      if id ~= nil and part == nil then
-        return nil, Failure.new("the window " .. id .. " is closed")
-      end
-      if part ~= nil and part.windows == nil and opens(line) then Layout.appear(part) end
-      local ok, why = Commands.control(part, line, "person")
-      going.stir()
-      if ok == nil then return nil, why end
-      return true
-    end,
-    get = function(path: string): (string) | (nil, Failure) return read(path) end,
-    set = function(path: string, text: string): (true) | (nil, Failure)
-      local ok, why = Files.write(path, text, false)
-      going.stir()
-      if ok == nil then return nil, why end
-      return true
-    end,
-    returns = function(id: string, event: {string: Json.Value}): (true) | (nil, Failure)
-      local kind, text = Json.string_of(event["kind"]) or "", Json.string_of(event["text"]) or ""
-      -- The other events tell what has happened already.
-      if kind ~= "press" and kind ~= "line" then return true end
-      return with(id, function(window: Part): (true) | (nil, Failure)
-        going.returns = true
-        local ok, why = Commands.control(window, (if kind == "press" then "press " else "run " end) .. text, "program")
-        going.returns = false
-        if ok == nil then return nil, why end
-        return true
-      end)
-    end,
-    show = function(): Acme.Shown
-      return { columns = going.view.count, windows = going.view.rows }
-    end,
-    active = function(): string
-      return if parts[going.recently] ~= nil then going.recently else "" end
-    end,
-  }
 end
 
 return Files
