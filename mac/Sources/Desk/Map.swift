@@ -2,7 +2,7 @@ import AppKit
 import Host
 
 /// All windows, small, each with its name. The windows themselves are drawn, on a larger area that is scaled down. This view lies above them, so nothing in a
-/// window reacts to the mouse. A press on a window opens it, and a drag moves a window or a column. This is the native form of `map` in static/app.js.
+/// window reacts to the mouse. A press on a window opens it, and a drag moves a window or a column. This is the native form of `map` in static/page/map.js.
 final class Map: NSView {
   private weak var page: Page?
   /// The height of the bar above a column, with its number.

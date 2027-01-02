@@ -3,7 +3,7 @@
 The page at https://use.cosmic.as: a place to read, write and run things, in one browser tab. It shows windows of text in columns, in the
 way of the editor Acme. The machine behind it is [cosmic](https://github.com/cosmic-lua/cosmic), compiled to WebAssembly, and its programs are in Teal.
 
-- `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine, which also
+- `static/` is the page. `app.js` takes the messages of the programs, and the modules in `page/` draw the windows and report what a person does. `worker.js` starts the machine, which also
   keeps the person's keys, signs in to services, such as GitHub (`home/services.json`), and is a node of their tailnet.
   `tailnet.js` and `tailnet.tl` are the node that the page had before. Nothing uses them.
 - `static/home/` has the files that the machine gets in `/use`, among them all programs of the page: `apps/windows` holds the windows,

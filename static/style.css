@@ -3,27 +3,27 @@
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-SemiBold.woff2) format("woff2"); font-weight: 600; }
-/* The colors, fonts and sizes are in home/theme.tl, which each person can change. The apps have those of a rendered text (`--rendered-`) from there too. The page gets them as variables: first from theme.css (site/theme.tl), then from the program (app.js). */
+/* The colors, fonts and sizes are in home/theme.tl, which each person can change. The apps have those of a rendered text (`--rendered-`) from there too. The page gets them as variables: first from theme.css (site/theme.tl), then from the program (page/). */
 /* `--frame` is the quiet color of the boxes with a number or a letter. */
 :root { --frame: color-mix(in srgb, var(--soft) 50%, var(--paper)); font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 /* The page itself never scrolls: a scroll on a tag does nothing. */
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior-y: none; }
-/* Only the text of the active window can be selected, so a selection never covers several windows (app.js). */
+/* Only the text of the active window can be selected, so a selection never covers several windows (page/). */
 body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
 /* Only one rule, without an element, may color the selection: Chrome compares each other one with each element of a long text (see also `.under::highlight`). */
 ::selection { background: var(--picked, var(--pick)); }
-/* The highlight `held` colors the selection in a rendered text (app.js). It ends at the last letter of each line, and also shows while the cursor is in a tag. */
+/* The highlight `held` colors the selection in a rendered text (page/). It ends at the last letter of each line, and also shows while the cursor is in a tag. */
 @supports selector(::highlight(held)) { .body { --picked: transparent; } .body :is(input, textarea) { --picked: var(--pick); } }
 .page, .column, .window { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .page { height: var(--high, 100%); }
-/* The container of the columns or of the windows. Their sizes are shares (app.js). */
+/* The container of the columns or of the windows. Their sizes are shares (page/). */
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
 .page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
-/* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
+/* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (page/). */
 @media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid transparent; scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns in the tag of the page, and the letters of the windows in the tag of a column that does not show all. Two lines mark those in view. The number of an empty column is dim. The last one is a new column, and appears during a drag. */
@@ -37,14 +37,14 @@ body { user-select: none; -webkit-user-select: none; }
 /* Large enough for a finger. */
 @media (pointer: coarse) { :is(.numbers, .others) > button { min-width: 34px; } .others { --letter: 37px; } }
 .line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid transparent; }
-/* A tag that gets more rows while the person types lies over the text below it, and the text does not move (app.js). `--over` is the height of that part. */
+/* A tag that gets more rows while the person types lies over the text below it, and the text does not move (page/). `--over` is the height of that part. */
 .line { margin-bottom: calc(var(--over, 0px)*-1); } .window > .line { margin: calc(var(--over, 0px)*-1*var(--tag-side, 0)) 0 calc(var(--over, 0px)*(var(--tag-side, 0) - 1)); }
 .window.covers { overflow: visible; z-index: 3; } .window.covers > :is(.body, .plain) { clip-path: polygon(0 0, 100% 0, 100% var(--rest), 0 var(--rest)); } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
 /* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid transparent; border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
-/* A tag at rest shows its name and the words after the bar (app.js). The tag itself keeps its place for the cursor. */
+/* A tag at rest shows its name and the words after the bar (page/). The tag itself keeps its place for the cursor. */
 .short { display: none; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: text; } .short > i { font-style: normal; color: var(--soft); } .short > i.lit { color: var(--link); } .short > :not(:empty) + i { margin-left: 1ch; } .short > i { margin-right: 1ch; }
 .line { position: relative; } .line.rests > .short { display: block; flex: 1 1 auto; } .line.rests > .tag { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
 .page > .line > .short { padding-left: var(--pad); }
@@ -88,13 +88,13 @@ body { user-select: none; -webkit-user-select: none; }
 /* The page before its first window, and only if that takes longer than a moment. */
 .page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
-/* The commands in a tag (app.js). */
+/* The commands in a tag (page/). */
 .tag::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
 .tag::highlight(quiet) { color: var(--soft); }
 /* The commands that have nothing to do now, such as `Undo` before a change. */
 .tag::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
-/* The command under the mouse looks like a button (app.js). */
+/* The command under the mouse looks like a button (page/). */
 .button { position: fixed; z-index: 5; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
 /* The selection, and the marks of a program. */
@@ -106,7 +106,7 @@ body { user-select: none; -webkit-user-select: none; }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
 ::highlight(new) { background: var(--new); }
 .gone { position: fixed; z-index: 5; background: color-mix(in srgb, var(--text) 30%, var(--paper)); pointer-events: none; }
-/* The field for a hidden text (app.js). */
+/* The field for a hidden text (page/). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
 /* The source and the rendered text of a window keep their layout while the other one shows, so that each is back at once. */
@@ -137,7 +137,7 @@ body { user-select: none; -webkit-user-select: none; }
 .groups { position: absolute; z-index: 1; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 0; font: var(--size)/1.45 var(--sans); } .body > .groups.groups + * { margin-top: 0; }
 .remark { position: absolute; margin: 0; padding: 0 3px; border: 0; background: none; color: color-mix(in srgb, var(--soft) 75%, transparent); font: var(--mono-size)/1.4 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; transform: translateY(-50%); cursor: pointer; } .remark:hover, .remark:focus-visible { color: var(--link); outline: 0; } .remark.pale { opacity: .6; } .remark.short { width: 18px; text-overflow: clip; }
 .draft { flex: 1 1 10em; min-width: 0; box-sizing: border-box; margin: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: inherit; resize: none; overflow: hidden; field-sizing: content; outline: 0; } .draft:focus { border-color: var(--link); }
-/* The field for messages to the program of a window (app.js). It grows with its text, up to a third of the window. */
+/* The field for messages to the program of a window (page/). It grows with its text, up to a third of the window. */
 .message { order: 1; flex: 0 1 auto; display: flex; align-items: flex-end; gap: 12px; min-height: 0; max-height: max(33%, 60px); box-sizing: border-box; padding: 6px var(--pad) 8px; background: var(--paper); color: var(--text); font: var(--size)/1.45 var(--sans); }
 .message > .draft { max-width: var(--width); max-height: 100%; padding: 4px 8px; overflow: auto; } .message > button { flex: none; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
 /* The words of the mark are deleted. */
@@ -216,7 +216,7 @@ details > summary { position: relative; padding-left: 16px; } details > summary:
 /* The line above the field for messages. */
 .message > .above { flex: 1 0 100%; max-width: var(--width); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--soft); font-size: .9em; } .message:has(> .above:not([hidden])) { flex-wrap: wrap; gap: 4px 12px; }
 .fault { color: var(--gone); white-space: pre-wrap; }
-/* The map: all windows, small, each with its name (app.js). */
+/* The map: all windows, small, each with its name (page/). */
 .map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; background: none; }
 .map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
 .map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }

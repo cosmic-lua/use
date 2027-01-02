@@ -1,4 +1,4 @@
-/// A drag of a handle or a line, as `Drag` in static/app.js. The page shows what the program answers to each act. The next act waits until the page has drawn
+/// A drag of a handle or a line, as `Drag` in static/page/drag.js. The page shows what the program answers to each act. The next act waits until the page has drawn
 /// the last answer, and only the newest counts.
 @MainActor final class Drag {
   let id: String

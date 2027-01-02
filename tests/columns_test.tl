@@ -58,7 +58,7 @@ local function drag_a_column(it: Page)
       it:is("during the drag", NAMES, wanted)
       -- After a layout that is not for the drag, the page asks for that of the drag again.
       it:js("() => { let n = 0; its.machine.addEventListener('message', ({data}) => { if (data.kind === 'layout') n = data.tries ? n && 2 : 1; its.again = n; }); }")
-      it:js("async by => { const {write} = await import('/app.js'); write('page/ctl', `turn ${by}`); write('page/ctl', `turn ${-by}`); }", if n == 0 then 1 else -1 end)
+      it:js("async by => { const {write} = await import('/page/machine.js'); write('page/ctl', `turn ${by}`); write('page/ctl', `turn ${-by}`); }", if n == 0 then 1 else -1 end)
       it:is("it goes on", "[its.again, " .. NAMES .. "]", { 2, wanted })
     end)
   end

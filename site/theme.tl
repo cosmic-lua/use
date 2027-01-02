@@ -1,5 +1,5 @@
 --- Makes the style sheet theme.css from the theme that comes with cosmic (static/home/theme.tl). The pages of the documentation use it, and the page
---- until its program runs. Later themes come from the program (static/home/lib/theme.tl), and app.js makes the same variables of them.
+--- until its program runs. Later themes come from the program (static/home/lib/theme.tl), and page/theme.js makes the same variables of them.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
